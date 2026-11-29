@@ -1,0 +1,48 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+mkdir -p .build
+scratch="$(mktemp -d "$PWD/.build/check-fetch.XXXXXX")"
+trap 'rm -rf "$scratch"' EXIT
+failures=0
+printf 'pinned\n' >"$scratch/source"
+good="$(shasum -a 256 "$scratch/source" | cut -d ' ' -f 1)"
+other="$(printf 'other\n' | shasum -a 256 | cut -d ' ' -f 1)"
+url="file://$scratch/source"
+
+expect() {
+    local want="$1" name="$2" text="$3" output status=0
+    shift 3
+    output="$(bash scripts/fetch.sh "$@" 2>&1)" || status=$?
+    if [[ "$status" -ne "$want" || "$output" != *"$text"* ]]; then
+        printf 'FAIL %s: exit %s, expected %s with "%s". Output:\n%s\n' "$name" "$status" "$want" "$text" "$output"
+        failures=$((failures + 1))
+    fi
+}
+content() {
+    if [[ "$(cat "$2" 2>/dev/null)" != "$3" ]]; then
+        printf 'FAIL %s: %s holds "%s", expected "%s"\n' "$1" "$2" "$(cat "$2" 2>/dev/null)" "$3"
+        failures=$((failures + 1))
+    fi
+}
+
+expect 0 "a download with the pinned sha256" "" "$url" "$good" "$scratch/a/file"
+content "a download with the pinned sha256" "$scratch/a/file" pinned
+expect 1 "a download with another sha256" "pin the sha256 that the project publishes" "$url" "$other" "$scratch/b/file"
+if [[ -e "$scratch/b/file" || -n "$(ls "$scratch/b")" ]]; then
+    printf 'FAIL a download with another sha256 left a file in %s\n' "$scratch/b"
+    failures=$((failures + 1))
+fi
+mkdir -p "$scratch/c"
+printf 'pinned\n' >"$scratch/c/file"
+expect 0 "a kept file with the pinned sha256" "" "file://$scratch/missing" "$good" "$scratch/c/file"
+printf 'stale\n' >"$scratch/c/file"
+expect 0 "a kept file with another sha256" "" "$url" "$good" "$scratch/c/file"
+content "a kept file with another sha256" "$scratch/c/file" pinned
+expect 1 "a url with no file" "Check that the version and the url" "file://$scratch/missing" "$good" "$scratch/d/file"
+expect 64 "a short sha256" "Usage:" "$url" abc "$scratch/e/file"
+
+if [[ "$failures" -gt 0 ]]; then
+    printf 'check-fetch: %s cases failed\n' "$failures" >&2
+    exit 1
+fi

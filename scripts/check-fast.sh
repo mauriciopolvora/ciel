@@ -31,7 +31,6 @@ step check-lint-docs bash scripts/lint/check-lint-docs.sh
 step check-comments node scripts/lint/check-comments.mjs
 step check-lint-script-comments bash scripts/lint/check-lint-script-comments.sh
 step lint-casts bash scripts/lint/lint-casts.sh
-step check-lint-casts bash scripts/lint/check-lint-casts.sh
 step lint-paths bash scripts/lint/lint-paths.sh
 step check-lint-paths bash scripts/lint/check-lint-paths.sh
 step check-git-auth node scripts/lint/check-git-auth.mjs
@@ -45,11 +44,13 @@ step check-cleanup-branches bash scripts/check-cleanup-branches.sh
 step check-pre-push bash scripts/check-pre-push.sh
 step check-dmg bash scripts/release/check-dmg.sh
 step check-lint-audit bash scripts/lint/check-lint-audit.sh
+step check-fetch bash scripts/check-fetch.sh
 step check-bunfig node scripts/lint/check-bunfig.mjs
 step check-lint-bunfig bash scripts/lint/check-lint-bunfig.sh
 step "bun install" bash -c 'bun install --frozen-lockfile --silent && cd site && bun install --frozen-lockfile --silent'
 step knip node_modules/.bin/knip --treat-config-hints-as-errors
 step oxlint node_modules/.bin/oxlint --deny-warnings
+step check-lint-casts bash scripts/lint/check-lint-casts.sh
 step check-workflows node scripts/lint/check-workflows.mjs
 step check-dependabot node scripts/lint/check-dependabot.mjs
 step check-lint-workflows bash scripts/lint/check-lint-workflows.sh

@@ -8,7 +8,7 @@ bash scripts/check-fast.sh
 plutil -lint Resources/Info.plist Resources/Ciel.entitlements
 if [[ "$(plutil -extract SUFeedURL raw Resources/Info.plist)" != https://* ]] ||
     ! plutil -extract SUPublicEDKey raw Resources/Info.plist | grep -qE '^[A-Za-z0-9+/]{43}=$'; then
-    printf 'Info.plist needs an https SUFeedURL and a base64 Ed25519 SUPublicEDKey for updates.\n' >&2; exit 1
+    printf 'Info.plist needs an https SUFeedURL and a base64 Ed25519 SUPublicEDKey for updates. Set both in Resources/Info.plist.\n' >&2; exit 1
 fi
 swift format lint --strict --recursive Sources Tests scripts/GenerateIcon.swift scripts/release/GenerateDMGBackground.swift scripts/release/VerifyUpdate.swift Package.swift
 bash scripts/test.sh -c release -Xswiftc -warnings-as-errors
@@ -17,7 +17,7 @@ bash scripts/release/check-appcast.sh
 if [[ $# -eq 1 ]]; then exit 0; fi
 bash scripts/build.sh
 if [[ ! -d dist/Ciel.app/Contents/Frameworks/Sparkle.framework ]]; then
-    printf 'The built app has no Sparkle.framework, so it cannot update itself.\n' >&2; exit 1
+    printf 'The built app has no Sparkle.framework, so it cannot update itself. Keep the step in scripts/build.sh that copies Sparkle.framework into Contents/Frameworks.\n' >&2; exit 1
 fi
 codesign --verify --strict --deep dist/Ciel.app
 check_dir="$(mktemp -d "$PWD/.build/ciel-checks.XXXXXX")"
@@ -33,7 +33,7 @@ copy_app "$check_dir/OtherIdentity.app" "$check_identifier.other"
 identity_status=0
 "$check_dir/OtherIdentity.app/Contents/MacOS/Ciel" --catalog-test 2>/dev/null || identity_status=$?
 if [[ $identity_status -ne 64 ]]; then
-    printf "A native check ran outside %s and exited %d instead of 64.\n" "$check_identifier" "$identity_status" >&2
+    printf "A native check ran outside %s and exited %d instead of 64. LaunchMode must refuse each native check flag under any other bundle id: see LaunchModeTests.\n" "$check_identifier" "$identity_status" >&2
     exit 1
 fi
 check_binary="$check_dir/CielChecks.app/Contents/MacOS/Ciel"
@@ -46,11 +46,11 @@ if [[ -n "${CIEL_SPEECH_MODEL:-}" ]]; then
     speech_output="$("$check_binary" --speech-quit-test 2>&1)" || speech_status=$?
     printf '%s\n' "$speech_output"
     if [[ $speech_status -ne 0 ]]; then
-        printf 'Quitting with the speech model loaded exited %d instead of 0.\n' "$speech_status" >&2
+        printf 'Quitting with the speech model loaded exited %d instead of 0. applicationShouldTerminate must wait for TranscribeCppTranscriber.close() before the app exits.\n' "$speech_status" >&2
         exit 1
     fi
     if ! grep -q '^PASS speech model loaded and ran one transcription$' <<<"$speech_output"; then
-        printf 'The speech quit test exited 0 before it loaded the model and ran a transcription.\n' >&2
+        printf 'The speech quit test exited 0 before it loaded the model and ran a transcription. Set CIEL_SPEECH_MODEL to the pinned model file, and read the output above for the step that did not run.\n' >&2
         exit 1
     fi
     printf 'PASS quitting with the speech model loaded exits 0\n'

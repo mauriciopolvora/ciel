@@ -41,13 +41,7 @@ jobs:
           path: .build/speech/parakeet-ultra-Q5_K_M.gguf
           key: parakeet-ultra-Q5_K_M-f6e3d8172547a3bb468e92ff395696e6d2e0371a9e52690a27741b4e8561c997
       - name: Download the speech model
-        run: |
-          model="$CIEL_SPEECH_MODEL"
-          if [ ! -f "$model" ]; then
-            mkdir -p "$(dirname "$model")"
-            curl -fsSL --retry 3 -o "$model" https://huggingface.co/handy-computer/parakeet-ultra-gguf/resolve/a1539be1b849ea7463b88343e5277b373d0c4ea9/parakeet-ultra-Q5_K_M.gguf
-          fi
-          echo "f6e3d8172547a3bb468e92ff395696e6d2e0371a9e52690a27741b4e8561c997  $model" | shasum -a 256 -c
+        run: bash scripts/fetch.sh https://huggingface.co/handy-computer/parakeet-ultra-gguf/resolve/a1539be1b849ea7463b88343e5277b373d0c4ea9/parakeet-ultra-Q5_K_M.gguf f6e3d8172547a3bb468e92ff395696e6d2e0371a9e52690a27741b4e8561c997 "$CIEL_SPEECH_MODEL"
       - name: Speak the fixtures
         run: |
           mkdir -p "$CIEL_SPEECH_FIXTURES"
