@@ -36,13 +36,7 @@ jobs:
           path: .build/speech/parakeet-ultra-Q5_K_M.gguf
           key: parakeet-ultra-Q5_K_M-f6e3d8172547a3bb468e92ff395696e6d2e0371a9e52690a27741b4e8561c997
       - name: Download the speech model
-        run: |
-          model="$CIEL_SPEECH_MODEL"
-          if [ ! -f "$model" ]; then
-            mkdir -p "$(dirname "$model")"
-            curl -fsSL --retry 3 -o "$model" https://huggingface.co/handy-computer/parakeet-ultra-gguf/resolve/a1539be1b849ea7463b88343e5277b373d0c4ea9/parakeet-ultra-Q5_K_M.gguf
-          fi
-          echo "f6e3d8172547a3bb468e92ff395696e6d2e0371a9e52690a27741b4e8561c997  $model" | shasum -a 256 -c
+        run: bash scripts/fetch.sh https://huggingface.co/handy-computer/parakeet-ultra-gguf/resolve/a1539be1b849ea7463b88343e5277b373d0c4ea9/parakeet-ultra-Q5_K_M.gguf f6e3d8172547a3bb468e92ff395696e6d2e0371a9e52690a27741b4e8561c997 "$CIEL_SPEECH_MODEL"
       - name: gitleaks on the new commits
         if: ${{ !cancelled() && github.event_name != 'workflow_dispatch' }}
         env:
@@ -51,25 +45,23 @@ jobs:
           BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
           HEAD: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
         run: |
-          curl -fsSL -o "$RUNNER_TEMP/gitleaks.tar.gz" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_darwin_arm64.tar.gz"
-          echo "$GITLEAKS_SHA256  $RUNNER_TEMP/gitleaks.tar.gz" | shasum -a 256 -c -
+          bash scripts/fetch.sh "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_darwin_arm64.tar.gz" "$GITLEAKS_SHA256" "$RUNNER_TEMP/gitleaks.tar.gz"
           tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP" gitleaks
           range=("$BASE..$HEAD")
           if [[ $BASE =~ ^0+$ ]]; then range=("$HEAD" -1); fi
           # WARNING: gitleaks exits 0 on a range git cannot read, so check the range first.
-          git rev-list "${range[@]}" >/dev/null
-          "$RUNNER_TEMP/gitleaks" git --no-banner --redact --log-opts="${range[*]} -m" .
+          git rev-list "${range[@]}" >/dev/null || { echo "::error::git cannot read ${range[*]}, so gitleaks would scan nothing. Keep fetch-depth: 0 on the checkout of this job."; exit 1; }
+          "$RUNNER_TEMP/gitleaks" git --no-banner --redact --log-opts="${range[*]} -m" . || { echo "::error::gitleaks found a secret in ${range[*]}, or could not scan it. Revoke a real secret first, then remove it from each commit and push again."; exit 1; }
       - name: Fail when Package.resolved does not match Package.swift
         if: ${{ !cancelled() }}
-        run: swift package resolve --force-resolved-versions
+        run: swift package resolve --force-resolved-versions || { echo "::error::Package.resolved does not match Package.swift. Run swift package resolve and commit Package.resolved."; exit 1; }
       - name: Fail on a high or critical advisory in a dependency
         if: ${{ !cancelled() }}
         env:
           OSV_SCANNER_VERSION: 2.7.1
           OSV_SCANNER_SHA256: b22c02877a811c8f78956e8643efa554932b7378f590d13f8e97d4e9448a29f3
         run: |
-          curl -fsSL -o "$RUNNER_TEMP/osv-scanner" "https://github.com/google/osv-scanner/releases/download/v${OSV_SCANNER_VERSION}/osv-scanner_darwin_arm64"
-          echo "$OSV_SCANNER_SHA256  $RUNNER_TEMP/osv-scanner" | shasum -a 256 -c -
+          bash scripts/fetch.sh "https://github.com/google/osv-scanner/releases/download/v${OSV_SCANNER_VERSION}/osv-scanner_darwin_arm64" "$OSV_SCANNER_SHA256" "$RUNNER_TEMP/osv-scanner"
           chmod +x "$RUNNER_TEMP/osv-scanner"
           OSV_SCANNER="$RUNNER_TEMP/osv-scanner" bash scripts/lint/audit.sh
       - name: No trailers in the PR commits
@@ -112,10 +104,12 @@ jobs:
         run: bash scripts/build.sh
       - name: Verify architecture and signature
         run: |
-          test "$(lipo -archs dist/Ciel.app/Contents/MacOS/Ciel)" = arm64
-          test "$(lipo -archs dist/Ciel.app/Contents/Frameworks/CTranscribe.framework/CTranscribe)" = arm64
-          lipo dist/Ciel.app/Contents/Frameworks/Sparkle.framework/Sparkle -verify_arch arm64
-          codesign --verify --strict --deep dist/Ciel.app
+          for binary in MacOS/Ciel Frameworks/CTranscribe.framework/CTranscribe; do
+            archs=$(lipo -archs "dist/Ciel.app/Contents/$binary")
+            [[ $archs == arm64 ]] || { echo "::error::$binary has the architectures $archs, not only arm64. Build with CIEL_ARCH=arm64 bash scripts/build.sh."; exit 1; }
+          done
+          lipo dist/Ciel.app/Contents/Frameworks/Sparkle.framework/Sparkle -verify_arch arm64 || { echo "::error::Sparkle.framework has no arm64 slice. Pin a Sparkle release in Package.swift that ships one."; exit 1; }
+          codesign --verify --strict --deep dist/Ciel.app || { echo "::error::codesign rejects dist/Ciel.app. Run bash scripts/build.sh and fix the signature check that it prints."; exit 1; }
       - name: Build and check the disk image
         timeout-minutes: 5
         run: bash scripts/release/dmg.sh dist/Ciel.app dist/Ciel-development.dmg
@@ -148,7 +142,7 @@ jobs:
         run: |
           dist/Ciel.app/Contents/MacOS/Ciel &
           sleep 5
-          kill -0 $!
+          kill -0 $! || { echo "::error::dist/Ciel.app quit in its first 5 s. Run dist/Ciel.app/Contents/MacOS/Ciel on a Mac to read why, then fix it."; exit 1; }
           kill $!
           wait $! || true
       - name: Drive the built app with verify-ciel
@@ -263,8 +257,7 @@ jobs:
         run: sudo xcode-select -s /Applications/Xcode_16.4.app/Contents/Developer
       - name: Install periphery
         run: |
-          curl -fsSL -o "$RUNNER_TEMP/periphery.zip" "https://github.com/peripheryapp/periphery/releases/download/${PERIPHERY_VERSION}/periphery-${PERIPHERY_VERSION}.zip"
-          echo "$PERIPHERY_SHA256  $RUNNER_TEMP/periphery.zip" | shasum -a 256 -c -
+          bash scripts/fetch.sh "https://github.com/peripheryapp/periphery/releases/download/${PERIPHERY_VERSION}/periphery-${PERIPHERY_VERSION}.zip" "$PERIPHERY_SHA256" "$RUNNER_TEMP/periphery.zip"
           unzip -q "$RUNNER_TEMP/periphery.zip" -d "$RUNNER_TEMP/periphery"
           echo "PERIPHERY=$RUNNER_TEMP/periphery/periphery" >>"$GITHUB_ENV"
       - name: Fail on unused declarations

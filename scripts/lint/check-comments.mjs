@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 
 process.chdir(fileURLToPath(new URL("../..", import.meta.url)));
 const allowed = /^(WARNING:|shellcheck )/;
+const cast = /@type\b/;
 const vendored = /^site\/public\/assets\/lenis\//;
 const git = (...args) => execFileSync("git", args, { encoding: "utf8", maxBuffer: 1 << 28 });
 
@@ -211,13 +212,19 @@ function jsLexer() {
     /^(return|typeof|case|do|else|in|of|new|delete|void|throw|yield|await)$/.test(last);
   return (line) => {
     const found = [];
-    let at = -1;
+    const keep = (text) => {
+      if (text.trim() !== "" && text.trim() !== "*/") {
+        found.push(text.trim());
+      }
+    };
+    let start = 0;
     for (let i = 0; i < line.length; i++) {
       const c = line[i];
       const top = stack.at(-1);
       if (top.t === "block") {
         if (line.startsWith("*/", i)) {
           stack.pop();
+          keep(line.slice(start, i + 2));
           i++;
         }
         continue;
@@ -262,9 +269,7 @@ function jsLexer() {
         break;
       }
       if (line.startsWith("/*", i)) {
-        if (at < 0) {
-          at = i;
-        }
+        start = i;
         stack.push({ t: "block" });
         i++;
         continue;
@@ -297,10 +302,8 @@ function jsLexer() {
     if (stack.at(-1).t === "regex") {
       stack.pop();
     }
-    if (at >= 0) {
-      found.push(line.slice(at));
-    } else if (stack.at(-1).t === "block" && found.length === 0 && line.trim() !== "") {
-      found.push(line.trim());
+    if (stack.at(-1).t === "block") {
+      keep(line.slice(start));
     }
     return found;
   };
@@ -323,7 +326,7 @@ for (const file of files) {
       if (n === 0 && line.startsWith("#!")) {
         return;
       }
-      if (lex(line).some((text) => !allowed.test(text.replace(/^(#+|\/\/+|\/\*+)\s*/, "")))) {
+      if (lex(line).some((text) => cast.test(text) || !allowed.test(text.replace(/^(#+|\/\/+|\/\*+)\s*/, "")))) {
         hits.push(`${file}:${n + 1}: ${line}`);
       }
     });
@@ -331,7 +334,7 @@ for (const file of files) {
 if (hits.length) {
   console.log(hits.join("\n"));
   console.error(
-    "check-comments: the lines above are comments. Delete each one, or start it with WARNING: when it warns about a tool or platform that this repo cannot change.",
+    "check-comments: the lines above are comments. Delete each one, or start it with WARNING: when it warns about a tool or platform that this repo cannot change. A JSDoc @type comment is a cast even after WARNING:, so narrow the value with a check instead.",
   );
   process.exit(1);
 }

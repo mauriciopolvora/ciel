@@ -47,6 +47,47 @@ printf '%s\n' "$cast" >"$untracked/Sources/Ciel/New.swift"
 expect 0 "an untracked file" "$untracked"
 expect 0 "the current tree" .
 
+oxlint_case() {
+    local want="$1" name="$2" file="$3" line="$4" root="$scratch/oxlint-$5" output status=0
+    mkdir -p "$root"
+    cp oxlint.config.ts "$root/"
+    ln -s "$PWD/node_modules" "$root/node_modules"
+    printf 'declare const value: string;\n%s\n' "$line" >"$root/$file"
+    output="$(cd "$root" && node_modules/.bin/oxlint --deny-warnings "$file" 2>&1)" || status=$?
+    if [[ "$status" -ne "$want" ]]; then
+        printf 'FAIL %s: oxlint exit %s, expected %s. Output:\n%s\n' "$name" "$status" "$want" "$output"
+        failures=$((failures + 1))
+    fi
+}
+oxlint_case 1 "an as cast in TypeScript" a.ts 'export const wide = value as unknown;' as
+oxlint_case 1 "an angle bracket cast in TypeScript" a.ts 'export const wide = <unknown>value;' angle
+oxlint_case 0 "as const in TypeScript" a.ts 'export const names = [value] as const;' const
+oxlint_case 0 "satisfies in TypeScript" a.ts 'export const named = value satisfies string;' satisfies
+
+jsdoc="$scratch/jsdoc"
+mkdir -p "$jsdoc/scripts/lint"
+cp scripts/lint/check-comments.mjs "$jsdoc/scripts/lint/"
+printf '%s\n' 'const value = JSON.parse("1");' \
+    'export const wide = /** @type {number} */ (value);' \
+    'export const warned = /** WARNING: @type {number} */ (value);' \
+    'export const split = /** WARNING: @type' \
+    '{number} */ (value);' \
+    '/* WARNING: a tool fact */ export const text = "@type {";' >"$jsdoc/cast.mjs"
+git -C "$jsdoc" init -q
+git -C "$jsdoc" add -A
+jsdoc_status=0
+jsdoc_output="$(node "$jsdoc/scripts/lint/check-comments.mjs" 2>&1)" || jsdoc_status=$?
+for line in 2 3 4 5; do
+    if [[ "$jsdoc_status" -ne 1 || "$jsdoc_output" != *"cast.mjs:$line: "* ]]; then
+        printf 'FAIL a JSDoc cast on line %s: check-comments exit %s, expected 1 naming cast.mjs:%s. Output:\n%s\n' "$line" "$jsdoc_status" "$line" "$jsdoc_output"
+        failures=$((failures + 1))
+    fi
+done
+if [[ "$jsdoc_output" == *"cast.mjs:6: "* ]]; then
+    printf 'FAIL an @type string after a closed WARNING: comment: check-comments named cast.mjs:6. Output:\n%s\n' "$jsdoc_output"
+    failures=$((failures + 1))
+fi
+
 if [[ "$failures" -gt 0 ]]; then
     printf 'check-lint-casts: %s cases failed\n' "$failures" >&2
     exit 1

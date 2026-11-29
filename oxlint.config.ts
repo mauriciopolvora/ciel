@@ -11,7 +11,10 @@ export default defineConfig({
     "site/public/assets/lenis/**",
   ],
   options: { typeAware: true, reportUnusedDisableDirectives: "error" },
-  rules: { curly: "off" },
+  rules: {
+    curly: "off",
+    "typescript/consistent-type-assertions": ["error", { assertionStyle: "never" }],
+  },
   overrides: [
     { files: ["scripts/**"], rules: { "no-console": "off" } },
     {

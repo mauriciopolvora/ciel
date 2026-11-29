@@ -155,7 +155,7 @@ mutate() {
 swap() {
     local file="$work/$1"
     if ! perl -0777 -ne "exit((${2}) ? 0 : 3)" "$file"; then
-        printf '%s no longer applies to %s. Update it in scripts/mutants.sh.\n' "$id" "$1" >&2
+        printf '%s no longer applies to %s. Update its pattern in scripts/mutants.sh so it matches the code that it targets.\n' "$id" "$1" >&2
         return 1
     fi
     perl -0777 -i -pe "$2" "$file"
@@ -173,7 +173,7 @@ mkdir -p "$logs"
 rsync -a --exclude /.build --exclude /dist --exclude /.git "$root/" "$work/"
 
 if ! run_tests "$logs/baseline.log"; then
-    printf 'The unmutated suite fails. See %s.\n' "$logs/baseline.log" >&2
+    printf 'The unmutated suite fails, so no mutant ran. Make bash scripts/test.sh pass first. The log is %s.\n' "$logs/baseline.log" >&2
     exit 1
 fi
 
@@ -207,6 +207,6 @@ for index in "${!mutants[@]}"; do
 done
 
 if ((failures > 0)); then
-    printf '%d mutant(s) survived or failed to apply. Logs are in .build/mutants.\n' "$failures" >&2
+    printf '%d mutant(s) survived or failed to apply. For SURVIVED, add or fix a test that fails on that mistake. For FAILED TO APPLY, update its pattern in scripts/mutants.sh. Logs are in .build/mutants.\n' "$failures" >&2
     exit 1
 fi
