@@ -9,7 +9,7 @@ printf 'pinned\n' >"$scratch/source"
 good="$(shasum -a 256 "$scratch/source" | cut -d ' ' -f 1)"
 other="$(printf 'other\n' | shasum -a 256 | cut -d ' ' -f 1)"
 file_url() {
-    local path="$1" out="" c i
+    local LC_ALL=C path="$1" out="" c i
     for ((i = 0; i < ${#path}; i++)); do
         c="${path:i:1}"
         case "$c" in
@@ -61,6 +61,9 @@ content "a file name with a backslash" "$scratch/g/back\\slash" pinned
 mkdir -p "$scratch/h/bin"
 printf '#!/bin/bash\nmkdir -p "$CHECK_FETCH_RACE"\nexec %q "$@"\n' "$(command -v curl)" >"$scratch/h/bin/curl"
 chmod +x "$scratch/h/bin/curl"
+cp "$scratch/source" "$scratch/café source"
+expect 0 "a url with a space and a UTF-8 name" "" "$(file_url "$scratch/café source")" "$good" "$scratch/i/file"
+content "a url with a space and a UTF-8 name" "$scratch/i/file" pinned
 CHECK_FETCH_RACE="$scratch/h/file" PATH="$scratch/h/bin:$PATH" expect 1 "a folder made during the download" "could not move the download" "$url" "$good" "$scratch/h/file"
 
 if [[ "$failures" -gt 0 ]]; then
