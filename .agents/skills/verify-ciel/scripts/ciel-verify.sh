@@ -421,8 +421,13 @@ journey_window_commands() {
         run_window_command "$query" "$title" "$name" "$screen" "^layout $layout\$"
         step "window-commands: $title puts the Finder window in the $layout layout of screen $screen"
     done
+    local size
+    size="$(window_frame Finder "$name" "$screen" | sed -n 's/^window [^ ]* [^ ]* //p')" ||
+        fail "window-commands: cannot read the frame of the Finder window $name."
     run_window_command center Center "$name" "$screen" '^centered yes$'
-    step "window-commands: Center moves the Finder window to the middle of screen $screen"
+    frame="$(window_frame Finder "$name" "$screen")" || fail "window-commands: cannot read the frame of the Finder window $name."
+    grep -qx "window [^ ]* [^ ]* $size" <<<"$frame" || fail "window-commands: Center changed the Finder window size from $size: $frame"
+    step "window-commands: Center moves the Finder window to the middle of screen $screen and keeps its $size size"
 }
 
 run_window_command() {

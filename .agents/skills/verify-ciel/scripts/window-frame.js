@@ -1,5 +1,6 @@
 ObjC.import("AppKit");
 const near = (a, b) => Math.abs(a - b) <= 3;
+const edge = (origin, length, unit) => Math.round(origin + unit * length);
 function run(argv) {
     const [appName, windowName, expected] = argv;
     const windows = Application("System Events").processes.byName(appName).windows.whose({ name: windowName });
@@ -49,12 +50,17 @@ function run(argv) {
         "bottom-left": [0, 0.5, 0.5, 0.5],
         "bottom-right": [0.5, 0.5, 0.5, 0.5],
     };
-    const fits = ([unitX, unitY, unitWidth, unitHeight]) =>
-        best === compare &&
-        near(x, visible.x + unitX * visible.width) &&
-        near(y, visible.y + unitY * visible.height) &&
-        near(width, unitWidth * visible.width) &&
-        near(height, unitHeight * visible.height);
+    const fits = ([unitX, unitY, unitWidth, unitHeight]) => {
+        const left = edge(visible.x, visible.width, unitX);
+        const top = edge(visible.y, visible.height, unitY);
+        return (
+            best === compare &&
+            near(x, left) &&
+            near(y, top) &&
+            near(width, edge(visible.x, visible.width, unitX + unitWidth) - left) &&
+            near(height, edge(visible.y, visible.height, unitY + unitHeight) - top)
+        );
+    };
     const layout = Object.keys(layouts).find((name) => fits(layouts[name])) ?? "none";
     const centered =
         best === compare &&
