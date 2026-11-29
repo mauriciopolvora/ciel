@@ -32,6 +32,7 @@ expect 1 "an em dash in a script" "scripts/x.sh:1:echo $dash" 'mkdir -p scripts 
 expect 0 "an em dash in an untracked file" "" 'printf "a %s b\n" "$dash" >notes.txt'
 expect 1 "a doc not on the list" "docs/new.md is not on the docs list" 'printf "# New\n" >docs/new.md && git add docs/new.md'
 expect 1 "a doc over its cap" "docs/artwork.md has" 'for i in $(seq 20); do echo line; done >>docs/artwork.md'
+expect 1 "a cap far over its doc" "README.md has 100 lines, 25 under its cap" 'head -n 100 README.md >short && mv short README.md'
 expect 1 "a listed doc git does not track" "docs/artwork.md is on the docs list" 'rm docs/artwork.md'
 expect 1 "AGENTS.md over 4096 bytes" "byte cap" 'head -c 4097 /dev/zero | tr "\0" a >>AGENTS.md'
 expect 1 "a CLAUDE.md file" "CLAUDE.md must be a symlink" 'rm CLAUDE.md && cp AGENTS.md CLAUDE.md'

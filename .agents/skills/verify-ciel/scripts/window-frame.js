@@ -34,17 +34,37 @@ function run(argv) {
     const compare = expected === undefined ? best : Number(expected);
     if (!(compare >= 0 && compare < screens.length)) throw new Error("no screen with index " + expected);
     const visible = screens[compare].visible;
-    const fills = (share) =>
+    const layouts = {
+        "left-half": [0, 0, 0.5, 1],
+        "right-half": [0.5, 0, 0.5, 1],
+        "first-three-fourths": [0, 0, 0.75, 1],
+        "last-three-fourths": [0.25, 0, 0.75, 1],
+        "center-three-fourths": [0.125, 0, 0.75, 1],
+        maximized: [0, 0, 1, 1],
+        "almost-maximized": [0.05, 0.05, 0.9, 0.9],
+        "top-half": [0, 0, 1, 0.5],
+        "bottom-half": [0, 0.5, 1, 0.5],
+        "top-left": [0, 0, 0.5, 0.5],
+        "top-right": [0.5, 0, 0.5, 0.5],
+        "bottom-left": [0, 0.5, 0.5, 0.5],
+        "bottom-right": [0.5, 0.5, 0.5, 0.5],
+    };
+    const fits = ([unitX, unitY, unitWidth, unitHeight]) =>
         best === compare &&
-        near(x, visible.x) &&
-        near(y, visible.y) &&
-        near(width, visible.width * share) &&
-        near(height, visible.height);
+        near(x, visible.x + unitX * visible.width) &&
+        near(y, visible.y + unitY * visible.height) &&
+        near(width, unitWidth * visible.width) &&
+        near(height, unitHeight * visible.height);
+    const layout = Object.keys(layouts).find((name) => fits(layouts[name])) ?? "none";
+    const centered =
+        best === compare &&
+        near(x + width / 2, visible.x + visible.width / 2) &&
+        near(y + height / 2, visible.y + visible.height / 2);
     return [
         "window " + [x, y, width, height].join(" "),
         "screen " + best,
         "visible " + [visible.x, visible.y, visible.width, visible.height].join(" "),
-        "left-half " + (fills(0.5) ? "yes" : "no"),
-        "maximized " + (fills(1) ? "yes" : "no"),
+        "layout " + layout,
+        "centered " + (centered ? "yes" : "no"),
     ].join("\n");
 }

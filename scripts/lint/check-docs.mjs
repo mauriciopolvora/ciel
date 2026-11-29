@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 process.chdir(fileURLToPath(new URL("../..", import.meta.url)));
 
 const cap = 4096;
+const slack = 10;
 const docLineCaps = {
   ".agents/skills/verify-ciel/SKILL.md": 85,
   ".agents/skills/verify-ciel/features/README.md": 40,
@@ -19,7 +20,7 @@ const docLineCaps = {
   "CONTRIBUTING.md": 30,
   "README.md": 125,
   "docs/artwork.md": 10,
-  "docs/design-system.md": 105,
+  "docs/design-system.md": 15,
   "docs/releasing.md": 125,
   "docs/rules.md": 60,
 };
@@ -70,6 +71,9 @@ for (const path of docs) {
   } else if (count > docLineCaps[path]) {
     problems.push(
       `${path} has ${count} lines, over its cap of ${docLineCaps[path]} in scripts/lint/check-docs.mjs. Cut it, or move the part only some readers need behind a pointer.`,
+    );  } else if (docLineCaps[path] > count + slack) {
+    problems.push(
+      `${path} has ${count} lines, ${docLineCaps[path] - count} under its cap of ${docLineCaps[path]} in scripts/lint/check-docs.mjs. Lower the cap to ${count + slack} or less, so the doc cannot grow back.`,
     );
   }
 }
