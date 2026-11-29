@@ -9,15 +9,8 @@ printf 'pinned\n' >"$scratch/source"
 good="$(shasum -a 256 "$scratch/source" | cut -d ' ' -f 1)"
 other="$(printf 'other\n' | shasum -a 256 | cut -d ' ' -f 1)"
 file_url() {
-    local LC_ALL=C path="$1" out="" c i
-    for ((i = 0; i < ${#path}; i++)); do
-        c="${path:i:1}"
-        case "$c" in
-            [A-Za-z0-9/._~-]) out+="$c" ;;
-            *) out+="$(printf '%%%02X' "'$c")" ;;
-        esac
-    done
-    printf 'file://%s' "$out"
+    printf 'file://'
+    printf '%s' "$1" | od -An -v -tx1 | tr -s ' \n' '\n\n' | awk 'NF { printf "%s", ($1 == "2f" ? "/" : "%" $1) }'
 }
 url="$(file_url "$scratch/source")"
 missing="$(file_url "$scratch/missing")"
