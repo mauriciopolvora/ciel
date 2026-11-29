@@ -145,9 +145,9 @@ mutate() {
         M36) swap Sources/CielCore/ApplicationScanner.swift 's/\{ !isBackgroundOnly \|\| isMenuBarApp \}/{ !isBackgroundOnly \&\& !isMenuBarApp }/' ;;
         M37)
             swap Sources/Ciel/Windows/WindowOperationEngine.swift \
-                's/return try app\.windows\(timeout: budget\.timeout\(\)\)\.first \{ try isUsable\(\$0, budget: budget\) \}/return nil/'
+                's/for window in try app\.windows\(timeout: budget\.timeout\(\)\) \{/for window in [any WindowAccess]() {/'
             ;;
-        M38) swap Sources/Ciel/Windows/WindowOperationEngine.swift 's/guard \(try\? budget\.pause\(Self\.lookupRetryInterval\)\) != nil else \{ return nil \}/return nil/' ;;
+        M38) swap Sources/Ciel/Windows/WindowOperationEngine.swift 's/try budget\.pause\(Self\.lookupRetryInterval\)/throw WindowError.timedOut/' ;;
         M39) swap Sources/Ciel/Windows/WindowOperationEngine.swift 's/\n\s+guard try !window\.isMinimized\(timeout: budget\.timeout\(\)\) else \{ return false \}//' ;;
     esac
 }

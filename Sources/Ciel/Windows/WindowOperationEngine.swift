@@ -62,16 +62,17 @@ final class WindowOperationEngine {
         captures.append(
             Capture(
                 selectionID: selection.id, pid: pid,
-                window: pid.flatMap { frontWindow(pid: $0) }))
+                window: pid.flatMap { try? frontWindow(pid: $0) }))
         return selection
     }
 
     func releaseCapture(_ id: UUID) { captures.removeAll { $0.selectionID == id } }
 
     func leaveFullScreen(_ action: WindowAction, selection: WindowSelection) throws -> FullScreenCheck {
+        let window = try window(for: selection)
         let start = clock.now
         let budget = Budget(clock: clock, duration: Self.budget(for: action), from: start)
-        let left = try leaveFullScreen(window(for: selection), check: budget)
+        let left = try leaveFullScreen(window, check: budget)
         return FullScreenCheck(leftFullScreen: left, budgetStart: left ? clock.now : start)
     }
 
@@ -147,21 +148,21 @@ final class WindowOperationEngine {
             throw WindowError.noWindow
         }
         if captures[captureIndex].window == nil, let pid = captures[captureIndex].pid {
-            captures[captureIndex].window = frontWindow(pid: pid)
+            captures[captureIndex].window = try frontWindow(pid: pid)
         }
         guard let window = captures[captureIndex].window else { throw WindowError.noWindow }
         return window
     }
 
-    private func frontWindow(pid: pid_t) -> (any WindowAccess)? {
+    private func frontWindow(pid: pid_t) throws -> (any WindowAccess)? {
         let app = accessibility.application(pid: pid)
         let budget = Budget(clock: clock, duration: Self.lookupBudget)
         while true {
             do {
                 return try Self.front(in: app, budget: budget)
             } catch let error as WindowError where error.isTemporaryMessagingFailure {
-                guard (try? budget.pause(Self.lookupRetryInterval)) != nil else { return nil }
-            } catch {
+                try budget.pause(Self.lookupRetryInterval)
+            } catch WindowError.noWindow, WindowError.rejected(_) {
                 return nil
             }
         }
@@ -169,18 +170,27 @@ final class WindowOperationEngine {
 
     private static func front(in app: any ApplicationWindows, budget: Budget) throws -> (any WindowAccess)? {
         if let focused = try app.focusedWindow(timeout: budget.timeout()) { return focused }
-        if let main = try app.mainWindow(timeout: budget.timeout()), try isUsable(main, budget: budget) {
-            return main
+        var busy: WindowError?
+        let main = try app.mainWindow(timeout: budget.timeout())
+        if let main, try isUsable(main, budget: budget, busy: &busy) { return main }
+        for window in try app.windows(timeout: budget.timeout()) {
+            if try isUsable(window, budget: budget, busy: &busy) { return window }
         }
-        return try app.windows(timeout: budget.timeout()).first { try isUsable($0, budget: budget) }
+        if let busy { throw busy }
+        return nil
     }
 
-    private static func isUsable(_ window: any WindowAccess, budget: Budget) throws -> Bool {
+    private static func isUsable(
+        _ window: any WindowAccess, budget: Budget, busy: inout WindowError?
+    ) throws -> Bool {
         do {
             guard try !window.isMinimized(timeout: budget.timeout()) else { return false }
             _ = try window.frame(timeout: budget.timeout())
             return true
-        } catch WindowError.noWindow {
+        } catch let error as WindowError where error.isTemporaryMessagingFailure {
+            busy = error
+            return false
+        } catch WindowError.noWindow, WindowError.rejected(_) {
             return false
         }
     }

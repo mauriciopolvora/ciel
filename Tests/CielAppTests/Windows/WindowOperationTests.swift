@@ -514,7 +514,7 @@ struct WindowOperationTests {
         #expect(window.currentFrame == WindowAction.leftHalf.frame(in: screen, current: original))
     }
 
-    @Test("An app that stays busy for the whole lookup budget gives no window")
+    @Test("An app that stays busy through each 1 s lookup gives a timeout, not the no-window message")
     func stuckApplication() {
         let window = FakeWindow(frame: original)
         let lookup = windowLookup { accessibility, clock in
@@ -525,12 +525,56 @@ struct WindowOperationTests {
                 throw WindowError.rejected(AXError.cannotComplete.rawValue)
             }
         }
-        #expect(lookup.clock.now < 1.01)
-        #expect(throws: WindowError.noWindow) {
+        #expect(lookup.clock.now > 0.99 && lookup.clock.now < 1.01)
+        #expect(throws: WindowError.timedOut) {
             try lookup.engine.perform(.leftHalf, selection: lookup.selection, displays: displays)
         }
-        #expect(lookup.clock.now < 2.01)
+        #expect(lookup.clock.now > 1.99 && lookup.clock.now < 2.01)
         #expect(window.writes.isEmpty)
+    }
+
+    @Test("A window that the command's own lookup finds late still gets the full layout budget")
+    func lateLookupKeepsLayoutBudget() throws {
+        let window = FakeWindow(frame: original)
+        let lookup = windowLookup { accessibility, clock in
+            accessibility.window = window
+            accessibility.readHandler = { timeout in
+                guard clock.now >= 1.6 else {
+                    clock.now += timeout
+                    throw WindowError.rejected(AXError.cannotComplete.rawValue)
+                }
+            }
+        }
+        let check = try lookup.engine.leaveFullScreen(.leftHalf, selection: lookup.selection)
+        #expect(check.budgetStart >= 1.6)
+        let outcome = try lookup.engine.perform(
+            .leftHalf, selection: lookup.selection, displays: displays, budgetStart: check.budgetStart)
+        #expect(outcome == .applied)
+        #expect(window.currentFrame == WindowAction.leftHalf.frame(in: screen, current: original))
+    }
+
+    @Test("A window that cannot be read does not hide a usable window behind it")
+    func unreadableWindowInList() throws {
+        let busy = FakeWindow(frame: original)
+        busy.readHandler = { throw WindowError.rejected(AXError.cannotComplete.rawValue) }
+        let refused = FakeWindow(frame: original)
+        refused.readHandler = { throw WindowError.rejected(AXError.failure.rawValue) }
+        let movable = FakeWindow(frame: original)
+        let lookup = windowLookup { accessibility, _ in accessibility.listed = [busy, refused, movable] }
+        _ = try lookup.engine.perform(.leftHalf, selection: lookup.selection, displays: displays)
+        #expect(movable.currentFrame == WindowAction.leftHalf.frame(in: screen, current: original))
+        #expect(busy.writes.isEmpty)
+        #expect(refused.writes.isEmpty)
+    }
+
+    @Test("A permission error in the window lookup keeps the permission message")
+    func lookupPermission() {
+        let lookup = windowLookup { accessibility, _ in
+            accessibility.readHandler = { _ in throw WindowError.permission }
+        }
+        #expect(throws: WindowError.permission) {
+            try lookup.engine.perform(.leftHalf, selection: lookup.selection, displays: displays)
+        }
     }
 
     @Test("An app with only minimized or closed windows, or none, gives no window")
