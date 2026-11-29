@@ -43,7 +43,7 @@ partial)
     exit 0
     ;;
 esac
-if git log -p $opts | grep -q FAKE-SECRET-MARKER; then
+if git log -p $opts | grep FAKE-SECRET-MARKER >/dev/null; then
     echo "5:00PM WRN leaks found: 1"
     exit 1
 fi
