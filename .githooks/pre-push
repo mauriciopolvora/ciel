@@ -2,11 +2,18 @@
 set -euo pipefail
 set -f
 cd "$(git rev-parse --show-toplevel)"
+# WARNING: a push sends the real commits, not the replace refs, so the hook reads the history without them too.
+export GIT_NO_REPLACE_OBJECTS=1
 
 remote=$1
+url=$2
 updates=()
 while read -r local_ref local_sha remote_ref remote_sha; do
   [[ $local_sha =~ ^0+$ ]] && continue
+  if ! git cat-file -e "$local_sha^{commit}" 2>/dev/null; then
+    echo "pre-push: $local_ref is not a commit or a tag of a commit, so gitleaks cannot scan it. Push a commit or a tag of a commit." >&2
+    exit 1
+  fi
   updates+=("$local_ref $local_sha $remote_ref $remote_sha")
 done
 [ ${#updates[@]} -gt 0 ] || exit 0
@@ -15,6 +22,31 @@ if ! command -v gitleaks >/dev/null; then
   echo "pre-push: gitleaks is not installed. Install it (https://github.com/gitleaks/gitleaks#installing), then push again." >&2
   exit 1
 fi
+
+# WARNING: a tracking ref can hold commits that the remote no longer has, when the remote deleted or rewrote the branch, so the range skips only the commits of the branches and tags that the remote has now. git ls-remote can read a different repo than the push when an insteadOf rule rewrites the URL, or when the URL is also the name of a remote. Then, and when git ls-remote fails (a URL that takes pushes and refuses fetches), only the old shas that git gives this hook count, and with none of them here, gitleaks scans all history.
+read_known() {
+  known=()
+  for update in "${updates[@]}"; do
+    read -r _ _ _ remote_sha <<<"$update"
+    if ! [[ $remote_sha =~ ^0+$ ]] && git cat-file -e "$remote_sha^{commit}" 2>/dev/null; then
+      known+=("$remote_sha")
+    fi
+  done
+  if [ "$(git ls-remote --get-url "$url")" = "$url" ]; then
+    if live=$(git ls-remote -- "$url" 'refs/heads/*' 'refs/tags/*' </dev/null 2>/dev/null); then
+      while read -r sha _; do
+        if [ -n "$sha" ] && git cat-file -e "$sha^{commit}" 2>/dev/null; then
+          known+=("$sha")
+        fi
+      done <<<"$live"
+    else
+      echo "pre-push: git ls-remote on the push URL failed, so gitleaks also scans the commits of the other branches and tags of the remote." >&2
+    fi
+  fi
+}
+not_known() {
+  for sha in ${known[@]+"${known[@]}"}; do echo "^$sha"; done
+}
 
 checkout=
 remove_checkout() {
@@ -31,34 +63,55 @@ clean=0
 if [ -z "$(git status --porcelain --untracked-files=normal --ignore-submodules=none)" ] && ! git ls-files -v | grep '^[a-zS]' >/dev/null; then
   clean=1
 fi
-checked=$'\n'
-for update in "${updates[@]}"; do
-  read -r _ local_sha remote_ref remote_sha <<<"$update"
-  tip=$(git rev-parse "$local_sha^{commit}")
+open_tree() {
   tree=$PWD
-  if [ "$tip" != "$head" ] || [ "$clean" != 1 ]; then
-    echo "pre-push: $tip is not a clean checkout of HEAD, so its own check scripts run in a detached checkout of it." >&2
+  if [ "$1" != "$head" ] || [ "$clean" != 1 ]; then
     parent=$(git rev-parse --path-format=absolute --git-path ciel-pre-push)
     mkdir -p "$parent"
     checkout=$(mktemp -d "$parent/XXXXXX")
-    git worktree add -q --detach "$checkout/tree" "$tip"
+    git worktree add -q --detach "$checkout/tree" "$1"
     tree=$checkout/tree
   fi
-  if [[ $remote_ref != refs/tags/* ]] && ! [ -f "$tree/scripts/check-fast.sh" ]; then
-    echo "pre-push: $tip has no scripts/check-fast.sh. Rebase it on origin/main, then push again." >&2
-    exit 1
-  fi
+}
+
+read_known
+checked=$'\n'
+ran=1
+while [ "$ran" = 1 ]; do
+  ran=0
+  for update in "${updates[@]}"; do
+    read -r _ local_sha remote_ref _ <<<"$update"
+    tip=$(git rev-parse "$local_sha^{commit}")
+    [[ $checked != *$'\n'$tip$'\n'* ]] || continue
+    if [[ $remote_ref = refs/tags/* ]]; then
+      new=$(not_known | git rev-list -n 1 "$tip" --stdin)
+      [ -n "$new" ] || continue
+    fi
+    checked+=$tip$'\n'
+    ran=1
+    open_tree "$tip"
+    [ "$tree" = "$PWD" ] || echo "pre-push: $tip is not a clean checkout of HEAD, so its own check scripts run in a detached checkout of it." >&2
+    if ! [ -f "$tree/scripts/check-fast.sh" ]; then
+      echo "pre-push: $tip has no scripts/check-fast.sh. Rebase it on origin/main, then push again." >&2
+      exit 1
+    fi
+    (
+      cd "$tree"
+      # WARNING: git runs this hook with GIT_DIR and other repo-local git variables set, which would point git in the detached checkout and in the fixture repos of a check at this repo.
+      env $(git rev-parse --local-env-vars | sed 's/^/-u /') bash scripts/check-fast.sh --no-comment-lint </dev/null
+    )
+    remove_checkout
+  done
+  # WARNING: the remote can change while check-fast runs, so the scan reads its refs again, and a tag that now has new commits gets its checks too.
+  [ "$ran" = 0 ] || read_known
+done
+
+for update in "${updates[@]}"; do
+  read -r _ local_sha _ _ <<<"$update"
+  tip=$(git rev-parse "$local_sha^{commit}")
+  open_tree "$tip"
   helpers=$tree
   [ -f "$tree/scripts/lint/lint-comments.sh" ] && [ -f "$tree/scripts/lint/check-commits.sh" ] || helpers=$PWD
-  if [[ $remote_ref != refs/tags/* && $checked != *$'\n'$tip$'\n'* ]]; then
-    checked+=$tip$'\n'
-    (
-      # WARNING: a hook can export GIT_DIR and GIT_INDEX_FILE, which would point git in the detached checkout at this one.
-      unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR GIT_PREFIX
-      cd "$tree"
-      bash scripts/check-fast.sh --no-comment-lint </dev/null
-    )
-  fi
 
   main="refs/remotes/$remote/main"
   git rev-parse -q --verify "$main" >/dev/null || main=refs/remotes/origin/main
@@ -67,19 +120,37 @@ for update in "${updates[@]}"; do
     exit 1
   }
   CIEL_COMMENT_BASE=$base bash "$helpers/scripts/lint/lint-comments.sh" --commit "$local_sha" </dev/null
-  if ! [[ $remote_sha =~ ^0+$ ]] && git cat-file -e "$remote_sha^{commit}" 2>/dev/null; then
-    range="$remote_sha..$local_sha"
-  elif ! git remote | grep -qxF -- "$remote"; then
-    # WARNING: a push to a URL has no tracking refs that say what the remote has, so scan all history.
-    range=$local_sha
-  else
-    # WARNING: --remotes=$remote also matches the refs of a remote named $remote/<name>. The exclude drops them, and it also drops branch names with a slash, so gitleaks scans those commits again.
-    range="$local_sha --not --exclude=$remote/*/* --remotes=$remote"
+
+  # WARNING: a remote with many refs gives more shas than one argument can hold, so the range skips only the boundary commits, the known commits next to the new ones. With more than 1000 of them, the range skips none, so gitleaks scans all the history of the push.
+  walk=$(not_known | git rev-list --boundary "$local_sha" --stdin)
+  if [ -z "$walk" ]; then
+    remove_checkout
+    continue
   fi
-  # WARNING: gitleaks exits 0 on a range git cannot read, so check the range first. -m scans the changes in merge commits.
-  git rev-list $range >/dev/null
+  range=("$local_sha" --not)
+  while read -r sha; do
+    range+=("$sha")
+  done < <(sed -n 's/^-//p' <<<"$walk")
+  if [ ${#range[@]} -gt 1002 ]; then
+    range=("$local_sha")
+  fi
+  # WARNING: gitleaks exits 0 on a range git cannot read, so check the range first.
+  git rev-list "${range[@]}" >/dev/null
   # WARNING: a remote can already hold commits with trailers from before this hook, so skip commits that any remote has. In rev-list, the second --not cancels the first.
-  bash "$helpers/scripts/lint/check-commits.sh" --not --remotes --not $range
-  gitleaks git --no-banner --redact --log-opts="$range -m" .
+  bash "$helpers/scripts/lint/check-commits.sh" --not --remotes --not "${range[@]}" </dev/null
+  # WARNING: gitleaks reads the output of git log, and a git config can change it (color.ui, log.showRoot, log.abbrevCommit, diff.noprefix, a textconv), so the options fix the format. When its git log fails or writes to stderr (a missing diff.orderFile, or GIT_TRACE), gitleaks logs an error, stops the scan and exits 0, so a push with an error line or a partial scan stops. --platform=none stops an error on a remote URL that gitleaks cannot read for links. -m scans the changes in merge commits. --text shows the changes of a file that a .gitattributes in the repo marks as binary or -diff.
+  opts="--text --no-color --no-ext-diff --no-textconv --root --format=medium --no-abbrev-commit --no-decorate --no-show-signature --date=default --src-prefix=a/ --dst-prefix=b/ -m"
+  # WARNING: log.diffMerges can hide the changes of a merge, and core.attributesFile or core.bigFileThreshold can mark a text file as binary, which gitleaks skips, so these settings get the git defaults. git -c writes GIT_CONFIG_PARAMETERS, every git version reads it, and its last entry wins over all other config, so the defaults go at its end and the settings of the user stay.
+  defaults="'log.diffMerges=separate' 'core.attributesFile=/dev/null' 'core.bigFileThreshold=512m'"
+  scan=$(GIT_CONFIG_PARAMETERS="${GIT_CONFIG_PARAMETERS:+$GIT_CONFIG_PARAMETERS }$defaults" gitleaks git --no-banner --redact --platform=none --log-opts="${range[*]} $opts" . 2>&1) || {
+    echo "$scan" >&2
+    exit 1
+  }
+  echo "$scan" >&2
+  plain=$(sed "s/"$'\e'"\[[0-9;]*m//g" <<<"$scan")
+  if grep -Eq '^[^ ]* (ERR|FTL) |partial scan' <<<"$plain" || ! grep -q 'no leaks found' <<<"$plain"; then
+    echo "pre-push: gitleaks did not scan all of the pushed commits. Fix the git error above, then push again." >&2
+    exit 1
+  fi
   remove_checkout
 done
