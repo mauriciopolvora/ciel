@@ -22,4 +22,7 @@ if [[ "$got" != "$want" ]]; then
     printf 'fetch.sh: %s has sha256 %s, not the pinned %s. When you change its version or url, pin the sha256 that the project publishes for the new file. When you changed neither, the file changed upstream: find out why before you pin a new sha256.\n' "$url" "$got" "$want" >&2
     exit 1
 fi
-mv "$part" "$file"
+if [[ -d "$file" ]] || ! mv -f "$part" "$file" || [[ ! -f "$file" || "$(sum "$file")" != "$want" ]]; then
+    printf 'fetch.sh: could not move the download to %s. Make sure that no folder or other process uses that path.\n' "$file" >&2
+    exit 1
+fi

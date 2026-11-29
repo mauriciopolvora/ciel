@@ -49,7 +49,7 @@ if [[ -n "${CIEL_SPEECH_MODEL:-}" ]]; then
         if grep -q '^PASS speech model loaded and ran one transcription$' <<<"$speech_output"; then
             printf 'Quitting with the speech model loaded exited %d instead of 0. applicationShouldTerminate must wait for TranscribeCppTranscriber.close() before the app exits.\n' "$speech_status" >&2
         else
-            printf 'The speech quit test exited %d before it loaded the model and ran a transcription. Set CIEL_SPEECH_MODEL to the pinned model file, and read the output above for the step that failed.\n' "$speech_status" >&2
+            printf 'The speech quit test exited %d, and its output has no PASS line for the transcription. Read the output above. When it stopped before the transcription, set CIEL_SPEECH_MODEL to the pinned model file. When it crashed on quit, applicationShouldTerminate must wait for TranscribeCppTranscriber.close() before the app exits.\n' "$speech_status" >&2
         fi
         exit 1
     fi
