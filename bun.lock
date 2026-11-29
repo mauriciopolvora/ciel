@@ -12,6 +12,7 @@
         "oxlint": "^1.95.0",
         "oxlint-tsgolint": "^7.0.2008",
         "tsrs": "7.1.0-beta.tsrs5",
+        "yaml": "^2.9.1",
       },
     },
   },

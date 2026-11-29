@@ -54,9 +54,10 @@ function shellLexer() {
         } else if (line.startsWith("$(", i)) {
           stack.push({ t: "code", depth: 0, sub: true });
           i++;
-        } else if (c === "{") {
-          top.depth++;
-        } else if (c === "}" && top.depth-- === 0) {
+        } else if (line.startsWith("${", i)) {
+          stack.push({ t: "param" });
+          i++;
+        } else if (c === "}") {
           stack.pop();
         }
       } else if (top.end && c === top.end) {
@@ -81,7 +82,7 @@ function shellLexer() {
         stack.push({ t: "code", depth: 0, sub: true });
         i++;
       } else if (line.startsWith("${", i)) {
-        stack.push({ t: "param", depth: 0 });
+        stack.push({ t: "param" });
         i++;
       } else if (c === "(") {
         top.depth++;

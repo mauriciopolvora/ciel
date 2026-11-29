@@ -41,6 +41,9 @@ step check-lint-root bash scripts/lint/check-lint-root.sh
 step check-dotfolders node scripts/lint/check-dotfolders.mjs
 step check-lint-dotfolders bash scripts/lint/check-lint-dotfolders.sh
 step check-lint-commits bash scripts/lint/check-lint-commits.sh
+step check-workflows node scripts/lint/check-workflows.mjs
+step check-dependabot node scripts/lint/check-dependabot.mjs
+step check-lint-workflows bash scripts/lint/check-lint-workflows.sh
 step check-cleanup-branches bash scripts/check-cleanup-branches.sh
 step check-dmg bash scripts/release/check-dmg.sh
 step check-lint-audit bash scripts/lint/check-lint-audit.sh
