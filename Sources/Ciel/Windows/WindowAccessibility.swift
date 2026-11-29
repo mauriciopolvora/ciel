@@ -188,7 +188,8 @@ private final class SystemWindowAccess: WindowAccess {
 
 private func element(_ value: CFTypeRef?) -> AXUIElement? {
     guard let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
-    return value as! AXUIElement
+    let found = value as! AXUIElement
+    return found
 }
 
 private func value(_ element: AXUIElement, _ name: String, timeout: TimeInterval) throws -> CFTypeRef? {
