@@ -43,7 +43,7 @@ expect 0 "the current dependabot file" check-dependabot.mjs "" ":"
 expect 1 "no github-actions entry" check-dependabot.mjs "has no github-actions entry" \
     "sed -i.bak 's/package-ecosystem: github-actions/package-ecosystem: npm/' .github/dependabot.yml && rm .github/dependabot.yml.bak"
 expect 1 "a short cooldown" check-dependabot.mjs "cooldown.default-days: 1" \
-    "sed -i.bak '0,/default-days: 7/ s//default-days: 1/' .github/dependabot.yml && rm .github/dependabot.yml.bak"
+    "perl -0pi -e 's/default-days: 7/default-days: 1/' .github/dependabot.yml"
 expect 1 "no dependabot file" check-dependabot.mjs "is missing" "rm .github/dependabot.yml"
 
 if [[ "$failures" -gt 0 ]]; then
