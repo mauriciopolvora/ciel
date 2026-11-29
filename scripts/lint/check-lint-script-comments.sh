@@ -45,6 +45,9 @@ expect 0 "a shellcheck directive" scripts/a.sh "$hash shellcheck disable=SC2086"
 expect 0 "a hash in quotes" scripts/a.sh $'echo "'"$hash"$' not a comment" \'a '"$hash"$' b\''
 expect 0 "a hash in a heredoc" scripts/a.sh $'cat <<EOF\n'"$hash"$' text\nEOF'
 expect 0 "hash parameter forms" scripts/a.sh 'echo $# ${#items[@]} ${name#prefix} ${name##*/}'
+expect 1 "a comment after a bare brace in a parameter" scripts/a.sh 'echo ${x:-{a} '"$hash note"
+expect 1 "a comment after a nested parameter" scripts/a.sh 'echo ${x:-${y}} '"$hash note"
+expect 0 "a hash inside a nested parameter" scripts/a.sh 'echo ${x:-${y} '"$hash"' literal}'
 expect 0 "a hash inside a word" scripts/a.sh 'curl https://example.test/a#b'
 expect 1 "a YAML comment" .github/workflows/x.yml $'name: x\n'"$hash"$' note\non: push'
 expect 1 "a shell comment in a YAML run block" .github/workflows/x.yml $'jobs:\n  a:\n    steps:\n      - run: |\n          '"$hash"$' note\n          echo hi'

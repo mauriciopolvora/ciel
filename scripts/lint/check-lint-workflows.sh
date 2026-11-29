@@ -1,0 +1,53 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+
+# WARNING: a hook sets GIT_DIR and other git variables, which would point the scratch repo at the real one.
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR
+mkdir -p .build
+scratch="$(mktemp -d "$PWD/.build/check-lint-workflows.XXXXXX")"
+trap 'rm -rf "$scratch"' EXIT
+failures=0
+case_number=0
+
+expect() {
+    local want="$1" name="$2" script="$3" text="$4" root output status=0
+    case_number=$((case_number + 1))
+    root="$scratch/$case_number"
+    mkdir -p "$root/scripts/lint"
+    cp scripts/lint/check-workflows.mjs scripts/lint/check-dependabot.mjs scripts/lint/gate-forms.mjs scripts/lint/yaml.mjs "$root/scripts/lint/"
+    cp -R .github "$root/.github"
+    ln -s "$PWD/node_modules" "$root/node_modules"
+    (cd "$root" && eval "$5") ||
+        { printf 'check-lint-workflows: %s: the command that breaks the copy failed.\n' "$name" >&2; exit 1; }
+    git -C "$root" init -q
+    git -C "$root" add .github
+    output="$(node "$root/scripts/lint/$script" 2>&1)" || status=$?
+    if [[ "$status" -ne "$want" || "$output" != *"$text"* ]]; then
+        printf 'FAIL %s: exit %s, expected %s with "%s". Output:\n%s\n' "$name" "$status" "$want" "$text" "$output"
+        failures=$((failures + 1))
+    fi
+}
+
+checks=.github/workflows/checks.yml
+expect 0 "the current workflows" check-workflows.mjs "" ":"
+expect 1 "a gate that misses a job" check-workflows.mjs "job gate does not need check" \
+    "sed -i.bak 's/needs: \\[check, mutants-1,/needs: [mutants-1,/' $checks && rm $checks.bak && grep -q 'needs: \\[mutants-1,' $checks"
+expect 1 "no gate job" check-workflows.mjs "no job writes the check gate" \
+    "sed -i.bak 's/^  gate:/  summary:/' $checks && rm $checks.bak"
+expect 1 "a step on sh" check-workflows.mjs "has the shell sh" \
+    "printf 'on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - shell: sh\n        run: echo hi\n' >.github/workflows/sh.yml"
+expect 1 "a close and another event in one workflow" check-workflows.mjs "runs on a pull_request close and on other events" \
+    "printf 'on:\n  pull_request:\n    types: [opened, closed]\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - shell: bash\n        run: echo hi\n' >.github/workflows/close.yml"
+expect 0 "the current dependabot file" check-dependabot.mjs "" ":"
+expect 1 "no github-actions entry" check-dependabot.mjs "has no github-actions entry" \
+    "sed -i.bak 's/package-ecosystem: github-actions/package-ecosystem: npm/' .github/dependabot.yml && rm .github/dependabot.yml.bak"
+expect 1 "a short cooldown" check-dependabot.mjs "cooldown.default-days: 1" \
+    "perl -0pi -e 's/default-days: 7/default-days: 1/' .github/dependabot.yml"
+expect 1 "no dependabot file" check-dependabot.mjs "is missing" "rm .github/dependabot.yml"
+
+if [[ "$failures" -gt 0 ]]; then
+    printf 'check-lint-workflows: %s cases failed\n' "$failures" >&2
+    exit 1
+fi
+echo "check-lint-workflows: ok ($case_number cases)"
