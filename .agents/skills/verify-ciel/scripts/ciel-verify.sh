@@ -390,7 +390,7 @@ journey_window_commands() {
     done
     [[ $got -eq 1 ]] || fail "window-commands: cannot read the frame of the Finder window $name."
     printf 'before\n%s\n' "$frame" >"$(evidence_dir)/window-commands.frame.txt"
-    grep -q '^left-half no$' <<<"$frame" || fail "window-commands: the Finder window starts on the left half: $frame"
+    grep -q '^layout none$' <<<"$frame" || fail "window-commands: the Finder window starts in a window command layout: $frame"
     screen="$(sed -n 's/^screen //p' <<<"$frame")"
     press ctrl+opt+space
     wait_for 'Search apps and commands' 5 || fail "window-commands: Control-Option-Space did not open the launcher."
@@ -400,17 +400,34 @@ journey_window_commands() {
     wait_gone 'Search apps and commands' 5 || fail "window-commands: Return did not close the launcher."
     for _ in {1..20}; do
         frame="$(window_frame Finder "$name" "$screen")" || fail "window-commands: cannot read the frame of the Finder window $name."
-        grep -q '^left-half yes$' <<<"$frame" && break
+        grep -q '^layout left-half$' <<<"$frame" && break
         sleep 0.25
     done
     printf 'after\n%s\n' "$frame" >>"$(evidence_dir)/window-commands.frame.txt"
     shot window-commands >/dev/null
-    grep -q '^left-half yes$' <<<"$frame" || fail "window-commands: the Finder window is not on the left half: $frame"
+    grep -q '^layout left-half$' <<<"$frame" || fail "window-commands: the Finder window is not on the left half: $frame"
     step "window-commands: Left Half moves the front Finder window from 700 x 500 to the left half of screen $screen, where it started"
-    run_window_command maximize Maximize "$name" "$screen" '^maximized yes$'
+    run_window_command maximize Maximize "$name" "$screen" '^layout maximized$'
     step "window-commands: Maximize fills the visible area of screen $screen with the Finder window"
-    run_window_command "restore previous size" "Restore Previous Size" "$name" "$screen" '^left-half yes$'
+    run_window_command "restore previous size" "Restore Previous Size" "$name" "$screen" '^layout left-half$'
     step "window-commands: Restore Previous Size puts the Finder window back on the left half"
+    local command query title layout
+    for command in "Right Half:right-half" "First Three Fourths:first-three-fourths" "Last Three Fourths:last-three-fourths" \
+        "Center Three Fourths:center-three-fourths" "Almost Maximize:almost-maximized" "Top Half:top-half" "Bottom Half:bottom-half" \
+        "Top Left Quarter:top-left" "Top Right Quarter:top-right" "Bottom Left Quarter:bottom-left" "Bottom Right Quarter:bottom-right"; do
+        title="${command%%:*}"
+        layout="${command#*:}"
+        query="$(tr '[:upper:]' '[:lower:]' <<<"$title")"
+        run_window_command "$query" "$title" "$name" "$screen" "^layout $layout\$"
+        step "window-commands: $title puts the Finder window in the $layout layout of screen $screen"
+    done
+    local size
+    size="$(window_frame Finder "$name" "$screen" | sed -n 's/^window [^ ]* [^ ]* //p')" ||
+        fail "window-commands: cannot read the frame of the Finder window $name."
+    run_window_command center Center "$name" "$screen" '^centered yes$'
+    frame="$(window_frame Finder "$name" "$screen")" || fail "window-commands: cannot read the frame of the Finder window $name."
+    grep -qx "window [^ ]* [^ ]* $size" <<<"$frame" || fail "window-commands: Center changed the Finder window size from $size: $frame"
+    step "window-commands: Center moves the Finder window to the middle of screen $screen and keeps its $size size"
 }
 
 run_window_command() {

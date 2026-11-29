@@ -47,6 +47,8 @@ mutants=(
     "M32|Never show the Spotlight card under System Settings"
     "M33|Match a pick only when its query equals the typed query"
     "M34|Count a test wait's budget in wall time instead of in its own polls"
+    "M35|Read a string Info.plist flag as false"
+    "M36|Drop menu bar apps from search"
 )
 
 mutate() {
@@ -136,6 +138,8 @@ mutate() {
             swap Tests/CielAppTests/Support/WaitUntil.swift \
                 's/for _ in 0\.\.<polls \{\n\s+if condition\(\) \{ return \}\n(\s+try await Task\.sleep\(for: \.milliseconds\(1\)\)\n)\s+\}\n\s+guard condition\(\) else \{ throw WaitTimedOut\(\) \}/let deadline = ContinuousClock.now.advanced(by: .milliseconds(polls))\n    while !condition() {\n        guard ContinuousClock.now < deadline else { throw WaitTimedOut() }\n$1    }/'
             ;;
+        M35) swap Sources/CielCore/ApplicationScanner.swift 's/\n\s+case let string as String: \(string as NSString\)\.boolValue//' ;;
+        M36) swap Sources/CielCore/ApplicationScanner.swift 's/\{ !isBackgroundOnly \|\| isMenuBarApp \}/{ !isBackgroundOnly \&\& !isMenuBarApp }/' ;;
     esac
 }
 

@@ -4,11 +4,7 @@ import Testing
 
 @Suite struct VerifyRecipeTests {
     private static let commandsWithoutARecipe: Set<String> = [
-        "window.rightHalf", "window.firstThreeFourths", "window.lastThreeFourths",
-        "window.centerThreeFourths", "window.almostMaximize", "window.center",
-        "window.nextDisplay", "window.previousDisplay", "window.topHalf", "window.bottomHalf",
-        "window.topLeft", "window.topRight", "window.bottomLeft", "window.bottomRight",
-        "window.minimize",
+        "window.nextDisplay", "window.previousDisplay", "window.minimize",
     ]
 
     private static var commands: [(id: String, title: String)] {

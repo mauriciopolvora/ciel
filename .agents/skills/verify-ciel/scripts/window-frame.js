@@ -1,5 +1,6 @@
 ObjC.import("AppKit");
 const near = (a, b) => Math.abs(a - b) <= 3;
+const edge = (origin, length, unit) => Math.round(origin + unit * length);
 function run(argv) {
     const [appName, windowName, expected] = argv;
     const windows = Application("System Events").processes.byName(appName).windows.whose({ name: windowName });
@@ -34,17 +35,42 @@ function run(argv) {
     const compare = expected === undefined ? best : Number(expected);
     if (!(compare >= 0 && compare < screens.length)) throw new Error("no screen with index " + expected);
     const visible = screens[compare].visible;
-    const fills = (share) =>
+    const layouts = {
+        "left-half": [0, 0, 0.5, 1],
+        "right-half": [0.5, 0, 0.5, 1],
+        "first-three-fourths": [0, 0, 0.75, 1],
+        "last-three-fourths": [0.25, 0, 0.75, 1],
+        "center-three-fourths": [0.125, 0, 0.75, 1],
+        maximized: [0, 0, 1, 1],
+        "almost-maximized": [0.05, 0.05, 0.9, 0.9],
+        "top-half": [0, 0, 1, 0.5],
+        "bottom-half": [0, 0.5, 1, 0.5],
+        "top-left": [0, 0, 0.5, 0.5],
+        "top-right": [0.5, 0, 0.5, 0.5],
+        "bottom-left": [0, 0.5, 0.5, 0.5],
+        "bottom-right": [0.5, 0.5, 0.5, 0.5],
+    };
+    const fits = ([unitX, unitY, unitWidth, unitHeight]) => {
+        const left = edge(visible.x, visible.width, unitX);
+        const top = edge(visible.y, visible.height, unitY);
+        return (
+            best === compare &&
+            near(x, left) &&
+            near(y, top) &&
+            near(width, edge(visible.x, visible.width, unitX + unitWidth) - left) &&
+            near(height, edge(visible.y, visible.height, unitY + unitHeight) - top)
+        );
+    };
+    const layout = Object.keys(layouts).find((name) => fits(layouts[name])) ?? "none";
+    const centered =
         best === compare &&
-        near(x, visible.x) &&
-        near(y, visible.y) &&
-        near(width, visible.width * share) &&
-        near(height, visible.height);
+        near(x + width / 2, visible.x + visible.width / 2) &&
+        near(y + height / 2, visible.y + visible.height / 2);
     return [
         "window " + [x, y, width, height].join(" "),
         "screen " + best,
         "visible " + [visible.x, visible.y, visible.width, visible.height].join(" "),
-        "left-half " + (fills(0.5) ? "yes" : "no"),
-        "maximized " + (fills(1) ? "yes" : "no"),
+        "layout " + layout,
+        "centered " + (centered ? "yes" : "no"),
     ].join("\n");
 }
