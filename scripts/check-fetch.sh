@@ -41,6 +41,11 @@ expect 0 "a kept file with another sha256" "" "$url" "$good" "$scratch/c/file"
 content "a kept file with another sha256" "$scratch/c/file" pinned
 expect 1 "a url with no file" "Check that the version and the url" "file://$scratch/missing" "$good" "$scratch/d/file"
 expect 64 "a short sha256" "Usage:" "$url" abc "$scratch/e/file"
+mkdir -p "$scratch/f"
+expect 64 "a folder as the file" "Usage:" "$url" "$good" "$scratch/f"
+mkdir -p "$scratch/g"
+expect 0 "a file name with a backslash" "" "$url" "$good" "$scratch/g/back\\slash"
+content "a file name with a backslash" "$scratch/g/back\\slash" pinned
 
 if [[ "$failures" -gt 0 ]]; then
     printf 'check-fetch: %s cases failed\n' "$failures" >&2

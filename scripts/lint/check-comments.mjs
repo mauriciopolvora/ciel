@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 
 process.chdir(fileURLToPath(new URL("../..", import.meta.url)));
 const allowed = /^(WARNING:|shellcheck )/;
+const cast = /@type\s*\{/;
 const vendored = /^site\/public\/assets\/lenis\//;
 const git = (...args) => execFileSync("git", args, { encoding: "utf8", maxBuffer: 1 << 28 });
 
@@ -323,7 +324,7 @@ for (const file of files) {
       if (n === 0 && line.startsWith("#!")) {
         return;
       }
-      if (lex(line).some((text) => !allowed.test(text.replace(/^(#+|\/\/+|\/\*+)\s*/, "")))) {
+      if (lex(line).some((text) => cast.test(text) || !allowed.test(text.replace(/^(#+|\/\/+|\/\*+)\s*/, "")))) {
         hits.push(`${file}:${n + 1}: ${line}`);
       }
     });
@@ -331,7 +332,7 @@ for (const file of files) {
 if (hits.length) {
   console.log(hits.join("\n"));
   console.error(
-    "check-comments: the lines above are comments. Delete each one, or start it with WARNING: when it warns about a tool or platform that this repo cannot change.",
+    "check-comments: the lines above are comments. Delete each one, or start it with WARNING: when it warns about a tool or platform that this repo cannot change. A JSDoc @type comment is a cast even after WARNING:, so narrow the value with a check instead.",
   );
   process.exit(1);
 }

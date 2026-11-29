@@ -1,13 +1,13 @@
 #!/bin/bash
 set -euo pipefail
-if [[ $# -ne 3 || ! "$2" =~ ^[0-9a-f]{64}$ ]]; then
-    printf 'Usage: bash scripts/fetch.sh <url> <sha256> <file>\nDownloads <url> to <file>, unless <file> already has the sha256, and fails unless <file> has it.\n' >&2
+if [[ $# -ne 3 || ! "$2" =~ ^[0-9a-f]{64}$ || -d "$3" ]]; then
+    printf 'Usage: bash scripts/fetch.sh <url> <sha256> <file>\n<file> is a file path, not a folder. Downloads <url> to <file>, unless <file> already has the sha256, and fails unless <file> has it.\n' >&2
     exit 64
 fi
 url="$1"
 want="$2"
 file="$3"
-sum() { shasum -a 256 "$1" | cut -d ' ' -f 1; }
+sum() { shasum -a 256 <"$1" | cut -d ' ' -f 1; }
 
 if [[ -f "$file" && "$(sum "$file")" == "$want" ]]; then exit 0; fi
 mkdir -p "$(dirname "$file")"

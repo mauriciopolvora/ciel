@@ -67,15 +67,17 @@ oxlint_case 0 "satisfies in TypeScript" a.ts 'export const named = value satisfi
 jsdoc="$scratch/jsdoc"
 mkdir -p "$jsdoc/scripts/lint"
 cp scripts/lint/check-comments.mjs "$jsdoc/scripts/lint/"
-printf 'const value = JSON.parse("1");\nexport const wide = /** @type {number} */ (value);\n' >"$jsdoc/cast.mjs"
+printf 'const value = JSON.parse("1");\nexport const wide = /** @type {number} */ (value);\nexport const warned = /** WARNING: @type {number} */ (value);\n' >"$jsdoc/cast.mjs"
 git -C "$jsdoc" init -q
 git -C "$jsdoc" add -A
 jsdoc_status=0
-node "$jsdoc/scripts/lint/check-comments.mjs" >/dev/null 2>&1 || jsdoc_status=$?
-if [[ "$jsdoc_status" -ne 1 ]]; then
-    printf 'FAIL a JSDoc cast in JavaScript: check-comments exit %s, expected 1\n' "$jsdoc_status"
-    failures=$((failures + 1))
-fi
+jsdoc_output="$(node "$jsdoc/scripts/lint/check-comments.mjs" 2>&1)" || jsdoc_status=$?
+for line in 2 3; do
+    if [[ "$jsdoc_status" -ne 1 || "$jsdoc_output" != *"cast.mjs:$line: "* ]]; then
+        printf 'FAIL a JSDoc cast on line %s: check-comments exit %s, expected 1 naming cast.mjs:%s. Output:\n%s\n' "$line" "$jsdoc_status" "$line" "$jsdoc_output"
+        failures=$((failures + 1))
+    fi
+done
 
 if [[ "$failures" -gt 0 ]]; then
     printf 'check-lint-casts: %s cases failed\n' "$failures" >&2
