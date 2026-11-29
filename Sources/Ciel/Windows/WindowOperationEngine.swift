@@ -160,40 +160,52 @@ final class WindowOperationEngine {
         while true {
             do {
                 return try Self.front(in: app, budget: budget)
-            } catch let error as WindowError where error.isTemporaryMessagingFailure {
+            } catch is LookupBusy {
                 try budget.pause(Self.lookupRetryInterval)
-            } catch WindowError.noWindow, WindowError.rejected(_) {
-                return nil
             }
         }
     }
 
     private static func front(in app: any ApplicationWindows, budget: Budget) throws -> (any WindowAccess)? {
-        if let focused = try app.focusedWindow(timeout: budget.timeout()) { return focused }
-        var busy: WindowError?
-        let main = try app.mainWindow(timeout: budget.timeout())
+        var busy = false
+        let focused = try attempt(&busy, budget: budget) { try app.focusedWindow(timeout: budget.timeout()) }
+        if let focused { return focused }
+        let main = try attempt(&busy, budget: budget) { try app.mainWindow(timeout: budget.timeout()) }
         if let main, try isUsable(main, budget: budget, busy: &busy) { return main }
-        for window in try app.windows(timeout: budget.timeout()) {
-            if try isUsable(window, budget: budget, busy: &busy) { return window }
+        let listed = try attempt(&busy, budget: budget) { try app.windows(timeout: budget.timeout()) } ?? []
+        for window in listed where try isUsable(window, budget: budget, busy: &busy) {
+            return window
         }
-        if let busy { throw busy }
+        if busy { throw LookupBusy() }
         return nil
     }
 
     private static func isUsable(
-        _ window: any WindowAccess, budget: Budget, busy: inout WindowError?
+        _ window: any WindowAccess, budget: Budget, busy: inout Bool
     ) throws -> Bool {
+        let frame = try attempt(&busy, budget: budget) { () throws -> CGRect? in
+            if try window.isMinimized(timeout: budget.timeout()) { return nil }
+            return try window.frame(timeout: budget.timeout())
+        }
+        return frame != nil
+    }
+
+    private static func attempt<T>(_ busy: inout Bool, budget: Budget, _ read: () throws -> T?) throws -> T? {
         do {
-            guard try !window.isMinimized(timeout: budget.timeout()) else { return false }
-            _ = try window.frame(timeout: budget.timeout())
-            return true
-        } catch let error as WindowError where error.isTemporaryMessagingFailure {
-            busy = error
-            return false
+            return try read()
+        } catch let error as WindowError where isBusy(error, budget: budget) {
+            busy = true
+            return nil
         } catch WindowError.noWindow, WindowError.rejected(_) {
-            return false
+            return nil
         }
     }
+
+    private static func isBusy(_ error: WindowError, budget: Budget) -> Bool {
+        error.isTemporaryMessagingFailure || (error == .timedOut && budget.remaining > 0)
+    }
+
+    private struct LookupBusy: Error {}
 
     private func leaveFullScreen(_ window: any WindowAccess, check: Budget) throws -> Bool {
         guard try window.isFullScreen(timeout: check.timeout()) else { return false }

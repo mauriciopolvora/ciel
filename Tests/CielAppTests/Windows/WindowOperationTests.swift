@@ -559,12 +559,30 @@ struct WindowOperationTests {
         busy.readHandler = { throw WindowError.rejected(AXError.cannotComplete.rawValue) }
         let refused = FakeWindow(frame: original)
         refused.readHandler = { throw WindowError.rejected(AXError.failure.rawValue) }
+        let slow = FakeWindow(frame: original)
+        slow.readHandler = { throw WindowError.timedOut }
         let movable = FakeWindow(frame: original)
-        let lookup = windowLookup { accessibility, _ in accessibility.listed = [busy, refused, movable] }
+        let lookup = windowLookup { accessibility, _ in
+            accessibility.listed = [busy, refused, slow, movable]
+        }
         _ = try lookup.engine.perform(.leftHalf, selection: lookup.selection, displays: displays)
         #expect(movable.currentFrame == WindowAction.leftHalf.frame(in: screen, current: original))
         #expect(busy.writes.isEmpty)
         #expect(refused.writes.isEmpty)
+        #expect(slow.writes.isEmpty)
+    }
+
+    @Test("A refused focused or main window read still reaches the window list")
+    func refusedAttributeReads() throws {
+        let window = FakeWindow(frame: original)
+        let lookup = windowLookup { accessibility, _ in
+            accessibility.focusedError = WindowError.rejected(AXError.failure.rawValue)
+            accessibility.mainError = WindowError.rejected(AXError.failure.rawValue)
+            accessibility.listed = [window]
+        }
+        _ = try lookup.engine.perform(.leftHalf, selection: lookup.selection, displays: displays)
+        #expect(window.currentFrame == WindowAction.leftHalf.frame(in: screen, current: original))
+        #expect(lookup.clock.now == 0)
     }
 
     @Test("A permission error in the window lookup keeps the permission message")
@@ -641,15 +659,19 @@ private final class FakeWindowAccessibility: WindowAccessibility, ApplicationWin
     var main: (any WindowAccess)?
     var listed: [any WindowAccess] = []
     var readHandler: ((TimeInterval) throws -> Void)?
+    var focusedError: (any Error)?
+    var mainError: (any Error)?
 
     init(window: (any WindowAccess)?) { self.window = window }
     func application(pid: pid_t) -> any ApplicationWindows { self }
     func focusedWindow(timeout: TimeInterval) throws -> (any WindowAccess)? {
         try readHandler?(timeout)
+        if let focusedError { throw focusedError }
         return window
     }
     func mainWindow(timeout: TimeInterval) throws -> (any WindowAccess)? {
         try readHandler?(timeout)
+        if let mainError { throw mainError }
         return main
     }
     func windows(timeout: TimeInterval) throws -> [any WindowAccess] {
