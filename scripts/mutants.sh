@@ -49,6 +49,9 @@ mutants=(
     "M34|Count a test wait's budget in wall time instead of in its own polls"
     "M35|Read a string Info.plist flag as false"
     "M36|Drop menu bar apps from search"
+    "M37|Skip the window list when an app has no focused or main window"
+    "M38|Give up on a busy app after one window read"
+    "M39|Take a minimized window from an app's window list"
 )
 
 mutate() {
@@ -140,6 +143,12 @@ mutate() {
             ;;
         M35) swap Sources/CielCore/ApplicationScanner.swift 's/\n\s+case let string as String: \(string as NSString\)\.boolValue//' ;;
         M36) swap Sources/CielCore/ApplicationScanner.swift 's/\{ !isBackgroundOnly \|\| isMenuBarApp \}/{ !isBackgroundOnly \&\& !isMenuBarApp }/' ;;
+        M37)
+            swap Sources/Ciel/Windows/WindowOperationEngine.swift \
+                's/\{ try app\.windows\(timeout: budget\.timeout\(\)\) \} \?\? \[\]/{ [any WindowAccess]() } ?? []/'
+            ;;
+        M38) swap Sources/Ciel/Windows/WindowOperationEngine.swift 's/try budget\.pause\(Self\.lookupRetryInterval\)/throw WindowError.timedOut/' ;;
+        M39) swap Sources/Ciel/Windows/WindowOperationEngine.swift 's/\n\s+if try window\.isMinimized\(timeout: budget\.timeout\(\)\) \{ return nil \}//' ;;
     esac
 }
 

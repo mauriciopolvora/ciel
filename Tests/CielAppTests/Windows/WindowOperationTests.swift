@@ -467,6 +467,168 @@ struct WindowOperationTests {
         #expect(fixture.clock.now == 0.5)
     }
 
+    @Test("Discord and other Electron apps with no focused or main window get their front usable window")
+    func electronWindowList() throws {
+        let hidden = FakeWindow(frame: original)
+        hidden.minimized = true
+        let visible = FakeWindow(frame: original)
+        let behind = FakeWindow(frame: original)
+        let lookup = windowLookup { accessibility, _ in accessibility.listed = [hidden, visible, behind] }
+        #expect(
+            try lookup.engine.perform(.leftHalf, selection: lookup.selection, displays: displays) == .applied)
+        #expect(visible.currentFrame == WindowAction.leftHalf.frame(in: screen, current: original))
+        #expect(hidden.writes.isEmpty)
+        #expect(behind.writes.isEmpty)
+        #expect(lookup.clock.now == 0)
+    }
+
+    @Test("An app with no focused window gets its main window before its window list")
+    func mainWindowFallback() throws {
+        let main = FakeWindow(frame: original)
+        let listed = FakeWindow(frame: original)
+        let lookup = windowLookup { accessibility, _ in
+            accessibility.main = main
+            accessibility.listed = [listed]
+        }
+        _ = try lookup.engine.perform(.leftHalf, selection: lookup.selection, displays: displays)
+        #expect(main.currentFrame == WindowAction.leftHalf.frame(in: screen, current: original))
+        #expect(listed.writes.isEmpty)
+    }
+
+    @Test("A busy app that cannot complete its first window reads is asked again within the lookup budget")
+    func busyApplication() throws {
+        let window = FakeWindow(frame: original)
+        let lookup = windowLookup { accessibility, clock in
+            accessibility.window = window
+            accessibility.readHandler = { timeout in
+                #expect(timeout > 0 && timeout <= 0.25)
+                guard clock.now >= 0.5 else {
+                    clock.now += timeout
+                    throw WindowError.rejected(AXError.cannotComplete.rawValue)
+                }
+            }
+        }
+        #expect(lookup.clock.now >= 0.5)
+        #expect(lookup.clock.now <= 1)
+        _ = try lookup.engine.perform(.leftHalf, selection: lookup.selection, displays: displays)
+        #expect(window.currentFrame == WindowAction.leftHalf.frame(in: screen, current: original))
+    }
+
+    @Test("An app that stays busy through each 1 s lookup gives a timeout, not the no-window message")
+    func stuckApplication() {
+        let window = FakeWindow(frame: original)
+        let lookup = windowLookup { accessibility, clock in
+            accessibility.window = window
+            accessibility.readHandler = { timeout in
+                #expect(timeout > 0 && timeout <= 0.25)
+                clock.now += timeout
+                throw WindowError.rejected(AXError.cannotComplete.rawValue)
+            }
+        }
+        #expect(lookup.clock.now > 0.99 && lookup.clock.now < 1.01)
+        #expect(throws: WindowError.timedOut) {
+            try lookup.engine.perform(.leftHalf, selection: lookup.selection, displays: displays)
+        }
+        #expect(lookup.clock.now > 1.99 && lookup.clock.now < 2.01)
+        #expect(window.writes.isEmpty)
+    }
+
+    @Test("A window that the command's own lookup finds late still gets the full layout budget")
+    func lateLookupKeepsLayoutBudget() throws {
+        let window = FakeWindow(frame: original)
+        let lookup = windowLookup { accessibility, clock in
+            accessibility.window = window
+            accessibility.readHandler = { timeout in
+                guard clock.now >= 1.6 else {
+                    clock.now += timeout
+                    throw WindowError.rejected(AXError.cannotComplete.rawValue)
+                }
+            }
+        }
+        let check = try lookup.engine.leaveFullScreen(.leftHalf, selection: lookup.selection)
+        #expect(check.budgetStart >= 1.6)
+        let outcome = try lookup.engine.perform(
+            .leftHalf, selection: lookup.selection, displays: displays, budgetStart: check.budgetStart)
+        #expect(outcome == .applied)
+        #expect(window.currentFrame == WindowAction.leftHalf.frame(in: screen, current: original))
+    }
+
+    @Test("A window that cannot be read does not hide a usable window behind it")
+    func unreadableWindowInList() throws {
+        let busy = FakeWindow(frame: original)
+        busy.readHandler = { throw WindowError.rejected(AXError.cannotComplete.rawValue) }
+        let refused = FakeWindow(frame: original)
+        refused.readHandler = { throw WindowError.rejected(AXError.failure.rawValue) }
+        let slow = FakeWindow(frame: original)
+        slow.readHandler = { throw WindowError.timedOut }
+        let movable = FakeWindow(frame: original)
+        let lookup = windowLookup { accessibility, _ in
+            accessibility.listed = [busy, refused, slow, movable]
+        }
+        _ = try lookup.engine.perform(.leftHalf, selection: lookup.selection, displays: displays)
+        #expect(movable.currentFrame == WindowAction.leftHalf.frame(in: screen, current: original))
+        #expect(busy.writes.isEmpty)
+        #expect(refused.writes.isEmpty)
+        #expect(slow.writes.isEmpty)
+    }
+
+    @Test("A refused focused or main window read still reaches the window list")
+    func refusedAttributeReads() throws {
+        let window = FakeWindow(frame: original)
+        let lookup = windowLookup { accessibility, _ in
+            accessibility.focusedError = WindowError.rejected(AXError.failure.rawValue)
+            accessibility.mainError = WindowError.rejected(AXError.failure.rawValue)
+            accessibility.listed = [window]
+        }
+        _ = try lookup.engine.perform(.leftHalf, selection: lookup.selection, displays: displays)
+        #expect(window.currentFrame == WindowAction.leftHalf.frame(in: screen, current: original))
+        #expect(lookup.clock.now == 0)
+    }
+
+    @Test("A permission error in the window lookup keeps the permission message")
+    func lookupPermission() {
+        let lookup = windowLookup { accessibility, _ in
+            accessibility.readHandler = { _ in throw WindowError.permission }
+        }
+        #expect(throws: WindowError.permission) {
+            try lookup.engine.perform(.leftHalf, selection: lookup.selection, displays: displays)
+        }
+    }
+
+    @Test("An app with only minimized or closed windows, or none, gives no window")
+    func noUsableWindow() {
+        let minimized = FakeWindow(frame: original)
+        minimized.minimized = true
+        let closed = FakeWindow(frame: original)
+        closed.readHandler = { throw WindowError.noWindow }
+        let cases: [(main: FakeWindow?, listed: [FakeWindow])] = [
+            (nil, []), (nil, [minimized]), (minimized, [minimized]),
+            (nil, [closed]), (closed, [minimized, closed]),
+        ]
+        for (main, listed) in cases {
+            let lookup = windowLookup { accessibility, _ in
+                accessibility.main = main
+                accessibility.listed = listed
+            }
+            #expect(throws: WindowError.noWindow) {
+                try lookup.engine.perform(.leftHalf, selection: lookup.selection, displays: displays)
+            }
+            #expect(lookup.clock.now == 0)
+        }
+        #expect(minimized.writes.isEmpty)
+        #expect(closed.writes.isEmpty)
+    }
+
+    private func windowLookup(
+        _ configure: (FakeWindowAccessibility, FakeWindowClock) -> Void
+    ) -> (engine: WindowOperationEngine, selection: WindowSelection, clock: FakeWindowClock) {
+        let clock = FakeWindowClock()
+        let accessibility = FakeWindowAccessibility(window: nil)
+        configure(accessibility, clock)
+        let engine = WindowOperationEngine(accessibility: accessibility, clock: clock)
+        return (engine, engine.capture(ForeignProcess(42)), clock)
+    }
+
     private func fixture() -> Fixture {
         let clock = FakeWindowClock()
         let window = FakeWindow(frame: original)
@@ -491,11 +653,31 @@ private final class FakeWindowClock: WindowOperationClock {
     func sleep(for interval: TimeInterval) { now += interval }
 }
 
-private final class FakeWindowAccessibility: WindowAccessibility {
+private final class FakeWindowAccessibility: WindowAccessibility, ApplicationWindows {
     var isTrusted = true
     var window: (any WindowAccess)?
-    init(window: any WindowAccess) { self.window = window }
-    func focusedWindow(pid: pid_t) -> (any WindowAccess)? { window }
+    var main: (any WindowAccess)?
+    var listed: [any WindowAccess] = []
+    var readHandler: ((TimeInterval) throws -> Void)?
+    var focusedError: (any Error)?
+    var mainError: (any Error)?
+
+    init(window: (any WindowAccess)?) { self.window = window }
+    func application(pid: pid_t) -> any ApplicationWindows { self }
+    func focusedWindow(timeout: TimeInterval) throws -> (any WindowAccess)? {
+        try readHandler?(timeout)
+        if let focusedError { throw focusedError }
+        return window
+    }
+    func mainWindow(timeout: TimeInterval) throws -> (any WindowAccess)? {
+        try readHandler?(timeout)
+        if let mainError { throw mainError }
+        return main
+    }
+    func windows(timeout: TimeInterval) throws -> [any WindowAccess] {
+        try readHandler?(timeout)
+        return listed
+    }
 }
 
 private final class FakeWindow: WindowAccess {

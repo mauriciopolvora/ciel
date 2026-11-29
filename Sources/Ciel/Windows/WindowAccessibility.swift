@@ -27,24 +27,45 @@ protocol WindowAccess: AnyObject {
     func setEnhancedUI(_ enabled: Bool, timeout: TimeInterval) throws
 }
 
+protocol ApplicationWindows {
+    func focusedWindow(timeout: TimeInterval) throws -> (any WindowAccess)?
+    func mainWindow(timeout: TimeInterval) throws -> (any WindowAccess)?
+    func windows(timeout: TimeInterval) throws -> [any WindowAccess]
+}
+
 protocol WindowAccessibility {
     var isTrusted: Bool { get }
-    func focusedWindow(pid: pid_t) -> (any WindowAccess)?
+    func application(pid: pid_t) -> any ApplicationWindows
 }
 
 struct SystemWindowAccessibility: WindowAccessibility {
     var isTrusted: Bool { AXIsProcessTrusted() }
 
-    func focusedWindow(pid: pid_t) -> (any WindowAccess)? {
-        let app = AXUIElementCreateApplication(pid)
-        AXUIElementSetMessagingTimeout(app, 0.25)
-        var value: CFTypeRef?
-        let result = AXUIElementCopyAttributeValue(app, kAXFocusedWindowAttribute as CFString, &value)
-        guard
-            result == .success,
-            let value, CFGetTypeID(value) == AXUIElementGetTypeID()
-        else { return nil }
-        return SystemWindowAccess(window: value as! AXUIElement, application: app)
+    func application(pid: pid_t) -> any ApplicationWindows {
+        SystemApplicationWindows(application: AXUIElementCreateApplication(pid))
+    }
+}
+
+private struct SystemApplicationWindows: ApplicationWindows {
+    let application: AXUIElement
+
+    func focusedWindow(timeout: TimeInterval) throws -> (any WindowAccess)? {
+        try window(kAXFocusedWindowAttribute, timeout: timeout)
+    }
+
+    func mainWindow(timeout: TimeInterval) throws -> (any WindowAccess)? {
+        try window(kAXMainWindowAttribute, timeout: timeout)
+    }
+
+    func windows(timeout: TimeInterval) throws -> [any WindowAccess] {
+        let list = try value(application, kAXWindowsAttribute, timeout: timeout) as? [AnyObject] ?? []
+        let windows = list.compactMap { element($0) }
+        return windows.map { SystemWindowAccess(window: $0, application: application) }
+    }
+
+    private func window(_ name: String, timeout: TimeInterval) throws -> (any WindowAccess)? {
+        guard let window = try element(value(application, name, timeout: timeout)) else { return nil }
+        return SystemWindowAccess(window: window, application: application)
     }
 }
 
@@ -111,14 +132,13 @@ private final class SystemWindowAccess: WindowAccess {
             try set(window, "AXFullScreen", value: kCFBooleanFalse, timeout: timeout)
         } catch WindowError.rejected(_) {
             guard
-                let button = try value(
+                let found = try value(
                     window, kAXFullScreenButtonAttribute,
                     timeout: deadline - ProcessInfo.processInfo.systemUptime),
-                CFGetTypeID(button) == AXUIElementGetTypeID()
+                let button = element(found)
             else { throw WindowError.fullScreen }
-            let element = button as! AXUIElement
-            try setTimeout(element, deadline - ProcessInfo.processInfo.systemUptime)
-            try check(AXUIElementPerformAction(element, kAXPressAction as CFString))
+            try setTimeout(button, deadline - ProcessInfo.processInfo.systemUptime)
+            try check(AXUIElementPerformAction(button, kAXPressAction as CFString))
         }
     }
 
@@ -164,33 +184,39 @@ private final class SystemWindowAccess: WindowAccess {
             application, "AXEnhancedUserInterface", value: enabled ? kCFBooleanTrue : kCFBooleanFalse,
             timeout: timeout)
     }
+}
 
-    private func value(_ element: AXUIElement, _ name: String, timeout: TimeInterval) throws -> CFTypeRef? {
-        try setTimeout(element, timeout)
-        var value: CFTypeRef?
-        let result = AXUIElementCopyAttributeValue(element, name as CFString, &value)
-        if result == .attributeUnsupported || result == .noValue || result == .notImplemented { return nil }
-        try check(result)
-        return value
-    }
+private func element(_ value: CFTypeRef?) -> AXUIElement? {
+    guard let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
+    let found = value as! AXUIElement
+    return found
+}
 
-    private func set(_ element: AXUIElement, _ name: String, value: CFTypeRef, timeout: TimeInterval) throws {
-        try setTimeout(element, timeout)
-        let result = AXUIElementSetAttributeValue(element, name as CFString, value)
-        try check(result)
-    }
+private func value(_ element: AXUIElement, _ name: String, timeout: TimeInterval) throws -> CFTypeRef? {
+    try setTimeout(element, timeout)
+    var value: CFTypeRef?
+    let result = AXUIElementCopyAttributeValue(element, name as CFString, &value)
+    if result == .attributeUnsupported || result == .noValue || result == .notImplemented { return nil }
+    try check(result)
+    return value
+}
 
-    private func setTimeout(_ element: AXUIElement, _ timeout: TimeInterval) throws {
-        guard timeout > 0 else { throw WindowError.timedOut }
-        try check(AXUIElementSetMessagingTimeout(element, Float(timeout)))
-    }
+private func set(_ element: AXUIElement, _ name: String, value: CFTypeRef, timeout: TimeInterval) throws {
+    try setTimeout(element, timeout)
+    let result = AXUIElementSetAttributeValue(element, name as CFString, value)
+    try check(result)
+}
 
-    private func check(_ result: AXError) throws {
-        switch result {
-        case .success: return
-        case .apiDisabled: throw WindowError.permission
-        case .invalidUIElement: throw WindowError.noWindow
-        default: throw WindowError.rejected(result.rawValue)
-        }
+private func setTimeout(_ element: AXUIElement, _ timeout: TimeInterval) throws {
+    guard timeout > 0 else { throw WindowError.timedOut }
+    try check(AXUIElementSetMessagingTimeout(element, Float(timeout)))
+}
+
+private func check(_ result: AXError) throws {
+    switch result {
+    case .success: return
+    case .apiDisabled: throw WindowError.permission
+    case .invalidUIElement: throw WindowError.noWindow
+    default: throw WindowError.rejected(result.rawValue)
     }
 }

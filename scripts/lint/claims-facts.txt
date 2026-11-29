@@ -63,7 +63,7 @@ fullscreen|Sources/Ciel/Windows/WindowOperationEngine.swift: if leftFullScreen {
 fullscreen|Sources/Ciel/Windows/WindowOperationEngine.swift: if let fullScreen { lastFullScreen = fullScreen }
 fullscreen|Sources/Ciel/Windows/WindowOperationEngine.swift: let budget = Budget(clock: clock, duration: FullScreenExit.budget)
 fullscreen|Sources/Ciel/Windows/WindowOperationEngine.swift: let fullScreen = try? window.isFullScreen(timeout: budget.timeout())
-fullscreen|Sources/Ciel/Windows/WindowOperationEngine.swift: let left = try leaveFullScreen(window(for: selection), check: budget)
+fullscreen|Sources/Ciel/Windows/WindowOperationEngine.swift: let left = try leaveFullScreen(window, check: budget)
 fullscreen|Sources/Ciel/Windows/WindowOperationEngine.swift: let leftFullScreen = try leaveFullScreen(window, check: budget)
 fullscreen|Sources/Ciel/Windows/WindowOperationEngine.swift: let leftFullScreen: Bool
 fullscreen|Sources/Ciel/Windows/WindowOperationEngine.swift: private func leaveFullScreen(_ window: any WindowAccess, check: Budget) throws -> Bool {

@@ -115,7 +115,8 @@ import CielCore
                 ))
             steps.append((.restore, right))
         }
-        if let window = SystemWindowAccessibility().focusedWindow(pid: child.processIdentifier) {
+        let fixtureApp = SystemWindowAccessibility().application(pid: child.processIdentifier)
+        if let window = try? fixtureApp.focusedWindow(timeout: 0.25) {
             do {
                 try window.setEnhancedUI(true, timeout: 0.25)
                 enhancedFixture = window
