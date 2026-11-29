@@ -42,6 +42,7 @@ step check-dotfolders node scripts/lint/check-dotfolders.mjs
 step check-lint-dotfolders bash scripts/lint/check-lint-dotfolders.sh
 step check-lint-commits bash scripts/lint/check-lint-commits.sh
 step check-cleanup-branches bash scripts/check-cleanup-branches.sh
+step check-pre-push bash scripts/check-pre-push.sh
 step check-dmg bash scripts/release/check-dmg.sh
 step check-lint-audit bash scripts/lint/check-lint-audit.sh
 step check-bunfig node scripts/lint/check-bunfig.mjs
