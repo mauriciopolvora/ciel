@@ -42,6 +42,8 @@ final class WindowOperationEngine {
     private static let callTimeout: TimeInterval = 0.25
     private static let pollInterval: TimeInterval = 0.01
     private static let enhancedUIRestoreTimeout: TimeInterval = 0.05
+    private static let lookupBudget: TimeInterval = 1
+    private static let lookupRetryInterval: TimeInterval = 0.05
 
     private static func budget(for action: WindowAction) -> TimeInterval {
         action == .minimize ? minimizeBudget : frameBudget
@@ -60,7 +62,7 @@ final class WindowOperationEngine {
         captures.append(
             Capture(
                 selectionID: selection.id, pid: pid,
-                window: pid.flatMap { accessibility.focusedWindow(pid: $0) }))
+                window: pid.flatMap { frontWindow(pid: $0) }))
         return selection
     }
 
@@ -145,10 +147,42 @@ final class WindowOperationEngine {
             throw WindowError.noWindow
         }
         if captures[captureIndex].window == nil, let pid = captures[captureIndex].pid {
-            captures[captureIndex].window = accessibility.focusedWindow(pid: pid)
+            captures[captureIndex].window = frontWindow(pid: pid)
         }
         guard let window = captures[captureIndex].window else { throw WindowError.noWindow }
         return window
+    }
+
+    private func frontWindow(pid: pid_t) -> (any WindowAccess)? {
+        let app = accessibility.application(pid: pid)
+        let budget = Budget(clock: clock, duration: Self.lookupBudget)
+        while true {
+            do {
+                return try Self.front(in: app, budget: budget)
+            } catch let error as WindowError where error.isTemporaryMessagingFailure {
+                guard (try? budget.pause(Self.lookupRetryInterval)) != nil else { return nil }
+            } catch {
+                return nil
+            }
+        }
+    }
+
+    private static func front(in app: any ApplicationWindows, budget: Budget) throws -> (any WindowAccess)? {
+        if let focused = try app.focusedWindow(timeout: budget.timeout()) { return focused }
+        if let main = try app.mainWindow(timeout: budget.timeout()), try isUsable(main, budget: budget) {
+            return main
+        }
+        return try app.windows(timeout: budget.timeout()).first { try isUsable($0, budget: budget) }
+    }
+
+    private static func isUsable(_ window: any WindowAccess, budget: Budget) throws -> Bool {
+        do {
+            guard try !window.isMinimized(timeout: budget.timeout()) else { return false }
+            _ = try window.frame(timeout: budget.timeout())
+            return true
+        } catch WindowError.noWindow {
+            return false
+        }
     }
 
     private func leaveFullScreen(_ window: any WindowAccess, check: Budget) throws -> Bool {
