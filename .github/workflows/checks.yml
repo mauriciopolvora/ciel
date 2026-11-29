@@ -47,11 +47,10 @@ jobs:
         run: |
           bash scripts/fetch.sh "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_darwin_arm64.tar.gz" "$GITLEAKS_SHA256" "$RUNNER_TEMP/gitleaks.tar.gz"
           tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP" gitleaks
-          range=("$BASE..$HEAD")
-          if [[ $BASE =~ ^0+$ ]]; then range=("$HEAD" -1); fi
-          # WARNING: gitleaks exits 0 on a range git cannot read, so check the range first.
-          git rev-list "${range[@]}" >/dev/null || { echo "::error::git cannot read ${range[*]}, so gitleaks would scan nothing. Keep fetch-depth: 0 on the checkout of this job."; exit 1; }
-          "$RUNNER_TEMP/gitleaks" git --no-banner --redact --log-opts="${range[*]} -m" . || { echo "::error::gitleaks found a secret in ${range[*]}, or could not scan it. Revoke a real secret first, then remove it from each commit and push again."; exit 1; }
+          range="$BASE..$HEAD"
+          # WARNING: the before sha is all zeros on a push that creates main, and can be gone after a force-push. Then scan all the history.
+          if [ "$GITHUB_EVENT_NAME" = push ] && ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then range="$HEAD"; fi
+          PATH="$RUNNER_TEMP:$PATH" bash scripts/scan-secrets.sh "$range" || { echo "::error::gitleaks found a secret in $range, or could not scan it (keep fetch-depth: 0 on the checkout of this job). Revoke a real secret first, then remove it from each commit and push again."; exit 1; }
       - name: Fail when Package.resolved does not match Package.swift
         if: ${{ !cancelled() }}
         run: swift package resolve --force-resolved-versions || { echo "::error::Package.resolved does not match Package.swift. Run swift package resolve and commit Package.resolved."; exit 1; }
