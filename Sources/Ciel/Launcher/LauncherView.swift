@@ -25,11 +25,12 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
     let emptyDetail = Theme.label(
         "Try another name, or switch to All.", size: 13, color: Theme.secondary)
     let fileLine = Theme.label("", size: 13, color: Theme.secondary)
-    var folderAccess: () -> FolderAccess = { FolderAccessStore.shared.current }
+    var folderAccess: () -> FolderAccess = { FolderAccessStore.shared.current ?? FolderAccess() }
     private var fileTask: Task<Void, Never>?
     private var fileTaskKey: String?
     private var graceTask: Task<Void, Never>?
     private var indicatorShownAt: ContinuousClock.Instant?
+    private var heldNote: String?
     private let tint = LauncherDragSurface()
     private var displayObserver: Cleanup?
     private var showKeys = false
@@ -143,6 +144,12 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
     func setFileSearch(enabled: Bool) {
         render(state.setFilesEnabled(enabled))
     }
+    func searchFilesAgain() {
+        let change = state.searchFilesAgain()
+        fileTask?.cancel()
+        fileTaskKey = nil
+        if change.isEmpty { followFileSearch() } else { render(change) }
+    }
     func selectFilter(_ index: Int) {
         render(state.selectFilter(index, query: searchField.stringValue))
     }
@@ -246,8 +253,11 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
     }
     private var showsIndicator: Bool { indicatorShownAt != nil && results.count < 7 }
     private var accessNote: String? {
-        guard case .done(_, let files) = state.fileSearch, files.isEmpty else { return nil }
-        return folderAccess().note
+        switch state.fileSearch {
+        case .done(_, let files) where files.isEmpty: folderAccess().note
+        case .searching(_, let carried) where carried.isEmpty: heldNote
+        default: nil
+        }
     }
     private var lineText: String? {
         showsIndicator ? "Searching files…" : results.isEmpty || results.count >= 7 ? nil : accessNote
@@ -263,6 +273,7 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
         let tryAgain =
             filter == nil ? "Try another app name or window command." : "Try another name, or switch to All."
         emptyDetail.stringValue = accessNote ?? tryAgain
+        if !showsIndicator { heldNote = lineText }
         fileLine.stringValue = lineText ?? ""
         fileLine.isHidden = lineText == nil
         scroll.isHidden = results.isEmpty

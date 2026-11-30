@@ -49,6 +49,7 @@ import CielCore
 
     private func fileSearchChanged() {
         panel.launcher.setFileSearch(enabled: Preferences().fileSearchEnabled)
+        panel.launcher.searchFilesAgain()
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -85,7 +86,12 @@ import CielCore
         if let version = whatsNewLaunch.remember { Preferences().lastSeenVersion = version }
         guard pendingCheck == nil else { return }
         fileSearchChanged()
-        if Preferences().fileSearchEnabled { Task { _ = await FolderAccessStore.shared.check() } }
+        if Preferences().fileSearchEnabled {
+            Task {
+                _ = await FolderAccessStore.shared.check()
+                fileSearchChanged()
+            }
+        }
         updater.start()
         Preferences().dropRetiredKeys()
         let accessLost = Preferences().windowAccessLost(trusted: WindowController.isTrusted)

@@ -355,9 +355,11 @@ final class SettingsController: PreferencesController {
         let enabled = Preferences().fileSearchEnabled
         fileSwitch.state = enabled ? .on : .off
         let access = folderAccess.current
-        let status = FolderStatus(enabled: enabled, asking: askingForFolders, access: access)
+        let status = FolderStatus(enabled: enabled, access: access)
+        let note = status == .partly || status == .denied ? access?.note : nil
         folderStatus.stringValue = status.rawValue
-        folderStatus.toolTip = status == .allowed || status == .off ? nil : access.note
+        folderStatus.toolTip = note
+        folderStatus.setAccessibilityLabel([status.rawValue, note].compactMap { $0 }.joined(separator: ". "))
         folderStatus.textColor = status == .allowed ? Theme.success : Theme.secondary
         folderButton.isHidden = !(status == .partly || status == .denied)
     }
@@ -375,6 +377,7 @@ final class SettingsController: PreferencesController {
             _ = await folderAccess.check()
             guard let self else { return }
             askingForFolders = false
+            onFileSearchChange?()
             refresh()
         }
     }
@@ -434,17 +437,13 @@ enum FolderStatus: String {
     case partly = "Partly allowed"
     case denied = "Not allowed"
 
-    init(enabled: Bool, asking: Bool, access: FolderAccess) {
+    init(enabled: Bool, access: FolderAccess?) {
         if !enabled {
             self = .off
-        } else if asking {
-            self = .asking
-        } else if access.denied.isEmpty {
-            self = .allowed
-        } else if access.readable.isEmpty {
-            self = .denied
+        } else if let access {
+            self = access.denied.isEmpty ? .allowed : access.readable.isEmpty ? .denied : .partly
         } else {
-            self = .partly
+            self = .asking
         }
     }
 }

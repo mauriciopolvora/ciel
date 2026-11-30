@@ -4,9 +4,9 @@ import os
 
 final class FolderAccessStore: Sendable {
     static let shared = FolderAccessStore()
-    private let state = OSAllocatedUnfairLock(initialState: FolderAccess())
+    private let state = OSAllocatedUnfairLock<FolderAccess?>(initialState: nil)
 
-    var current: FolderAccess { state.withLock { $0 } }
+    var current: FolderAccess? { state.withLock { $0 } }
 
     func check(home: String = NSHomeDirectory()) async -> FolderAccess {
         let access = await withCheckedContinuation { continuation in
@@ -20,9 +20,9 @@ final class FolderAccessStore: Sendable {
         return access
     }
 
-    func forget() { state.withLock { $0 = FolderAccess() } }
+    func forget() { state.withLock { $0 = nil } }
 
-    func showForCheck(_ access: FolderAccess) { state.withLock { $0 = access } }
+    func showForCheck(_ access: FolderAccess?) { state.withLock { $0 = access } }
 
     private static func isFolder(_ path: String) -> Bool {
         var isDirectory: ObjCBool = false

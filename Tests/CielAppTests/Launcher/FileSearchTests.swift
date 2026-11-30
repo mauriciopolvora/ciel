@@ -227,6 +227,37 @@ struct LauncherFileSearchTests {
         #expect(await source.queries == ["no"])
     }
 
+    @Test func newFolderAccessSearchesTheTypedQueryAgain() async throws {
+        let source = CheckFileSource(["no": [file("notes.txt")]], held: false)
+        let view = launcher(source)
+        type("no", in: view)
+        try await waitUntil { view.results.count == 3 }
+        view.searchFilesAgain()
+        try await waitUntil { await source.queries == ["no", "no"] }
+        #expect(view.results.count == 3)
+    }
+
+    @Test func theAccessNoteStaysWhileTheNextKeyIsSearched() async throws {
+        let source = CheckFileSource(held: false)
+        let view = launcher(source)
+        view.folderAccess = { FolderAccess(readable: ["Desktop"], denied: ["Downloads"]) }
+        type("no", in: view)
+        try await waitUntil { view.fileLine.stringValue == "No access to Downloads" }
+        type("not", in: view)
+        #expect(view.fileLine.stringValue == "No access to Downloads")
+        #expect(!view.fileLine.isHidden)
+    }
+
+    @Test func folderStatusAsksUntilTheFirstCheckEnds() {
+        #expect(FolderStatus(enabled: false, access: nil) == .off)
+        #expect(FolderStatus(enabled: true, access: nil) == .asking)
+        #expect(FolderStatus(enabled: true, access: FolderAccess()) == .allowed)
+        #expect(FolderStatus(enabled: true, access: FolderAccess(readable: ["Desktop"])) == .allowed)
+        #expect(FolderStatus(enabled: true, access: FolderAccess(denied: ["Downloads"])) == .denied)
+        let partly = FolderAccess(readable: ["Desktop"], denied: ["Downloads"])
+        #expect(FolderStatus(enabled: true, access: partly) == .partly)
+    }
+
     @Test func anEmptyAnswerWithADeniedFolderSaysSoBelowTheApps() async throws {
         let source = CheckFileSource(held: false)
         let view = launcher(source)

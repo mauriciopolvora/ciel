@@ -106,11 +106,13 @@ import UniformTypeIdentifiers
         let wasEnabled = preferences.fileSearchEnabled
         let original = FolderAccessStore.shared.current
         let partly = FolderAccess(readable: ["Desktop", "Documents"], denied: ["Downloads"])
-        for (name, enabled, access, status) in [
-            ("off", false, FolderAccess(), FolderStatus.off),
+        let states: [(String, Bool, FolderAccess?, FolderStatus)] = [
+            ("off", false, nil, .off),
+            ("asking", true, nil, .asking),
             ("allowed", true, FolderAccess(readable: ["Desktop", "Documents", "Downloads"]), .allowed),
             ("partly", true, partly, .partly),
-        ] {
+        ]
+        for (name, enabled, access, status) in states {
             preferences.fileSearchEnabled = enabled
             FolderAccessStore.shared.showForCheck(access)
             settings.refresh()
@@ -126,7 +128,7 @@ import UniformTypeIdentifiers
         preferences.fileSearchEnabled = wasEnabled
         FolderAccessStore.shared.showForCheck(original)
         settings.refresh()
-        print("PASS file search settings: off, allowed, and partly allowed with Open Settings")
+        print("PASS file search settings: off, asking, allowed, and partly allowed with Open Settings")
     }
 
     private static func captureSpeechStates(

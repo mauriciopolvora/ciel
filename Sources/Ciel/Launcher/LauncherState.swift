@@ -81,6 +81,12 @@ import Foundation
     }
 
     @discardableResult
+    func searchFilesAgain() -> Change {
+        guard case .done(let key, let files) = fileSearch else { return Change() }
+        return commit(preserveSelection: true) { fileSearch = .searching(key: key, carried: files) }
+    }
+
+    @discardableResult
     func setQuery(_ query: String, preserveSelection: Bool = false) -> Change {
         guard self.query != query else { return Change() }
         return transition(preserveSelection: preserveSelection) { self.query = query }
