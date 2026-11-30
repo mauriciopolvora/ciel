@@ -501,6 +501,44 @@ struct WindowOperationTests {
         }
     }
 
+    @Test("A busy app in front of Discord times out, and the command still moves the Discord window")
+    func busyAppInFrontOfDiscord() throws {
+        let clock = FakeWindowClock()
+        let chat = FakeWindow(frame: original)
+        let busy = FakeWindowAccessibility(window: FakeWindow(frame: original))
+        busy.readHandler = { timeout in
+            clock.now += timeout
+            throw WindowError.rejected(AXError.cannotComplete.rawValue)
+        }
+        let accessibility = FakeWindowAccessibility(window: nil)
+        accessibility.apps[7002] = busy
+        accessibility.apps[6605] = FakeWindowAccessibility(window: chat)
+        accessibility.owners = [7002, 6605]
+        let engine = WindowOperationEngine(accessibility: accessibility, clock: clock)
+        let selection = engine.capture(ForeignProcess(342))
+        #expect(try engine.perform(.leftHalf, selection: selection, displays: displays) == .applied)
+        #expect(accessibility.pids == [342, 7002, 6605])
+        #expect(chat.currentFrame == WindowAction.leftHalf.frame(in: screen, current: original))
+    }
+
+    @Test("When every app on screen is busy, the command gives the timeout message")
+    func everyAppOnScreenBusy() {
+        let clock = FakeWindowClock()
+        let busy = FakeWindowAccessibility(window: FakeWindow(frame: original))
+        busy.readHandler = { timeout in
+            clock.now += timeout
+            throw WindowError.rejected(AXError.cannotComplete.rawValue)
+        }
+        let accessibility = FakeWindowAccessibility(window: nil)
+        accessibility.apps[7002] = busy
+        accessibility.owners = [7002]
+        let engine = WindowOperationEngine(accessibility: accessibility, clock: clock)
+        let selection = engine.capture(ForeignProcess(342))
+        #expect(throws: WindowError.timedOut) {
+            try engine.perform(.leftHalf, selection: selection, displays: displays)
+        }
+    }
+
     @Test("An active app with a window stays the target, and the screen is not read")
     func activeAppWithAWindowIsTheTarget() throws {
         let front = FakeWindow(frame: original)

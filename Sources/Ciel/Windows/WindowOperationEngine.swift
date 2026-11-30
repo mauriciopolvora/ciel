@@ -158,10 +158,16 @@ final class WindowOperationEngine {
     private func frontWindow(active: pid_t?) throws -> (any WindowAccess)? {
         if let active, let window = try frontWindow(pid: active) { return window }
         var tried: Set<pid_t> = active.map { [$0] } ?? []
+        var busy = false
         for owner in accessibility.windowOwners() {
             guard ForeignProcess(owner) != nil, tried.insert(owner).inserted else { continue }
-            if let window = try frontWindow(pid: owner) { return window }
+            do {
+                if let window = try frontWindow(pid: owner) { return window }
+            } catch WindowError.timedOut {
+                busy = true
+            }
         }
+        if busy { throw WindowError.timedOut }
         return nil
     }
 
