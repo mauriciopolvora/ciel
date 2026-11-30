@@ -492,11 +492,11 @@ struct WindowOperationTests {
             let accessibility = FakeWindowAccessibility(window: nil)
             accessibility.apps[discord] = FakeWindowAccessibility(window: nil)
             accessibility.apps[discord]?.listed = [chat]
-            accessibility.owners = [own, finder, discord, 42]
+            accessibility.owners = [own, finder, 7001, 7001, discord, 42]
             let engine = WindowOperationEngine(accessibility: accessibility, clock: FakeWindowClock())
             let selection = engine.capture(active)
             #expect(try engine.perform(.leftHalf, selection: selection, displays: displays) == .applied)
-            #expect(accessibility.pids == (active == nil ? [discord] : [finder, discord]))
+            #expect(accessibility.pids == [finder, 7001, discord])
             #expect(chat.currentFrame == WindowAction.leftHalf.frame(in: screen, current: original))
         }
     }

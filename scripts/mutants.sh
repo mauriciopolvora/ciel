@@ -150,7 +150,7 @@ mutate() {
             ;;
         M38) swap Sources/Ciel/Windows/WindowOperationEngine.swift 's/try budget\.pause\(Self\.lookupRetryInterval\)/throw WindowError.timedOut/' ;;
         M39) swap Sources/Ciel/Windows/WindowOperationEngine.swift 's/\n\s+if try window\.isMinimized\(timeout: budget\.timeout\(\)\) \{ return nil \}//' ;;
-        M44) swap Sources/Ciel/Windows/WindowOperationEngine.swift 's/first \{ \$0 != active && ForeignProcess\(\$0\) != nil \}/first { _ in false }/' ;;
+        M44) swap Sources/Ciel/Windows/WindowOperationEngine.swift 's/for owner in accessibility\.windowOwners\(\) \{/for owner in accessibility.windowOwners().prefix(0) {/' ;;
     esac
 }
 

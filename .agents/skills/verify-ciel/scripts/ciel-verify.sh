@@ -446,7 +446,9 @@ window_target_with_no_active_window() {
     [[ -n "$(app_pid TextEdit)" ]] || started=1
     open -a TextEdit "$file"
     for _ in {1..40}; do
-        name="$(osa -e 'tell application "System Events" to tell process "TextEdit" to get name of window 1' 2>/dev/null)" && break
+        name="$(osa -e 'on run argv' -e 'tell application "System Events" to tell process "TextEdit"' \
+            -e 'get name of first window whose name contains (item 1 of argv)' -e 'end tell' -e 'end run' \
+            "$(basename "$file" .txt)" 2>/dev/null)" && break
         sleep 0.25
     done
     [[ -n "$name" ]] || fail "window-commands: TextEdit opened no window for $file."
