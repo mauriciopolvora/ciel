@@ -22,6 +22,7 @@ protocol WindowAccess: AnyObject {
     func setSize(_ size: CGSize, timeout: TimeInterval) throws
     func setPosition(_ point: CGPoint, timeout: TimeInterval) throws
     func isMinimized(timeout: TimeInterval) throws -> Bool
+    func isWindow(timeout: TimeInterval) throws -> Bool
     func minimize(timeout: TimeInterval) throws
     func enhancedUI(timeout: TimeInterval) throws -> Bool?
     func setEnhancedUI(_ enabled: Bool, timeout: TimeInterval) throws
@@ -197,6 +198,10 @@ private final class SystemWindowAccess: WindowAccess {
 
     func isMinimized(timeout: TimeInterval) throws -> Bool {
         return try value(window, kAXMinimizedAttribute, timeout: timeout) as? Bool == true
+    }
+
+    func isWindow(timeout: TimeInterval) throws -> Bool {
+        try value(window, kAXRoleAttribute, timeout: timeout) as? String == kAXWindowRole
     }
 
     func minimize(timeout: TimeInterval) throws {

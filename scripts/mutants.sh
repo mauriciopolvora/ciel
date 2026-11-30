@@ -53,6 +53,8 @@ mutants=(
     "M38|Give up on a busy app after one window read"
     "M39|Take a minimized window from an app's window list"
     "M44|Target only the active app, so an active app with no window gives no target"
+    "M45|Take an app's focused element as its window when its role is not AXWindow"
+    "M46|Take an app's main or listed element as its window when its role is not AXWindow"
 )
 
 mutate() {
@@ -151,6 +153,8 @@ mutate() {
         M38) swap Sources/Ciel/Windows/WindowOperationEngine.swift 's/try budget\.pause\(Self\.lookupRetryInterval\)/throw WindowError.timedOut/' ;;
         M39) swap Sources/Ciel/Windows/WindowOperationEngine.swift 's/\n\s+if try window\.isMinimized\(timeout: budget\.timeout\(\)\) \{ return nil \}//' ;;
         M44) swap Sources/Ciel/Windows/WindowOperationEngine.swift 's/for owner in accessibility\.windowOwners\(\) \{/for owner in accessibility.windowOwners().prefix(0) {/' ;;
+        M45) swap Sources/Ciel/Windows/WindowOperationEngine.swift 's/if let focused, try isWindow\(focused, budget: budget, busy: &busy\) \{/if let focused {/' ;;
+        M46) swap Sources/Ciel/Windows/WindowOperationEngine.swift 's/\n\s+if try !window\.isWindow\(timeout: budget\.timeout\(\)\) \{ return nil \}//' ;;
     esac
 }
 

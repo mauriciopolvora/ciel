@@ -501,6 +501,24 @@ struct WindowOperationTests {
         }
     }
 
+    @Test("Finder's desktop as its focused and main window is not a target, so the window in front moves")
+    func finderDesktopIsNotAWindow() throws {
+        let desktop = FakeWindow(frame: CGRect(x: 0, y: 0, width: 1200, height: 830))
+        desktop.isWindowRole = false
+        let chat = FakeWindow(frame: original)
+        let finder = FakeWindowAccessibility(window: desktop)
+        finder.main = desktop
+        let accessibility = FakeWindowAccessibility(window: nil)
+        accessibility.apps[342] = finder
+        accessibility.apps[6605] = FakeWindowAccessibility(window: chat)
+        accessibility.owners = [6605]
+        let engine = WindowOperationEngine(accessibility: accessibility, clock: FakeWindowClock())
+        let selection = engine.capture(ForeignProcess(342))
+        #expect(try engine.perform(.leftHalf, selection: selection, displays: displays) == .applied)
+        #expect(chat.currentFrame == WindowAction.leftHalf.frame(in: screen, current: original))
+        #expect(desktop.writes.isEmpty)
+    }
+
     @Test("A busy app in front of Discord times out, and the command still moves the Discord window")
     func busyAppInFrontOfDiscord() throws {
         let clock = FakeWindowClock()
@@ -793,6 +811,7 @@ private final class FakeWindow: WindowAccess {
     var resizable = true
     var movable = true
     var minimized = false
+    var isWindowRole = true
     var enhanced: Bool?
     var sizeHandler: ((CGSize) throws -> Void)?
     var positionHandler: ((CGPoint) throws -> Void)?
@@ -839,6 +858,7 @@ private final class FakeWindow: WindowAccess {
         beforeCall?(timeout)
         return try minimizedHandler?() ?? minimized
     }
+    func isWindow(timeout: TimeInterval) throws -> Bool { isWindowRole }
     func minimize(timeout: TimeInterval) throws {
         beforeCall?(timeout)
         writes.append(.minimize)

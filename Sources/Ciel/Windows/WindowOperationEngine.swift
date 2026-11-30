@@ -186,7 +186,7 @@ final class WindowOperationEngine {
     private static func front(in app: any ApplicationWindows, budget: Budget) throws -> (any WindowAccess)? {
         var busy = false
         let focused = try attempt(&busy, budget: budget) { try app.focusedWindow(timeout: budget.timeout()) }
-        if let focused { return focused }
+        if let focused, try isWindow(focused, budget: budget, busy: &busy) { return focused }
         let main = try attempt(&busy, budget: budget) { try app.mainWindow(timeout: budget.timeout()) }
         if let main, try isUsable(main, budget: budget, busy: &busy) { return main }
         let listed = try attempt(&busy, budget: budget) { try app.windows(timeout: budget.timeout()) } ?? []
@@ -197,10 +197,17 @@ final class WindowOperationEngine {
         return nil
     }
 
+    private static func isWindow(
+        _ window: any WindowAccess, budget: Budget, busy: inout Bool
+    ) throws -> Bool {
+        try attempt(&busy, budget: budget) { try window.isWindow(timeout: budget.timeout()) } == true
+    }
+
     private static func isUsable(
         _ window: any WindowAccess, budget: Budget, busy: inout Bool
     ) throws -> Bool {
         let frame = try attempt(&busy, budget: budget) { () throws -> CGRect? in
+            if try !window.isWindow(timeout: budget.timeout()) { return nil }
             if try window.isMinimized(timeout: budget.timeout()) { return nil }
             return try window.frame(timeout: budget.timeout())
         }
