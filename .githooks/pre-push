@@ -2,8 +2,8 @@
 set -euo pipefail
 set -f
 cd "$(git rev-parse --show-toplevel)"
-# WARNING: a push sends the real commits, not the replace refs, so the hook reads the history without them too.
-export GIT_NO_REPLACE_OBJECTS=1
+# WARNING: a push sends the real commits, not the replace refs or the commits of a .git/info/grafts file, so the hook reads the history without them too. git prints a hint for each grafts file that it can open, and gitleaks reads that hint as an error, so the path is one that cannot exist.
+export GIT_NO_REPLACE_OBJECTS=1 GIT_GRAFT_FILE=/dev/null/grafts
 
 remote=$1
 url=$2
@@ -98,7 +98,9 @@ while [ "$ran" = 1 ]; do
     (
       cd "$tree"
       # WARNING: git runs this hook with GIT_DIR and other repo-local git variables set, which would point git in the detached checkout and in the fixture repos of a check at this repo.
-      env $(git rev-parse --local-env-vars | sed 's/^/-u /') bash scripts/check-fast.sh --no-comment-lint </dev/null
+      # WARNING: git rev-parse --local-env-vars also lists GIT_NO_REPLACE_OBJECTS and GIT_GRAFT_FILE, so check-fast gets the two history guards again and reads the commits that the push sends.
+      # shellcheck disable=SC2046
+      env $(git rev-parse --local-env-vars | sed 's/^/-u /') GIT_NO_REPLACE_OBJECTS=1 GIT_GRAFT_FILE=/dev/null/grafts bash scripts/check-fast.sh --no-comment-lint </dev/null
     )
     remove_checkout
   done
@@ -134,23 +136,8 @@ for update in "${updates[@]}"; do
   if [ ${#range[@]} -gt 1002 ]; then
     range=("$local_sha")
   fi
-  # WARNING: gitleaks exits 0 on a range git cannot read, so check the range first.
-  git rev-list "${range[@]}" >/dev/null
   # WARNING: a remote can already hold commits with trailers from before this hook, so skip commits that any remote has. In rev-list, the second --not cancels the first.
   bash "$helpers/scripts/lint/check-commits.sh" --not --remotes --not "${range[@]}" </dev/null
-  # WARNING: gitleaks reads the output of git log, and a git config can change it (color.ui, log.showRoot, log.abbrevCommit, diff.noprefix, a textconv), so the options fix the format. When its git log fails or writes to stderr (a missing diff.orderFile, or GIT_TRACE), gitleaks logs an error, stops the scan and exits 0, so a push with an error line or a partial scan stops. --platform=none stops an error on a remote URL that gitleaks cannot read for links. -m scans the changes in merge commits. --text shows the changes of a file that a .gitattributes in the repo marks as binary or -diff.
-  opts="--text --no-color --no-ext-diff --no-textconv --root --format=medium --no-abbrev-commit --no-decorate --no-show-signature --date=default --src-prefix=a/ --dst-prefix=b/ -m"
-  # WARNING: log.diffMerges can hide the changes of a merge, and core.attributesFile or core.bigFileThreshold can mark a text file as binary, which gitleaks skips, so these settings get the git defaults. git -c writes GIT_CONFIG_PARAMETERS, every git version reads it, and its last entry wins over all other config, so the defaults go at its end and the settings of the user stay.
-  defaults="'log.diffMerges=separate' 'core.attributesFile=/dev/null' 'core.bigFileThreshold=512m'"
-  scan=$(GIT_CONFIG_PARAMETERS="${GIT_CONFIG_PARAMETERS:+$GIT_CONFIG_PARAMETERS }$defaults" gitleaks git --no-banner --redact --platform=none --log-opts="${range[*]} $opts" . 2>&1) || {
-    echo "$scan" >&2
-    exit 1
-  }
-  echo "$scan" >&2
-  plain=$(sed "s/"$'\e'"\[[0-9;]*m//g" <<<"$scan")
-  if grep -Eq '^[^ ]* (ERR|FTL) |partial scan' <<<"$plain" || ! grep -q 'no leaks found' <<<"$plain"; then
-    echo "pre-push: gitleaks did not scan all of the pushed commits. Fix the git error above, then push again." >&2
-    exit 1
-  fi
+  bash scripts/scan-secrets.sh "${range[@]}" </dev/null
   remove_checkout
 done

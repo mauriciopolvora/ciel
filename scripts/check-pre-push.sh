@@ -26,10 +26,14 @@ cat >"$scratch/bin/gitleaks" <<'GITLEAKS'
 set -euo pipefail
 set -f
 opts=
+debug=
+previous=
 for arg in "$@"; do
     case "$arg" in
     --log-opts=*) opts="${arg#--log-opts=}" ;;
     esac
+    [[ "$previous $arg" != "--log-level debug" ]] || debug=1
+    previous=$arg
 done
 case "${GITLEAKS_MODE:-}" in
 err)
@@ -39,6 +43,11 @@ err)
     ;;
 partial)
     echo "5:00PM WRN partial scan completed"
+    echo "5:00PM INF no leaks found"
+    exit 0
+    ;;
+aborted)
+    [[ -z "$debug" ]] || echo "5:00PM DBG command aborted"
     echo "5:00PM INF no leaks found"
     exit 0
     ;;
@@ -62,7 +71,8 @@ scratch_git remote add origin "$scratch/remote.git"
 mkdir -p "$work/.githooks" "$work/scripts/lint"
 cp .githooks/pre-push "$work/.githooks/"
 cp scripts/lint/check-commits.sh "$work/scripts/lint/"
-printf '#!/bin/bash\ngit rev-parse HEAD >>"$CHECK_LOG"\n' >"$work/scripts/check-fast.sh"
+cp scripts/scan-secrets.sh "$work/scripts/"
+printf '#!/bin/bash\ngit rev-parse HEAD >>"$CHECK_LOG"\nenv | grep -E "^GIT_(NO_REPLACE_OBJECTS|GRAFT_FILE)=" | sort >>"$CHECK_LOG.env"\n' >"$work/scripts/check-fast.sh"
 printf '#!/bin/bash\n' >"$work/scripts/lint/lint-comments.sh"
 printf '.build/\n' >"$work/.gitignore"
 check_log="$scratch/check.log"
@@ -91,6 +101,10 @@ scratch_git fetch -q origin
 pushed="$(commit pushed pushed)"
 expect 0 "a clean push" "no leaks found" main
 expect_checked "a clean push" "$pushed"
+if [[ "$(cat "$check_log.env")" != $'GIT_GRAFT_FILE=/dev/null/grafts\nGIT_NO_REPLACE_OBJECTS=1' ]]; then
+    printf 'FAIL check-fast got the history guards "%s", expected GIT_GRAFT_FILE=/dev/null/grafts and GIT_NO_REPLACE_OBJECTS=1\n' "$(cat "$check_log.env")"
+    failures=$((failures + 1))
+fi
 
 scratch_git checkout -q -b topic
 commit leak FAKE-SECRET-MARKER >/dev/null
@@ -104,10 +118,30 @@ scratch_git update-ref -d refs/remotes/origin/gone
 
 scratch_git checkout -q -b clean
 commit clean clean >/dev/null
-GITLEAKS_MODE=err expect 1 "a gitleaks ERR line" "did not scan all of the pushed commits" clean
-GITLEAKS_MODE=partial expect 1 "a gitleaks partial scan" "did not scan all of the pushed commits" clean
+GITLEAKS_MODE=err expect 1 "a gitleaks ERR line" "did not scan all of the commits" clean
+GITLEAKS_MODE=partial expect 1 "a gitleaks partial scan" "did not scan all of the commits" clean
+GITLEAKS_MODE=aborted expect 1 "a git log that fails with no error text" "did not scan all of the commits" clean
 expect 0 "the same branch with a full scan" "no leaks found" clean
 scratch_git checkout -q main
+
+scratch_git checkout -q -b grafted
+commit graft-leak FAKE-SECRET-MARKER >/dev/null
+scratch_git rm -q graft-leak
+scratch_git commit -q -m "chore: drop graft-leak"
+printf '%s %s\n' "$(scratch_git rev-parse HEAD)" "$(scratch_git rev-parse main)" >"$(scratch_git rev-parse --path-format=absolute --git-path info/grafts)"
+expect 1 "a secret in a commit that a grafts file hides" "leaks found: 1" grafted
+rm "$(scratch_git rev-parse --path-format=absolute --git-path info/grafts)"
+scratch_git checkout -q main
+scratch_git branch -q -D grafted
+
+scratch_git checkout -q -b grafted-tip main^
+grafted_tip="$(commit graft-tip FAKE-SECRET-MARKER)"
+main_tip="$(scratch_git rev-parse main)"
+printf '%s %s %s\n' "$main_tip" "$(scratch_git rev-parse main^)" "$grafted_tip" >"$(scratch_git rev-parse --path-format=absolute --git-path info/grafts)"
+expect 1 "a secret in a commit that a grafts file puts under the remote main" "leaks found: 1" grafted-tip
+rm "$(scratch_git rev-parse --path-format=absolute --git-path info/grafts)"
+scratch_git checkout -q main
+scratch_git branch -q -D grafted-tip
 
 blob="$(printf 'blob\n' | scratch_git hash-object -w --stdin)"
 expect 1 "a pushed blob" "is not a commit or a tag of a commit" "$blob:refs/tags/blob"

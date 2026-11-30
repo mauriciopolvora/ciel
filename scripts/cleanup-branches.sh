@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
-export GIT_NO_REPLACE_OBJECTS=1
+# WARNING: a replace ref or a .git/info/grafts file can make main reach a commit that main does not hold, so the script reads the history without them. git prints a hint for each grafts file that it can open, so the path is one that cannot exist.
+export GIT_NO_REPLACE_OBJECTS=1 GIT_GRAFT_FILE=/dev/null/grafts
 
 usage="usage: scripts/cleanup-branches.sh [--delete] [remote]
 Lists each branch on the remote as merged, open, nopr, back, unmerged or t3.
