@@ -415,7 +415,7 @@ textedit_document() {
 }
 
 journey_file_search() {
-    local pid="" comm document="" typed
+    local pid="" comm document="" typed tree complete=""
     file_fixture "$(basename "$(evidence_dir)")"
     for _ in {1..20}; do
         [[ -z "$(app_pid TextEdit)" ]] && break
@@ -428,10 +428,18 @@ journey_file_search() {
     type_text "$typed"
     wait_for "AXCell description=\"$fixture_word notes\\.txt, ~/Documents/Ciel Verify " 15 ||
         fail_with_evidence file-search-missing "file-search: typing \"$typed\" showed no $fixture_name row."
-    snapshot file-search >/dev/null
-    grep -qF "$fixture_word notes.txt" "$(evidence_dir)/file-search.ax.txt" ||
-        fail "file-search: the snapshot after typing \"$typed\" has no $fixture_name row, so it cannot prove the decoy is absent."
-    ! grep -qF "$fixture_word draft.txt" "$(evidence_dir)/file-search.ax.txt" ||
+    tree="$(evidence_dir)/file-search.ax.txt"
+    for _ in {1..10}; do
+        snapshot file-search >/dev/null
+        if ! grep -q 'AXReadError' "$tree" && grep -qF "$fixture_word notes.txt" "$tree"; then
+            complete=1
+            break
+        fi
+        sleep 0.3
+    done
+    [[ -n "$complete" ]] ||
+        fail "file-search: no complete snapshot after typing \"$typed\" lists $fixture_name, so it cannot prove the decoy is absent."
+    ! grep -qF "$fixture_word draft.txt" "$tree" ||
         fail "file-search: typing \"$typed\" listed the decoy $fixture_word draft.txt, which has no word that starts with not."
     shot_window file-search Ciel >/dev/null
     step "file-search: typing \"$typed\" lists $fixture_name with its folder, and not the decoy"

@@ -181,6 +181,7 @@ struct LauncherFileSearchTests {
         type("tax 2", in: view)
         let down = #selector(NSResponder.moveDown(_:))
         #expect(view.control(view.searchField, textView: NSTextView(), doCommandBy: down))
+        try #require(view.table.selectedRow >= 0)
         #expect(view.results[view.table.selectedRow].id == file("tax 2026.pdf").id)
         try await waitUntil { view.results.last?.id == file("tax 2027.pdf").id }
         #expect(view.table.selectedRow == -1)
@@ -213,25 +214,28 @@ struct LauncherFileSearchTests {
 
 @Suite("Spotlight file source", .timeLimit(.minutes(1)))
 struct SpotlightFileSourceTests {
-    @Test func aRunningQueryDoesNotHoldBackItsReplacement() async {
+    @Test func aRunningQueryDoesNotHoldBackItsReplacement() async throws {
         let started = DispatchSemaphore(value: 0)
         let gate = DispatchSemaphore(value: 0)
+        let slowEnded = OSAllocatedUnfairLock(initialState: false)
         let source = SpotlightFileSource { text, home in
             guard text.contains(#""slow*""#) else {
                 return [FileMatch.Candidate(path: home + "/Documents/fast notes.txt", lastUsed: 0)]
             }
             started.signal()
-            gate.wait()
+            _ = gate.wait(timeout: .now() + 5)
+            slowEnded.withLock { $0 = true }
             return []
         }
         let slow = Task { await source.files(for: "slow", usage: Usage()) }
-        await withCheckedContinuation { continuation in
+        let didStart = await withCheckedContinuation { continuation in
             DispatchQueue.global().async {
-                started.wait()
-                continuation.resume()
+                continuation.resume(returning: started.wait(timeout: .now() + 5) == .success)
             }
         }
+        try #require(didStart)
         let fast = await source.files(for: "fast", usage: Usage())
+        #expect(!slowEnded.withLock { $0 })
         gate.signal()
         #expect(fast.map(\.title) == ["fast notes.txt"])
         #expect(await slow.value.isEmpty)
