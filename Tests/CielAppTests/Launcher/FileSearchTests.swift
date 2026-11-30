@@ -260,6 +260,20 @@ struct LauncherFileSearchTests {
         #expect(view.fileLine.isHidden)
     }
 
+    @Test func aPendingSearchDropsItsNoteWhenAccessChanges() async throws {
+        let source = CheckFileSource(held: false)
+        let view = launcher(source)
+        var access = FolderAccess(readable: ["Desktop"], denied: ["Downloads"])
+        view.folderAccess = { access }
+        type("no", in: view)
+        try await waitUntil { view.fileLine.stringValue == "No access to Downloads" }
+        type("not", in: view)
+        #expect(view.fileLine.stringValue == "No access to Downloads")
+        access = FolderAccess(readable: ["Desktop", "Downloads"])
+        view.searchFilesAgain()
+        #expect(view.fileLine.isHidden)
+    }
+
     @Test func folderStatusAsksUntilTheFirstCheckEnds() {
         #expect(FolderStatus(enabled: false, access: nil) == .off)
         #expect(FolderStatus(enabled: true, access: nil) == .asking)
@@ -306,6 +320,7 @@ struct LauncherFileSearchTests {
         type("zq", in: view)
         try await waitUntil { !view.emptyTitle.isHidden }
         type("zqx", in: view)
+        #expect(view.emptyTitle.isHidden)
         #expect(!view.emptyDetail.isHidden)
         #expect(view.emptyDetail.stringValue == "No access to Downloads")
     }

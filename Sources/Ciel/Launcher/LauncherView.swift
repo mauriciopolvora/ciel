@@ -148,7 +148,12 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
         let change = state.searchFilesAgain()
         fileTask?.cancel()
         fileTaskKey = nil
-        if change.isEmpty { followFileSearch() } else { render(change) }
+        if change.isEmpty {
+            followFileSearch()
+            resize()
+        } else {
+            render(change)
+        }
     }
     func selectFilter(_ index: Int) {
         render(state.selectFilter(index, query: searchField.stringValue))
@@ -268,9 +273,9 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
         let indicator = lineText == nil ? 0 : Theme.rowHeight
         let height = !state.hasQuery ? Self.initialHeight : results.isEmpty ? 140 : 76 + rows + indicator
         let holdsNote = state.fileSearch.isSearching && !showsIndicator && accessNote != nil
-        let noMatches = !state.hasQuery || !results.isEmpty || state.fileSearch.isSearching && !holdsNote
+        let noMatches = !state.hasQuery || !results.isEmpty || state.fileSearch.isSearching
         emptyTitle.isHidden = noMatches
-        emptyDetail.isHidden = noMatches
+        emptyDetail.isHidden = noMatches && !holdsNote
         let tryAgain =
             filter == nil ? "Try another app name or window command." : "Try another name, or switch to All."
         emptyDetail.stringValue = accessNote ?? tryAgain
