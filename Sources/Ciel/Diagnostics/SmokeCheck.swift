@@ -531,7 +531,7 @@ import UniformTypeIdentifiers
         launcher.updateResults()
         await waitFor("the folder access note") { launcher.fileLine.stringValue == "No access to Downloads" }
         capture(launcher, "file-search-no-access", output: output)
-        launcher.folderAccess = { FolderAccessStore.shared.current }
+        launcher.folderAccess = { FolderAccessStore.shared.current ?? FolderAccess() }
         launcher.setFileSearch(enabled: false)
         print("PASS file search: off makes no query, apps at once, indicator, files below, access note")
     }
