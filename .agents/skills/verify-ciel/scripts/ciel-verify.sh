@@ -428,10 +428,51 @@ journey_window_commands() {
     frame="$(window_frame Finder "$name" "$screen")" || fail "window-commands: cannot read the frame of the Finder window $name."
     grep -qx "window [^ ]* [^ ]* $size" <<<"$frame" || fail "window-commands: Center changed the Finder window size from $size: $frame"
     step "window-commands: Center moves the Finder window to the middle of screen $screen and keeps its $size size"
+    window_target_with_no_active_window "$screen"
+}
+
+frontmost_app() {
+    osa -e 'tell application "System Events"' \
+        -e 'set frontApp to (first process whose frontmost is true)' \
+        -e 'return (unix id of frontApp as text) & ", " & name of frontApp' \
+        -e 'end tell'
+}
+
+window_target_with_no_active_window() {
+    local screen="$1" file name="" pid comm front started=0
+    close_finder_window
+    file="$run_dir/ciel-verify-$$-$RANDOM.txt"
+    printf 'Ciel window target\n' >"$file"
+    [[ -n "$(app_pid TextEdit)" ]] || started=1
+    open -a TextEdit "$file"
+    for _ in {1..40}; do
+        name="$(osa -e 'tell application "System Events" to tell process "TextEdit" to get name of window 1' 2>/dev/null)" && break
+        sleep 0.25
+    done
+    [[ -n "$name" ]] || fail "window-commands: TextEdit opened no window for $file."
+    if [[ $started -eq 1 ]]; then
+        pid="$(app_pid TextEdit)"
+        comm="$(ps -p "$pid" -o comm=)"
+        printf '%s\t%s\n' "$pid" "$comm" >>"$started_file"
+    fi
+    osa -e 'on run argv' -e 'tell application "System Events" to tell window (item 1 of argv) of process "TextEdit"' \
+        -e 'set position to {120, 160}' -e 'set size to {700, 500}' -e 'end tell' -e 'end run' "$name" >/dev/null ||
+        fail "window-commands: cannot move the TextEdit window $name."
+    osa -e 'tell application "Finder" to activate' >/dev/null
+    for _ in {1..20}; do
+        front="$(frontmost_app)"
+        [[ "$front" == *", Finder" ]] && break
+        sleep 0.25
+    done
+    [[ "$front" == *", Finder" ]] || fail "window-commands: Finder did not become the active app, $front is."
+    [[ "$(osa -e 'tell application "System Events" to count windows of process "Finder"')" == 0 ]] ||
+        fail "window-commands: Finder still has a window, so it is not an active app with no window."
+    run_window_command "right half" "Right Half" "$name" "$screen" '^layout right-half$' TextEdit
+    step "window-commands: Right Half moves the TextEdit window in front while Finder is the active app with no window"
 }
 
 run_window_command() {
-    local query="$1" title="$2" name="$3" screen="$4" expected="$5" frame=""
+    local query="$1" title="$2" name="$3" screen="$4" expected="$5" owner="${6:-Finder}" frame=""
     press ctrl+opt+space
     wait_for 'Search apps and commands' 5 || fail "window-commands: Control-Option-Space did not open the launcher."
     type_text "$query"
@@ -439,12 +480,15 @@ run_window_command() {
     press return
     wait_gone 'Search apps and commands' 5 || fail "window-commands: Return on $title did not close the launcher."
     for _ in {1..20}; do
-        frame="$(window_frame Finder "$name" "$screen")" || fail "window-commands: cannot read the frame of the Finder window $name."
+        frame="$(window_frame "$owner" "$name" "$screen")" || fail "window-commands: cannot read the frame of the $owner window $name."
         grep -q "$expected" <<<"$frame" && break
         sleep 0.25
     done
     printf 'after %s\n%s\n' "$title" "$frame" >>"$(evidence_dir)/window-commands.frame.txt"
-    grep -q "$expected" <<<"$frame" || fail "window-commands: $title did not give the expected frame: $frame"
+    if ! grep -q "$expected" <<<"$frame"; then
+        snapshot "window-commands-${query// /-}-failed" | grep -o 'value="[^"]*"' || true
+        fail "window-commands: $title did not give the expected frame: $frame"
+    fi
 }
 
 plist_value() { /usr/libexec/PlistBuddy -c "Print $1" "$repo/Resources/Info.plist"; }
