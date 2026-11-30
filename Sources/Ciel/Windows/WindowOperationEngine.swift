@@ -58,11 +58,12 @@ final class WindowOperationEngine {
         _ process: ForeignProcess?, onRelease: (@Sendable (UUID) -> Void)? = nil
     ) -> WindowSelection {
         let selection = WindowSelection(onRelease: onRelease)
-        let pid = accessibility.isTrusted ? process?.pid : nil
+        let trusted = accessibility.isTrusted
+        let pid = trusted ? process?.pid : nil
         captures.append(
             Capture(
                 selectionID: selection.id, pid: pid,
-                window: pid.flatMap { try? frontWindow(pid: $0) }))
+                window: trusted ? (try? frontWindow(active: pid)) : nil))
         return selection
     }
 
@@ -147,11 +148,17 @@ final class WindowOperationEngine {
         guard let captureIndex = captures.firstIndex(where: { $0.selectionID == selection.id }) else {
             throw WindowError.noWindow
         }
-        if captures[captureIndex].window == nil, let pid = captures[captureIndex].pid {
-            captures[captureIndex].window = try frontWindow(pid: pid)
+        if captures[captureIndex].window == nil {
+            captures[captureIndex].window = try frontWindow(active: captures[captureIndex].pid)
         }
         guard let window = captures[captureIndex].window else { throw WindowError.noWindow }
         return window
+    }
+
+    private func frontWindow(active: pid_t?) throws -> (any WindowAccess)? {
+        if let active, let window = try frontWindow(pid: active) { return window }
+        let owner = accessibility.windowOwners().first { $0 != active && ForeignProcess($0) != nil }
+        return try owner.flatMap { try frontWindow(pid: $0) }
     }
 
     private func frontWindow(pid: pid_t) throws -> (any WindowAccess)? {

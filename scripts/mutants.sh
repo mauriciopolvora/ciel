@@ -52,6 +52,7 @@ mutants=(
     "M37|Skip the window list when an app has no focused or main window"
     "M38|Give up on a busy app after one window read"
     "M39|Take a minimized window from an app's window list"
+    "M44|Target only the active app, so an active app with no window gives no target"
 )
 
 mutate() {
@@ -149,6 +150,7 @@ mutate() {
             ;;
         M38) swap Sources/Ciel/Windows/WindowOperationEngine.swift 's/try budget\.pause\(Self\.lookupRetryInterval\)/throw WindowError.timedOut/' ;;
         M39) swap Sources/Ciel/Windows/WindowOperationEngine.swift 's/\n\s+if try window\.isMinimized\(timeout: budget\.timeout\(\)\) \{ return nil \}//' ;;
+        M44) swap Sources/Ciel/Windows/WindowOperationEngine.swift 's/first \{ \$0 != active && ForeignProcess\(\$0\) != nil \}/first { _ in false }/' ;;
     esac
 }
 

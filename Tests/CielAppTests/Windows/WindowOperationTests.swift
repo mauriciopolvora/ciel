@@ -482,6 +482,54 @@ struct WindowOperationTests {
         #expect(lookup.clock.now == 0)
     }
 
+    @Test("When the active app has no window, the command moves the Discord window in front on screen")
+    func discordInFrontOfAnActiveAppWithNoWindow() throws {
+        let own = ProcessInfo.processInfo.processIdentifier
+        let finder: pid_t = 342
+        let discord: pid_t = 6605
+        for active in [ForeignProcess(finder), ForeignProcess(own)] {
+            let chat = FakeWindow(frame: original)
+            let accessibility = FakeWindowAccessibility(window: nil)
+            accessibility.apps[discord] = FakeWindowAccessibility(window: nil)
+            accessibility.apps[discord]?.listed = [chat]
+            accessibility.owners = [own, finder, discord, 42]
+            let engine = WindowOperationEngine(accessibility: accessibility, clock: FakeWindowClock())
+            let selection = engine.capture(active)
+            #expect(try engine.perform(.leftHalf, selection: selection, displays: displays) == .applied)
+            #expect(accessibility.pids == (active == nil ? [discord] : [finder, discord]))
+            #expect(chat.currentFrame == WindowAction.leftHalf.frame(in: screen, current: original))
+        }
+    }
+
+    @Test("An active app with a window stays the target, and the screen is not read")
+    func activeAppWithAWindowIsTheTarget() throws {
+        let front = FakeWindow(frame: original)
+        let discord = FakeWindow(frame: original)
+        var accessibility: FakeWindowAccessibility?
+        let lookup = windowLookup { fake, _ in
+            fake.window = front
+            fake.apps[6605] = FakeWindowAccessibility(window: discord)
+            fake.owners = [6605, 42]
+            accessibility = fake
+        }
+        _ = try lookup.engine.perform(.leftHalf, selection: lookup.selection, displays: displays)
+        #expect(front.currentFrame == WindowAction.leftHalf.frame(in: screen, current: original))
+        #expect(discord.writes.isEmpty)
+        #expect(accessibility?.ownersRead == false)
+    }
+
+    @Test("Window owners keep the screen order and skip menu bar, invisible and empty windows")
+    func screenWindowOwners() {
+        let windows = [
+            ScreenWindow(pid: 1, layer: 25, alpha: 1, bounds: original),
+            ScreenWindow(pid: 2, layer: 0, alpha: 0, bounds: original),
+            ScreenWindow(pid: 3, layer: 0, alpha: 1, bounds: .zero),
+            ScreenWindow(pid: 6605, layer: 0, alpha: 1, bounds: original),
+            ScreenWindow(pid: 42, layer: 0, alpha: 0.5, bounds: original),
+        ]
+        #expect(ScreenWindow.owners(windows) == [6605, 42])
+    }
+
     @Test("An app with no focused window gets its main window before its window list")
     func mainWindowFallback() throws {
         let main = FakeWindow(frame: original)
@@ -663,7 +711,18 @@ private final class FakeWindowAccessibility: WindowAccessibility, ApplicationWin
     var mainError: (any Error)?
 
     init(window: (any WindowAccess)?) { self.window = window }
-    func application(pid: pid_t) -> any ApplicationWindows { self }
+    var apps: [pid_t: FakeWindowAccessibility] = [:]
+    var owners: [pid_t] = []
+    private(set) var pids: [pid_t] = []
+    private(set) var ownersRead = false
+    func application(pid: pid_t) -> any ApplicationWindows {
+        pids.append(pid)
+        return apps[pid] ?? self
+    }
+    func windowOwners() -> [pid_t] {
+        ownersRead = true
+        return owners
+    }
     func focusedWindow(timeout: TimeInterval) throws -> (any WindowAccess)? {
         try readHandler?(timeout)
         if let focusedError { throw focusedError }
