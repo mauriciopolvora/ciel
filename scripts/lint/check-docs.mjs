@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, statSync } from "node:fs";
+import { dirname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 
 process.chdir(fileURLToPath(new URL("../..", import.meta.url)));
@@ -29,6 +30,7 @@ const problems = [];
 const git = (...args) => execFileSync("git", args, { encoding: "utf8", maxBuffer: 1 << 28 });
 const link = (path) =>
   lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink() ? readlinkSync(path) : null;
+const tracked = git("ls-files", "-z").split("\0").filter(Boolean);
 
 if (!existsSync("AGENTS.md")) {
   problems.push("AGENTS.md is missing.");
@@ -84,6 +86,229 @@ for (const path of Object.keys(docLineCaps)) {
     );
   }
 }
+
+const folders = (path) => {
+  const list = [];
+  for (let dir = dirname(path); dir !== "."; dir = dirname(dir)) {
+    list.push(dir);
+  }
+  return [...list, "."];
+};
+const trackedDirs = new Set(tracked.flatMap(folders));
+const known = new Set([...tracked, ...trackedDirs]);
+const tails = (path) => {
+  const parts = path.split("/");
+  return parts.map((_, start) => parts.slice(start).join("/"));
+};
+const targets = new Map(
+  tracked.flatMap((path) => {
+    const to = link(path);
+    const target = to === null ? "" : normalize(join(dirname(path), to));
+    return to === null || to.startsWith("/") || /^\.\.(\/|$)/.test(target)
+      ? []
+      : [[path, target.replace(/\/+$/, "")]];
+  }),
+);
+const real = (path) => {
+  let parts = path.split("/");
+  for (let at = 1, hops = 0; at <= parts.length && hops < 40; at += 1) {
+    const to = targets.get(parts.slice(0, at).join("/"));
+    if (to !== undefined) {
+      parts = [...to.split("/"), ...parts.slice(at)].filter((part) => part !== ".");
+      at = 0;
+      hops += 1;
+    }
+  }
+  return parts.join("/");
+};
+const linkTails = [...targets].flatMap(([path, target]) =>
+  tails(path).map((tail) => [tail, target]),
+);
+const names = new Set();
+const dirNames = new Set([...trackedDirs].flatMap(tails));
+const stems = new Set();
+const addTails = (path) => {
+  for (const tail of tails(path)) {
+    names.add(tail);
+  }
+};
+for (const path of known) {
+  addTails(path);
+  for (
+    let dot = path.indexOf(".", path.lastIndexOf("/") + 2);
+    dot > 0;
+    dot = path.indexOf(".", dot + 1)
+  ) {
+    addTails(path.slice(0, dot));
+    stems.add(path.slice(0, dot));
+  }
+}
+const exact = (path, dir) =>
+  [path, real(path)].some((each) =>
+    dir ? trackedDirs.has(each) : known.has(each) || stems.has(each),
+  );
+const viaLink = (path, dir) =>
+  linkTails.some(
+    ([tail, target]) =>
+      path.startsWith(`${tail}/`) && exact(join(target, path.slice(tail.length + 1)), dir),
+  );
+const repoPath = (word, doc) => {
+  let path = word.replace(/^\(+/, "").replace(/#.*/, "");
+  while (
+    /[,.;:]$|\)$/.test(path) &&
+    (!path.endsWith(")") || path.split(")").length > path.split("(").length)
+  ) {
+    path = path.slice(0, -1);
+  }
+  path = path.replace(/:\d+(:\d+)?$/, "");
+  if (!path.includes("/") || /:\/\/|^[a-z]+:|^[~/$@-]|[*?{}<>$|=\\]|[-_]$/i.test(path)) {
+    return null;
+  }
+  const explicit = /^\.\.?\//.test(path);
+  const slash = path.endsWith("/") ? "/" : "";
+  const bare = normalize(path.startsWith("../") ? join(dirname(doc), path) : path).replace(
+    /\/+$/,
+    "",
+  );
+  const [first = ""] = bare.split("/");
+  if (
+    first === ".." ||
+    (bare.split("/").at(-1) ?? "").startsWith(".") ||
+    !folders(doc).some((dir) => known.has(join(dir, first))) ||
+    folders(doc).some((dir) => exact(join(dir, bare), slash)) ||
+    (!explicit && ((slash ? dirNames : names).has(bare) || viaLink(bare, slash)))
+  ) {
+    return null;
+  }
+  return { path, tries: folders(doc).map((dir) => `${join(dir, bare)}${slash}`) };
+};
+const decode = (text) =>
+  text.replaceAll(/(?:%[0-9a-f]{2})+/gi, (run) => {
+    try {
+      return decodeURIComponent(run);
+    } catch {
+      return run;
+    }
+  });
+const linkPath = (target, doc) => {
+  const path = decode(target.replace(/[#?].*/, ""));
+  const bare = normalize(join(dirname(doc), path)).replace(/\/+$/, "");
+  const slash = path.endsWith("/") ? "/" : "";
+  return !path ||
+    /^[a-z]+:|^[/~]/i.test(path) ||
+    /^\.\.(\/|$)/.test(bare) ||
+    [bare, real(bare)].some((each) => (slash ? trackedDirs : known).has(each))
+    ? null
+    : { path, tries: [`${bare}${slash}`] };
+};
+const spans = (text) => {
+  const code = [];
+  let rest = "";
+  for (let at = 0; at < text.length;) {
+    const run = /^`+/.exec(text.slice(at))?.[0];
+    if (text[at] === "\\") {
+      rest += text.slice(at, at + 2);
+      at += 2;
+    } else if (run) {
+      const close = new RegExp(`(?<!\`)${run}(?!\`)`, "g");
+      close.lastIndex = at + run.length;
+      const end = close.exec(text);
+      if (end) {
+        code.push(text.slice(at + run.length, end.index));
+        rest += " ";
+      } else {
+        rest += run;
+      }
+      at = end ? end.index + run.length : at + run.length;
+    } else {
+      rest += text[at];
+      at += 1;
+    }
+  }
+  return { code, rest };
+};
+const asked = (path) => {
+  const parts = path.replace(/\/+$/, "").split("/");
+  for (let at = 1; at <= parts.length; at += 1) {
+    const head = parts.slice(0, at).join("/");
+    const stat = lstatSync(head, { throwIfNoEntry: false });
+    if (stat?.isSymbolicLink()) {
+      return head;
+    }
+    if (!stat?.isDirectory()) {
+      break;
+    }
+  }
+  return path;
+};
+const stale = [];
+for (const doc of tracked.filter(
+  (path) =>
+    (path === "AGENTS.md" || (path.startsWith(".agents/skills/") && path.endsWith(".md"))) &&
+    existsSync(path) &&
+    !link(path),
+)) {
+  let fence = "";
+  readFileSync(doc, "utf8")
+    .split(/\r?\n/)
+    .forEach((text, index) => {
+      const mark = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(text);
+      const run = mark?.[1] ?? "";
+      if (!fence && run) {
+        fence = run;
+        return;
+      }
+      if (fence) {
+        if (run[0] === fence[0] && run.length >= fence.length && !mark?.[2]?.trim()) {
+          fence = "";
+        }
+        return;
+      }
+      const { code, rest } = spans(text);
+      const definition = /^ {0,3}\[(?!\^)[^\]]+\]:[ \t]*(?:<([^<>]*)>|(\S+))/.exec(text);
+      const refs = [
+        ...code.flatMap((span) => span.split(/[\s"']+/).map((word) => repoPath(word, doc))),
+        ...(definition ? [linkPath(definition[1] ?? definition[2], doc)] : []),
+        ...[
+          ...rest.matchAll(
+            /\]\((?:<([^<>]*)>|((?:[^()\s]|\((?:[^()\s]|\([^()\s]*\))*\))+))(?:\s+(?:"[^"]*"|'[^']*'|\([^()]*\)))?\s*\)/g,
+          ),
+        ].map((match) => linkPath(match[1] ?? match[2], doc)),
+      ];
+      for (const ref of refs) {
+        if (ref) {
+          stale.push({ doc, line: index + 1, ...ref });
+        }
+      }
+    });
+}
+if (stale.length) {
+  let ignored = new Set();
+  try {
+    ignored = new Set(
+      execFileSync("git", ["check-ignore", "--no-index", "--stdin", "-z"], {
+        encoding: "utf8",
+        maxBuffer: 1 << 30,
+        input: stale
+          .flatMap(({ tries }) => tries)
+          .map((path) => `${asked(path)}\0`)
+          .join(""),
+      }).split("\0"),
+    );
+  } catch (error) {
+    if (!(error instanceof Error && "status" in error && error.status === 1)) {
+      throw error;
+    }
+  }
+  for (const { doc, line, path } of stale.filter(
+    ({ tries }) => !tries.some((path) => ignored.has(asked(path))),
+  )) {
+    problems.push(
+      `${doc}:${line} names ${path}, but git tracks no file or folder at that path. Change it to the path that git tracks now, or remove it.`,
+    );
+  }
+}
+
 
 try {
   const lines = execFileSync("git", ["grep", "-nIF", "\u2014", "--", "."], { encoding: "utf8" });
