@@ -55,6 +55,19 @@ struct LauncherFileStateTests {
         #expect(state.selectedEntry?.id == file("tax 2026.pdf").id)
     }
 
+    @Test func aSelectedFileThatTheNewAnswerDropsClearsTheSelection() {
+        let state = LauncherState()
+        state.updateEntries(applications)
+        state.setQuery("tax")
+        state.receiveFiles([file("tax 2025.pdf"), file("tax 2026.pdf")], for: "tax")
+        state.setQuery("tax 2")
+        state.moveSelection(1)
+        #expect(state.selectedEntry?.id == file("tax 2026.pdf").id)
+        let change = state.receiveFiles([file("tax 2025.pdf")], for: "tax 2")
+        #expect(change.selectionChanged)
+        #expect(state.selectedIndex == nil)
+    }
+
     @Test func noFileSearchUnderAppsOrWindowsOrForOneCharacter() {
         let state = LauncherState()
         state.updateEntries(applications)

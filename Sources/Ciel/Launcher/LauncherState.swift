@@ -116,7 +116,13 @@ import Foundation
     @discardableResult
     func receiveFiles(_ files: [SearchEntry], for key: String) -> Change {
         guard fileSearch.key == key else { return Change() }
-        return commit(preserveSelection: true) { fileSearch = .done(key: key, files: files) }
+        let lost = selectedEntry.map { entry in entry.kind == .file && !files.contains { $0.id == entry.id } }
+        var change = commit(preserveSelection: true) { fileSearch = .done(key: key, files: files) }
+        if lost == true {
+            selectedIndex = nil
+            change.selectionChanged = true
+        }
+        return change
     }
 
     func entry(at index: Int) -> SearchEntry? {

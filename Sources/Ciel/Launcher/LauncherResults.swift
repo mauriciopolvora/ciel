@@ -113,6 +113,7 @@ final class ResultCell: NSTableCellView {
     let folderLabel = Theme.label("", size: 13, color: Theme.secondary)
     private var representedID: String?
     private var currentIconPath: String?
+    static let folderWidth: CGFloat = 140
     override var isFlipped: Bool { true }
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -127,10 +128,10 @@ final class ResultCell: NSTableCellView {
         appIcon.frame = NSRect(x: 12, y: 9, width: 26, height: 26)
         commandIcon.frame = NSRect(x: 11, y: 8, width: 28, height: 28)
         let room = max(0, bounds.width - 104)
-        let title = folderLabel.isHidden ? room : min(ceil(titleLabel.intrinsicContentSize.width), room)
-        let folder = room - title - 8
+        let most = max(0, room - Self.folderWidth - 8)
+        let title = folderLabel.isHidden ? room : min(ceil(titleLabel.intrinsicContentSize.width), most)
         titleLabel.frame = NSRect(x: 50, y: 12, width: title, height: 21)
-        folderLabel.frame = NSRect(x: 58 + title, y: 14, width: folder >= 60 ? folder : 0, height: 18)
+        folderLabel.frame = NSRect(x: 58 + title, y: 14, width: max(0, room - title - 8), height: 18)
         hintLabel.frame = NSRect(x: bounds.width - 48, y: 13, width: 32, height: 18)
     }
     func mark(index: Int, selected: Bool, showKeys: Bool) {
@@ -147,10 +148,11 @@ final class ResultCell: NSTableCellView {
         representedID = entry.id
         currentIconPath = entry.path
         titleLabel.stringValue = entry.title
+        titleLabel.lineBreakMode = entry.kind == .file ? .byTruncatingMiddle : .byTruncatingTail
         folderLabel.stringValue = entry.kind == .file ? entry.subtitle : ""
         folderLabel.isHidden = entry.kind != .file
         needsLayout = true
-        toolTip = entry.title
+        toolTip = entry.kind == .file ? entry.path : entry.title
         mark(index: index, selected: selected, showKeys: showKeys)
         appIcon.isHidden = entry.kind == .window
         commandIcon.isHidden = entry.kind != .window

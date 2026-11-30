@@ -282,7 +282,7 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
             await previous?.value
             guard !Task.isCancelled else { return }
             let files = await source.files(for: key, usage: usage)
-            if let shown = self?.indicatorShownAt {
+            if let view = self, view.showsIndicator, let shown = view.indicatorShownAt {
                 try? await Task.sleep(until: shown + .milliseconds(300), clock: .continuous)
             }
             guard !Task.isCancelled, let self else { return }
