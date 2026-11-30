@@ -50,7 +50,7 @@ The default shortcut is **Control–Option–Space**. Existing users keep their 
 
 The launcher opens with a focused, empty input. It has no placeholder, symbols, or suggestions. Results and the category button appear only after you type. Hold Command to reveal result shortcuts. Click the category button to switch between All, Apps, and Windows. The empty launcher is 68 points tall. It expands to fit search results. App icons and window outlines identify each result.
 
-Search supports prefixes, abbreviations such as `vsc`, typing errors such as `safrai`, accents, and multiple words in any order. Exact matches take priority over usage history. Successful app launches and window commands update local ranking for future searches. The empty launcher stays blank.
+Search supports prefixes, abbreviations such as `vsc`, typing errors such as `safrai`, accents, and multiple words in any order. Exact matches take priority over usage history. Successful app launches and window commands update local ranking for future searches. The empty launcher stays blank. Under All, Ciel also searches file names in your home folder through the Spotlight index on your Mac, and lists up to five files below the app results. Nothing leaves your Mac. Return opens a file with its default app.
 
 Drag the empty input, or the border around a populated search, to move Ciel. White guides divide the usable display at one-quarter, one-half, and three-quarters. Nearby guides brighten. Release within 24 points to snap the input center to a guide. Hold Option to place it freely. Guides disappear when you release the mouse. Ciel remembers each display’s position across reopening and restart.
 
