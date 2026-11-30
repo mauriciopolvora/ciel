@@ -14,14 +14,16 @@ public enum FileMatch {
     public static let rowLimit = 5
     public static let fetchLimit = 200
     public static let minimumKeyLength = 2
+    public static let protectedFolders = ["Desktop", "Documents", "Downloads"]
+    static let iCloudDrive = "/Library/Mobile Documents/com~apple~CloudDocs"
     private static let packages: Set<String> = [
         "app", "appex", "band", "bundle", "fcpbundle", "framework", "imovielibrary", "kext", "key",
         "logicx", "musiclibrary", "numbers", "pages", "photoslibrary", "playground", "plugin", "rtfd",
         "sparsebundle", "xcassets", "xcodeproj", "xcworkspace",
     ]
 
-    public static func runs(for key: String, filter: SearchEntry.Kind?) -> Bool {
-        filter == nil && key.count >= minimumKeyLength
+    public static func runs(for key: String, filter: SearchEntry.Kind?, enabled: Bool) -> Bool {
+        enabled && filter == nil && key.count >= minimumKeyLength
     }
 
     public static func spotlightQuery(for query: String) -> String? {
@@ -41,14 +43,17 @@ public enum FileMatch {
         return escaped
     }
 
-    public static func scopes(home: String, folders: [String]) -> [String] {
-        folders.filter { !$0.hasPrefix(".") && $0 != "Library" }.sorted().map { home + "/" + $0 }
+    public static func scopes(home: String, folders: [String], readable: Set<String>) -> [String] {
+        folders.filter { folder in
+            !folder.hasPrefix(".") && folder != "Library"
+                && (!protectedFolders.contains(folder) || readable.contains(folder))
+        }.sorted().map { home + "/" + $0 }
     }
 
     public static func isListed(_ path: String, home: String) -> Bool {
         let components = path.split(separator: "/")
         guard path.hasPrefix("/"), let name = components.last, !name.isEmpty else { return false }
-        if path.hasPrefix(home + "/Library/") { return false }
+        if path.hasPrefix(home + "/Library/"), !path.hasPrefix(home + iCloudDrive + "/") { return false }
         if components.contains(where: { $0.hasPrefix(".") || $0 == "node_modules" }) { return false }
         return !components.dropLast().contains { component in
             guard let dot = component.lastIndex(of: ".") else { return false }
@@ -60,8 +65,15 @@ public enum FileMatch {
         let slash = path.lastIndex(of: "/") ?? path.startIndex
         let name = String(path[path.index(after: slash)...])
         let parent = slash == path.startIndex ? "/" : String(path[..<slash])
-        let subtitle =
-            parent == home ? "~" : parent.hasPrefix(home + "/") ? "~" + parent.dropFirst(home.count) : parent
+        let drive = home + iCloudDrive
+        let subtitle: String
+        if parent == drive || parent.hasPrefix(drive + "/") {
+            subtitle = "iCloud Drive" + parent.dropFirst(drive.count)
+        } else if parent == home || parent.hasPrefix(home + "/") {
+            subtitle = "~" + parent.dropFirst(home.count)
+        } else {
+            subtitle = parent
+        }
         return SearchEntry(id: "file:" + path, title: name, subtitle: subtitle, kind: .file, path: path)
     }
 

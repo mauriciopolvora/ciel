@@ -170,6 +170,9 @@ final class SettingsController: PreferencesController {
     let menuBarIcon = MonochromeSwitch(frame: .zero)
     let updateChecks = MonochromeSwitch(frame: .zero)
     let speechSwitch = MonochromeSwitch(frame: .zero)
+    let fileSwitch = MonochromeSwitch(frame: .zero)
+    let folderStatus = SettingsController.status()
+    let folderButton = NSButton(title: "Open Settings…", target: nil, action: nil)
     let modelStatus = SettingsController.status()
     let modelButton = NSButton(title: "", target: nil, action: nil)
     let guideButton = NSButton(title: "Keyboard Guide…", target: nil, action: nil)
@@ -179,6 +182,7 @@ final class SettingsController: PreferencesController {
     private var canCheckObservation: NSKeyValueObservation?
     private let speech: SpeechModelStore
     private let updater: Updater
+    private let open: @MainActor (URL) -> Void
     let spotlightGuide: SpotlightGuide
     private let spotlightSheet = NSWindow(
         contentRect: NSRect(x: 0, y: 0, width: 480, height: 222), styleMask: [.titled], backing: .buffered,
@@ -189,12 +193,18 @@ final class SettingsController: PreferencesController {
     var onAbout: (() -> Void)?
     var onMenuBarIconChange: (() -> Void)?
     var onSpeechChange: (() -> Void)?
+    var onFileSearchChange: (() -> Void)?
+    private var askingForFolders = false
+    private let folderAccess: FolderAccessStore
 
     init(
         hotKeys: HotKeys, speech: SpeechModelStore, updater: Updater, spotlight: SpotlightShortcuts = .system,
+        folderAccess: FolderAccessStore = .shared,
         open: @escaping @MainActor (URL) -> Void = { _ = NSWorkspace.shared.open($0) }
     ) {
         self.speech = speech
+        self.folderAccess = folderAccess
+        self.open = open
         self.updater = updater
         spotlightGuide = SpotlightGuide(hotKeys: hotKeys, spotlight: spotlight, open: open)
         dictationRecorder = ShortcutRecorder(shortcut: hotKeys.shortcut(for: .dictation), onRecord: { _ in })
@@ -207,6 +217,7 @@ final class SettingsController: PreferencesController {
             (menuBarIcon, "Show menu bar icon", #selector(toggleMenuBarIcon)),
             (updateChecks, "Automatically check for updates", #selector(toggleUpdateChecks)),
             (speechSwitch, "Speech to text", #selector(toggleSpeech)),
+            (fileSwitch, "Search files", #selector(toggleFileSearch)),
         ] {
             toggle.target = self
             toggle.action = action
@@ -216,6 +227,7 @@ final class SettingsController: PreferencesController {
         for (button, action) in [
             (permissionButton, #selector(requestPermission)), (modelButton, #selector(modelAction)),
             (guideButton, #selector(openGuide)), (aboutButton, #selector(openAbout)),
+            (folderButton, #selector(openFolderSettings)),
         ] {
             button.bezelStyle = .rounded
             button.font = .systemFont(ofSize: 12)
@@ -226,7 +238,7 @@ final class SettingsController: PreferencesController {
         dictationRecorder.acceptsModifierKey = true
         let launcher = recorder(.launcher, label: "Launcher shortcut", style: MenuRecorder.self)
         launcher.onRecord = { [weak self] shortcut in self?.spotlightGuide.choose(shortcut) }
-        for control in [launcher, dictationRecorder, permissionButton, modelButton] {
+        for control in [launcher, dictationRecorder, permissionButton, modelButton, folderButton] {
             control.widthAnchor.constraint(equalToConstant: Self.controlWidth).isActive = true
         }
         canCheckObservation = updater.observeCanCheck { [weak self] can in
@@ -252,6 +264,9 @@ final class SettingsController: PreferencesController {
         column("", [updateButton], at: &y)
         rule(at: &y)
         column("Accessibility", [permissionLabel, permissionButton], at: &y)
+        rule(at: &y)
+        column("Files", [switchLine(fileSwitch, "Search files")], at: &y)
+        column("Folder access", [folderStatus, folderButton], at: &y)
         rule(at: &y)
         column("Dictation", [switchLine(speechSwitch, "Speech to text")], at: &y)
         column("Shortcut", [dictationRecorder], at: &y)
@@ -334,6 +349,41 @@ final class SettingsController: PreferencesController {
             case .error: Theme.error
             }
         modelButton.title = status.action.rawValue
+        refreshFileSearch()
+    }
+    private func refreshFileSearch() {
+        let enabled = Preferences().fileSearchEnabled
+        fileSwitch.state = enabled ? .on : .off
+        let access = folderAccess.current
+        let status = FolderStatus(enabled: enabled, asking: askingForFolders, access: access)
+        folderStatus.stringValue = status.rawValue
+        folderStatus.toolTip = status == .allowed || status == .off ? nil : access.note
+        folderStatus.textColor = status == .allowed ? Theme.success : Theme.secondary
+        folderButton.isHidden = !(status == .partly || status == .denied)
+    }
+    @objc private func toggleFileSearch() {
+        let enabled = fileSwitch.state == .on
+        Preferences().fileSearchEnabled = enabled
+        if enabled { checkFolders() } else { folderAccess.forget() }
+        onFileSearchChange?()
+        refresh()
+    }
+    private func checkFolders() {
+        guard !askingForFolders else { return }
+        askingForFolders = true
+        Task { [weak self, folderAccess] in
+            _ = await folderAccess.check()
+            guard let self else { return }
+            askingForFolders = false
+            refresh()
+        }
+    }
+    @objc private func openFolderSettings() {
+        open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders")!)
+    }
+    override func windowDidBecomeKey(_ notification: Notification) {
+        super.windowDidBecomeKey(notification)
+        if Preferences().fileSearchEnabled { checkFolders() }
     }
     @objc private func toggleSpeech() {
         Preferences().speechEnabled = speechSwitch.state == .on
@@ -374,6 +424,21 @@ final class SettingsController: PreferencesController {
             }
         } catch { showMessage(error.localizedDescription) }
         refresh()
+    }
+}
+
+enum FolderStatus: String {
+    case off = "Off"
+    case asking = "Asking…"
+    case allowed = "Allowed"
+    case partly = "Partly allowed"
+    case denied = "Not allowed"
+
+    init(enabled: Bool, asking: Bool, access: FolderAccess) {
+        self =
+            !enabled ? .off
+            : asking ? .asking
+            : access.denied.isEmpty ? .allowed : access.readable.isEmpty ? .denied : .partly
     }
 }
 

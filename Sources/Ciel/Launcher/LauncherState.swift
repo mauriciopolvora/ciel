@@ -48,6 +48,7 @@ import Foundation
     private(set) var selectedIndex: Int?
     private(set) var fileSearch = FileSearch.off
     private(set) var usage = Usage()
+    private(set) var filesEnabled = false
     private var apps: [SearchEntry] = []
     private var entries: [SearchEntry] = []
 
@@ -71,6 +72,12 @@ import Foundation
     @discardableResult
     func updateEntries(_ entries: [SearchEntry]) -> Change {
         update(entries: entries, usage: usage)
+    }
+
+    @discardableResult
+    func setFilesEnabled(_ enabled: Bool) -> Change {
+        guard filesEnabled != enabled else { return Change() }
+        return transition(preserveSelection: true) { filesEnabled = enabled }
     }
 
     @discardableResult
@@ -140,7 +147,7 @@ import Foundation
                 }
                 : []
             let key = SearchEngine.queryKey(query)
-            if !FileMatch.runs(for: key, filter: filter) {
+            if !FileMatch.runs(for: key, filter: filter, enabled: filesEnabled) {
                 fileSearch = .off
             } else if previous.key != key {
                 fileSearch = .searching(

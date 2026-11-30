@@ -49,7 +49,8 @@ struct SpotlightFileSource: FileSearching {
     }
 
     static func candidates(matching text: String, home: String) -> [FileMatch.Candidate] {
-        let scopes = FileMatch.scopes(home: home, folders: folders(in: home))
+        let readable = FolderAccessStore.shared.current.readable
+        let scopes = FileMatch.scopes(home: home, folders: folders(in: home), readable: readable)
         guard !scopes.isEmpty, let query = MDQueryCreate(kCFAllocatorDefault, text as CFString, nil, nil)
         else { return [] }
         MDQuerySetSearchScope(query, scopes as CFArray, 0)

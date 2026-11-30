@@ -76,6 +76,7 @@ import UniformTypeIdentifiers
                 }
                 NSApp.appearance = NSAppearance(named: .darkAqua)
             }
+            captureFileSettings(preferences, output: output)
             checkSettings(preferences, speech: speech, output: output)
             captureSpeechStates(preferences, speech: speech, output: output)
             capturePillStates(output: output)
@@ -97,6 +98,34 @@ import UniformTypeIdentifiers
             }
             NSApp.terminate(nil)
         }
+    }
+
+    private static func captureFileSettings(_ settings: SettingsController, output: String) {
+        let preferences = Preferences()
+        let wasEnabled = preferences.fileSearchEnabled
+        let original = FolderAccessStore.shared.current
+        let partly = FolderAccess(readable: ["Desktop", "Documents"], denied: ["Downloads"])
+        for (name, enabled, access, status) in [
+            ("off", false, FolderAccess(), FolderStatus.off),
+            ("allowed", true, FolderAccess(readable: ["Desktop", "Documents", "Downloads"]), .allowed),
+            ("partly", true, partly, .partly),
+        ] {
+            preferences.fileSearchEnabled = enabled
+            FolderAccessStore.shared.showForCheck(access)
+            settings.refresh()
+            guard settings.folderStatus.stringValue == status.rawValue,
+                settings.folderButton.isHidden == (status != .partly),
+                (settings.fileSwitch.state == .on) == enabled
+            else {
+                print("FAIL file search settings: \(name) shows \(settings.folderStatus.stringValue)")
+                exit(1)
+            }
+            capture(settings.content, "settings-files-" + name, output: output)
+        }
+        preferences.fileSearchEnabled = wasEnabled
+        FolderAccessStore.shared.showForCheck(original)
+        settings.refresh()
+        print("PASS file search settings: off, allowed, and partly allowed with Open Settings")
     }
 
     private static func captureSpeechStates(
@@ -459,18 +488,24 @@ import UniformTypeIdentifiers
         launcher.fileSource = source
         launcher.searchField.stringValue = "calc"
         launcher.updateResults()
+        try? await Task.sleep(for: .milliseconds(200))
+        guard await source.queries.isEmpty, launcher.results.allSatisfy({ $0.kind != .file }) else {
+            print("FAIL file search: the launcher searched files while Search files is off")
+            exit(1)
+        }
+        launcher.setFileSearch(enabled: true)
         let apps = launcher.results
-        guard !apps.isEmpty, apps.allSatisfy({ $0.kind != .file }), launcher.searchingLabel.isHidden else {
+        guard !apps.isEmpty, apps.allSatisfy({ $0.kind != .file }), launcher.fileLine.isHidden else {
             print("FAIL file search: app rows wait on the file search")
             exit(1)
         }
         capture(launcher, "file-search-apps", output: output)
-        await waitFor("the file search indicator") { !launcher.searchingLabel.isHidden }
+        await waitFor("the file search indicator") { !launcher.fileLine.isHidden }
         capture(launcher, "file-search-searching", output: output)
         let selected = launcher.table.selectedRow
         await source.release()
         await waitFor("the file rows") { launcher.results.count == apps.count + files.count }
-        await waitFor("the indicator to go") { launcher.searchingLabel.isHidden }
+        await waitFor("the indicator to go") { launcher.fileLine.isHidden }
         guard Array(launcher.results.prefix(apps.count)) == apps, launcher.table.selectedRow == selected
         else {
             print("FAIL file search: files moved the app rows or the selection")
@@ -488,7 +523,14 @@ import UniformTypeIdentifiers
         }
         capture(launcher, "file-search-files", output: output)
         launcher.fileSource = CheckFileSource(held: false)
-        print("PASS file search: app rows at once, the indicator while files are pending, files below")
+        launcher.folderAccess = { FolderAccess(readable: ["Desktop", "Documents"], denied: ["Downloads"]) }
+        launcher.searchField.stringValue = "calcu"
+        launcher.updateResults()
+        await waitFor("the folder access note") { launcher.fileLine.stringValue == "No access to Downloads" }
+        capture(launcher, "file-search-no-access", output: output)
+        launcher.folderAccess = { FolderAccessStore.shared.current }
+        launcher.setFileSearch(enabled: false)
+        print("PASS file search: off makes no query, apps at once, indicator, files below, access note")
     }
 
     private static func waitFor(_ what: String, _ condition: () -> Bool) async {

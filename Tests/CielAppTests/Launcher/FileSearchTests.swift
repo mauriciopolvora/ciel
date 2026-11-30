@@ -18,6 +18,7 @@ private func file(_ name: String) -> SearchEntry {
 struct LauncherFileStateTests {
     @Test func appResultsArePresentWhileFilesArePending() {
         let state = LauncherState()
+        state.setFilesEnabled(true)
         state.updateEntries(applications)
         state.setQuery("no")
         #expect(state.results.map(\.id) == ["notes", "notion"])
@@ -28,6 +29,7 @@ struct LauncherFileStateTests {
 
     @Test func aStaleAnswerIsDropped() {
         let state = LauncherState()
+        state.setFilesEnabled(true)
         state.updateEntries(applications)
         state.setQuery("no")
         state.setQuery("not")
@@ -38,6 +40,7 @@ struct LauncherFileStateTests {
 
     @Test func selectionStaysOnTheSameAppWhenFilesArrive() {
         let state = LauncherState()
+        state.setFilesEnabled(true)
         state.updateEntries(applications)
         state.setQuery("no")
         state.moveSelection(1)
@@ -49,6 +52,7 @@ struct LauncherFileStateTests {
 
     @Test func theFirstRowIsSelectedWhenFilesArriveWithNoAppMatch() {
         let state = LauncherState()
+        state.setFilesEnabled(true)
         state.updateEntries(applications)
         state.setQuery("tax")
         #expect(state.selectedIndex == nil)
@@ -58,6 +62,7 @@ struct LauncherFileStateTests {
 
     @Test func aSelectedFileThatTheNewAnswerDropsClearsTheSelection() {
         let state = LauncherState()
+        state.setFilesEnabled(true)
         state.updateEntries(applications)
         state.setQuery("tax")
         state.receiveFiles([file("tax 2025.pdf"), file("tax 2026.pdf")], for: "tax")
@@ -75,6 +80,7 @@ struct LauncherFileStateTests {
 
     @Test func noFileSearchUnderAppsOrWindowsOrForOneCharacter() {
         let state = LauncherState()
+        state.setFilesEnabled(true)
         state.updateEntries(applications)
         state.setQuery("n")
         #expect(state.fileSearch == .off)
@@ -89,6 +95,7 @@ struct LauncherFileStateTests {
 
     @Test func carriedRowsFilterByTheNewTokens() {
         let state = LauncherState()
+        state.setFilesEnabled(true)
         state.setQuery("re")
         state.receiveFiles([file("report.txt"), file("readme.md"), file("tax-return.pdf")], for: "re")
         state.setQuery("rep")
@@ -100,6 +107,7 @@ struct LauncherFileStateTests {
 
     @Test func rescansAndUsageUpdatesKeepTheFileRowsOfTheCurrentKey() {
         let state = LauncherState()
+        state.setFilesEnabled(true)
         state.updateEntries(applications)
         state.setQuery("no")
         state.receiveFiles([file("notes.txt")], for: "no")
@@ -112,11 +120,12 @@ struct LauncherFileStateTests {
 
 @MainActor @Suite("Launcher file search", .timeLimit(.minutes(1)))
 struct LauncherFileSearchTests {
-    private func launcher(_ source: CheckFileSource) -> LauncherView {
+    private func launcher(_ source: CheckFileSource, enabled: Bool = true) -> LauncherView {
         let view = LauncherView(
             frame: NSRect(x: 0, y: 0, width: LauncherView.width, height: LauncherView.initialHeight))
         view.fileSource = source
         view.update(entries: applications, usage: Usage())
+        view.setFileSearch(enabled: enabled)
         return view
     }
 
@@ -148,7 +157,7 @@ struct LauncherFileSearchTests {
         try await waitUntil { view.results.count == 3 }
         #expect(view.results.last?.id == file("notes.txt").id)
         #expect(view.results[view.table.selectedRow].id == "notion")
-        #expect(view.searchingLabel.isHidden)
+        #expect(view.fileLine.isHidden)
         #expect(heights.last == 76 + 3 * Theme.rowHeight)
     }
 
@@ -158,13 +167,13 @@ struct LauncherFileSearchTests {
         type("zq", in: view)
         #expect(view.results.isEmpty)
         #expect(view.emptyTitle.isHidden)
-        #expect(view.searchingLabel.isHidden)
-        try await waitUntil { !view.searchingLabel.isHidden }
+        #expect(view.fileLine.isHidden)
+        try await waitUntil { !view.fileLine.isHidden }
         #expect(view.emptyTitle.isHidden)
         #expect(view.table.numberOfRows == 0)
         await source.release()
         try await waitUntil { !view.emptyTitle.isHidden }
-        #expect(view.searchingLabel.isHidden)
+        #expect(view.fileLine.isHidden)
     }
 
     @Test func aReplacedSelectedFileLeavesNoRowSelectedAndReturnOpensNothing() async throws {
@@ -199,6 +208,54 @@ struct LauncherFileSearchTests {
         #expect(view.results.last?.id == file("notes.txt").id)
     }
 
+    @Test func searchFilesOffRunsNoQueryAndShowsOnlyApps() async throws {
+        let source = CheckFileSource(["no": [file("notes.txt")]], held: false)
+        let view = launcher(source, enabled: false)
+        type("no", in: view)
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(await source.queries.isEmpty)
+        #expect(view.results.map(\.id) == ["notes", "notion"])
+        #expect(view.fileLine.isHidden)
+    }
+
+    @Test func turningSearchFilesOnSearchesTheTypedQuery() async throws {
+        let source = CheckFileSource(["no": [file("notes.txt")]], held: false)
+        let view = launcher(source, enabled: false)
+        type("no", in: view)
+        view.setFileSearch(enabled: true)
+        try await waitUntil { view.results.count == 3 }
+        #expect(await source.queries == ["no"])
+    }
+
+    @Test func anEmptyAnswerWithADeniedFolderSaysSoBelowTheApps() async throws {
+        let source = CheckFileSource(held: false)
+        let view = launcher(source)
+        view.folderAccess = { FolderAccess(readable: ["Desktop"], denied: ["Documents", "Downloads"]) }
+        type("no", in: view)
+        try await waitUntil { view.fileLine.stringValue == "No access to Documents and Downloads" }
+        #expect(!view.fileLine.isHidden)
+        #expect(view.results.map(\.id) == ["notes", "notion"])
+    }
+
+    @Test func anEmptyAnswerWithEveryFolderOpenShowsNoNote() async throws {
+        let source = CheckFileSource(held: false)
+        let view = launcher(source)
+        view.folderAccess = { FolderAccess(readable: ["Desktop", "Documents", "Downloads"]) }
+        type("no", in: view)
+        try await waitForQueries(source, ["no"])
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(view.fileLine.isHidden)
+    }
+
+    @Test func noMatchesNamesTheDeniedFolders() async throws {
+        let source = CheckFileSource(held: false)
+        let view = launcher(source)
+        view.folderAccess = { FolderAccess(denied: ["Downloads"]) }
+        type("zq", in: view)
+        try await waitUntil { !view.emptyTitle.isHidden }
+        #expect(view.emptyDetail.stringValue == "No access to Downloads")
+    }
+
     @Test func resetCancelsTheFileSearch() async throws {
         let source = CheckFileSource(["no": [file("notes.txt")]])
         let view = launcher(source)
@@ -208,7 +265,7 @@ struct LauncherFileSearchTests {
         await source.release()
         try await Task.sleep(for: .milliseconds(400))
         #expect(view.results.isEmpty)
-        #expect(view.searchingLabel.isHidden)
+        #expect(view.fileLine.isHidden)
     }
 }
 

@@ -21,16 +21,37 @@ struct FileMatchTests {
     }
 
     @Test func scopesAreTheVisibleFoldersOfHomeWithoutLibrary() {
-        let folders = ["Library", "Documents", ".Trash", "Desktop", ".config"]
-        let scopes = FileMatch.scopes(home: home, folders: folders)
-        #expect(scopes == ["/Users/ana/Desktop", "/Users/ana/Documents"])
+        let folders = ["Library", "Documents", ".Trash", "Desktop", ".config", "code"]
+        let scopes = FileMatch.scopes(home: home, folders: folders, readable: ["Desktop", "Documents"])
+        #expect(scopes == ["/Users/ana/Desktop", "/Users/ana/Documents", "/Users/ana/code"])
     }
 
-    @Test func fileSearchRunsOnlyUnderAllForTwoOrMoreCharacters() {
-        #expect(FileMatch.runs(for: "ta", filter: nil))
-        #expect(!FileMatch.runs(for: "t", filter: nil))
-        #expect(!FileMatch.runs(for: "tax", filter: .application))
-        #expect(!FileMatch.runs(for: "tax", filter: .window))
+    @Test func scopesSkipAProtectedFolderThatDidNotOpen() {
+        let folders = ["Desktop", "Documents", "Downloads", "Movies", "code"]
+        let scopes = FileMatch.scopes(home: home, folders: folders, readable: ["Documents"])
+        #expect(scopes == ["/Users/ana/Documents", "/Users/ana/Movies", "/Users/ana/code"])
+    }
+
+    @Test func fileSearchRunsOnlyWhenOnUnderAllForTwoOrMoreCharacters() {
+        #expect(FileMatch.runs(for: "ta", filter: nil, enabled: true))
+        #expect(!FileMatch.runs(for: "ta", filter: nil, enabled: false))
+        #expect(!FileMatch.runs(for: "t", filter: nil, enabled: true))
+        #expect(!FileMatch.runs(for: "tax", filter: .application, enabled: true))
+        #expect(!FileMatch.runs(for: "tax", filter: .window, enabled: true))
+    }
+
+    @Test func folderAccessSortsWhatOpenedAndWhatDidNot() {
+        let access = FolderAccess.check(folders: ["Downloads", "Desktop", "Documents"]) { $0 == "Documents" }
+        #expect(access.readable == ["Documents"])
+        #expect(access.denied == ["Desktop", "Downloads"])
+        #expect(access.note == "No access to Desktop and Downloads")
+    }
+
+    @Test func folderAccessNoteNamesEachDeniedFolder() {
+        #expect(FolderAccess(readable: ["Desktop"]).note == nil)
+        #expect(FolderAccess(denied: ["Downloads"]).note == "No access to Downloads")
+        let all = FolderAccess(denied: ["Desktop", "Documents", "Downloads"])
+        #expect(all.note == "No access to Desktop, Documents and Downloads")
     }
 
     @Test(arguments: [
@@ -53,6 +74,7 @@ struct FileMatchTests {
         "/Users/ana/Documents/Library/tax.txt",
         "/Users/ana/Documents/Report.pages",
         "/Users/ana/Desktop/v1.2 notes/tax.txt",
+        "/Users/ana/Library/Mobile Documents/com~apple~CloudDocs/Documents/tax.txt",
     ])
     func ordinaryFilesAreListed(path: String) {
         #expect(FileMatch.isListed(path, home: home))
@@ -67,6 +89,15 @@ struct FileMatchTests {
         #expect(entry.path == "/Users/ana/Documents/Taxes/Tax 2026.pdf")
         #expect(FileMatch.entry(path: "/Users/ana/tax.txt", home: home).subtitle == "~")
         #expect(FileMatch.entry(path: "/Users/anabel/tax.txt", home: home).subtitle == "/Users/anabel")
+    }
+
+    @Test func entryShowsAFileInICloudDriveUnderICloudDrive() {
+        let drive = "/Users/ana/Library/Mobile Documents/com~apple~CloudDocs"
+        let document = FileMatch.entry(path: drive + "/Documents/tax.txt", home: home)
+        #expect(document.subtitle == "iCloud Drive/Documents")
+        #expect(FileMatch.entry(path: drive + "/tax.txt", home: home).subtitle == "iCloud Drive")
+        let pages = "/Users/ana/Library/Mobile Documents/com~apple~Pages/tax.txt"
+        #expect(!FileMatch.isListed(pages, home: home))
     }
 
     @Test func rankKeepsFiveListedFilesAndBreaksTiesByRecentUse() {

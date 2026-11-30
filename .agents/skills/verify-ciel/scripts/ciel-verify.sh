@@ -107,7 +107,10 @@ launch() {
     codesign --force --sign - --preserve-metadata=entitlements,flags "$app" 2>/dev/null
     defaults delete "$bundle_id" >/dev/null 2>&1 || true
     defaults write "$bundle_id" SUEnableAutomaticChecks -bool false
-    if [[ $fresh -eq 0 ]]; then defaults write "$bundle_id" onboarded -bool true; fi
+    if [[ $fresh -eq 0 ]]; then
+        defaults write "$bundle_id" onboarded -bool true
+        defaults write "$bundle_id" fileSearchEnabled -bool true
+    fi
     new_evidence_dir
     nohup "$binary" >"$(evidence_dir)/ciel.log" 2>&1 9>&- &
     printf '%s\n' "$!" >"$pid_file"

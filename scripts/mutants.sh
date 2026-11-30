@@ -56,6 +56,9 @@ mutants=(
     "M41|Move the selection to the first row when file rows arrive"
     "M42|Hold the app rows until the file search answers"
     "M43|Show No matches while the file search is still running"
+    "M44|Search files while Search files is off"
+    "M45|Search a protected folder that did not open"
+    "M46|Hide the note that a folder has no access"
 )
 
 mutate() {
@@ -157,6 +160,9 @@ mutate() {
         M41) swap Sources/Ciel/Launcher/LauncherState.swift 's/var change = commit\(preserveSelection: true\) \{ fileSearch = \.done/var change = commit(preserveSelection: false) { fileSearch = .done/' ;;
         M42) swap Sources/Ciel/Launcher/LauncherState.swift 's/results = apps \+ fileSearch\.rows/results = fileSearch.isSearching ? [] : apps + fileSearch.rows/' ;;
         M43) swap Sources/Ciel/Launcher/LauncherView.swift 's/ \|\| !results\.isEmpty \|\| state\.fileSearch\.isSearching/ || !results.isEmpty/' ;;
+        M44) swap Sources/CielCore/FileMatch.swift 's/enabled && filter == nil/filter == nil/' ;;
+        M45) swap Sources/CielCore/FileMatch.swift 's/\n\s+&& \(!protectedFolders\.contains\(folder\) \|\| readable\.contains\(folder\)\)//' ;;
+        M46) swap Sources/Ciel/Launcher/LauncherView.swift 's/return folderAccess\(\)\.note/return nil/' ;;
     esac
 }
 

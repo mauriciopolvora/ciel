@@ -22,9 +22,10 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
     private let icons = IconCache()
     let scopeButton = NSButton()
     let emptyTitle = Theme.label("No matches", size: 15, weight: .medium)
-    private let emptyDetail = Theme.label(
+    let emptyDetail = Theme.label(
         "Try another name, or switch to All.", size: 13, color: Theme.secondary)
-    let searchingLabel = Theme.label("Searching files…", size: 13, color: Theme.secondary)
+    let fileLine = Theme.label("", size: 13, color: Theme.secondary)
+    var folderAccess: () -> FolderAccess = { FolderAccessStore.shared.current }
     private var fileTask: Task<Void, Never>?
     private var fileTaskKey: String?
     private var graceTask: Task<Void, Never>?
@@ -86,8 +87,8 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
         addSubview(emptyTitle)
         emptyDetail.alignment = .center
         addSubview(emptyDetail)
-        searchingLabel.isHidden = true
-        addSubview(searchingLabel)
+        fileLine.isHidden = true
+        addSubview(fileLine)
         updateSurface()
         displayObserver = NSWorkspace.shared.notificationCenter.observe(
             NSWorkspace.accessibilityDisplayOptionsDidChangeNotification
@@ -114,12 +115,12 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
         searchField.frame = NSRect(
             x: 24, y: 18, width: bounds.width - (scopeButton.isHidden ? 48 : 140), height: 32)
         scopeButton.frame = NSRect(x: bounds.width - 108, y: 21, width: 88, height: 26)
-        let indicator = showsIndicator ? Theme.rowHeight : 0
+        let indicator = lineText == nil ? 0 : Theme.rowHeight
         scroll.frame = NSRect(
             x: 8, y: 68, width: bounds.width - 16, height: max(0, bounds.height - 76 - indicator))
         table.tableColumns.first?.width = scroll.contentSize.width
         let below = 68 + CGFloat(results.count) * Theme.rowHeight
-        searchingLabel.frame = NSRect(x: 58, y: below + 13, width: bounds.width - 116, height: 18)
+        fileLine.frame = NSRect(x: 58, y: below + 13, width: bounds.width - 116, height: 18)
         emptyTitle.frame = NSRect(x: 24, y: 83, width: bounds.width - 48, height: 20)
         emptyDetail.frame = NSRect(x: 24, y: 108, width: bounds.width - 48, height: 18)
     }
@@ -138,6 +139,9 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
     }
     func updateEntries(_ entries: [SearchEntry]) {
         render(state.updateEntries(entries))
+    }
+    func setFileSearch(enabled: Bool) {
+        render(state.setFilesEnabled(enabled))
     }
     func selectFilter(_ index: Int) {
         render(state.selectFilter(index, query: searchField.stringValue))
@@ -207,9 +211,6 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
             scopeButton.title = name + "  ⇥"
             scopeButton.contentTintColor = Theme.accent
             scopeButton.setAccessibilityLabel("Search category: " + name)
-            emptyDetail.stringValue =
-                filter == nil
-                ? "Try another app name or window command." : "Try another name, or switch to All."
         }
         if change.hasQueryChanged {
             scopeButton.isHidden = !state.hasQuery
@@ -228,7 +229,8 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
             table.reloadData()
         }
         if change.fileSearchChanged { followFileSearch() }
-        if change.resultsChanged || change.hasQueryChanged || change.fileSearchChanged { resize() }
+        let layoutChanged = change.resultsChanged || change.hasQueryChanged || change.filterChanged
+        if layoutChanged || change.fileSearchChanged { resize() }
         if change.resultsChanged || change.selectionChanged {
             let previous = table.selectedRow
             if let index = state.selectedIndex {
@@ -243,15 +245,26 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
         }
     }
     private var showsIndicator: Bool { indicatorShownAt != nil && results.count < 7 }
+    private var accessNote: String? {
+        guard case .done(_, let files) = state.fileSearch, files.isEmpty else { return nil }
+        return folderAccess().note
+    }
+    private var lineText: String? {
+        showsIndicator ? "Searching files…" : results.isEmpty || results.count >= 7 ? nil : accessNote
+    }
 
     private func resize() {
         let rows = CGFloat(min(results.count, 7)) * Theme.rowHeight + (results.count > 7 ? 20 : 0)
-        let indicator = showsIndicator ? Theme.rowHeight : 0
+        let indicator = lineText == nil ? 0 : Theme.rowHeight
         let height = !state.hasQuery ? Self.initialHeight : results.isEmpty ? 140 : 76 + rows + indicator
         let noMatches = !state.hasQuery || !results.isEmpty || state.fileSearch.isSearching
         emptyTitle.isHidden = noMatches
         emptyDetail.isHidden = noMatches
-        searchingLabel.isHidden = !showsIndicator
+        let tryAgain =
+            filter == nil ? "Try another app name or window command." : "Try another name, or switch to All."
+        emptyDetail.stringValue = accessNote ?? tryAgain
+        fileLine.stringValue = lineText ?? ""
+        fileLine.isHidden = lineText == nil
         scroll.isHidden = results.isEmpty
         onHeightChange?(height)
         needsLayout = true

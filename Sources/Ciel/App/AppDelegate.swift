@@ -46,6 +46,10 @@ import CielCore
         pendingCheck = check
     }
 
+    private func fileSearchChanged() {
+        panel.launcher.setFileSearch(enabled: Preferences().fileSearchEnabled)
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.appearance = NSAppearance(named: .darkAqua)
         NSApp.setActivationPolicy(.accessory)
@@ -74,6 +78,8 @@ import CielCore
             name: Notification.Name("com.apple.accessibility.api"),
             object: nil, suspensionBehavior: .deliverImmediately)
         guard pendingCheck == nil else { return }
+        fileSearchChanged()
+        if Preferences().fileSearchEnabled { Task { _ = await FolderAccessStore.shared.check() } }
         updater.start()
         Preferences().dropRetiredKeys()
         let accessLost = Preferences().windowAccessLost(trusted: WindowController.isTrusted)
@@ -293,6 +299,7 @@ import CielCore
             settings = SettingsController(hotKeys: hotKeys, speech: speech, updater: updater)
             settings?.onMenuBarIconChange = { [weak self] in self?.updateMenuBarIcon() }
             settings?.onSpeechChange = { [weak self] in self?.speechChanged() }
+            settings?.onFileSearchChange = { [weak self] in self?.fileSearchChanged() }
             settings?.onGuide = { [weak self] in self?.showGuide() }
             settings?.onAbout = { [weak self] in self?.showAbout() }
         }
