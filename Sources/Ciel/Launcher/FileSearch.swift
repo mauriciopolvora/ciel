@@ -41,7 +41,7 @@ struct SpotlightFileSource: FileSearching {
 
     private static func folders(in home: String, readable: Set<String>) -> [String] {
         let children = try? FileManager.default.contentsOfDirectory(
-            at: URL(fileURLWithPath: home), includingPropertiesForKeys: nil)
+            at: URL(fileURLWithPath: home), includingPropertiesForKeys: [])
         return (children ?? []).compactMap { child in
             let name = child.lastPathComponent
             guard !FileMatch.protectedFolders.contains(name) || readable.contains(name) else { return nil }
@@ -52,15 +52,17 @@ struct SpotlightFileSource: FileSearching {
 
     static func candidates(matching text: String, home: String) -> [FileMatch.Candidate] {
         guard Preferences().fileSearchEnabled else { return [] }
-        let readable = FolderAccessStore.shared.current?.readable ?? []
+        let access = FolderAccessStore.shared.current
+        let readable = access?.readable ?? []
         let listed = folders(in: home, readable: readable)
         let scopes = FileMatch.scopes(home: home, folders: listed, readable: readable)
-        guard !scopes.isEmpty, Preferences().fileSearchEnabled,
-            let query = MDQueryCreate(kCFAllocatorDefault, text as CFString, nil, nil)
+        guard !scopes.isEmpty, let query = MDQueryCreate(kCFAllocatorDefault, text as CFString, nil, nil)
         else { return [] }
         MDQuerySetSearchScope(query, scopes as CFArray, 0)
         MDQuerySetMaxCount(query, FileMatch.fetchLimit)
-        guard MDQueryExecute(query, CFOptionFlags(kMDQuerySynchronous.rawValue)) else { return [] }
+        guard Preferences().fileSearchEnabled, FolderAccessStore.shared.current == access,
+            MDQueryExecute(query, CFOptionFlags(kMDQuerySynchronous.rawValue))
+        else { return [] }
         return (0..<MDQueryGetResultCount(query)).compactMap { index in
             guard let raw = MDQueryGetResultAtIndex(query, index) else { return nil }
             let item = Unmanaged<MDItem>.fromOpaque(raw).takeUnretainedValue()

@@ -60,7 +60,7 @@ mutants=(
     "M45|Search a protected folder that did not open"
     "M46|Hide the note that a folder has no access"
     "M47|Forget the version after showing What's New, so it shows on every launch"
-    "M48|Probe a protected folder with a folder check that turning Search files off replaced"
+    "M48|Open a protected folder with a folder check that turning Search files off replaced"
 )
 
 mutate() {
@@ -166,7 +166,7 @@ mutate() {
         M45) swap Sources/CielCore/FileMatch.swift 's/\n\s+&& \(!protectedFolders\.contains\(folder\) \|\| readable\.contains\(folder\)\)//' ;;
         M46) swap Sources/Ciel/Launcher/LauncherView.swift 's/where files\.isEmpty: folderAccess\(\)\.note/where files.isEmpty: nil/' ;;
         M47) swap Sources/CielCore/WhatsNew.swift 's/remember = running/remember = lastSeen/' ;;
-        M48) swap Sources/Ciel/Launcher/FolderAccessStore.swift 's/isCurrent\(round\) && //g' ;;
+        M48) swap Sources/Ciel/Launcher/FolderAccessStore.swift 's/isCurrent\(round\) && opens/opens/' ;;
     esac
 }
 

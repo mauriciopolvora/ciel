@@ -407,6 +407,28 @@ struct FolderAccessStoreTests {
         #expect(store.current == nil)
     }
 
+    @Test func turningOffDuringTheCheckOpensNoFurtherFolder() async {
+        let opened = OSAllocatedUnfairLock(initialState: [String]())
+        let turnOff = OSAllocatedUnfairLock<FolderAccessStore?>(initialState: nil)
+        let store = FolderAccessStore(
+            isFolder: { _ in
+                turnOff.withLock { store in
+                    store?.forget()
+                    store = nil
+                }
+                return true
+            },
+            opens: { path in
+                opened.withLock { $0.append(path) }
+                return true
+            })
+        turnOff.withLock { $0 = store }
+        let round = store.begin()
+        #expect(await store.check(round, home: "/Users/ana") == nil)
+        #expect(opened.withLock { $0 }.isEmpty)
+        #expect(store.current == nil)
+    }
+
     @Test func onlyTheNewestCheckPublishes() async {
         let probed = OSAllocatedUnfairLock(initialState: [String]())
         let store = makeStore(probed)
