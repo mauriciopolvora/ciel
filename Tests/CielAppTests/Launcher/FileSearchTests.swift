@@ -233,7 +233,7 @@ struct LauncherFileSearchTests {
         type("no", in: view)
         try await waitUntil { view.results.count == 3 }
         view.searchFilesAgain()
-        try await waitUntil { await source.queries == ["no", "no"] }
+        try await waitForQueries(source, ["no", "no"])
         #expect(view.results.count == 3)
     }
 

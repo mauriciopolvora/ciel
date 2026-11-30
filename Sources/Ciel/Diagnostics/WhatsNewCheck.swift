@@ -15,10 +15,11 @@ import CielCore
             WhatsNewController.folder.flatMap { WhatsNew.load(from: $0).isEmpty ? nil : $0 }
             ?? URL(fileURLWithPath: "Resources/WhatsNew", isDirectory: true)
         if let target = ProcessInfo.processInfo.environment["CIEL_RECORD_WHATS_NEW"] {
-            let recorded = URL(fileURLWithPath: target, isDirectory: true)
-            try? FileManager.default.createDirectory(at: recorded, withIntermediateDirectories: true)
-            await record(launcher, home: output + "/whats-new-home", to: recorded.appendingPathComponent(video))
-            guard await FeatureClip.load(recorded.appendingPathComponent(video)) != nil else {
+            let recorded = URL(fileURLWithPath: target, isDirectory: true).appendingPathComponent(video)
+            try? FileManager.default.createDirectory(
+                at: recorded.deletingLastPathComponent(), withIntermediateDirectories: true)
+            await record(launcher, home: output + "/whats-new-home", to: recorded)
+            guard await FeatureClip.load(recorded) != nil else {
                 fail("the recorded \(video) does not load")
             }
         }
