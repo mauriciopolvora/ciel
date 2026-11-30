@@ -429,6 +429,8 @@ journey_file_search() {
     wait_for "AXCell description=\"$fixture_word notes\\.txt, ~/Documents/Ciel Verify " 15 ||
         fail_with_evidence file-search-missing "file-search: typing \"$typed\" showed no $fixture_name row."
     snapshot file-search >/dev/null
+    grep -qF "$fixture_word notes.txt" "$(evidence_dir)/file-search.ax.txt" ||
+        fail "file-search: the snapshot after typing \"$typed\" has no $fixture_name row, so it cannot prove the decoy is absent."
     ! grep -qF "$fixture_word draft.txt" "$(evidence_dir)/file-search.ax.txt" ||
         fail "file-search: typing \"$typed\" listed the decoy $fixture_word draft.txt, which has no word that starts with not."
     shot_window file-search Ciel >/dev/null

@@ -8,23 +8,32 @@ protocol FileSearching: Sendable {
 }
 
 struct SpotlightFileSource: FileSearching {
-    private static let queue = DispatchQueue(label: "Ciel.FileSearch", qos: .userInitiated)
-    private static let latest = OSAllocatedUnfairLock(initialState: 0)
+    typealias Run = @Sendable (_ text: String, _ home: String) -> [FileMatch.Candidate]
+    private static let queue = DispatchQueue(
+        label: "Ciel.FileSearch", qos: .userInitiated, attributes: .concurrent)
+    private let latest = OSAllocatedUnfairLock(initialState: 0)
+    private let run: Run
+
+    init(run: @escaping Run = { SpotlightFileSource.candidates(matching: $0, home: $1) }) {
+        self.run = run
+    }
 
     func files(for query: String, usage: Usage) async -> [SearchEntry] {
         guard let text = FileMatch.spotlightQuery(for: query) else { return [] }
         let home = NSHomeDirectory()
-        let ticket = Self.latest.withLock { latest in
+        let ticket = latest.withLock { latest -> Int? in
+            guard !Task.isCancelled else { return nil }
             latest += 1
             return latest
         }
+        guard let ticket else { return [] }
         return await withCheckedContinuation { continuation in
             Self.queue.async {
-                guard Self.latest.withLock({ $0 }) == ticket else {
+                guard self.latest.withLock({ $0 }) == ticket else {
                     continuation.resume(returning: [])
                     return
                 }
-                let found = Self.candidates(matching: text, home: home)
+                let found = self.run(text, home)
                 continuation.resume(returning: FileMatch.rank(found, query: query, home: home, usage: usage))
             }
         }
@@ -39,7 +48,7 @@ struct SpotlightFileSource: FileSearching {
         }
     }
 
-    private static func candidates(matching text: String, home: String) -> [FileMatch.Candidate] {
+    static func candidates(matching text: String, home: String) -> [FileMatch.Candidate] {
         let scopes = FileMatch.scopes(home: home, folders: folders(in: home))
         guard !scopes.isEmpty, let query = MDQueryCreate(kCFAllocatorDefault, text as CFString, nil, nil)
         else { return [] }

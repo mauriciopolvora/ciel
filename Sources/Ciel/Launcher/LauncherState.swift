@@ -159,9 +159,10 @@ import Foundation
         let selectedID = preserveSelection ? selectedEntry?.id : nil
         update()
         results = apps + fileSearch.rows
+        let keepsNone = preserveSelection && previousIndex == nil && !previousResults.isEmpty
         selectedIndex =
             results.isEmpty
-            ? nil : selectedID.flatMap { id in results.firstIndex { $0.id == id } } ?? 0
+            ? nil : selectedID.flatMap { id in results.firstIndex { $0.id == id } } ?? (keepsNone ? nil : 0)
         return Change(
             queryChanged: previousQuery != query,
             hasQueryChanged: previousHasQuery != hasQuery,

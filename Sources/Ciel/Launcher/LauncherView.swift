@@ -73,7 +73,7 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
         table.target = self
         table.action = #selector(clicked)
         table.focusRingType = .none
-        table.allowsEmptySelection = false
+        table.allowsEmptySelection = true
         table.setAccessibilityLabel("Search results")
         scroll.documentView = table
         scroll.drawsBackground = false

@@ -1,6 +1,7 @@
 import AppKit
 import CielCore
 import Testing
+import os
 
 @testable import CielApp
 
@@ -66,6 +67,10 @@ struct LauncherFileStateTests {
         let change = state.receiveFiles([file("tax 2025.pdf")], for: "tax 2")
         #expect(change.selectionChanged)
         #expect(state.selectedIndex == nil)
+        state.updateEntries(applications + SearchEntry.commands)
+        #expect(state.selectedIndex == nil)
+        state.setQuery("tax 20")
+        #expect(state.selectedIndex == 0)
     }
 
     @Test func noFileSearchUnderAppsOrWindowsOrForOneCharacter() {
@@ -162,6 +167,27 @@ struct LauncherFileSearchTests {
         #expect(view.searchingLabel.isHidden)
     }
 
+    @Test func aReplacedSelectedFileLeavesNoRowSelectedAndReturnOpensNothing() async throws {
+        let source = CheckFileSource([
+            "tax": [file("tax 2025.pdf"), file("tax 2026.pdf")],
+            "tax 2": [file("tax 2025.pdf"), file("tax 2027.pdf")],
+        ])
+        let view = launcher(source)
+        var opened: [SearchEntry] = []
+        view.onExecute = { entry, _ in opened.append(entry) }
+        type("tax", in: view)
+        await source.release()
+        try await waitUntil { view.results.count == 2 }
+        type("tax 2", in: view)
+        let down = #selector(NSResponder.moveDown(_:))
+        #expect(view.control(view.searchField, textView: NSTextView(), doCommandBy: down))
+        #expect(view.results[view.table.selectedRow].id == file("tax 2026.pdf").id)
+        try await waitUntil { view.results.last?.id == file("tax 2027.pdf").id }
+        #expect(view.table.selectedRow == -1)
+        view.executeSelected()
+        #expect(opened.isEmpty)
+    }
+
     @Test func onlyTheLastKeyOfATypedRunIsSearched() async throws {
         let source = CheckFileSource(["notes": [file("notes.txt")]])
         let view = launcher(source)
@@ -182,5 +208,47 @@ struct LauncherFileSearchTests {
         try await Task.sleep(for: .milliseconds(400))
         #expect(view.results.isEmpty)
         #expect(view.searchingLabel.isHidden)
+    }
+}
+
+@Suite("Spotlight file source", .timeLimit(.minutes(1)))
+struct SpotlightFileSourceTests {
+    @Test func aRunningQueryDoesNotHoldBackItsReplacement() async {
+        let started = DispatchSemaphore(value: 0)
+        let gate = DispatchSemaphore(value: 0)
+        let source = SpotlightFileSource { text, home in
+            guard text.contains(#""slow*""#) else {
+                return [FileMatch.Candidate(path: home + "/Documents/fast notes.txt", lastUsed: 0)]
+            }
+            started.signal()
+            gate.wait()
+            return []
+        }
+        let slow = Task { await source.files(for: "slow", usage: Usage()) }
+        await withCheckedContinuation { continuation in
+            DispatchQueue.global().async {
+                started.wait()
+                continuation.resume()
+            }
+        }
+        let fast = await source.files(for: "fast", usage: Usage())
+        gate.signal()
+        #expect(fast.map(\.title) == ["fast notes.txt"])
+        #expect(await slow.value.isEmpty)
+    }
+
+    @Test func aCanceledRequestRunsNoQuery() async {
+        let runs = OSAllocatedUnfairLock(initialState: 0)
+        let source = SpotlightFileSource { _, home in
+            runs.withLock { $0 += 1 }
+            return [FileMatch.Candidate(path: home + "/Documents/notes.txt", lastUsed: 0)]
+        }
+        let canceled = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return await source.files(for: "notes", usage: Usage())
+        }
+        #expect(await canceled.value.isEmpty)
+        #expect(runs.withLock { $0 } == 0)
+        #expect(await source.files(for: "notes", usage: Usage()).map(\.title) == ["notes.txt"])
     }
 }
