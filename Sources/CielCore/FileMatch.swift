@@ -14,7 +14,8 @@ public enum FileMatch {
     public static let rowLimit = 5
     public static let fetchLimit = 200
     public static let minimumKeyLength = 2
-    public static let protectedFolders = ["Desktop", "Documents", "Downloads"]
+    public static let iCloudDriveName = "iCloud Drive"
+    public static let protectedFolders = ["Desktop", "Documents", "Downloads", iCloudDriveName]
     static let iCloudDrive = "/Library/Mobile Documents/com~apple~CloudDocs"
     private static let packages: Set<String> = [
         "app", "appex", "band", "bundle", "fcpbundle", "framework", "imovielibrary", "kext", "key",
@@ -44,10 +45,16 @@ public enum FileMatch {
     }
 
     public static func scopes(home: String, folders: [String], readable: Set<String>) -> [String] {
-        folders.filter { folder in
+        let visible = folders.filter { folder in
             !folder.hasPrefix(".") && folder != "Library"
                 && (!protectedFolders.contains(folder) || readable.contains(folder))
-        }.sorted().map { home + "/" + $0 }
+        }
+        let drive = readable.contains(iCloudDriveName) ? [path(of: iCloudDriveName, home: home)] : []
+        return visible.sorted().map { home + "/" + $0 } + drive
+    }
+
+    public static func path(of folder: String, home: String) -> String {
+        folder == iCloudDriveName ? home + iCloudDrive : home + "/" + folder
     }
 
     public static func isListed(_ path: String, home: String) -> Bool {

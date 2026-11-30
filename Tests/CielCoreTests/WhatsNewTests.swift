@@ -59,7 +59,7 @@ struct WhatsNewTests {
             .appendingPathComponent("Resources/WhatsNew")
         let list = WhatsNew.load(from: folder)
         #expect(Set(list.map(\.version)).count == list.count)
-        let feature = try #require(list.first { $0.version == "0.8.0" }?.features.first)
+        let feature = try #require(list.flatMap(\.features).first { $0.video == "file-search.mp4" })
         #expect(feature.title == "File search")
         #expect(feature.detail == "Turn on Search files in Settings. Files show below apps.")
         #expect(feature.video == "file-search.mp4")

@@ -88,7 +88,7 @@ import CielCore
         fileSearchChanged()
         if Preferences().fileSearchEnabled {
             Task {
-                _ = await FolderAccessStore.shared.check()
+                await FolderAccessStore.shared.check()
                 fileSearchChanged()
             }
         }

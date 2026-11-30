@@ -374,7 +374,7 @@ final class SettingsController: PreferencesController {
         guard !askingForFolders else { return }
         askingForFolders = true
         Task { [weak self, folderAccess] in
-            _ = await folderAccess.check()
+            await folderAccess.check()
             guard let self else { return }
             askingForFolders = false
             onFileSearchChange?()

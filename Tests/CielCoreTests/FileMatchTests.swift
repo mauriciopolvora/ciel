@@ -32,6 +32,13 @@ struct FileMatchTests {
         #expect(scopes == ["/Users/ana/Documents", "/Users/ana/Movies", "/Users/ana/code"])
     }
 
+    @Test func scopesAddICloudDriveOnlyWhenItOpened() {
+        let drive = "/Users/ana/Library/Mobile Documents/com~apple~CloudDocs"
+        let opened = FileMatch.scopes(home: home, folders: ["code"], readable: ["iCloud Drive"])
+        #expect(opened == ["/Users/ana/code", drive])
+        #expect(FileMatch.scopes(home: home, folders: ["code"], readable: []) == ["/Users/ana/code"])
+    }
+
     @Test func fileSearchRunsOnlyWhenOnUnderAllForTwoOrMoreCharacters() {
         #expect(FileMatch.runs(for: "ta", filter: nil, enabled: true))
         #expect(!FileMatch.runs(for: "ta", filter: nil, enabled: false))
@@ -52,6 +59,8 @@ struct FileMatchTests {
         #expect(FolderAccess(denied: ["Downloads"]).note == "No access to Downloads")
         let all = FolderAccess(denied: ["Desktop", "Documents", "Downloads"])
         #expect(all.note == "No access to Desktop, Documents and Downloads")
+        let drive = FolderAccess.check(folders: FileMatch.protectedFolders) { _ in false }
+        #expect(drive.note == "No access to Desktop, Documents, Downloads and iCloud Drive")
     }
 
     @Test(arguments: [
