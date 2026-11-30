@@ -134,7 +134,7 @@ rm "$(scratch_git rev-parse --path-format=absolute --git-path info/grafts)"
 scratch_git checkout -q main
 scratch_git branch -q -D grafted
 
-scratch_git checkout -q -b grafted-tip
+scratch_git checkout -q -b grafted-tip main^
 grafted_tip="$(commit graft-tip FAKE-SECRET-MARKER)"
 main_tip="$(scratch_git rev-parse main)"
 printf '%s %s %s\n' "$main_tip" "$(scratch_git rev-parse main^)" "$grafted_tip" >"$(scratch_git rev-parse --path-format=absolute --git-path info/grafts)"
