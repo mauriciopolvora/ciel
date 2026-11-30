@@ -2,7 +2,7 @@ import Foundation
 import FuzzyMatch
 
 public struct SearchEntry: Identifiable, Codable, Equatable, Sendable {
-    public enum Kind: String, Codable, Sendable { case application, window, utility }
+    public enum Kind: String, Codable, Sendable { case application, window, utility, file }
     public let id: String
     public let title: String
     public let subtitle: String
