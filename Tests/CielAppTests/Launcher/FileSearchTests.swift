@@ -246,6 +246,7 @@ struct LauncherFileSearchTests {
         type("not", in: view)
         #expect(view.fileLine.stringValue == "No access to Downloads")
         #expect(!view.fileLine.isHidden)
+        #expect(view.emptyDetail.isHidden)
     }
 
     @Test func aHeldAccessNoteGoesWhenAccessChanges() async throws {
