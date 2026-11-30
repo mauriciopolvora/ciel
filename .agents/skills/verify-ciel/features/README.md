@@ -30,6 +30,7 @@ Each feature file starts with an H1 and one paragraph on what the user sees. The
 
 - [Launcher search](./launcher-search.md): the shortcut opens the launcher, typing lists matches, Escape closes it.
 - [Open an app](./open-app.md): Return on an app result opens the app and closes the launcher.
+- [File search](./file-search.md): under All, typing also lists matching files below the app rows, and Return opens one.
 - [Window commands](./window-commands.md): Return on a window command moves the window that was in front.
 - [Settings](./settings.md): Command-Comma or the Ciel Settings command opens Ciel Settings, which opens the guide and About.
 - [Onboarding](./onboarding.md): the first launch opens Set Up Ciel, and finishing it opens the launcher.
