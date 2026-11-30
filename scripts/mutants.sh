@@ -154,7 +154,7 @@ mutate() {
         M38) swap Sources/Ciel/Windows/WindowOperationEngine.swift 's/try budget\.pause\(Self\.lookupRetryInterval\)/throw WindowError.timedOut/' ;;
         M39) swap Sources/Ciel/Windows/WindowOperationEngine.swift 's/\n\s+if try window\.isMinimized\(timeout: budget\.timeout\(\)\) \{ return nil \}//' ;;
         M40) swap Sources/Ciel/Launcher/LauncherState.swift 's/\n\s+guard fileSearch\.key == key else \{ return Change\(\) \}//' ;;
-        M41) swap Sources/Ciel/Launcher/LauncherState.swift 's/return commit\(preserveSelection: true\) \{ fileSearch = \.done/return commit(preserveSelection: false) { fileSearch = .done/' ;;
+        M41) swap Sources/Ciel/Launcher/LauncherState.swift 's/var change = commit\(preserveSelection: true\) \{ fileSearch = \.done/var change = commit(preserveSelection: false) { fileSearch = .done/' ;;
         M42) swap Sources/Ciel/Launcher/LauncherState.swift 's/results = apps \+ fileSearch\.rows/results = fileSearch.isSearching ? [] : apps + fileSearch.rows/' ;;
         M43) swap Sources/Ciel/Launcher/LauncherView.swift 's/ \|\| !results\.isEmpty \|\| state\.fileSearch\.isSearching/ || !results.isEmpty/' ;;
     esac

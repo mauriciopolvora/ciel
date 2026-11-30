@@ -20,6 +20,12 @@ struct FileMatchTests {
         #expect(FileMatch.spotlightQuery(for: "   ") == nil)
     }
 
+    @Test func scopesAreTheVisibleFoldersOfHomeWithoutLibrary() {
+        let folders = ["Library", "Documents", ".Trash", "Desktop", ".config"]
+        let scopes = FileMatch.scopes(home: home, folders: folders)
+        #expect(scopes == ["/Users/ana/Desktop", "/Users/ana/Documents"])
+    }
+
     @Test func fileSearchRunsOnlyUnderAllForTwoOrMoreCharacters() {
         #expect(FileMatch.runs(for: "ta", filter: nil))
         #expect(!FileMatch.runs(for: "t", filter: nil))

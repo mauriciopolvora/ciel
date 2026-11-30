@@ -41,6 +41,10 @@ public enum FileMatch {
         return escaped
     }
 
+    public static func scopes(home: String, folders: [String]) -> [String] {
+        folders.filter { !$0.hasPrefix(".") && $0 != "Library" }.sorted().map { home + "/" + $0 }
+    }
+
     public static func isListed(_ path: String, home: String) -> Bool {
         let components = path.split(separator: "/")
         guard path.hasPrefix("/"), let name = components.last, !name.isEmpty else { return false }

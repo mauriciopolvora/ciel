@@ -25,8 +25,8 @@ Usage: ciel-verify.sh <command>
   type <text>             type text into the focused field.
   snapshot <name>         write the accessibility tree of Ciel's windows to <name>.ax.txt and print it.
   shot <name>             write a screenshot to <name>.png.
-  fixture file-search     write a file with a unique word in ~/Documents/Ciel Verify <run id>/ and wait
-                          up to 150 s for Spotlight to index it. The folder stays after the run.
+  fixture file-search     write a file and a decoy with a unique word in ~/Documents/Ciel Verify <run id>/, wait
+                          up to 150 s for Spotlight to index both. The folder stays after the run.
   wait-for <regex> [s]    wait until a read of the accessibility tree matches the extended regex (default 10 s).
   wait-gone <regex> [s]   wait until a read of the tree succeeds and no longer matches.
   journey <feature>       launch, doctor, drive one feature, clean up: launcher-search, open-app,
@@ -392,12 +392,14 @@ file_fixture() {
     fixture_dir="$HOME/Documents/Ciel Verify $id"
     fixture_name="$fixture_word notes.txt"
     fixture_file="$fixture_dir/$fixture_name"
+    decoy_file="$fixture_dir/$fixture_word draft.txt"
     mkdir -p "$fixture_dir"
     printf '%s\n' "$fixture_word" >"$fixture_file"
-    step "file-search: wrote $fixture_file"
+    printf '%s\n' "$fixture_word" >"$decoy_file"
+    step "file-search: wrote $fixture_file and the decoy $decoy_file"
     while ((SECONDS - start <= 150)); do
-        if mdfind -onlyin "$fixture_dir" -name "$fixture_word" 2>/dev/null | grep -qxF "$fixture_file"; then
-            step "file-search: Spotlight lists $fixture_name after $((SECONDS - start)) s"
+        if [[ "$(mdfind -onlyin "$fixture_dir" -name "$fixture_word" 2>/dev/null | grep -cxF -e "$fixture_file" -e "$decoy_file")" == 2 ]]; then
+            step "file-search: Spotlight lists $fixture_name and the decoy after $((SECONDS - start)) s"
             return 0
         fi
         sleep 1
@@ -413,7 +415,7 @@ textedit_document() {
 }
 
 journey_file_search() {
-    local pid="" comm document=""
+    local pid="" comm document="" typed
     file_fixture "$(basename "$(evidence_dir)")"
     for _ in {1..20}; do
         [[ -z "$(app_pid TextEdit)" ]] && break
@@ -422,12 +424,15 @@ journey_file_search() {
     [[ -z "$(app_pid TextEdit)" ]] ||
         fail "file-search: TextEdit is already running, so the journey cannot prove that Return opens the file. Quit TextEdit first."
     reopen_launcher file-search
-    type_text "$fixture_word"
+    typed="not ${fixture_word:0:${#fixture_word}-2}"
+    type_text "$typed"
     wait_for "AXCell description=\"$fixture_word notes\\.txt, ~/Documents/Ciel Verify " 15 ||
-        fail_with_evidence file-search-missing "file-search: typing $fixture_word showed no $fixture_name row."
+        fail_with_evidence file-search-missing "file-search: typing \"$typed\" showed no $fixture_name row."
     snapshot file-search >/dev/null
+    ! grep -qF "$fixture_word draft.txt" "$(evidence_dir)/file-search.ax.txt" ||
+        fail "file-search: typing \"$typed\" listed the decoy $fixture_word draft.txt, which has no word that starts with not."
     shot_window file-search Ciel >/dev/null
-    step "file-search: typing $fixture_word lists $fixture_name with its folder"
+    step "file-search: typing \"$typed\" lists $fixture_name with its folder, and not the decoy"
     [[ -z "$(app_pid TextEdit)" ]] || fail "file-search: TextEdit started before Return, so the journey cannot prove that Return opens the file."
     press return
     for _ in {1..40}; do
