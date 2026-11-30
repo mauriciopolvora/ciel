@@ -1,10 +1,16 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-if [[ $# -gt 1 || ( $# -eq 1 && "$1" != "--unit-only" ) ]]; then
-    printf 'Usage: bash scripts/check.sh [--unit-only]\n' >&2; exit 1
-fi
-bash scripts/check-fast.sh
+unit_only=0
+fast=1
+for arg in "$@"; do
+    case "$arg" in
+    --unit-only) unit_only=1 ;;
+    --no-fast) fast=0 ;;
+    *) printf 'Usage: bash scripts/check.sh [--unit-only] [--no-fast]\n--no-fast skips scripts/check-fast.sh, which the check-fast job of checks.yml runs on Linux.\n' >&2; exit 1 ;;
+    esac
+done
+[[ $fast -eq 0 ]] || bash scripts/check-fast.sh
 plutil -lint Resources/Info.plist Resources/Ciel.entitlements
 if [[ "$(plutil -extract SUFeedURL raw Resources/Info.plist)" != https://* ]] ||
     ! plutil -extract SUPublicEDKey raw Resources/Info.plist | grep -qE '^[A-Za-z0-9+/]{43}=$'; then
@@ -14,7 +20,7 @@ swift format lint --strict --recursive Sources Tests scripts/GenerateIcon.swift 
 bash scripts/test.sh -c release -Xswiftc -warnings-as-errors
 bash scripts/benchmark.sh
 bash scripts/release/check-appcast.sh
-if [[ $# -eq 1 ]]; then exit 0; fi
+if [[ $unit_only -eq 1 ]]; then exit 0; fi
 bash scripts/build.sh
 if [[ ! -d dist/Ciel.app/Contents/Frameworks/Sparkle.framework ]]; then
     printf 'The built app has no Sparkle.framework, so it cannot update itself. Keep the step in scripts/build.sh that copies Sparkle.framework into Contents/Frameworks.\n' >&2; exit 1

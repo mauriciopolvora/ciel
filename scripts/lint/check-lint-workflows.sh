@@ -32,7 +32,7 @@ expect() {
 checks=.github/workflows/checks.yml
 expect 0 "the current workflows" check-workflows.mjs "" ":"
 expect 1 "a gate that misses a job" check-workflows.mjs "job gate does not need check" \
-    "sed -i.bak 's/needs: \\[check, mutants-1,/needs: [mutants-1,/' $checks && rm $checks.bak && grep -q 'needs: \\[mutants-1,' $checks"
+    "sed -i.bak 's/needs: \\[check, check-fast, mutants-1,/needs: [check-fast, mutants-1,/' $checks && rm $checks.bak && grep -q 'needs: \\[check-fast, mutants-1,' $checks"
 expect 1 "no gate job" check-workflows.mjs "no job writes the check gate" \
     "sed -i.bak 's/^  gate:/  summary:/' $checks && rm $checks.bak"
 expect 1 "a step on sh" check-workflows.mjs "has the shell sh" \

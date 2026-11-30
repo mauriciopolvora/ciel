@@ -69,15 +69,12 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: bash scripts/lint/check-commits.sh "$BASE..$HEAD"
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - name: Count Swift comments under the BSD awk of macOS
         if: ${{ !cancelled() }}
-        with:
-          bun-version-file: package.json
-      - name: Check format, scripts, metadata, unit tests, search budgets, and native app
+        run: bash scripts/lint/check-lint-comments.sh
+      - name: Check format, metadata, unit tests, search budgets, and native app
         if: ${{ !cancelled() }}
-        env:
-          CIEL_COMMENT_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
-        run: bash scripts/check.sh
+        run: bash scripts/check.sh --no-fast
       - name: Archive performance report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -163,6 +160,21 @@ jobs:
           path: dist/Ciel-development.zip
           if-no-files-found: error
           retention-days: 14
+  check-fast:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      - name: Check scripts, docs, workflows, lints, and site types
+        env:
+          CIEL_COMMENT_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: bash scripts/check-fast.sh
   mutants-1:
     runs-on: macos-15
     timeout-minutes: 15
@@ -300,7 +312,7 @@ jobs:
   # WARNING: the GitHub ruleset on main requires only gate, so gate must need every other job of this workflow.
   gate:
     if: always()
-    needs: [check, mutants-1, mutants-2, coverage, dead-code, verify]
+    needs: [check, check-fast, mutants-1, mutants-2, coverage, dead-code, verify]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
