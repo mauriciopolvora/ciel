@@ -52,6 +52,10 @@ mutants=(
     "M37|Skip the window list when an app has no focused or main window"
     "M38|Give up on a busy app after one window read"
     "M39|Take a minimized window from an app's window list"
+    "M40|Show a file answer for a key the user has typed past"
+    "M41|Move the selection to the first row when file rows arrive"
+    "M42|Hold the app rows until the file search answers"
+    "M43|Show No matches while the file search is still running"
 )
 
 mutate() {
@@ -149,6 +153,10 @@ mutate() {
             ;;
         M38) swap Sources/Ciel/Windows/WindowOperationEngine.swift 's/try budget\.pause\(Self\.lookupRetryInterval\)/throw WindowError.timedOut/' ;;
         M39) swap Sources/Ciel/Windows/WindowOperationEngine.swift 's/\n\s+if try window\.isMinimized\(timeout: budget\.timeout\(\)\) \{ return nil \}//' ;;
+        M40) swap Sources/Ciel/Launcher/LauncherState.swift 's/\n\s+guard fileSearch\.key == key else \{ return Change\(\) \}//' ;;
+        M41) swap Sources/Ciel/Launcher/LauncherState.swift 's/return commit\(preserveSelection: true\) \{ fileSearch = \.done/return commit(preserveSelection: false) { fileSearch = .done/' ;;
+        M42) swap Sources/Ciel/Launcher/LauncherState.swift 's/results = apps \+ fileSearch\.rows/results = fileSearch.isSearching ? [] : apps + fileSearch.rows/' ;;
+        M43) swap Sources/Ciel/Launcher/LauncherView.swift 's/ \|\| !results\.isEmpty \|\| state\.fileSearch\.isSearching/ || !results.isEmpty/' ;;
     esac
 }
 
