@@ -4,7 +4,7 @@ import AppKit
 struct FeatureClip: Sendable {
     let url: URL
     let size: CGSize
-    let poster: NSImage
+    let poster: CGImage
 
     static func load(_ url: URL) async -> FeatureClip? {
         guard FileManager.default.fileExists(atPath: url.path) else { return nil }
@@ -19,7 +19,7 @@ struct FeatureClip: Sendable {
         generator.requestedTimeToleranceAfter = .zero
         let last = CMTimeSubtract(duration, CMTime(value: 1, timescale: 5))
         guard let frame = try? await generator.image(at: CMTimeMaximum(last, .zero)).image else { return nil }
-        return FeatureClip(url: url, size: size, poster: NSImage(cgImage: frame, size: size))
+        return FeatureClip(url: url, size: size, poster: frame)
     }
 }
 
@@ -61,7 +61,7 @@ final class FeatureVideoView: NSView {
         outline.addClip()
         Theme.group.setFill()
         bounds.fill()
-        clip.poster.draw(in: bounds)
+        NSImage(cgImage: clip.poster, size: bounds.size).draw(in: bounds)
         NSGraphicsContext.restoreGraphicsState()
         Theme.hairline.setStroke()
         outline.lineWidth = 1
