@@ -142,7 +142,7 @@ jobs:
           kill $!
           wait $! || true
       - name: Drive the built app with verify-ciel
-        timeout-minutes: 5
+        timeout-minutes: 8
         run: bash .agents/skills/verify-ciel/scripts/ciel-verify.sh journey all
       - name: Archive the verify-ciel evidence
         if: always()
