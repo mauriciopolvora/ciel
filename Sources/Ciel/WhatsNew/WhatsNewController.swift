@@ -1,0 +1,95 @@
+import AppKit
+import CielCore
+
+final class WhatsNewController: NSWindowController, NSWindowDelegate {
+    static var folder: URL? { Bundle.main.resourceURL?.appendingPathComponent("WhatsNew") }
+    private static let width: CGFloat = 480
+    private static let inset: CGFloat = 24
+
+    let content: SurfaceView
+    let videos: [FeatureVideoView]
+    var onClose: (() -> Void)?
+
+    static func make(_ entry: WhatsNew, videos folder: URL, still: Bool = Theme.reduceMotion) async
+        -> WhatsNewController
+    {
+        var clips: [FeatureClip?] = []
+        for feature in entry.features {
+            clips.append(await FeatureClip.load(folder.appendingPathComponent(feature.video)))
+        }
+        return WhatsNewController(entry, clips: clips, still: still)
+    }
+
+    private init(_ entry: WhatsNew, clips: [FeatureClip?], still: Bool) {
+        let inset = Self.inset
+        let column = Self.width - inset * 2
+        content = SurfaceView(frame: NSRect(x: 0, y: 0, width: Self.width, height: 0))
+        let heading = Theme.label("What's New in Ciel", size: 20)
+        heading.frame = NSRect(x: inset, y: 24, width: column, height: 26)
+        let version = Theme.label("Version \(entry.version)", size: 12, color: Theme.secondary)
+        version.frame = NSRect(x: inset, y: 56, width: column, height: 16)
+        var views: [NSView] = [heading, version]
+        var videos: [FeatureVideoView] = []
+        var y: CGFloat = 92
+        for (feature, clip) in zip(entry.features, clips) {
+            if let clip {
+                let height = (column * clip.size.height / clip.size.width).rounded()
+                let video = FeatureVideoView(
+                    clip, frame: NSRect(x: inset, y: y, width: column, height: height), plays: !still)
+                video.setAccessibilityLabel(feature.title)
+                videos.append(video)
+                views.append(video)
+                y += height + 14
+            }
+            let title = Theme.label(feature.title, size: 14, weight: .medium)
+            title.frame = NSRect(x: inset, y: y, width: column, height: 18)
+            let detail = Theme.label(feature.detail, size: 12, color: Theme.secondary)
+            detail.maximumNumberOfLines = 0
+            detail.lineBreakMode = .byWordWrapping
+            detail.cell?.wraps = true
+            let fit = detail.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: column, height: 400))
+            let detailHeight = (fit?.height ?? 16).rounded(.up)
+            detail.frame = NSRect(x: inset, y: y + 22, width: column, height: detailHeight)
+            views += [title, detail]
+            y += 22 + detailHeight + 24
+        }
+        let button = NSButton(title: "Continue", target: nil, action: nil)
+        button.bezelStyle = .rounded
+        button.font = .systemFont(ofSize: 12)
+        button.keyEquivalent = "\r"
+        button.bezelColor = Theme.selection
+        button.sizeToFit()
+        button.frame.origin = NSPoint(x: Self.width - 20 - button.frame.width, y: y - 8)
+        views.append(button)
+        content.frame.size.height = button.frame.maxY + 20
+        self.videos = videos
+        let window = NSWindow(
+            contentRect: content.frame, styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        window.title = "What's New in Ciel"
+        window.titleVisibility = .hidden
+        window.isReleasedWhenClosed = false
+        window.appearance = NSAppearance(named: .darkAqua)
+        window.contentView = content
+        super.init(window: window)
+        window.delegate = self
+        content.refreshSurface()
+        for view in views { content.addSubview(view) }
+        button.target = self
+        button.action = #selector(NSWindowController.close)
+        window.center()
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    func present() {
+        showWindow(nil)
+        NSApp.activate(ignoringOtherApps: true)
+        window?.makeKeyAndOrderFront(nil)
+    }
+
+    override func cancelOperation(_ sender: Any?) { close() }
+
+    func windowWillClose(_ notification: Notification) {
+        for video in videos { video.stop() }
+        onClose?()
+    }
+}

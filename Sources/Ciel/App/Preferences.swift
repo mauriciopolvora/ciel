@@ -35,6 +35,11 @@ struct Preferences {
         return hadWindowAccess && !trusted
     }
 
+    var lastSeenVersion: String? {
+        get { defaults.string(forKey: "lastSeenVersion") }
+        nonmutating set { defaults.set(newValue, forKey: "lastSeenVersion") }
+    }
+
     func dropRetiredKeys() {
         for key in ["designPreview.settings", "designPreview.launcher"] { defaults.removeObject(forKey: key) }
     }

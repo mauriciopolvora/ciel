@@ -56,6 +56,7 @@ mutants=(
     "M41|Move the selection to the first row when file rows arrive"
     "M42|Hold the app rows until the file search answers"
     "M43|Show No matches while the file search is still running"
+    "M44|Forget the version after showing What's New, so it shows on every launch"
 )
 
 mutate() {
@@ -157,6 +158,7 @@ mutate() {
         M41) swap Sources/Ciel/Launcher/LauncherState.swift 's/var change = commit\(preserveSelection: true\) \{ fileSearch = \.done/var change = commit(preserveSelection: false) { fileSearch = .done/' ;;
         M42) swap Sources/Ciel/Launcher/LauncherState.swift 's/results = apps \+ fileSearch\.rows/results = fileSearch.isSearching ? [] : apps + fileSearch.rows/' ;;
         M43) swap Sources/Ciel/Launcher/LauncherView.swift 's/ \|\| !results\.isEmpty \|\| state\.fileSearch\.isSearching/ || !results.isEmpty/' ;;
+        M44) swap Sources/CielCore/WhatsNew.swift 's/remember = running/remember = lastSeen/' ;;
     esac
 }
 

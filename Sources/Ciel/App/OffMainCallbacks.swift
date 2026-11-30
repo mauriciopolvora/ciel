@@ -34,6 +34,11 @@ enum OffMainCallbacks {
         NSAnimationContext.runAnimationGroup(changes, completionHandler: completion)
     }
 
+    // WARNING: AVFoundation calls handler on its writer queue.
+    static func finishWriting(_ writer: AVAssetWriter, handler: @escaping @Sendable () -> Void) {
+        writer.finishWriting(completionHandler: handler)
+    }
+
     static func delegateTask(_ session: URLSession, with request: URLRequest) -> URLSessionDataTask {
         session.dataTask(with: request)
     }
