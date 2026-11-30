@@ -477,6 +477,15 @@ import UniformTypeIdentifiers
             exit(1)
         }
         await settleIcons(in: launcher)
+        for row in apps.count..<launcher.results.count {
+            let cell = launcher.table.view(atColumn: 0, row: row, makeIfNecessary: false) as? ResultCell
+            let title = cell?.titleLabel
+            let natural = title?.cell?.cellSize.width ?? .infinity
+            guard let title, title.frame.width >= natural.rounded(.down) else {
+                print("FAIL file search: the name of file row \(row) is cut although the row has room")
+                exit(1)
+            }
+        }
         capture(launcher, "file-search-files", output: output)
         launcher.fileSource = CheckFileSource(held: false)
         print("PASS file search: app rows at once, the indicator while files are pending, files below")

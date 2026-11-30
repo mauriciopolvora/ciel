@@ -129,7 +129,9 @@ final class ResultCell: NSTableCellView {
         commandIcon.frame = NSRect(x: 11, y: 8, width: 28, height: 28)
         let room = max(0, bounds.width - 104)
         let most = max(0, room - Self.folderWidth - 8)
-        let title = folderLabel.isHidden ? room : min(ceil(titleLabel.intrinsicContentSize.width), most)
+        let measured = titleLabel.attributedStringValue.size().width + 6
+        let text = max(titleLabel.intrinsicContentSize.width, measured)
+        let title = folderLabel.isHidden ? room : min(ceil(text), most)
         titleLabel.frame = NSRect(x: 50, y: 12, width: title, height: 21)
         folderLabel.frame = NSRect(x: 58 + title, y: 14, width: max(0, room - title - 8), height: 18)
         hintLabel.frame = NSRect(x: bounds.width - 48, y: 13, width: 32, height: 18)
