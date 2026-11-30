@@ -435,10 +435,17 @@ enum FolderStatus: String {
     case denied = "Not allowed"
 
     init(enabled: Bool, asking: Bool, access: FolderAccess) {
-        self =
-            !enabled ? .off
-            : asking ? .asking
-            : access.denied.isEmpty ? .allowed : access.readable.isEmpty ? .denied : .partly
+        if !enabled {
+            self = .off
+        } else if asking {
+            self = .asking
+        } else if access.denied.isEmpty {
+            self = .allowed
+        } else if access.readable.isEmpty {
+            self = .denied
+        } else {
+            self = .partly
+        }
     }
 }
 
