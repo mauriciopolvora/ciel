@@ -105,7 +105,7 @@ import CielCore
             let controller = await WhatsNewController.make(entry, videos: folder)
             controller.onClose = { [weak self] in self?.whatsNew = nil }
             whatsNew = controller
-            controller.present()
+            whatsNew?.present()
         }
     }
 

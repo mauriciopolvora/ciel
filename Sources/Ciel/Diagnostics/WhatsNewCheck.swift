@@ -51,8 +51,10 @@ import CielCore
         for name in files { FileManager.default.createFile(atPath: folder + "/" + name, contents: Data()) }
         let entries = files.map { FileMatch.entry(path: folder + "/" + $0, home: home) }
         launcher.fileSource = CheckFileSource([query: entries], held: false)
-        launcher.searchField.stringValue = query
-        launcher.updateResults()
+        for typed in 1...query.count {
+            enter(String(query.prefix(typed)), in: launcher)
+            await until("the icons for \(query.prefix(typed))") { launcher.pendingIconCount == 0 }
+        }
         await until("the file rows") {
             launcher.results.filter { $0.kind == .file }.count == files.count
                 && launcher.searchingLabel.isHidden
@@ -108,8 +110,7 @@ import CielCore
             try? await Task.sleep(until: start + .seconds(elapsed), clock: .continuous)
             while typed < query.count, elapsed >= 0.6 + Double(typed) * 0.14 {
                 typed += 1
-                launcher.searchField.stringValue = String(query.prefix(typed))
-                launcher.updateResults()
+                enter(String(query.prefix(typed)), in: launcher)
             }
             if !released, elapsed >= 2.4 {
                 released = true
@@ -133,6 +134,12 @@ import CielCore
         launcher.updateResults()
         let bytes = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int) ?? 0
         print("PASS What's New video \(url.path): \(width)x\(height), \(seconds) s, \(bytes) bytes")
+    }
+
+    private static func enter(_ text: String, in launcher: LauncherView) {
+        launcher.searchField.stringValue = text
+        launcher.updateResults()
+        launcher.searchField.currentEditor()?.selectedRange = NSRange(location: text.utf16.count, length: 0)
     }
 
     private static func render(
