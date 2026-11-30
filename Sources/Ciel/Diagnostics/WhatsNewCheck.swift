@@ -11,9 +11,9 @@ import CielCore
     private static let seconds: Int32 = 5
 
     static func run(_ launcher: LauncherView, output: String) async {
-        let bundled =
-            WhatsNewController.folder.flatMap { WhatsNew.load(from: $0).isEmpty ? nil : $0 }
-            ?? URL(fileURLWithPath: "Resources/WhatsNew", isDirectory: true)
+        guard let bundled = WhatsNewController.folder, !WhatsNew.load(from: bundled).isEmpty else {
+            fail("the app bundle has no What's New list")
+        }
         if let target = ProcessInfo.processInfo.environment["CIEL_RECORD_WHATS_NEW"] {
             let recorded = URL(fileURLWithPath: target, isDirectory: true).appendingPathComponent(video)
             try? FileManager.default.createDirectory(

@@ -11,14 +11,14 @@ final class WhatsNewController: NSWindowController, NSWindowDelegate {
     var onClose: (() -> Void)?
     private var motionObserver: Cleanup?
 
-    static func make(_ entry: WhatsNew, videos folder: URL, still: Bool = Theme.reduceMotion) async
+    static func make(_ entry: WhatsNew, videos folder: URL, still: Bool? = nil) async
         -> WhatsNewController
     {
         var clips: [FeatureClip?] = []
         for feature in entry.features {
             clips.append(await FeatureClip.load(folder.appendingPathComponent(feature.video)))
         }
-        return WhatsNewController(entry, clips: clips, still: still)
+        return WhatsNewController(entry, clips: clips, still: still ?? Theme.reduceMotion)
     }
 
     private init(_ entry: WhatsNew, clips: [FeatureClip?], still: Bool) {

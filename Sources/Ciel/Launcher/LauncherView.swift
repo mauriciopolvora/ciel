@@ -255,7 +255,7 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
     private var accessNote: String? {
         switch state.fileSearch {
         case .done(_, let files) where files.isEmpty: folderAccess().note
-        case .searching(_, let carried) where carried.isEmpty: heldNote
+        case .searching(_, let carried) where carried.isEmpty && heldNote == folderAccess().note: heldNote
         default: nil
         }
     }

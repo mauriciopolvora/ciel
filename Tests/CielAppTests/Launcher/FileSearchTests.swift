@@ -248,6 +248,18 @@ struct LauncherFileSearchTests {
         #expect(!view.fileLine.isHidden)
     }
 
+    @Test func aHeldAccessNoteGoesWhenAccessChanges() async throws {
+        let source = CheckFileSource(held: false)
+        let view = launcher(source)
+        var access = FolderAccess(readable: ["Desktop"], denied: ["Downloads"])
+        view.folderAccess = { access }
+        type("no", in: view)
+        try await waitUntil { view.fileLine.stringValue == "No access to Downloads" }
+        access = FolderAccess(readable: ["Desktop", "Downloads"])
+        view.searchFilesAgain()
+        #expect(view.fileLine.isHidden)
+    }
+
     @Test func folderStatusAsksUntilTheFirstCheckEnds() {
         #expect(FolderStatus(enabled: false, access: nil) == .off)
         #expect(FolderStatus(enabled: true, access: nil) == .asking)
@@ -342,5 +354,42 @@ struct SpotlightFileSourceTests {
         #expect(await canceled.value.isEmpty)
         #expect(runs.withLock { $0 } == 0)
         #expect(await source.files(for: "notes", usage: Usage()).map(\.title) == ["notes.txt"])
+    }
+}
+
+@Suite("Folder access store", .timeLimit(.minutes(1)))
+struct FolderAccessStoreTests {
+    private func makeStore(_ probed: OSAllocatedUnfairLock<[String]>) -> FolderAccessStore {
+        FolderAccessStore(
+            isFolder: { path in
+                probed.withLock { $0.append(path) }
+                return true
+            },
+            opens: { path in
+                probed.withLock { $0.append(path) }
+                return !path.hasSuffix("Downloads")
+            })
+    }
+
+    @Test func aCheckThatTurningOffReplacedTouchesNoFolder() async {
+        let probed = OSAllocatedUnfairLock(initialState: [String]())
+        let store = makeStore(probed)
+        let round = store.begin()
+        store.forget()
+        #expect(await store.check(round, home: "/Users/ana") == nil)
+        #expect(probed.withLock { $0 }.isEmpty)
+        #expect(store.current == nil)
+    }
+
+    @Test func onlyTheNewestCheckPublishes() async {
+        let probed = OSAllocatedUnfairLock(initialState: [String]())
+        let store = makeStore(probed)
+        let older = store.begin()
+        let newer = store.begin()
+        #expect(await store.check(older, home: "/Users/ana") == nil)
+        #expect(store.current == nil)
+        let access = await store.check(newer, home: "/Users/ana")
+        #expect(access?.denied == ["Downloads"])
+        #expect(store.current == access)
     }
 }

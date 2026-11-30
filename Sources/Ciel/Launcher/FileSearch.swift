@@ -39,19 +39,24 @@ struct SpotlightFileSource: FileSearching {
         }
     }
 
-    private static func folders(in home: String) -> [String] {
+    private static func folders(in home: String, readable: Set<String>) -> [String] {
         let children = try? FileManager.default.contentsOfDirectory(
-            at: URL(fileURLWithPath: home), includingPropertiesForKeys: [.isDirectoryKey])
+            at: URL(fileURLWithPath: home), includingPropertiesForKeys: nil)
         return (children ?? []).compactMap { child in
+            let name = child.lastPathComponent
+            guard !FileMatch.protectedFolders.contains(name) || readable.contains(name) else { return nil }
             let isFolder = (try? child.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
-            return isFolder ? child.lastPathComponent : nil
+            return isFolder ? name : nil
         }
     }
 
     static func candidates(matching text: String, home: String) -> [FileMatch.Candidate] {
+        guard Preferences().fileSearchEnabled else { return [] }
         let readable = FolderAccessStore.shared.current?.readable ?? []
-        let scopes = FileMatch.scopes(home: home, folders: folders(in: home), readable: readable)
-        guard !scopes.isEmpty, let query = MDQueryCreate(kCFAllocatorDefault, text as CFString, nil, nil)
+        let listed = folders(in: home, readable: readable)
+        let scopes = FileMatch.scopes(home: home, folders: listed, readable: readable)
+        guard !scopes.isEmpty, Preferences().fileSearchEnabled,
+            let query = MDQueryCreate(kCFAllocatorDefault, text as CFString, nil, nil)
         else { return [] }
         MDQuerySetSearchScope(query, scopes as CFArray, 0)
         MDQuerySetMaxCount(query, FileMatch.fetchLimit)

@@ -87,8 +87,9 @@ import CielCore
         guard pendingCheck == nil else { return }
         fileSearchChanged()
         if Preferences().fileSearchEnabled {
+            let round = FolderAccessStore.shared.begin()
             Task {
-                await FolderAccessStore.shared.check()
+                guard await FolderAccessStore.shared.check(round) != nil else { return }
                 fileSearchChanged()
             }
         }

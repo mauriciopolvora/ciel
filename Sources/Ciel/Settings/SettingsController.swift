@@ -194,7 +194,7 @@ final class SettingsController: PreferencesController {
     var onMenuBarIconChange: (() -> Void)?
     var onSpeechChange: (() -> Void)?
     var onFileSearchChange: (() -> Void)?
-    private var askingForFolders = false
+    private var askingRound: Int?
     private let folderAccess: FolderAccessStore
 
     init(
@@ -366,17 +366,23 @@ final class SettingsController: PreferencesController {
     @objc private func toggleFileSearch() {
         let enabled = fileSwitch.state == .on
         Preferences().fileSearchEnabled = enabled
-        if enabled { checkFolders() } else { folderAccess.forget() }
+        if enabled {
+            checkFolders()
+        } else {
+            folderAccess.forget()
+            askingRound = nil
+        }
         onFileSearchChange?()
         refresh()
     }
     private func checkFolders() {
-        guard !askingForFolders else { return }
-        askingForFolders = true
+        guard askingRound == nil else { return }
+        let round = folderAccess.begin()
+        askingRound = round
         Task { [weak self, folderAccess] in
-            await folderAccess.check()
-            guard let self else { return }
-            askingForFolders = false
+            await folderAccess.check(round)
+            guard let self, askingRound == round else { return }
+            askingRound = nil
             onFileSearchChange?()
             refresh()
         }
