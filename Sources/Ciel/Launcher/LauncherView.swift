@@ -267,13 +267,14 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
         let rows = CGFloat(min(results.count, 7)) * Theme.rowHeight + (results.count > 7 ? 20 : 0)
         let indicator = lineText == nil ? 0 : Theme.rowHeight
         let height = !state.hasQuery ? Self.initialHeight : results.isEmpty ? 140 : 76 + rows + indicator
-        let noMatches = !state.hasQuery || !results.isEmpty || state.fileSearch.isSearching
+        let holdsNote = state.fileSearch.isSearching && !showsIndicator && accessNote != nil
+        let noMatches = !state.hasQuery || !results.isEmpty || state.fileSearch.isSearching && !holdsNote
         emptyTitle.isHidden = noMatches
         emptyDetail.isHidden = noMatches
         let tryAgain =
             filter == nil ? "Try another app name or window command." : "Try another name, or switch to All."
         emptyDetail.stringValue = accessNote ?? tryAgain
-        if !showsIndicator { heldNote = lineText }
+        if !showsIndicator { heldNote = accessNote }
         fileLine.stringValue = lineText ?? ""
         fileLine.isHidden = lineText == nil
         scroll.isHidden = results.isEmpty

@@ -9,7 +9,7 @@ final class WhatsNewController: NSWindowController, NSWindowDelegate {
     let content: SurfaceView
     let videos: [FeatureVideoView]
     var onClose: (() -> Void)?
-    private var motionObserver: Cleanup?
+    private var motionObservers: [Cleanup] = []
 
     static func make(_ entry: WhatsNew, videos folder: URL, still: Bool? = nil) async
         -> WhatsNewController
@@ -78,12 +78,15 @@ final class WhatsNewController: NSWindowController, NSWindowDelegate {
         button.target = self
         button.action = #selector(NSWindowController.close)
         window.center()
-        motionObserver = NSWorkspace.shared.notificationCenter.observe(
-            NSWorkspace.accessibilityDisplayOptionsDidChangeNotification
-        ) { [weak self] in
+        let stopWhenStill: @MainActor @Sendable () -> Void = { [weak self] in
             guard Theme.reduceMotion else { return }
             for video in self?.videos ?? [] { video.stop() }
         }
+        motionObservers = [
+            NSWorkspace.shared.notificationCenter.observe(
+                NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, handler: stopWhenStill),
+            NotificationCenter.default.observe(UserDefaults.didChangeNotification, handler: stopWhenStill),
+        ]
     }
     required init?(coder: NSCoder) { fatalError() }
 
@@ -97,7 +100,7 @@ final class WhatsNewController: NSWindowController, NSWindowDelegate {
 
     func windowWillClose(_ notification: Notification) {
         for video in videos { video.stop() }
-        motionObserver = nil
+        motionObservers = []
         onClose?()
     }
 }

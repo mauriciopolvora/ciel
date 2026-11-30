@@ -299,6 +299,17 @@ struct LauncherFileSearchTests {
         #expect(view.emptyDetail.stringValue == "No access to Downloads")
     }
 
+    @Test func theNoMatchesNoteStaysWhileTheNextKeyIsSearched() async throws {
+        let source = CheckFileSource(held: false)
+        let view = launcher(source)
+        view.folderAccess = { FolderAccess(denied: ["Downloads"]) }
+        type("zq", in: view)
+        try await waitUntil { !view.emptyTitle.isHidden }
+        type("zqx", in: view)
+        #expect(!view.emptyDetail.isHidden)
+        #expect(view.emptyDetail.stringValue == "No access to Downloads")
+    }
+
     @Test func resetCancelsTheFileSearch() async throws {
         let source = CheckFileSource(["no": [file("notes.txt")]])
         let view = launcher(source)
