@@ -69,6 +69,9 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: bash scripts/lint/check-commits.sh "$BASE..$HEAD"
+      - name: Count Swift comments under the BSD awk of macOS
+        if: ${{ !cancelled() }}
+        run: bash scripts/lint/check-lint-comments.sh
       - name: Check format, metadata, unit tests, search budgets, and native app
         if: ${{ !cancelled() }}
         run: bash scripts/check.sh --no-fast
