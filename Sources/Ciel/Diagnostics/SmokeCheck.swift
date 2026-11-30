@@ -17,12 +17,14 @@ import UniformTypeIdentifiers
                 ProcessInfo.processInfo.environment["CIEL_SMOKE_OUTPUT"] ?? NSTemporaryDirectory()
                 + "ciel-smoke"
             try? FileManager.default.createDirectory(atPath: output, withIntermediateDirectories: true)
+            launcher.fileSource = CheckFileSource(held: false)
             capture(launcher, "launcher-empty", output: output)
             launcher.searchField.stringValue = "calclator"
             launcher.updateResults()
             fieldEditor.setSelectedRange(NSRange(location: launcher.searchField.stringValue.count, length: 0))
             await settleIcons(in: launcher)
             capture(launcher, "launcher-search", output: output)
+            await captureFileSearch(launcher, output: output)
             launcher.searchField.stringValue = "half"
             launcher.selectFilter(2)
             capture(launcher, "launcher", output: output)
@@ -444,6 +446,51 @@ import UniformTypeIdentifiers
             exit(1)
         }
         print("PASS Spotlight card states and untick animation")
+    }
+
+    private static func captureFileSearch(_ launcher: LauncherView, output: String) async {
+        let home = output + "/file-search"
+        let folder = home + "/Documents/Finance"
+        try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        let names = ["Calc budget 2026.csv", "Calculus notes.pdf"]
+        for name in names { FileManager.default.createFile(atPath: folder + "/" + name, contents: Data()) }
+        let files = names.map { FileMatch.entry(path: folder + "/" + $0, home: home) }
+        let source = CheckFileSource(["calc": files])
+        launcher.fileSource = source
+        launcher.searchField.stringValue = "calc"
+        launcher.updateResults()
+        let apps = launcher.results
+        guard !apps.isEmpty, apps.allSatisfy({ $0.kind != .file }), launcher.searchingLabel.isHidden else {
+            print("FAIL file search: app rows wait on the file search")
+            exit(1)
+        }
+        capture(launcher, "file-search-apps", output: output)
+        await waitFor("the file search indicator") { !launcher.searchingLabel.isHidden }
+        capture(launcher, "file-search-searching", output: output)
+        let selected = launcher.table.selectedRow
+        await source.release()
+        await waitFor("the file rows") { launcher.results.count == apps.count + files.count }
+        await waitFor("the indicator to go") { launcher.searchingLabel.isHidden }
+        guard Array(launcher.results.prefix(apps.count)) == apps, launcher.table.selectedRow == selected
+        else {
+            print("FAIL file search: files moved the app rows or the selection")
+            exit(1)
+        }
+        await settleIcons(in: launcher)
+        capture(launcher, "file-search-files", output: output)
+        launcher.fileSource = CheckFileSource(held: false)
+        print("PASS file search: app rows at once, the indicator while files are pending, files below")
+    }
+
+    private static func waitFor(_ what: String, _ condition: () -> Bool) async {
+        let deadline = ProcessInfo.processInfo.systemUptime + 5
+        while !condition() {
+            guard ProcessInfo.processInfo.systemUptime < deadline else {
+                print("FAIL smoke wait for " + what + " timed out")
+                exit(1)
+            }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
     }
 
     private static func settleIcons(in launcher: LauncherView) async {
