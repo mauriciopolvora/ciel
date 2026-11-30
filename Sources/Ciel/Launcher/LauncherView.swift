@@ -10,6 +10,7 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
     var onExecute: ((SearchEntry, String) -> Void)?
     var onDismiss: (() -> Void)?
     var onHeightChange: ((CGFloat) -> Void)?
+    var fileSource: any FileSearching = SpotlightFileSource()
     private let state = LauncherState()
     var results: [SearchEntry] { state.results }
     var filter: SearchEntry.Kind? { state.filter }
@@ -20,9 +21,14 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
     private let scroll = NSScrollView()
     private let icons = IconCache()
     let scopeButton = NSButton()
-    private let emptyTitle = Theme.label("No matches", size: 15, weight: .medium)
+    let emptyTitle = Theme.label("No matches", size: 15, weight: .medium)
     private let emptyDetail = Theme.label(
         "Try another name, or switch to All.", size: 13, color: Theme.secondary)
+    let searchingLabel = Theme.label("Searching files…", size: 13, color: Theme.secondary)
+    private var fileTask: Task<Void, Never>?
+    private var fileTaskKey: String?
+    private var graceTask: Task<Void, Never>?
+    private var indicatorShownAt: ContinuousClock.Instant?
     private let tint = LauncherDragSurface()
     private var displayObserver: Cleanup?
     private var showKeys = false
@@ -80,6 +86,8 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
         addSubview(emptyTitle)
         emptyDetail.alignment = .center
         addSubview(emptyDetail)
+        searchingLabel.isHidden = true
+        addSubview(searchingLabel)
         updateSurface()
         displayObserver = NSWorkspace.shared.notificationCenter.observe(
             NSWorkspace.accessibilityDisplayOptionsDidChangeNotification
@@ -106,8 +114,12 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
         searchField.frame = NSRect(
             x: 24, y: 18, width: bounds.width - (scopeButton.isHidden ? 48 : 140), height: 32)
         scopeButton.frame = NSRect(x: bounds.width - 108, y: 21, width: 88, height: 26)
-        scroll.frame = NSRect(x: 8, y: 68, width: bounds.width - 16, height: max(0, bounds.height - 76))
+        let indicator = showsIndicator ? Theme.rowHeight : 0
+        scroll.frame = NSRect(
+            x: 8, y: 68, width: bounds.width - 16, height: max(0, bounds.height - 76 - indicator))
         table.tableColumns.first?.width = scroll.contentSize.width
+        let below = 68 + CGFloat(results.count) * Theme.rowHeight
+        searchingLabel.frame = NSRect(x: 58, y: below + 13, width: bounds.width - 116, height: 18)
         emptyTitle.frame = NSRect(x: 24, y: 83, width: bounds.width - 48, height: 20)
         emptyDetail.frame = NSRect(x: 24, y: 108, width: bounds.width - 48, height: 18)
     }
@@ -215,20 +227,8 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
             resultReloadCount += 1
             table.reloadData()
         }
-        if change.resultsChanged || change.hasQueryChanged {
-            let height: CGFloat =
-                !state.hasQuery
-                ? Self.initialHeight
-                : results.isEmpty
-                    ? 140
-                    : 76 + CGFloat(min(results.count, 7)) * Theme.rowHeight + (results.count > 7 ? 20 : 0)
-            emptyTitle.isHidden = !state.hasQuery || !results.isEmpty
-            emptyDetail.isHidden = !state.hasQuery || !results.isEmpty
-            scroll.isHidden = results.isEmpty
-            onHeightChange?(height)
-            needsLayout = true
-            layoutSubtreeIfNeeded()
-        }
+        if change.fileSearchChanged { followFileSearch() }
+        if change.resultsChanged || change.hasQueryChanged || change.fileSearchChanged { resize() }
         if change.resultsChanged || change.selectionChanged {
             let previous = table.selectedRow
             if let index = state.selectedIndex {
@@ -242,6 +242,62 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
             updateHints(rows: change.resultsChanged ? nil : [previous, table.selectedRow])
         }
     }
+    private var showsIndicator: Bool { indicatorShownAt != nil && results.count < 7 }
+
+    private func resize() {
+        let rows = CGFloat(min(results.count, 7)) * Theme.rowHeight + (results.count > 7 ? 20 : 0)
+        let indicator = showsIndicator ? Theme.rowHeight : 0
+        let height = !state.hasQuery ? Self.initialHeight : results.isEmpty ? 140 : 76 + rows + indicator
+        let noMatches = !state.hasQuery || !results.isEmpty || state.fileSearch.isSearching
+        emptyTitle.isHidden = noMatches
+        emptyDetail.isHidden = noMatches
+        searchingLabel.isHidden = !showsIndicator
+        scroll.isHidden = results.isEmpty
+        onHeightChange?(height)
+        needsLayout = true
+        layoutSubtreeIfNeeded()
+    }
+
+    private func followFileSearch() {
+        guard case .searching(let key, _) = state.fileSearch else {
+            cancelFileSearch()
+            return
+        }
+        if graceTask == nil {
+            graceTask = Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(150))
+                guard !Task.isCancelled, let self else { return }
+                indicatorShownAt = ContinuousClock.now
+                resize()
+            }
+        }
+        guard fileTaskKey != key else { return }
+        let previous = fileTask
+        previous?.cancel()
+        fileTaskKey = key
+        let source = fileSource
+        let usage = state.usage
+        fileTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(40))
+            await previous?.value
+            guard !Task.isCancelled else { return }
+            let files = await source.files(for: key, usage: usage)
+            if let shown = self?.indicatorShownAt {
+                try? await Task.sleep(until: shown + .milliseconds(300), clock: .continuous)
+            }
+            guard !Task.isCancelled, let self else { return }
+            render(state.receiveFiles(files, for: key))
+        }
+    }
+
+    func cancelFileSearch() {
+        fileTask?.cancel()
+        fileTaskKey = nil
+        graceTask?.cancel()
+        graceTask = nil
+        indicatorShownAt = nil
+    }
+
     func invalidateIcons(paths: Set<String>) {
         icons.invalidate(paths: paths)
         for index in visibleRows() {

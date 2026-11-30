@@ -1,0 +1,173 @@
+import AppKit
+import CielCore
+import Testing
+
+@testable import CielApp
+
+private let applications = [
+    SearchEntry(id: "notes", title: "Notes", subtitle: "Applications", kind: .application),
+    SearchEntry(id: "notion", title: "Notion", subtitle: "Applications", kind: .application),
+]
+
+private func file(_ name: String) -> SearchEntry {
+    FileMatch.entry(path: "/Users/ana/Documents/" + name, home: "/Users/ana")
+}
+
+@MainActor @Suite("Launcher file phase")
+struct LauncherFileStateTests {
+    @Test func appResultsArePresentWhileFilesArePending() {
+        let state = LauncherState()
+        state.updateEntries(applications)
+        state.setQuery("no")
+        #expect(state.results.map(\.id) == ["notes", "notion"])
+        #expect(state.fileSearch == .searching(key: "no", carried: []))
+        state.receiveFiles([file("notes.txt")], for: "no")
+        #expect(state.results.map(\.id) == ["notes", "notion", file("notes.txt").id])
+    }
+
+    @Test func aStaleAnswerIsDropped() {
+        let state = LauncherState()
+        state.updateEntries(applications)
+        state.setQuery("no")
+        state.setQuery("not")
+        #expect(state.receiveFiles([file("notebook.txt")], for: "no").isEmpty)
+        #expect(state.results.map(\.id) == ["notes", "notion"])
+        #expect(state.fileSearch == .searching(key: "not", carried: []))
+    }
+
+    @Test func selectionStaysOnTheSameAppWhenFilesArrive() {
+        let state = LauncherState()
+        state.updateEntries(applications)
+        state.setQuery("no")
+        state.moveSelection(1)
+        let change = state.receiveFiles([file("notes.txt")], for: "no")
+        #expect(change.resultsChanged)
+        #expect(!change.selectionChanged)
+        #expect(state.selectedEntry?.id == "notion")
+    }
+
+    @Test func theFirstRowIsSelectedWhenFilesArriveWithNoAppMatch() {
+        let state = LauncherState()
+        state.updateEntries(applications)
+        state.setQuery("tax")
+        #expect(state.selectedIndex == nil)
+        state.receiveFiles([file("tax 2026.pdf")], for: "tax")
+        #expect(state.selectedEntry?.id == file("tax 2026.pdf").id)
+    }
+
+    @Test func noFileSearchUnderAppsOrWindowsOrForOneCharacter() {
+        let state = LauncherState()
+        state.updateEntries(applications)
+        state.setQuery("n")
+        #expect(state.fileSearch == .off)
+        state.setQuery("no")
+        state.selectFilter(1)
+        #expect(state.fileSearch == .off)
+        state.selectFilter(2)
+        #expect(state.fileSearch == .off)
+        state.selectFilter(0)
+        #expect(state.fileSearch == .searching(key: "no", carried: []))
+    }
+
+    @Test func carriedRowsFilterByTheNewTokens() {
+        let state = LauncherState()
+        state.setQuery("re")
+        state.receiveFiles([file("report.txt"), file("readme.md"), file("tax-return.pdf")], for: "re")
+        state.setQuery("rep")
+        #expect(state.fileSearch == .searching(key: "rep", carried: [file("report.txt")]))
+        #expect(state.results == [file("report.txt")])
+        state.setQuery("rep 2026")
+        #expect(state.fileSearch == .searching(key: "rep 2026", carried: []))
+    }
+
+    @Test func rescansAndUsageUpdatesKeepTheFileRowsOfTheCurrentKey() {
+        let state = LauncherState()
+        state.updateEntries(applications)
+        state.setQuery("no")
+        state.receiveFiles([file("notes.txt")], for: "no")
+        state.updateEntries(applications + SearchEntry.commands)
+        state.updateUsage(Usage(counts: ["notion": 3]))
+        #expect(state.fileSearch == .done(key: "no", files: [file("notes.txt")]))
+        #expect(state.results.last == file("notes.txt"))
+    }
+}
+
+@MainActor @Suite("Launcher file search", .timeLimit(.minutes(1)))
+struct LauncherFileSearchTests {
+    private func launcher(_ source: CheckFileSource) -> LauncherView {
+        let view = LauncherView(
+            frame: NSRect(x: 0, y: 0, width: LauncherView.width, height: LauncherView.initialHeight))
+        view.fileSource = source
+        view.update(entries: applications, usage: Usage())
+        return view
+    }
+
+    private func type(_ text: String, in view: LauncherView) {
+        view.searchField.stringValue = text
+        view.updateResults()
+    }
+
+    private func waitForQueries(_ source: CheckFileSource, _ expected: [String]) async throws {
+        for _ in 0..<3000 {
+            if await source.queries == expected { return }
+            try await Task.sleep(for: .milliseconds(1))
+        }
+        throw WaitTimedOut()
+    }
+
+    @Test func appRowsShowAtOnceAndFilesLandBelowThemWithoutMovingSelection() async throws {
+        let source = CheckFileSource(["no": [file("notes.txt")]])
+        let view = launcher(source)
+        var heights: [CGFloat] = []
+        view.onHeightChange = { heights.append($0) }
+        type("no", in: view)
+        #expect(view.results.map(\.id) == ["notes", "notion"])
+        let down = #selector(NSResponder.moveDown(_:))
+        #expect(view.control(view.searchField, textView: NSTextView(), doCommandBy: down))
+        try await waitForQueries(source, ["no"])
+        #expect(view.results.count == 2)
+        await source.release()
+        try await waitUntil { view.results.count == 3 }
+        #expect(view.results.last?.id == file("notes.txt").id)
+        #expect(view.results[view.table.selectedRow].id == "notion")
+        #expect(view.searchingLabel.isHidden)
+        #expect(heights.last == 76 + 3 * Theme.rowHeight)
+    }
+
+    @Test func noMatchesWaitsForTheFileSearchAndTheIndicatorTakesItsPlace() async throws {
+        let source = CheckFileSource()
+        let view = launcher(source)
+        type("zq", in: view)
+        #expect(view.results.isEmpty)
+        #expect(view.emptyTitle.isHidden)
+        #expect(view.searchingLabel.isHidden)
+        try await waitUntil { !view.searchingLabel.isHidden }
+        #expect(view.emptyTitle.isHidden)
+        #expect(view.table.numberOfRows == 0)
+        await source.release()
+        try await waitUntil { !view.emptyTitle.isHidden }
+        #expect(view.searchingLabel.isHidden)
+    }
+
+    @Test func onlyTheLastKeyOfATypedRunIsSearched() async throws {
+        let source = CheckFileSource(["notes": [file("notes.txt")]])
+        let view = launcher(source)
+        for text in ["no", "not", "note", "notes"] { type(text, in: view) }
+        await source.release()
+        try await waitUntil { view.results.count == 2 }
+        #expect(await source.queries == ["notes"])
+        #expect(view.results.last?.id == file("notes.txt").id)
+    }
+
+    @Test func resetCancelsTheFileSearch() async throws {
+        let source = CheckFileSource(["no": [file("notes.txt")]])
+        let view = launcher(source)
+        type("no", in: view)
+        try await waitForQueries(source, ["no"])
+        view.reset()
+        await source.release()
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(view.results.isEmpty)
+        #expect(view.searchingLabel.isHidden)
+    }
+}

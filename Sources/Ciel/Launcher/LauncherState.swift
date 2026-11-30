@@ -2,15 +2,41 @@ import CielCore
 import Foundation
 
 @MainActor final class LauncherState {
+    enum FileSearch: Equatable {
+        case off
+        case searching(key: String, carried: [SearchEntry])
+        case done(key: String, files: [SearchEntry])
+
+        var key: String? {
+            switch self {
+            case .off: nil
+            case .searching(let key, _), .done(let key, _): key
+            }
+        }
+
+        var rows: [SearchEntry] {
+            switch self {
+            case .off: []
+            case .searching(_, let rows), .done(_, let rows): rows
+            }
+        }
+
+        var isSearching: Bool {
+            if case .searching = self { true } else { false }
+        }
+    }
+
     struct Change: Equatable {
         var queryChanged = false
         var hasQueryChanged = false
         var filterChanged = false
         var resultsChanged = false
         var selectionChanged = false
+        var fileSearchChanged = false
 
         var isEmpty: Bool {
             !queryChanged && !hasQueryChanged && !filterChanged && !resultsChanged && !selectionChanged
+                && !fileSearchChanged
         }
 
         static let initial = Change(hasQueryChanged: true, filterChanged: true, selectionChanged: true)
@@ -20,8 +46,10 @@ import Foundation
     private(set) var filter: SearchEntry.Kind?
     private(set) var results: [SearchEntry] = []
     private(set) var selectedIndex: Int?
+    private(set) var fileSearch = FileSearch.off
+    private(set) var usage = Usage()
+    private var apps: [SearchEntry] = []
     private var entries: [SearchEntry] = []
-    private var usage = Usage()
 
     var hasQuery: Bool { !SearchEngine.tokens(in: query).isEmpty }
     var selectedEntry: SearchEntry? { selectedIndex.map { results[$0] } }
@@ -85,24 +113,46 @@ import Foundation
         return select(index: min(max((selectedIndex ?? -1) + delta, 0), results.count - 1))
     }
 
+    @discardableResult
+    func receiveFiles(_ files: [SearchEntry], for key: String) -> Change {
+        guard fileSearch.key == key else { return Change() }
+        return commit(preserveSelection: true) { fileSearch = .done(key: key, files: files) }
+    }
+
     func entry(at index: Int) -> SearchEntry? {
         results.indices.contains(index) ? results[index] : nil
     }
 
     private func transition(preserveSelection: Bool, update: () -> Void) -> Change {
+        commit(preserveSelection: preserveSelection) {
+            let previous = fileSearch
+            update()
+            apps =
+                hasQuery
+                ? PerformanceTrace.measure("Search") {
+                    SearchEngine.search(query, entries: entries, kind: filter, usage: usage)
+                }
+                : []
+            let key = SearchEngine.queryKey(query)
+            if !FileMatch.runs(for: key, filter: filter) {
+                fileSearch = .off
+            } else if previous.key != key {
+                fileSearch = .searching(
+                    key: key, carried: previous.rows.filter { FileMatch.matches($0, query: key) })
+            }
+        }
+    }
+
+    private func commit(preserveSelection: Bool, update: () -> Void) -> Change {
         let previousQuery = query
         let previousHasQuery = hasQuery
         let previousFilter = filter
         let previousResults = results
         let previousIndex = selectedIndex
+        let previousFileSearch = fileSearch
         let selectedID = preserveSelection ? selectedEntry?.id : nil
         update()
-        results =
-            hasQuery
-            ? PerformanceTrace.measure("Search") {
-                SearchEngine.search(query, entries: entries, kind: filter, usage: usage)
-            }
-            : []
+        results = apps + fileSearch.rows
         selectedIndex =
             results.isEmpty
             ? nil : selectedID.flatMap { id in results.firstIndex { $0.id == id } } ?? 0
@@ -111,6 +161,7 @@ import Foundation
             hasQueryChanged: previousHasQuery != hasQuery,
             filterChanged: previousFilter != filter,
             resultsChanged: previousResults != results,
-            selectionChanged: previousIndex != selectedIndex)
+            selectionChanged: previousIndex != selectedIndex,
+            fileSearchChanged: previousFileSearch != fileSearch)
     }
 }
