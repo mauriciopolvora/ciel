@@ -249,17 +249,29 @@ for (const doc of tracked.filter(
     !link(path),
 )) {
   let fence = "";
+  let fenceDepth = 0;
   readFileSync(doc, "utf8")
     .split(/\r?\n/)
     .forEach((text, index) => {
-      const mark = /^\s*(?:>\s?)*\s*(`{3,}|~{3,})(.*)$/.exec(text);
+      const quotes = /^(?: {0,3}>[ \t]?)*/.exec(text)?.[0] ?? "";
+      const depth = quotes.split(">").length - 1;
+      const mark = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(text.slice(quotes.length));
       const run = mark?.[1] ?? "";
+      if (fence && depth < fenceDepth) {
+        fence = "";
+      }
       if (!fence && run && !(run[0] === "`" && mark?.[2]?.includes("`"))) {
         fence = run;
+        fenceDepth = depth;
         return;
       }
       if (fence) {
-        if (run[0] === fence[0] && run.length >= fence.length && !mark?.[2]?.trim()) {
+        if (
+          depth === fenceDepth &&
+          run[0] === fence[0] &&
+          run.length >= fence.length &&
+          !mark?.[2]?.trim()
+        ) {
           fence = "";
         }
         return;
