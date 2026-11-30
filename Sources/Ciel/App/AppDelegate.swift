@@ -229,7 +229,14 @@ import CielCore
             run(action, query: query)
             return
         }
-        if let path = entry.path {
+        if entry.kind == .file, let path = entry.path {
+            panel.dismiss()
+            if NSWorkspace.shared.open(URL(fileURLWithPath: path)) {
+                recordUsage(entry.id, query: query)
+            } else {
+                hud.show("Could not open \(entry.title).", error: true)
+            }
+        } else if let path = entry.path {
             panel.dismiss()
             let config = NSWorkspace.OpenConfiguration()
             config.activates = true
