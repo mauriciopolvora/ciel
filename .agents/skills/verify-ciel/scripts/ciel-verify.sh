@@ -110,6 +110,8 @@ launch() {
     if [[ $fresh -eq 0 ]]; then
         defaults write "$bundle_id" onboarded -bool true
         defaults write "$bundle_id" fileSearchEnabled -bool true
+        defaults write "$bundle_id" lastSeenVersion -string \
+            "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist")"
     fi
     new_evidence_dir
     nohup "$binary" >"$(evidence_dir)/ciel.log" 2>&1 9>&- &

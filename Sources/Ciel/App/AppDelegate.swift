@@ -38,6 +38,7 @@ import CielCore
     private var keyboardGuide: KeyboardGuideController?
     private var about: AboutController?
     private var onboarding: OnboardingController?
+    private var whatsNew: WhatsNewController?
     private var observers: [Cleanup] = []
     private var session: WindowTarget?
     private var pendingCheck: (@MainActor (CheckHandles) -> Void)?
@@ -77,6 +78,11 @@ import CielCore
             self, selector: #selector(accessibilityChanged),
             name: Notification.Name("com.apple.accessibility.api"),
             object: nil, suspensionBehavior: .deliverImmediately)
+        let whatsNewLaunch = WhatsNewLaunch(
+            running: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "",
+            lastSeen: Preferences().lastSeenVersion, onboarded: Preferences().onboarded,
+            checking: pendingCheck != nil, entries: WhatsNewController.folder.map(WhatsNew.load) ?? [])
+        if let version = whatsNewLaunch.remember { Preferences().lastSeenVersion = version }
         guard pendingCheck == nil else { return }
         fileSearchChanged()
         if Preferences().fileSearchEnabled { Task { _ = await FolderAccessStore.shared.check() } }
@@ -94,8 +100,19 @@ import CielCore
         } else if hotKeys.shortcut(for: .dictation) != nil, !hotKeys.isLive(.dictation) {
             hud.show(HotKeyError.needsAccess.localizedDescription, error: true)
         }
+        if let entry = whatsNewLaunch.show { return showWhatsNew(entry) }
         guard !NSAppleEventManager.shared().launchedAsLoginItem else { return }
         open()
+    }
+
+    private func showWhatsNew(_ entry: WhatsNew) {
+        guard let folder = WhatsNewController.folder else { return }
+        Task {
+            let controller = await WhatsNewController.make(entry, videos: folder)
+            controller.onClose = { [weak self] in self?.whatsNew = nil }
+            whatsNew = controller
+            whatsNew?.present()
+        }
     }
 
     /// The reply goes through the run loop, not the main actor: a quit started inside a main queue job holds that

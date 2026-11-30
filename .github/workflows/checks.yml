@@ -74,6 +74,8 @@ jobs:
         run: bash scripts/lint/check-lint-comments.sh
       - name: Check format, metadata, unit tests, search budgets, and native app
         if: ${{ !cancelled() }}
+        env:
+          CIEL_RECORD_WHATS_NEW: ${{ github.workspace }}/.build/whats-new
         run: bash scripts/check.sh --no-fast
       - name: Archive performance report
         if: always()
@@ -91,6 +93,14 @@ jobs:
           path: |
             .build/performance/native-ui.json
             .build/smoke
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Archive the What's New videos
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Ciel-whats-new-videos
+          path: .build/whats-new/*.mp4
           if-no-files-found: warn
           retention-days: 14
       - name: Build Apple Silicon app

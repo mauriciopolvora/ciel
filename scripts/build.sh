@@ -40,6 +40,7 @@ if ! otool -l "$staged_app/Contents/MacOS/Ciel" | grep -q 'path @executable_path
 fi
 cp Resources/ThirdPartyNotices.txt "$staged_app/Contents/Resources/ThirdPartyNotices.txt"
 cp LICENSE "$staged_app/Contents/Resources/LICENSE.txt"
+cp -R Resources/WhatsNew "$staged_app/Contents/Resources/WhatsNew"
 cp Resources/Info.plist "$staged_app/Contents/Info.plist"
 if [[ ! -f .build/AppIcon.icns || scripts/GenerateIcon.swift -nt .build/AppIcon.icns || Resources/CloudPainting.png -nt .build/AppIcon.icns ]]; then
     swift scripts/GenerateIcon.swift Resources/CloudPainting.png .build

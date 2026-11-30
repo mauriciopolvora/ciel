@@ -1,0 +1,211 @@
+import AVFoundation
+import AppKit
+import CielCore
+
+@MainActor enum WhatsNewCheck {
+    static let video = "file-search.mp4"
+    private static let query = "notes"
+    private static let files = ["Meeting notes.md", "Notes for the launch.pdf", "Travel notes.txt"]
+    private static let pad: CGFloat = 24
+    private static let fps: Int32 = 30
+    private static let seconds: Int32 = 5
+
+    static func run(_ launcher: LauncherView, output: String) async {
+        let bundled =
+            WhatsNewController.folder.flatMap { WhatsNew.load(from: $0).isEmpty ? nil : $0 }
+            ?? URL(fileURLWithPath: "Resources/WhatsNew", isDirectory: true)
+        var videos = bundled
+        if let target = ProcessInfo.processInfo.environment["CIEL_RECORD_WHATS_NEW"] {
+            videos = URL(fileURLWithPath: target, isDirectory: true)
+            try? FileManager.default.createDirectory(at: videos, withIntermediateDirectories: true)
+            await record(launcher, home: output + "/whats-new-home", to: videos.appendingPathComponent(video))
+        }
+        await checkWindow(WhatsNew.load(from: bundled), videos: videos, output: output)
+    }
+
+    private static func checkWindow(_ entries: [WhatsNew], videos: URL, output: String) async {
+        guard let entry = entries.first(where: { $0.features.contains { $0.video == video } }) else {
+            fail("no entry names \(video)")
+        }
+        let still = await WhatsNewController.make(entry, videos: videos, still: true)
+        guard still.videos.count == entry.features.count, !still.videos.contains(where: { $0.isPlaying })
+        else {
+            fail("a video did not load from \(videos.path), or a still window plays")
+        }
+        save(still.content, "whats-new", output: output)
+        let live = await WhatsNewController.make(entry, videos: videos, still: false)
+        guard live.videos.count == entry.features.count, live.videos.allSatisfy({ $0.isPlaying }) else {
+            fail("the videos do not play")
+        }
+        live.showWindow(nil)
+        live.close()
+        guard !live.videos.contains(where: { $0.isPlaying }) else {
+            fail("closing the window leaves a video playing")
+        }
+        print("PASS What's New window: a still frame, playback, and players stopped on close")
+    }
+
+    private static func record(_ launcher: LauncherView, home: String, to url: URL) async {
+        let folder = home + "/Documents"
+        try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        for name in files { FileManager.default.createFile(atPath: folder + "/" + name, contents: Data()) }
+        let entries = files.map { FileMatch.entry(path: folder + "/" + $0, home: home) }
+        launcher.fileSource = CheckFileSource([query: entries], held: false)
+        launcher.setFileSearch(enabled: true)
+        for typed in 1...query.count {
+            enter(String(query.prefix(typed)), in: launcher)
+            await until("the icons for \(query.prefix(typed))") { launcher.pendingIconCount == 0 }
+        }
+        await until("the file rows") {
+            launcher.results.filter { $0.kind == .file }.count == files.count
+                && launcher.fileLine.isHidden
+        }
+        guard launcher.results.first?.kind != .file else { fail("no app matches \(query)") }
+        await until("the icons") { launcher.pendingIconCount == 0 }
+        let canvas = CGSize(width: launcher.bounds.width + pad * 2, height: launcher.bounds.height + pad * 2)
+        let scale = min(2, 960 / canvas.width)
+        let width = Int((canvas.width * scale / 2).rounded()) * 2
+        let height = Int((canvas.height * scale / 2).rounded()) * 2
+        let source = CheckFileSource([query: entries])
+        launcher.fileSource = source
+        launcher.searchField.stringValue = ""
+        launcher.updateResults()
+
+        try? FileManager.default.removeItem(at: url)
+        guard let writer = try? AVAssetWriter(outputURL: url, fileType: .mp4) else {
+            fail("cannot write \(url.path)")
+        }
+        let input = AVAssetWriterInput(
+            mediaType: .video,
+            outputSettings: [
+                AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: width, AVVideoHeightKey: height,
+                AVVideoColorPropertiesKey: [
+                    AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2,
+                    AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2,
+                    AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2,
+                ],
+                AVVideoCompressionPropertiesKey: [
+                    AVVideoAverageBitRateKey: 600_000, AVVideoExpectedSourceFrameRateKey: fps,
+                    AVVideoMaxKeyFrameIntervalKey: fps * 2,
+                    AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel,
+                ],
+            ])
+        input.expectsMediaDataInRealTime = true
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(
+            assetWriterInput: input,
+            sourcePixelBufferAttributes: [
+                kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+                kCVPixelBufferWidthKey as String: width, kCVPixelBufferHeightKey as String: height,
+            ])
+        writer.add(input)
+        guard writer.startWriting() else {
+            fail("cannot start the writer: \(String(describing: writer.error))")
+        }
+        writer.startSession(atSourceTime: .zero)
+
+        let start = ContinuousClock.now
+        var typed = 0
+        var released = false
+        for frame in 0..<(fps * seconds) {
+            let elapsed = Double(frame) / Double(fps)
+            try? await Task.sleep(until: start + .seconds(elapsed), clock: .continuous)
+            while typed < query.count, elapsed >= 0.6 + Double(typed) * 0.14 {
+                typed += 1
+                enter(String(query.prefix(typed)), in: launcher)
+            }
+            if !released, elapsed >= 2.4 {
+                released = true
+                await source.release()
+            }
+            await until("the writer") { input.isReadyForMoreMediaData }
+            guard let buffer = render(launcher, canvas: canvas, scale: scale, pool: adaptor.pixelBufferPool),
+                adaptor.append(
+                    buffer, withPresentationTime: CMTime(value: CMTimeValue(frame), timescale: fps))
+            else { fail("frame \(frame) did not render: \(String(describing: writer.error))") }
+        }
+        input.markAsFinished()
+        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+            OffMainCallbacks.finishWriting(writer) { done.resume() }
+        }
+        guard writer.status == .completed else {
+            fail("the video did not finish: \(String(describing: writer.error))")
+        }
+        launcher.fileSource = CheckFileSource(held: false)
+        launcher.searchField.stringValue = ""
+        launcher.updateResults()
+        launcher.setFileSearch(enabled: false)
+        let bytes = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int) ?? 0
+        print("PASS What's New video \(url.path): \(width)x\(height), \(seconds) s, \(bytes) bytes")
+    }
+
+    private static func enter(_ text: String, in launcher: LauncherView) {
+        launcher.searchField.stringValue = text
+        launcher.updateResults()
+        launcher.searchField.currentEditor()?.selectedRange = NSRange(location: text.utf16.count, length: 0)
+    }
+
+    private static func render(
+        _ launcher: LauncherView, canvas: CGSize, scale: CGFloat, pool: CVPixelBufferPool?
+    )
+        -> CVPixelBuffer?
+    {
+        launcher.layoutSubtreeIfNeeded()
+        let size = launcher.bounds.size
+        var made: CVPixelBuffer?
+        guard let pool, CVPixelBufferPoolCreatePixelBuffer(nil, pool, &made) == kCVReturnSuccess,
+            let buffer = made,
+            let snapshot = NSBitmapImageRep(
+                bitmapDataPlanes: nil, pixelsWide: Int(size.width * scale),
+                pixelsHigh: Int(size.height * scale),
+                bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)
+        else { return nil }
+        snapshot.size = size
+        launcher.cacheDisplay(in: launcher.bounds, to: snapshot)
+        CVPixelBufferLockBaseAddress(buffer, [])
+        defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
+        guard let image = snapshot.cgImage, let space = CGColorSpace(name: CGColorSpace.sRGB),
+            let context = CGContext(
+                data: CVPixelBufferGetBaseAddress(buffer), width: CVPixelBufferGetWidth(buffer),
+                height: CVPixelBufferGetHeight(buffer), bitsPerComponent: 8,
+                bytesPerRow: CVPixelBufferGetBytesPerRow(buffer), space: space,
+                bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue
+                    | CGBitmapInfo.byteOrder32Little.rawValue)
+        else { return nil }
+        context.setFillColor(Theme.cg(Theme.group, in: launcher))
+        context.fill(CGRect(x: 0, y: 0, width: context.width, height: context.height))
+        context.scaleBy(x: scale, y: scale)
+        context.draw(
+            image,
+            in: CGRect(x: pad, y: canvas.height - pad - size.height, width: size.width, height: size.height))
+        return buffer
+    }
+
+    private static func save(_ view: NSView, _ name: String, output: String) {
+        view.layoutSubtreeIfNeeded()
+        guard
+            let bitmap = NSBitmapImageRep(
+                bitmapDataPlanes: nil, pixelsWide: Int(view.bounds.width * 2),
+                pixelsHigh: Int(view.bounds.height * 2), bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
+                isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)
+        else { fail("cannot make the \(name) bitmap") }
+        bitmap.size = view.bounds.size
+        view.cacheDisplay(in: view.bounds, to: bitmap)
+        guard let png = bitmap.representation(using: .png, properties: [:]),
+            (try? png.write(to: URL(fileURLWithPath: output + "/" + name + ".png"))) != nil
+        else { fail("cannot write \(name).png") }
+    }
+
+    private static func until(_ what: String, _ condition: () -> Bool) async {
+        let deadline = ContinuousClock.now + .seconds(5)
+        while !condition() {
+            guard ContinuousClock.now < deadline else { fail("waiting for \(what) timed out") }
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+    }
+
+    private static func fail(_ message: String) -> Never {
+        print("FAIL What's New: " + message)
+        exit(1)
+    }
+}

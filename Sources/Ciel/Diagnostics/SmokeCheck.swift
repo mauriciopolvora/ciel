@@ -25,6 +25,7 @@ import UniformTypeIdentifiers
             await settleIcons(in: launcher)
             capture(launcher, "launcher-search", output: output)
             await captureFileSearch(launcher, output: output)
+            await WhatsNewCheck.run(launcher, output: output)
             launcher.searchField.stringValue = "half"
             launcher.selectFilter(2)
             capture(launcher, "launcher", output: output)

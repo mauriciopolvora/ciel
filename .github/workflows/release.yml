@@ -69,6 +69,8 @@ jobs:
             IFS=. read -r a b c <<<"${latest_tag#v}"
             IFS=. read -r x y z <<<"$version"
             (( x * 1000000 + y * 1000 + z > a * 1000000 + b * 1000 + c )) || fail "Version $version is not newer than the latest release $latest_tag."
+            node scripts/release/whats-new-version.mjs "${latest_tag#v}" "$version" ||
+              fail "Rename the What's New entry in Resources/WhatsNew/whats-new.json to $version, or release its version."
             has_appcast=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq '[.assets[].name] | index("appcast.xml") != null')
             # WARNING: releases before 0.6.0 have no appcast, so there is no build to compare.
             if [[ "$has_appcast" == true ]]; then
