@@ -473,6 +473,23 @@ window_target_with_no_active_window() {
     step "window-commands: Right Half moves the TextEdit window in front while Finder is the active app with no window"
 }
 
+window_diagnostics() {
+    printf 'active app: %s\n' "$(frontmost_app)"
+    local attribute
+    for attribute in AXFocusedWindow AXMainWindow; do
+        osa -e 'on run argv' -e 'tell application "System Events" to tell process "Finder"' -e 'try' \
+            -e 'set found to value of attribute (item 1 of argv)' \
+            -e 'if found is missing value then return "Finder " & (item 1 of argv) & ": none"' \
+            -e 'return "Finder " & (item 1 of argv) & ": " & (role of found) & " " & (name of found)' \
+            -e 'on error message' -e 'return "Finder " & (item 1 of argv) & ": error " & message' \
+            -e 'end try' -e 'end tell' -e 'end run' "$attribute" || true
+    done
+    osa -l JavaScript -e 'ObjC.import("CoreGraphics")' \
+        -e 'const list = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo(17, 0))) || []' \
+        -e 'list.slice(0, 15).map(w => ["window", w.kCGWindowOwnerPID, w.kCGWindowOwnerName, w.kCGWindowLayer,' \
+        -e '  w.kCGWindowAlpha, JSON.stringify(w.kCGWindowBounds)].join(" ")).join("\n")' || true
+}
+
 run_window_command() {
     local query="$1" title="$2" name="$3" screen="$4" expected="$5" owner="${6:-Finder}" frame=""
     press ctrl+opt+space
@@ -481,6 +498,7 @@ run_window_command() {
     wait_for "AXCell description=\"$title, " 5 || fail "window-commands: typing \"$query\" showed no $title row."
     press return
     wait_gone 'Search apps and commands' 5 || fail "window-commands: Return on $title did not close the launcher."
+    [[ "$owner" == Finder ]] || snapshot "window-commands-${query// /-}-after" | grep -o 'value="[^"]*"' || true
     for _ in {1..20}; do
         frame="$(window_frame "$owner" "$name" "$screen")" || fail "window-commands: cannot read the frame of the $owner window $name."
         grep -q "$expected" <<<"$frame" && break
@@ -489,6 +507,7 @@ run_window_command() {
     printf 'after %s\n%s\n' "$title" "$frame" >>"$(evidence_dir)/window-commands.frame.txt"
     if ! grep -q "$expected" <<<"$frame"; then
         snapshot "window-commands-${query// /-}-failed" | grep -o 'value="[^"]*"' || true
+        [[ "$owner" == Finder ]] || window_diagnostics
         fail "window-commands: $title did not give the expected frame: $frame"
     fi
 }
