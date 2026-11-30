@@ -174,7 +174,7 @@ const repoPath = (word, doc) => {
   if (
     first === ".." ||
     (bare.split("/").at(-1) ?? "").startsWith(".") ||
-    !folders(doc).some((dir) => known.has(join(dir, first))) ||
+    (!explicit && !folders(doc).some((dir) => known.has(join(dir, first)))) ||
     folders(doc).some((dir) => exact(join(dir, bare), slash)) ||
     (!explicit && ((slash ? dirNames : names).has(bare) || viaLink(bare, slash)))
   ) {
@@ -252,9 +252,9 @@ for (const doc of tracked.filter(
   readFileSync(doc, "utf8")
     .split(/\r?\n/)
     .forEach((text, index) => {
-      const mark = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(text);
+      const mark = /^\s*(?:>\s?)*\s*(`{3,}|~{3,})(.*)$/.exec(text);
       const run = mark?.[1] ?? "";
-      if (!fence && run) {
+      if (!fence && run && !(run[0] === "`" && mark?.[2]?.includes("`"))) {
         fence = run;
         return;
       }
