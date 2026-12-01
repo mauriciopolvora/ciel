@@ -134,10 +134,10 @@ struct FileIndexTests {
         var index = Self.indexed(Self.start)
         let lister = MemoryLister(home: Self.home, Self.start + ["a/new/x.txt"])
         _ = index.reconcile(directory: Self.home + "/a", lister: lister)
-        let once = index.count
+        let once = (count: index.count, changes: index.changes, updated: index.updated)
         let again = index.reconcile(directory: Self.home + "/a", lister: lister)
         #expect(again == WalkStats(directories: 1))
-        #expect(index.count == once)
+        #expect(index.count == once.count && index.changes == once.changes && index.updated == once.updated)
     }
 
     @Test func reconcileKeepsADeniedFolder() {
@@ -170,6 +170,40 @@ struct FileIndexTests {
         _ = index.reconcile(
             directory: Self.home + "/a/x", lister: MemoryLister(home: Self.home, ["a/x/y.txt"]))
         #expect(Self.has(index, "a/x/y.txt"))
+    }
+
+    @Test func reconcileListsAKnownFolderAgainWhenItsTimeChangedInTheSameSecond() {
+        var index = Self.indexed(Self.start, mtimes: ["a/b": 10.25])
+        let swapped = MemoryLister(
+            home: Self.home, ["a/b/new.txt", "a/old.txt", "z.txt"], mtimes: ["a/b": 10.75])
+        _ = index.reconcile(directory: Self.home + "/a", lister: swapped)
+        #expect(Self.has(index, "a/b/new.txt") && !Self.has(index, "a/b/c.txt"))
+    }
+
+    @Test func reconcileOfTheParentListsACachedFolderAgain() {
+        var index = Self.indexed(["a/x/CACHEDIR.TAG", "a/x/y.txt"])
+        _ = index.reconcile(directory: Self.home + "/a", lister: MemoryLister(home: Self.home, ["a/x/y.txt"]))
+        #expect(Self.has(index, "a/x/y.txt"))
+    }
+
+    @Test func aDeniedRootThatIsGoneIsNoLongerDenied() {
+        let documents = Self.home + "/Documents"
+        let scope = FileScope(home: Self.home, roots: [documents], protected: Self.everything)
+        var index = FileIndex(scope: scope)
+        _ = index.walk(lister: MemoryLister(home: Self.home, ["Documents/a.txt"], denied: [documents]))
+        #expect(index.deniedFolders == [documents])
+        let before = index.changes
+        _ = index.walk(lister: MemoryLister(home: Self.home, []), under: documents)
+        #expect(index.deniedFolders.isEmpty && index.changes != before)
+    }
+
+    @Test(arguments: ["Library/Mobile Documents/com~apple~CloudDocs", "Library/Mobile Documents"])
+    func anExclusionAlsoSkipsAniCloudDriveRoot(excluded: String) {
+        let index = Self.indexed(
+            ["Library/Mobile Documents/com~apple~CloudDocs/tax.txt", "Documents/tax.txt"],
+            exclusions: [Self.home + "/" + excluded])
+        #expect(!Self.has(index, "Library/Mobile Documents/com~apple~CloudDocs/tax.txt"))
+        #expect(Self.has(index, "Documents/tax.txt"))
     }
 
     static func applied(_ events: [FileEvent], after: [String]) -> (FileIndex, FileRepair) {
@@ -228,9 +262,10 @@ struct FileIndexTests {
         }
         let after = Self.start + skipped.filter { !$0.hasPrefix("/") }.map { $0 + "/x.txt" }
         var index = Self.indexed(Self.start, protected: [])
+        let updated = index.updated
         let repair = index.apply(events, lister: MemoryLister(home: Self.home, after))
         #expect(repair == .applied(WalkStats()))
-        #expect(index.lastEventID == 15)
+        #expect(index.lastEventID == 15 && index.updated == updated)
     }
 
     static func ranked(
@@ -286,6 +321,25 @@ struct FileIndexTests {
     @Test func shallowerThenPathDecideTheRest() {
         let paths = ["x/y/plan.txt", "b/plan.txt", "a/plan.txt"]
         #expect(Self.ranked(paths, "plan") == ["a/plan.txt", "b/plan.txt", "x/y/plan.txt"])
+    }
+
+    @Test func aFileMatchNeedsEachWordInTheNameNotScatteredLetters() {
+        let paths = [
+            "SinksReachableFromSanitizer.qlx", "arshal_default.go", "Left Half.png", "lefthalf-notes.txt",
+            "Statements.pdf", "Bank Statments.pdf",
+        ]
+        #expect(Self.ranked(paths, "left half") == ["Left Half.png", "lefthalf-notes.txt"])
+        #expect(Self.ranked(paths, "statement") == ["Statements.pdf", "Bank Statments.pdf"])
+    }
+
+    @Test func aCanceledSearchFindsNothing() async {
+        let index = Self.indexed(["plan.txt"])
+        let search = Task {
+            try? await Task.sleep(for: .seconds(30))
+            return index.search("plan", usage: Usage()).count
+        }
+        search.cancel()
+        #expect(await search.value == 0)
     }
 
     @Test func aRecentlyUsedFileIsFoundEvenWhenTheMatcherCutsIt() {

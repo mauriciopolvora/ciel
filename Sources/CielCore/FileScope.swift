@@ -47,7 +47,7 @@ public struct FileScope: Codable, Equatable, Sendable {
 struct FileRules: Sendable {
     enum Kind: Equatable { case skip, file, folder, package }
 
-    static let version = 1
+    static let version = 2
     static let library = "/Library"
     static let cloudStorage = "/Library/CloudStorage"
     static let cacheTag = "CACHEDIR.TAG"
@@ -72,6 +72,7 @@ struct FileRules: Sendable {
         parents = Set(blocked.map { ($0 as NSString).deletingLastPathComponent })
         let extra = allowed.filter { path in
             path.hasPrefix(library + "/") && scope.roots.contains { path.hasPrefix($0 + "/") }
+                && !scope.exclusions.contains { FileSettings.isWithin(path, $0) }
         }
         roots = scope.roots + extra.filter { !scope.roots.contains($0) }
     }

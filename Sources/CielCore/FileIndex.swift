@@ -48,6 +48,7 @@ public struct FileIndex: Sendable {
     public var lastEventID: UInt64 = 0
     public var deviceUUID: String?
     public var updated: Date
+    public internal(set) var changes = 0
     let rules: FileRules
     var names = NameIndex()
     var display: [UInt8] = []
@@ -92,16 +93,21 @@ public struct FileIndex: Sendable {
 }
 
 extension FileIndex {
+    static let fraction: UInt64 = 0x7F_FFFF
+
     static func key(folder: Bool, mtime: Double, depth: Int) -> UInt64 {
-        let seconds = UInt64(min(max(mtime, 0), Double(UInt32.max)))
+        let clamped = min(max(mtime, 0), Double(UInt32.max))
+        let seconds = UInt64(clamped)
+        let part = min(UInt64((clamped - Double(seconds)) * Double(fraction + 1)), fraction)
         return (folder ? 1 << 63 : 0) | (UInt64(UInt32.max) - seconds) << 31 | UInt64(min(depth, 255)) << 23
+            | (fraction - part)
     }
 
     func mtime(_ node: UInt32) -> Double {
-        Double(UInt64(UInt32.max) - (order[Int(node)] >> 31 & 0xFFFF_FFFF))
+        let key = order[Int(node)]
+        return Double(UInt64(UInt32.max) - (key >> 31 & 0xFFFF_FFFF))
+            + Double(Self.fraction - (key & Self.fraction)) / Double(Self.fraction + 1)
     }
-
-    static func seconds(_ mtime: Double) -> UInt64 { UInt64(min(max(mtime, 0), Double(UInt32.max))) }
 
     func depth(of node: UInt32) -> Int {
         var depth = 0
@@ -193,6 +199,7 @@ extension FileIndex {
         }
         flags.append(kind)
         live += 1
+        changes += 1
         return node
     }
 
@@ -205,7 +212,14 @@ extension FileIndex {
             order[Int(current)] = NameIndex.excluded
             live -= 1
             removed += 1
+            changes += 1
         }
+    }
+
+    mutating func set(_ flag: Flags, _ value: Bool, on node: UInt32) {
+        guard flags[Int(node)].contains(flag) != value else { return }
+        if value { flags[Int(node)].insert(flag) } else { flags[Int(node)].remove(flag) }
+        changes += 1
     }
 
     mutating func tombstoneChildren(of node: UInt32) {
@@ -222,6 +236,7 @@ extension FileIndex {
             self = FileIndex(scope: scope, lastEventID: lastEventID, deviceUUID: deviceUUID)
             let start = roots.map { Pending(node: $0, path: name($0), depth: 0, mtime: nil, descend: true) }
             let stats = run(start, lister: lister, workers: workers, onLevel: onLevel)
+            updated = Date()
             self = compacted()
             return stats
         }
@@ -252,6 +267,7 @@ extension FileIndex {
         _ start: [Pending], lister: some DirectoryLister, workers: Int, onLevel: (FileIndex) -> Void
     ) -> WalkStats {
         var stats = WalkStats()
+        let before = changes
         var level = start
         while !level.isEmpty, !Task.isCancelled {
             let results = Self.list(level.map(\.path), lister: lister, workers: workers)
@@ -262,7 +278,7 @@ extension FileIndex {
             level = next
             onLevel(self)
         }
-        updated = Date()
+        if changes != before { updated = Date() }
         if removed > max(Self.compactFloor, live / 4) { self = compacted() }
         return stats
     }
@@ -275,23 +291,24 @@ extension FileIndex {
         switch result {
         case .success(let listed): items = listed
         case .failure(.missing):
+            set(.denied, false, on: node)
             if flags[Int(node)].contains(.root) { tombstoneChildren(of: node) } else { tombstone(node) }
             return []
         case .failure(let error):
-            if error == .denied { flags[Int(node)].insert(.denied) }
+            if error == .denied { set(.denied, true, on: node) }
             stats.denied += 1
             return []
         }
         stats.directories += 1
-        flags[Int(node)].remove(.denied)
+        set(.denied, false, on: node)
         if items.contains(where: { $0.name == FileRules.cacheTag }) {
             tombstoneChildren(of: node)
-            flags[Int(node)].insert(.cache)
+            set(.cache, true, on: node)
             order[Int(node)] = NameIndex.excluded
             return []
         }
         if flags[Int(node)].contains(.cache) {
-            flags[Int(node)].remove(.cache)
+            set(.cache, false, on: node)
             let mtime = pending.mtime ?? 0
             order[Int(node)] = Self.key(folder: true, mtime: mtime, depth: pending.depth)
         }
@@ -311,9 +328,11 @@ extension FileIndex {
             if let child = known[item.name], flags[Int(child)].intersection([.directory, .package]) == shape {
                 seen.insert(child)
                 let cached = flags[Int(child)].contains(.cache)
-                let changed = !cached && Self.seconds(item.mtime) != Self.seconds(mtime(child))
-                if !cached {
-                    order[Int(child)] = Self.key(folder: kind == .folder, mtime: item.mtime, depth: depth)
+                let key = Self.key(folder: kind == .folder, mtime: item.mtime, depth: depth)
+                let changed = cached || key != order[Int(child)]
+                if !cached, key != order[Int(child)] {
+                    order[Int(child)] = key
+                    changes += 1
                 }
                 if kind == .folder, pending.descend || changed {
                     next.append(
@@ -406,7 +425,6 @@ extension FileIndex {
             stats = stats + reconcile(directory: path, lister: lister)
         }
         lastEventID = max(lastEventID, events.map(\.id).max() ?? 0)
-        updated = Date()
         return .applied(stats)
     }
 
@@ -448,7 +466,7 @@ extension FileIndex {
     }
 
     public func search(_ query: String, usage: Usage, limit: Int = FileMatch.rowLimit) -> [SearchEntry] {
-        let parsed = NameQuery(query)
+        let parsed = NameQuery(query, loose: false)
         guard limit > 0, !parsed.isEmpty else { return [] }
         let key = SearchEngine.queryKey(query)
         var learned: [UInt32: Int] = [:]
