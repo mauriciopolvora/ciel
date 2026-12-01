@@ -1,7 +1,8 @@
 #!/bin/bash
 set -euo pipefail
-if [[ $# -ne 3 || ! "$2" =~ ^[0-9a-f]{64}$ || -d "$3" ]]; then
-    printf 'Usage: bash scripts/fetch.sh <url> <sha256> <file>\n<file> is a file path, not a folder. Downloads <url> to <file>, unless <file> already has the sha256, and fails unless <file> has it.\n' >&2
+retries="${FETCH_RETRIES:-6}"
+if [[ $# -ne 3 || ! "$2" =~ ^[0-9a-f]{64}$ || -d "$3" || ! "$retries" =~ ^[0-9]+$ ]]; then
+    printf 'Usage: bash scripts/fetch.sh <url> <sha256> <file>\n<file> is a file path, not a folder. Downloads <url> to <file>, unless <file> already has the sha256, and fails unless <file> has it. A failed download is tried FETCH_RETRIES more times (a whole number, 6 by default), 10 seconds apart.\n' >&2
     exit 64
 fi
 url="$1"
@@ -13,7 +14,7 @@ if [[ -f "$file" && "$(sum "$file")" == "$want" ]]; then exit 0; fi
 mkdir -p "$(dirname "$file")"
 part="$(mktemp "$file.XXXXXX")"
 trap 'rm -f "$part"' EXIT
-if ! curl -fsSL --retry 3 --retry-all-errors --retry-delay 5 -o "$part" "$url"; then
+if ! curl -fsSL --retry "$retries" --retry-all-errors --retry-delay 10 -o "$part" "$url"; then
     printf 'fetch.sh: could not download %s. Check that the version and the url in the workflow name a published file.\n' "$url" >&2
     exit 1
 fi
