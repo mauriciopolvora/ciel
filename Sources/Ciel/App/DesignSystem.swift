@@ -100,10 +100,16 @@ final class TextButton: NSButton {
         }
     }
     override var isEnabled: Bool {
-        didSet { if isEnabled != oldValue { text = title } }
+        didSet {
+            guard isEnabled != oldValue else { return }
+            text = title
+            window?.invalidateCursorRects(for: self)
+        }
     }
     override var alignmentRectInsets: NSEdgeInsets { NSEdgeInsets(top: 0, left: 2, bottom: 0, right: 2) }
-    override func resetCursorRects() { addCursorRect(bounds, cursor: .pointingHand) }
+    override func resetCursorRects() {
+        if isEnabled { addCursorRect(bounds, cursor: .pointingHand) }
+    }
 }
 
 final class MenuRecorder: ShortcutRecorder {

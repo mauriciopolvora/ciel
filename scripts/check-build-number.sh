@@ -17,7 +17,10 @@ GIT_COMMITTER_DATE='2026-12-02T08:05:00Z' git -C "$work" -c user.name=check -c u
     fail 'a new commit at 2026-12-02 08:05 UTC did not give 2612020805.'
 mkdir "$work/plain"
 loose="$(cd "$work/plain" && bash "$root/scripts/build-number.sh")"
-[[ "$loose" =~ ^[0-9]{10}$ ]] || fail "a folder that is not the root of a git checkout gave $loose, not the UTC build time."
+fixed="$(sed -n 's/.*<key>CFBundleVersion<\/key><string>\([0-9]*\)<\/string>.*/\1/p' Resources/Info.plist)"
+[[ -n "$fixed" && "$loose" == "$fixed" ]] ||
+    fail "a folder that is not the root of a git checkout gave $loose, not the fixed CFBundleVersion $fixed of Info.plist."
+(( fixed < number )) || fail "the fixed CFBundleVersion $fixed is not lower than the commit time $number."
 grep -qF 'Set :CFBundleVersion $(bash scripts/build-number.sh)' scripts/build.sh ||
     fail 'scripts/build.sh does not write the build number into the app.'
 grep -qF 'build=$(bash scripts/build-number.sh)' .github/workflows/release.yml ||
