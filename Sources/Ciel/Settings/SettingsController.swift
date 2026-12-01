@@ -257,7 +257,7 @@ final class SettingsController: PreferencesController {
             control.widthAnchor.constraint(equalToConstant: Self.controlWidth).isActive = true
         }
         let widest = Self.status()
-        widest.stringValue = FileIndexStatus(phase: .indexing, count: 9_999_999).summary
+        widest.stringValue = FileIndexStatus(phase: .indexing, count: 99_999_999).summary
         let slot = fileStatus.widthAnchor.constraint(equalToConstant: ceil(widest.intrinsicContentSize.width))
         slot.priority = .init(999)
         slot.isActive = true

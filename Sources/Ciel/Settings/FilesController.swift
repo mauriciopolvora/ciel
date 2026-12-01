@@ -119,7 +119,7 @@ final class FilesController: PreferencesController {
             remove.text = "Remove"
             remove.tag = index
             remove.identifier = NSUserInterfaceItemIdentifier(path)
-            remove.setAccessibilityLabel("Remove \(shown)")
+            remove.setAccessibilityLabel("Remove \(shown) from \(name)")
             remove.isHidden = !removable
             if removable { removes.append(remove) }
             column(index == 0 ? name : "", [label, remove], at: &y, height: 28, in: form)
