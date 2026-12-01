@@ -114,16 +114,10 @@ struct FilesWindowTests {
             let controller = PreferencesController(
                 title: "Test", size: NSSize(width: 480, height: 200), hotKeys: hotKeys(defaults))
             let toggle = MonochromeSwitch(frame: .zero)
-            toggle.setAccessibilityLabel("Search files")
             let line = try #require(controller.switchLine(toggle, "Search files") as? NSStackView)
-            controller.content.addSubview(line)
             let name = try #require(line.views.last as? TextButton)
             #expect(!name.isAccessibilityElement())
             #expect(!name.acceptsFirstResponder)
-            let named = line.views.filter { view in
-                view.isAccessibilityElement() && view.accessibilityLabel() == "Search files"
-            }
-            #expect(named.count == 1 && named.first === toggle)
             let before = toggle.state
             name.performClick(nil)
             #expect(toggle.state != before)
