@@ -106,8 +106,8 @@ extension FileIndex {
     func compacted() -> FileIndex {
         var copy = FileIndex(scope: scope, lastEventID: lastEventID, deviceUUID: deviceUUID)
         copy.updated = updated
-        let kept = flags.indices.filter { !flags[$0].contains(.removed) }
-        var moved = Array(repeating: Self.none, count: flags.count)
+        let kept = self.flags.indices.filter { !self.flags[$0].contains(.removed) }
+        var moved = Array(repeating: Self.none, count: self.flags.count)
         var names = NameIndex()
         names.reserve(kept.count, bytes: kept.reduce(0) { $0 + self.names.folded($1).count })
         var display: [UInt8] = []
