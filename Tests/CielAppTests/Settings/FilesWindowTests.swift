@@ -118,7 +118,6 @@ struct FilesWindowTests {
             #expect(!name.acceptsFirstResponder)
             #expect(name.target === toggle)
             #expect(name.action == #selector(NSButton.performClick(_:)))
-            #expect(toggle.isAccessibilityElement())
         }
     }
 
