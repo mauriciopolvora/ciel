@@ -24,27 +24,6 @@ struct FilesWindowTests {
         }
     }
 
-    @Test func theModelButtonStaysPutWhileTheModelStatusChanges() {
-        withFiles(FileSettings(folders: [Self.home])) { files, _ in
-            var edges: Set<CGFloat> = []
-            for state in [
-                ModelState.notDownloaded, .downloading(fraction: 0.07), .downloading(fraction: 0.37),
-                .downloading(fraction: 1), .verifying, .ready,
-                .failed(ModelDownloadError.incomplete.localizedDescription),
-                .failed(ModelDownloadError.mismatch.localizedDescription),
-            ] {
-                files.meaning.showForCheck(state)
-                files.refresh()
-                files.form.layoutSubtreeIfNeeded()
-                let label = files.meaningStatus
-                #expect(label.intrinsicContentSize.width <= label.frame.width + 0.5, "\(label.stringValue)")
-                let button = files.meaningButton
-                edges.insert(button.convert(button.bounds, to: files.form).minX)
-            }
-            #expect(edges.count == 1, "\(edges)")
-        }
-    }
-
     @Test func manyFoldersScrollAndKeepRebuildReachable() throws {
         let screen = try #require(NSScreen.main)
         let folders = (0..<80).map { Self.home + "/Folder \($0)" }
@@ -145,29 +124,106 @@ struct FilesWindowTests {
         }
     }
 
-    @Test func theFilesButtonStaysPutAsTheIndexCountGrows() {
+    @Test func eachSectionIsOneGroupOfRows() {
+        let code = Self.home + "/Code"
+        withFiles(FileSettings(folders: [Self.home, code], exclusions: [code])) { files, _ in
+            let groups = files.form.subviews.compactMap { $0 as? SurfaceView }.filter(\.isGroup)
+            #expect(groups.map(\.frame.height) == [2, 3, 2, 3].map { CGFloat($0) * Theme.rowHeight })
+            let sections: [[NSView]] = [
+                [files.accessPopup, files.accessStatus, files.accessButton],
+                files.folderRemoves + [files.addFolderButton],
+                files.exclusionRemoves + [files.addExclusionButton],
+                [files.indexStatus, files.updatedStatus, files.rebuildButton],
+            ]
+            for (box, views) in zip(groups, sections) {
+                for view in views { #expect(Self.group(of: view) === box) }
+            }
+        }
+    }
+
+    @Test func rebuildIsDimmedAndOffWhileTheIndexIsNotReady() {
+        let indexing = FileIndexStatus(phase: .indexing, count: 10)
+        withFiles(FileSettings(folders: [Self.home]), status: indexing) { files, _ in
+            #expect(!files.rebuildButton.isEnabled)
+            #expect(Self.alpha(of: files.rebuildButton) == 0.5)
+        }
+        let ready = FileIndexStatus(phase: .ready, count: 10)
+        withFiles(FileSettings(folders: [Self.home]), status: ready) { files, _ in
+            #expect(files.rebuildButton.isEnabled)
+            #expect(Self.alpha(of: files.rebuildButton) == 1)
+        }
+    }
+
+    @Test func eachSettingsStatusStartsAtTheControlEdgeAndItsButtonStaysPut() {
         withEmptyDefaults { defaults in
             let store = FileIndexStore(file: nil)
             let folder = FileManager.default.temporaryDirectory.appending(
                 path: "ciel-settings-" + UUID().uuidString)
+            let speech = ModelStore(folder: folder)
+            let meaning = ModelStore(model: .embeddingGemma2, folder: folder)
             let settings = SettingsController(
-                hotKeys: hotKeys(defaults), speech: ModelStore(folder: folder), updater: Updater(),
+                hotKeys: hotKeys(defaults), speech: speech, meaning: meaning, updater: Updater(),
                 fileStore: store)
-            var edges: Set<CGFloat> = []
+            let content = settings.content
+            var fileEdges: Set<CGFloat> = []
             for status in [
                 FileIndexStatus(), FileIndexStatus(phase: .ready, count: 48_210),
                 FileIndexStatus(phase: .indexing, count: 10_000_000),
             ] {
                 store.showForCheck(status)
                 settings.refresh()
-                settings.content.layoutSubtreeIfNeeded()
+                content.layoutSubtreeIfNeeded()
                 let label = settings.fileStatus
                 #expect(label.intrinsicContentSize.width <= label.frame.width + 0.5, "\(label.stringValue)")
+                #expect(Self.leading(of: label, in: content) == SettingsController.controlEdge)
+                #expect(label.alignment == .left)
                 let button = settings.filesButton
-                edges.insert(button.convert(button.bounds, to: settings.content).minX)
+                fileEdges.insert(button.convert(button.bounds, to: content).minX)
             }
-            #expect(edges.count == 1, "\(edges)")
+            #expect(fileEdges.count == 1, "\(fileEdges)")
+            let rows = [
+                (speech, settings.modelStatus, settings.modelButton),
+                (meaning, settings.meaningStatus, settings.meaningButton),
+            ]
+            for (model, label, button) in rows {
+                var edges: Set<CGFloat> = []
+                for state in [
+                    ModelState.notDownloaded, .downloading(fraction: 0.07), .downloading(fraction: 0.37),
+                    .downloading(fraction: 1), .verifying, .ready,
+                    .failed(ModelDownloadError.incomplete.localizedDescription),
+                    .failed(ModelDownloadError.mismatch.localizedDescription),
+                ] {
+                    model.showForCheck(state)
+                    settings.refresh()
+                    content.layoutSubtreeIfNeeded()
+                    let fits = label.intrinsicContentSize.width <= label.frame.width + 0.5
+                    #expect(fits, "\(label.stringValue)")
+                    #expect(Self.leading(of: label, in: content) == SettingsController.controlEdge)
+                    #expect(label.alignment == .left)
+                    edges.insert(button.convert(button.bounds, to: content).minX)
+                }
+                #expect(edges == fileEdges, "\(edges)")
+            }
         }
+    }
+
+    private static func leading(of view: NSView, in content: NSView) -> CGFloat? {
+        let rect = view.alignmentRect(forFrame: view.frame)
+        return view.superview.map { $0.convert(rect, to: content).minX }
+    }
+
+    private static func alpha(of button: NSButton) -> CGFloat? {
+        let color = button.attributedTitle.attribute(.foregroundColor, at: 0, effectiveRange: nil)
+        return (color as? NSColor)?.alphaComponent
+    }
+
+    private static func group(of view: NSView) -> SurfaceView? {
+        var next = view.superview
+        while let current = next {
+            if let surface = current as? SurfaceView, surface.isGroup { return surface }
+            next = current.superview
+        }
+        return nil
     }
 
     private func withFiles(

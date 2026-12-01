@@ -140,6 +140,7 @@ import UniformTypeIdentifiers
             }
             capture(settings.content, "settings-files-" + name, output: output)
         }
+        captureMeaningStates(settings, output: output)
         settings.openFiles()
         guard let files = settings.files, files.window?.isVisible == true else {
             print("FAIL file search settings: the Files button opens no window")
@@ -176,7 +177,6 @@ import UniformTypeIdentifiers
             }
             capture(files.content, "files-window-" + name, output: output)
         }
-        captureMeaningStates(files, output: output)
         preferences.fileSettings = saved
         files.window?.makeKeyAndOrderFront(nil)
         let responder: NSResponder? = files.window?.firstResponder ?? files.window
@@ -202,13 +202,14 @@ import UniformTypeIdentifiers
         print("PASS file search settings: every index state, every Files window access state and Escape")
     }
 
-    private static func captureMeaningStates(_ files: FilesController, output: String) {
+    private static func captureMeaningStates(_ settings: SettingsController, output: String) {
         let preferences = Preferences()
         let wasEnabled = preferences.meaningSearchEnabled
-        let model = files.meaning
+        let model = settings.meaning
         let original = model.state
         preferences.meaningSearchEnabled = true
         let failed = ModelDownloadError.mismatch.localizedDescription
+        var buttonEdge: CGFloat?
         for (name, state, text, action) in [
             ("not-downloaded", ModelState.notDownloaded, model.model.size, "Download"),
             ("downloading", .downloading(fraction: 0.37), "Downloading 37%", "Cancel"),
@@ -216,19 +217,35 @@ import UniformTypeIdentifiers
             ("failed", .failed(failed), failed, "Download"),
         ] {
             model.showForCheck(state)
-            files.refresh()
-            guard files.meaningStatus.stringValue == text, files.meaningButton.title == action,
-                files.meaningButton.isEnabled == (state != .verifying), files.meaningSwitch.state == .on
+            settings.refresh()
+            settings.content.layoutSubtreeIfNeeded()
+            let status = settings.meaningStatus
+            let button = settings.meaningButton
+            let edge = button.convert(button.bounds, to: settings.content).minX
+            buttonEdge = buttonEdge ?? edge
+            guard status.stringValue == text, button.title == action,
+                button.isEnabled == (state != .verifying), settings.meaningSwitch.state == .on,
+                settings.meaningSwitch.isEnabled, edge == buttonEdge,
+                status.intrinsicContentSize.width <= status.frame.width + 0.5
             else {
-                print("FAIL meaning search settings: \(name) shows \(files.meaningStatus.stringValue)")
+                print("FAIL meaning search settings: \(name) shows \(status.stringValue)")
                 exit(1)
             }
-            capture(files.content, "files-meaning-" + name, output: output)
+            capture(settings.content, "settings-meaning-" + name, output: output)
         }
+        let filesOn = preferences.fileSearchEnabled
+        preferences.fileSearchEnabled = false
+        settings.refresh()
+        guard !settings.meaningSwitch.isEnabled else {
+            print("FAIL meaning search settings: the switch stays on while Search files is off")
+            exit(1)
+        }
+        capture(settings.content, "settings-meaning-files-off", output: output)
+        preferences.fileSearchEnabled = filesOn
         model.showForCheck(original)
         preferences.meaningSearchEnabled = wasEnabled
-        files.refresh()
-        print("PASS meaning search settings: not downloaded, downloading, checking, ready and failed")
+        settings.refresh()
+        print("PASS meaning search settings: each model state, and off while Search files is off")
     }
 
     private static func captureSpeechStates(

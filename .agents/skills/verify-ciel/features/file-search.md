@@ -10,7 +10,8 @@ Under All, a query of 2 or more characters also searches file names in Ciel's ow
 
 ## How to get to it (user POV)
 - Open the launcher under All and type the start of a word in a file name, then press Return.
-- Settings > Files > Files… shows the access mode, the folders, the exclusions and the index.
+- Settings > Files > Files… shows the access mode, the folders, the exclusions and the index, each as a group of rows.
+- Settings > Files has the Meaning search switch, below Search files, and the Meaning model row with its size or progress and Download, Cancel or Remove. The switch is dimmed while Search files is off. The smoke check takes each state as `settings-meaning-*`.
 
 ## Driving it with ciel-verify.sh
 

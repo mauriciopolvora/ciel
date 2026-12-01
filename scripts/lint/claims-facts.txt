@@ -107,7 +107,7 @@ network|Sources/Ciel/App/Updater.swift: private let controller: SPUStandardUpdat
 network|Sources/Ciel/App/Updater.swift: set { controller.updater.automaticallyChecksForUpdates = newValue }
 network|Sources/Ciel/Diagnostics/SmokeCheck.swift: import Sparkle
 network|Sources/Ciel/Diagnostics/SmokeCheck.swift: settings.updateButton.action == #selector(SPUStandardUpdaterController.checkForUpdates(_:))
-network|Sources/Ciel/Settings/FilesController.swift: case .download: meaning.download()
+network|Sources/Ciel/Settings/SettingsController.swift: case .download: meaning.download()
 network|Sources/Ciel/Settings/SettingsController.swift: case .download: speech.download()
 network|Sources/CielCore/Speech.swift: private static let huggingFace = "https://huggingface.co/handy-computer/parakeet-ultra-gguf/resolve/"
 network|Sources/CielCore/Speech.swift: string: "https://huggingface.co/ggml-org/embeddinggemma-2-GGUF/resolve/"

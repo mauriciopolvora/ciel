@@ -4,7 +4,7 @@
 
 `.github/workflows/release.yml` publishes a release on a macOS runner. No Mac is needed. To start it:
 
-1. Bump `CFBundleShortVersionString` and `CFBundleVersion` in `Resources/Info.plist` and merge.
+1. Bump `CFBundleShortVersionString` in `Resources/Info.plist` and merge. Do not change `CFBundleVersion`: `scripts/build.sh` writes the number from `scripts/build-number.sh` into the app, the UTC commit time of `HEAD` as `YYMMDDHHMM` (the UTC build time outside a git checkout). Each commit gets a new number, and the number grows with each commit on `main`, so Sparkle offers each release.
 2. Wait for the `push` run of `Check Ciel` to pass on the head of `main`. A manual run does not count. A newer push to `main` replaces a run that has not started yet.
 3. Run the workflow on `main` from the Actions tab, or with `gh workflow run release.yml --ref main -f version=<version>`. It releases the head of `main` and creates the tag `v<version>` on that commit.
 
@@ -16,7 +16,7 @@ Before it reads any secret, the workflow stops unless all of these hold:
 
 - The version matches `CFBundleShortVersionString`, and no release or tag has it yet.
 - The commit is on `main`, and the `Check Ciel` workflow passed on it.
-- The version is newer than the latest release, and `CFBundleVersion` is higher than the build in the latest appcast, because Sparkle offers only a higher build.
+- The version is newer than the latest release, and the build number of the commit is higher than the build in the latest appcast, because Sparkle offers only a higher build.
 - The app builds.
 
 The workflow then:
@@ -50,7 +50,7 @@ A published release is live as soon as the workflow uploads it, even when the ch
 
 Releases up to 0.6.0 have no `Ciel.dmg`. When either step leaves one of them as the latest release, the site download buttons return 404. Then change the links and the install answer in `site/public/index.html` back to `Ciel.zip` and deploy the site, or publish a fixed release.
 
-Sparkle never offers a lower or equal build, so copies that already updated stay on the bad build. To fix them, release a new version with a `CFBundleVersion` higher than every build ever published. After a rollback, the workflow compares only against the release marked Latest, so it cannot catch a reused build.
+Sparkle never offers a lower or equal build, so copies that already updated stay on the bad build. To fix them, release a new version from a newer commit. Its build number is higher than every build published before it.
 
 ## Build architectures
 
