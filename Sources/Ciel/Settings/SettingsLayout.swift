@@ -7,10 +7,12 @@ extension PreferencesController {
 
     func column(
         _ name: String, _ controls: [NSView], at y: inout CGFloat, height: CGFloat = 36,
-        in parent: NSView? = nil
+        in parent: NSView? = nil, label: NSView? = nil
     ) {
         let center = y + height / 2
-        if !name.isEmpty {
+        if let label {
+            place(label, right: Self.nameEdge, centerY: center, in: parent)
+        } else if !name.isEmpty {
             let label = Theme.label(name, size: 13, color: Theme.secondary)
             label.alignment = .right
             place(label, right: Self.nameEdge, centerY: center, in: parent)
@@ -29,11 +31,18 @@ extension PreferencesController {
     }
 
     func switchLine(_ toggle: MonochromeSwitch, _ name: String) -> NSView {
-        let label = TextButton(size: 13, target: toggle, action: #selector(NSButton.performClick(_:)))
+        stack([toggle, Self.switchLabel(toggle, name)])
+    }
+
+    static func switchLabel(
+        _ toggle: MonochromeSwitch, _ name: String, color: NSColor = Theme.text
+    ) -> NSButton {
+        let label = TextButton(
+            size: 13, color: color, target: toggle, action: #selector(NSButton.performClick(_:)))
         label.text = name
         label.refusesFirstResponder = true
         label.setAccessibilityElement(false)
-        return stack([toggle, label])
+        return label
     }
 
     func stack(_ views: [NSView]) -> NSStackView {

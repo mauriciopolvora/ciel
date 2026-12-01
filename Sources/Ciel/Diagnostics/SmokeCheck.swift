@@ -140,7 +140,14 @@ import UniformTypeIdentifiers
             }
             capture(settings.content, "settings-files-" + name, output: output)
         }
-        captureMeaningStates(settings, output: output)
+        if let failure = captureMeaningStates(settings, output: output) {
+            preferences.fileSearchEnabled = wasEnabled
+            store.showForCheck(original)
+            settings.refresh()
+            print("FAIL meaning search settings: \(failure)")
+            exit(1)
+        }
+        print("PASS meaning search settings: each model state, and dimmed but kept while Search files is off")
         settings.openFiles()
         guard let files = settings.files, files.window?.isVisible == true else {
             print("FAIL file search settings: the Files button opens no window")
@@ -202,7 +209,7 @@ import UniformTypeIdentifiers
         print("PASS file search settings: every index state, every Files window access state and Escape")
     }
 
-    private static func captureMeaningStates(_ settings: SettingsController, output: String) {
+    private static func captureMeaningStates(_ settings: SettingsController, output: String) -> String? {
         let preferences = Preferences()
         let wasEnabled = preferences.meaningSearchEnabled
         let filesOn = preferences.fileSearchEnabled
@@ -213,11 +220,7 @@ import UniformTypeIdentifiers
         preferences.meaningSearchEnabled = wasEnabled
         preferences.fileSearchEnabled = filesOn
         settings.refresh()
-        if let failure {
-            print("FAIL meaning search settings: \(failure)")
-            exit(1)
-        }
-        print("PASS meaning search settings: each model state, and dimmed but kept while Search files is off")
+        return failure
     }
 
     private static func meaningFailure(
@@ -251,14 +254,22 @@ import UniformTypeIdentifiers
         }
         preferences.fileSearchEnabled = false
         settings.refresh()
-        guard !settings.meaningSwitch.isEnabled, settings.meaningSwitch.state == .on else {
-            return "while Search files is off, the switch is not dimmed or lost its on state"
+        guard !settings.meaningSwitch.isEnabled, !settings.meaningName.isEnabled,
+            settings.meaningSwitch.state == .on
+        else {
+            return "with Search files off, the switch or its name is not dimmed, or the switch is off"
         }
         capture(settings.content, "settings-meaning-files-off", output: output)
         preferences.fileSearchEnabled = true
         settings.refresh()
-        guard settings.meaningSwitch.isEnabled, settings.meaningSwitch.state == .on else {
-            return "after Search files is on again, the switch is not on and enabled"
+        guard settings.meaningSwitch.isEnabled, settings.meaningName.isEnabled,
+            settings.meaningSwitch.state == .on
+        else {
+            return "after Search files is on again, the switch and its name are not on and enabled"
+        }
+        settings.meaningName.performClick(nil)
+        guard settings.meaningSwitch.state == .off, !preferences.meaningSearchEnabled else {
+            return "a click on the Meaning search name did not turn the switch off"
         }
         return nil
     }

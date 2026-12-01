@@ -11,7 +11,7 @@ Under All, a query of 2 or more characters also searches file names in Ciel's ow
 ## How to get to it (user POV)
 - Open the launcher under All and type the start of a word in a file name, then press Return.
 - Files… in Settings opens the Files window: the access mode, the folders, the exclusions and the index, each as a group of rows.
-- The Meaning search row in the Files section of Settings has the switch, a short status (the model size, the download percent, Checking…, Ready or Failed, with the full text in the tooltip) and Download, Cancel or Remove. The switch is dimmed, and keeps its state, while Search files is off. The smoke check takes each state as `settings-meaning-*`.
+- The Meaning search row in the Files section of Settings has the switch, a short status (the model size, the download percent, Checking…, Ready or Failed, with the full text in the tooltip) and Download, Cancel or Remove. A click on the row name turns the switch on or off. The switch and its name are dimmed, and the switch keeps its state, while Search files is off. The smoke check takes each state as `settings-meaning-*`.
 
 ## Driving it with ciel-verify.sh
 

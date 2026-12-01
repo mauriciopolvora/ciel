@@ -181,11 +181,11 @@ struct FilesWindowTests {
                 fileEdges.insert(button.convert(button.bounds, to: content).minX)
             }
             #expect(fileEdges.count == 1, "\(fileEdges)")
-            let rows = [
-                (speech, settings.modelStatus, settings.modelButton),
-                (meaning, settings.meaningStatus, settings.meaningButton),
+            let rows: [(ModelStore, NSTextField, NSButton, NSView?)] = [
+                (speech, settings.modelStatus, settings.modelButton, nil),
+                (meaning, settings.meaningStatus, settings.meaningButton, settings.meaningSwitch),
             ]
-            for (model, label, button) in rows {
+            for (model, label, button, toggle) in rows {
                 var edges: Set<CGFloat> = []
                 for state in [
                     ModelState.notDownloaded, .downloading(fraction: 0.07), .downloading(fraction: 0.37),
@@ -198,7 +198,9 @@ struct FilesWindowTests {
                     content.layoutSubtreeIfNeeded()
                     let fits = label.intrinsicContentSize.width <= label.frame.width + 0.5
                     #expect(fits, "\(label.stringValue)")
-                    #expect(Self.leading(of: label, in: content) == SettingsController.controlEdge)
+                    let start = toggle.flatMap { Self.trailing(of: $0, in: content) }.map { $0 + 8 }
+                    #expect(Self.leading(of: toggle ?? label, in: content) == SettingsController.controlEdge)
+                    #expect(Self.leading(of: label, in: content) == start ?? SettingsController.controlEdge)
                     #expect(label.alignment == .left)
                     edges.insert(button.convert(button.bounds, to: content).minX)
                 }
@@ -227,6 +229,11 @@ struct FilesWindowTests {
     private static func leading(of view: NSView, in content: NSView) -> CGFloat? {
         let rect = view.alignmentRect(forFrame: view.frame)
         return view.superview.map { $0.convert(rect, to: content).minX }
+    }
+
+    private static func trailing(of view: NSView, in content: NSView) -> CGFloat? {
+        let rect = view.alignmentRect(forFrame: view.frame)
+        return view.superview.map { $0.convert(rect, to: content).maxX }
     }
 
     private static func alpha(of button: NSButton) -> CGFloat? {

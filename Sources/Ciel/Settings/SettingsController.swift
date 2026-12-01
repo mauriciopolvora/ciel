@@ -202,6 +202,8 @@ final class SettingsController: PreferencesController {
     let filesButton = NSButton(title: "Files…", target: nil, action: nil)
     private(set) var files: FilesController?
     let meaningSwitch = MonochromeSwitch(frame: .zero)
+    private(set) lazy var meaningName = Self.switchLabel(
+        meaningSwitch, "Meaning search", color: Theme.secondary)
     let meaningStatus = SettingsController.status()
     let meaningButton = NSButton(title: "", target: nil, action: nil)
     let modelStatus = SettingsController.status()
@@ -316,7 +318,7 @@ final class SettingsController: PreferencesController {
         column("Index", [fileStatus, filesButton], at: &y)
         let meaningLine = stack([meaningSwitch, meaningStatus, meaningButton])
         meaningLine.alignment = .centerY
-        column("Meaning search", [meaningLine], at: &y)
+        column("", [meaningLine], at: &y, label: meaningName)
         rule(at: &y)
         column("Dictation", [switchLine(speechSwitch, "Speech to text")], at: &y)
         column("Shortcut", [dictationRecorder], at: &y)
@@ -423,6 +425,7 @@ final class SettingsController: PreferencesController {
         fileSwitch.state = preferences.fileSearchEnabled ? .on : .off
         meaningSwitch.state = preferences.meaningSearchEnabled ? .on : .off
         meaningSwitch.isEnabled = preferences.fileSearchEnabled
+        meaningName.isEnabled = preferences.fileSearchEnabled
         let model = meaning.state.status(for: meaning.model)
         Self.show(model, in: meaningStatus, meaningButton)
         meaningStatus.stringValue = Self.brief(meaning.state, size: meaning.model.size)
