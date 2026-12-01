@@ -10,6 +10,44 @@ private let applications = [
     SearchEntry(id: "notion", title: "Notion", subtitle: "Applications", kind: .application),
 ]
 
+private final class HeldMeaningSource: FileSearching {
+    let found: [SearchEntry]
+    let meaning: [SearchEntry]
+    let asked = OSAllocatedUnfairLock(initialState: false)
+    private let gate = Gate()
+
+    init(files: [SearchEntry], meaning: [SearchEntry]) {
+        found = files
+        self.meaning = meaning
+    }
+
+    func files(for query: String, usage: Usage) async -> [SearchEntry] { found }
+
+    func meaning(for query: String, names: [SearchEntry]) async -> [SearchEntry] {
+        asked.withLock { $0 = true }
+        await gate.wait()
+        return names + meaning
+    }
+
+    func release() async { await gate.open() }
+}
+
+private actor Gate {
+    private var opened = false
+    private var waiting: [CheckedContinuation<Void, Never>] = []
+
+    func wait() async {
+        guard !opened else { return }
+        await withCheckedContinuation { waiting.append($0) }
+    }
+
+    func open() {
+        opened = true
+        for continuation in waiting { continuation.resume() }
+        waiting = []
+    }
+}
+
 private func file(_ name: String) -> SearchEntry {
     FileMatch.entry(path: "/Users/ana/Documents/" + name, home: "/Users/ana")
 }
@@ -159,6 +197,22 @@ struct LauncherFileSearchTests {
         #expect(view.results[view.table.selectedRow].id == "notion")
         #expect(view.fileLine.isHidden)
         #expect(heights.last == 76 + 3 * Theme.rowHeight)
+    }
+
+    @Test func aLateMeaningRowLandsBelowTheFileRowsWithoutMovingSelection() async throws {
+        let source = HeldMeaningSource(files: [file("notes.txt")], meaning: [file("journal.md")])
+        let view = launcher(CheckFileSource())
+        view.fileSource = source
+        type("no", in: view)
+        let down = #selector(NSResponder.moveDown(_:))
+        #expect(view.control(view.searchField, textView: NSTextView(), doCommandBy: down))
+        try await waitUntil { view.results.count == 3 }
+        try await waitUntil { source.asked.withLock { $0 } }
+        #expect(view.results.count == 3)
+        await source.release()
+        try await waitUntil { view.results.count == 4 }
+        #expect(view.results.map(\.id) == ["notes", "notion", file("notes.txt").id, file("journal.md").id])
+        #expect(view.results[view.table.selectedRow].id == "notion")
     }
 
     @Test func noMatchesWaitsForTheFileSearchAndTheIndicatorTakesItsPlace() async throws {

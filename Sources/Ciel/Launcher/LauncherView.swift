@@ -291,7 +291,11 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
 
     private func followFileSearch() {
         guard case .searching(let key, _) = state.fileSearch else {
-            cancelFileSearch()
+            if fileTaskKey != nil, state.fileSearch.key == fileTaskKey {
+                stopIndicator()
+            } else {
+                cancelFileSearch()
+            }
             return
         }
         if graceTask == nil {
@@ -325,6 +329,10 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
     func cancelFileSearch() {
         fileTask?.cancel()
         fileTaskKey = nil
+        stopIndicator()
+    }
+
+    private func stopIndicator() {
         graceTask?.cancel()
         graceTask = nil
         indicatorShownAt = nil
