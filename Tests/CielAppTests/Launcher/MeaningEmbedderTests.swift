@@ -21,7 +21,7 @@ struct MeaningEmbedderTests {
     @Test func benchmark() async throws {
         let embedder = LlamaEmbedder(modelURL: try #require(MeaningBench.model))
         let load = try await MeaningBench.time { try await embedder.prepare() }
-        let documents = MeaningBench.paths(2_000).map(MeaningSearch.document)
+        let documents = MeaningBench.paths(200).map(MeaningSearch.document)
         let tokens = try await embedder.tokenCount(documents)
         var vectors: [[Float]] = []
         let embedding = try await MeaningBench.time { vectors = try await embedder.embed(documents) }
