@@ -69,13 +69,13 @@ actor FileIndexStore {
     }
 
     func configure(_ settings: FileSettings?, fullDiskAllowed: Bool, home: String = NSHomeDirectory()) {
+        publish { $0.status.fullDiskAllowed = fullDiskAllowed }
         guard let settings else { return turnOff() }
         let scope = settings.scope(home: home, fullDiskAllowed: fullDiskAllowed)
         blocked = settings.blockedNames(home: home, fullDiskAllowed: fullDiskAllowed) {
             var isFolder: ObjCBool = false
             return FileManager.default.fileExists(atPath: $0, isDirectory: &isFolder) && isFolder.boolValue
         }
-        publish { $0.status.fullDiskAllowed = fullDiskAllowed }
         guard scope != self.scope else { return resume() }
         self.scope = scope
         start(scope, fresh: false)

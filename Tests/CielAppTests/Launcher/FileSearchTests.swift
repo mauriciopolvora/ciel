@@ -437,6 +437,17 @@ struct FileIndexStoreTests {
         await second.configure(nil, fullDiskAllowed: true, home: home.path)
     }
 
+    @Test func fullDiskAccessIsRecordedWhileFileSearchIsOff() async throws {
+        let home = try home()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let store = FileIndexStore(file: home.appendingPathComponent("files.index"), lister: POSIXLister())
+        await store.configure(nil, fullDiskAllowed: true, home: home.path)
+        #expect(store.status.phase == .off)
+        #expect(store.status.fullDiskAllowed)
+        await store.configure(nil, fullDiskAllowed: false, home: home.path)
+        #expect(!store.status.fullDiskAllowed)
+    }
+
     @Test func aNewFileIsFoundWithoutAWalk() async throws {
         let home = try home()
         defer { try? FileManager.default.removeItem(at: home) }

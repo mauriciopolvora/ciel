@@ -72,10 +72,10 @@ import CielCore
     }
 
     private func fileAccessMayHaveChanged() {
-        guard Preferences().fileSearchEnabled else { return }
         guard FullDiskAccess.isAllowed() == FileIndexStore.shared.status.fullDiskAllowed else {
             return fileSearchChanged()
         }
+        guard Preferences().fileSearchEnabled else { return }
         Task { await FileIndexStore.shared.recheck() }
     }
 
