@@ -80,6 +80,7 @@ mutants=(
     "M65|Put a folder before a file at equal score"
     "M66|Give a folder named like the query the exact-name bonus of a file"
     "M67|Score a typo at the first letter like a scattered subsequence"
+    "M68|Show No matches while the meaning search is still running"
 )
 
 mutate() {
@@ -180,7 +181,7 @@ mutate() {
         M40) swap Sources/Ciel/Launcher/LauncherState.swift 's/\n\s+guard fileSearch\.key == key else \{ return Change\(\) \}//' ;;
         M41) swap Sources/Ciel/Launcher/LauncherState.swift 's/var change = commit\(preserveSelection: true, update: update\)/var change = commit(preserveSelection: false, update: update)/' ;;
         M42) swap Sources/Ciel/Launcher/LauncherState.swift 's/results = apps \+ fileSearch\.rows/results = fileSearch.isSearching ? [] : apps + fileSearch.rows/' ;;
-        M43) swap Sources/Ciel/Launcher/LauncherView.swift 's/ \|\| !results\.isEmpty \|\| state\.fileSearch\.isSearching/ || !results.isEmpty/' ;;
+        M43) swap Sources/Ciel/Launcher/LauncherView.swift 's/let waiting = state\.fileSearch\.isSearching \|\| /let waiting = /' ;;
         M44) swap Sources/Ciel/Windows/WindowOperationEngine.swift 's/for owner in accessibility\.windowOwners\(\) \{/for owner in accessibility.windowOwners().prefix(0) {/' ;;
         M45) swap Sources/Ciel/Windows/WindowOperationEngine.swift 's/if try isWindow\(focused, budget: budget, busy: &roleBusy\) \{/if try isWindow(focused, budget: budget, busy: &roleBusy) || true {/' ;;
         M46) swap Sources/Ciel/Windows/WindowOperationEngine.swift 's/\n\s+if try !window\.isWindow\(timeout: budget\.timeout\(\)\) \{ return nil \}//' ;;
@@ -214,6 +215,7 @@ mutate() {
         M65) swap Sources/CielCore/FileIndex.swift 's/if one\.file != other\.file \{ return one\.file \}/if one.file != other.file { return other.file }/' ;;
         M66) swap Sources/CielCore/NameMatch.swift 's/Tier\.exact \+ \(file \? Tier\.fileName : 0\)/Tier.exact + Tier.fileName/' ;;
         M67) swap Sources/CielCore/NameMatch.swift 's/return Tier\.anchoredTypo \+/return Tier.subsequence +/' ;;
+        M68) swap Sources/Ciel/Launcher/LauncherView.swift 's/ \|\| state\.meaningPending\n/\n/' ;;
     esac
 }
 
