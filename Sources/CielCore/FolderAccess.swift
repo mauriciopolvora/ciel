@@ -23,9 +23,5 @@ public struct FolderAccess: Equatable, Sendable {
         self.init(denied: denied, state: denied.isEmpty ? .allowed : none ? .denied : .partly)
     }
 
-    public var note: String? {
-        guard let last = denied.last else { return nil }
-        let names = denied.count == 1 ? last : denied.dropLast().joined(separator: ", ") + " and " + last
-        return "No access to " + names
-    }
+    public var note: String? { names.map { "No access to " + $0 } }
 }

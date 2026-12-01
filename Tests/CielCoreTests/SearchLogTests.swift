@@ -1,0 +1,95 @@
+import Testing
+
+@testable import CielCore
+
+@Suite("Search log")
+struct SearchLogTests {
+    func entry(_ query: String, ms: Int = 4, meaning: SearchLog.Meaning = .off) -> SearchLog.Entry {
+        SearchLog.Entry(query: query, name: .init(count: 2, milliseconds: ms), meaning: meaning)
+    }
+
+    @Test func itKeepsTheNewestEightSearchesNewestFirst() {
+        var log = SearchLog()
+        for index in 1...10 { log.record(entry("query \(index)")) }
+        #expect(log.entries.count == SearchLog.capacity)
+        #expect(log.entries.first?.query == "query 10")
+        #expect(log.entries.last?.query == "query 3")
+    }
+
+    @Test func aBlankQueryIsNotRecordedAndAQueryIsTrimmed() {
+        var log = SearchLog()
+        log.record(entry("   "))
+        #expect(log.entries.isEmpty)
+        log.record(entry("  tax  ", ms: 9))
+        #expect(log.entries.map(\.query) == ["tax"])
+        #expect(log.lastNameMilliseconds == 9)
+    }
+
+    @Test func eachPassReadsAsFilesAndMilliseconds() {
+        #expect(SearchLog.Pass(count: 1, milliseconds: 3).text == "1 file · 3 ms")
+        #expect(SearchLog.Pass(count: 5, milliseconds: 14).text == "5 files · 14 ms")
+        #expect(SearchLog.Pass(count: 0, milliseconds: -2).milliseconds == 0)
+        #expect(SearchLog.Meaning.off.text == "off")
+        #expect(SearchLog.Meaning.skipped.text == "skipped")
+        #expect(SearchLog.Meaning.ran(.init(count: 3, milliseconds: 41)).text == "3 files · 41 ms")
+    }
+
+    @Test func barsGrowWithTimeAndStopAtTheLongestBar() {
+        #expect(entry("a", ms: 14).nameBarWidth == 28)
+        #expect(entry("a", ms: 300).nameBarWidth == SearchLog.longestBar)
+        #expect(SearchLog.Meaning.ran(.init(count: 1, milliseconds: 41)).barWidth == 41)
+        #expect(SearchLog.Meaning.ran(.init(count: 1, milliseconds: 900)).barWidth == SearchLog.longestBar)
+        #expect(SearchLog.Meaning.skipped.barWidth == 0)
+    }
+}
+
+@Suite("Files text")
+struct FilesTextTests {
+    let home = "/Users/ana"
+
+    @Test func countsGroupThousands() {
+        #expect(FilesText.count(0) == "0")
+        #expect(FilesText.count(999) == "999")
+        #expect(FilesText.count(10_327) == "10,327")
+        #expect(FilesText.count(1_234_567) == "1,234,567")
+    }
+
+    @Test func theScopeNamesHomeOrTheFolderCountAndTheBlockedFolders() {
+        #expect(FilesText.scope(folders: [home], home: home, blocked: 0) == "files in ~")
+        #expect(FilesText.scope(folders: [home], home: home, blocked: 4) == "files in ~ (4 folders blocked)")
+        #expect(FilesText.scope(folders: [home], home: home, blocked: 1) == "files in ~ (1 folder blocked)")
+        #expect(
+            FilesText.scope(folders: [home + "/Code", "/Volumes/Work"], home: home, blocked: 0)
+                == "files in 2 folders")
+    }
+
+    @Test func aPathInHomeShowsAsTilde() {
+        #expect(FilesText.display(home + "/Code", home: home) == "~/Code")
+        #expect(FilesText.display("/Volumes/Work", home: home) == "/Volumes/Work")
+        #expect(FilesText.display(home + "ia/Code", home: home) == home + "ia/Code")
+    }
+
+    @Test func theBannerNamesEachBlockedFolder() {
+        let access = FolderAccess(denied: ["Desktop", "Documents", "Downloads", "iCloud Drive"])
+        #expect(access.banner == "Ciel can't search Desktop, Documents, Downloads and iCloud Drive.")
+        #expect(access.note == "No access to Desktop, Documents, Downloads and iCloud Drive")
+        #expect(FolderAccess(denied: ["Downloads"]).banner == "Ciel can't search Downloads.")
+        #expect(FolderAccess().banner == nil)
+        #expect(FileAccessMode.fullDisk.allowHint == "Turn on Ciel in Full Disk Access, then come back.")
+    }
+
+    @Test func meaningStatsStayInsideTheirTotal() {
+        let stats = MeaningStats(embedded: 12, total: 10, bytes: 3_145_728, waitingForPower: true)
+        #expect(stats.embedded == 10)
+        #expect(stats.fraction == 1)
+        #expect(!stats.waitingForPower)
+        #expect(stats.sizeText == "3.0 MB on disk")
+        #expect(stats.caption == "names understood of 10")
+        let waiting = MeaningStats(embedded: 2, total: 8, waitingForPower: true)
+        #expect(waiting.waitingForPower)
+        #expect(waiting.fraction == 0.25)
+        #expect(waiting.sizeText == nil)
+        #expect(MeaningStats().caption == "names understood")
+        #expect(MeaningStats().fraction == 0)
+    }
+}

@@ -9,6 +9,13 @@ public enum FileAccessMode: String, CaseIterable, Sendable {
         case .folders: "Chosen folders"
         }
     }
+
+    public var allowHint: String {
+        switch self {
+        case .fullDisk: "Turn on Ciel in Full Disk Access, then come back."
+        case .folders: "Turn on Ciel in Files and Folders, then come back."
+        }
+    }
 }
 
 public struct FileSettings: Equatable, Sendable {
