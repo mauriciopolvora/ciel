@@ -30,7 +30,7 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
     private var fileTaskKey: String?
     private(set) var meaningEnabled = false
     private var graceTask: Task<Void, Never>?
-    private var indicatorShownAt: ContinuousClock.Instant?
+    private(set) var indicatorShownAt: ContinuousClock.Instant?
     private var heldNote: String?
     private let tint = LauncherDragSurface()
     private var displayObserver: Cleanup?

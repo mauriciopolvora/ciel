@@ -344,10 +344,10 @@ struct LauncherFileSearchTests {
         #expect(view.emptyTitle.isHidden)
         try await waitUntil { !view.fileLine.isHidden }
         #expect(view.fileLine.stringValue == "Searching files…")
+        let shown = try #require(view.indicatorShownAt)
         await source.release()
-        try await Task.sleep(for: .milliseconds(100))
-        #expect(!view.fileLine.isHidden)
         try await waitUntil { !view.emptyTitle.isHidden }
+        #expect(ContinuousClock.now >= shown + .milliseconds(300))
         #expect(view.results.isEmpty)
         #expect(view.fileLine.isHidden)
     }
