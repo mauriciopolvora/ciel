@@ -29,8 +29,6 @@ actor LlamaEmbedder: Embedder {
 
     func prepare() throws { _ = try loaded() }
 
-    func unload() { engine = nil }
-
     func tokenCount(_ texts: [String]) throws -> Int {
         let engine = try loaded()
         return texts.reduce(0) { $0 + engine.tokens($1).count }

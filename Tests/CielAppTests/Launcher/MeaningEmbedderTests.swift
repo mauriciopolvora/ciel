@@ -36,7 +36,7 @@ struct MeaningEmbedderTests {
                 vector = try await embedder.embed([MeaningSearch.query(query)])[0]
             }
             var found: [MeaningMatch] = []
-            let search = try await MeaningBench.time {
+            let search = await MeaningBench.time {
                 found = await index.nearest(to: vector, limit: FileMatch.rowLimit * 2)
             }
             #expect(found.count == FileMatch.rowLimit * 2)
