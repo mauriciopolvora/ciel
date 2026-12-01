@@ -43,6 +43,28 @@ struct ModelStoreTests {
         }
     }
 
+    @Test func anInstalledModelIsCheckedBeforeItIsReadyAndCannotBeRemovedMeanwhile() async throws {
+        let gate = VerifyGate()
+        let verify: @Sendable (URL, ModelFile) async -> Bool = { await gate.verify($0, $1) }
+        try await withStore(replies: [], verify: verify) { store in
+            let folder = store.fileURL.deletingLastPathComponent()
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try body.write(to: store.fileURL)
+            let reopened = ModelStore(model: store.model, folder: folder, verify: verify)
+            try await waitFor { await gate.entered == 1 }
+            #expect(reopened.state == .verifying)
+            #expect(reopened.state.status(for: reopened.model).text == "Checking…")
+            #expect(!reopened.state.status(for: reopened.model).actionEnabled)
+            reopened.download()
+            reopened.cancel()
+            #expect(reopened.state == .verifying)
+            await gate.open()
+            await reopened.idle()
+            #expect(reopened.state == .ready)
+            #expect(FileManager.default.fileExists(atPath: reopened.fileURL.path))
+        }
+    }
+
     @Test(arguments: [false, true])
     func cancelWhileTheDownloadIsVerifiedKeepsItOut(downloadAgain: Bool) async throws {
         let gate = VerifyGate()
@@ -197,14 +219,15 @@ struct ModelStoreTests {
     }
 }
 
-private actor VerifyGate {
+actor VerifyGate {
     private(set) var entered = 0
     private var opened = false
     private var waiting: [CheckedContinuation<Void, Never>] = []
 
     nonisolated func verify(_ file: URL, _ model: ModelFile) async -> Bool {
+        let matches = await ModelDownload.matches(file, model)
         await pass()
-        return await ModelDownload.matches(file, model)
+        return matches
     }
 
     func open() {

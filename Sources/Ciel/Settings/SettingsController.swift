@@ -365,6 +365,7 @@ final class SettingsController: PreferencesController {
             case .error: Theme.error
             }
         modelButton.title = status.action.rawValue
+        modelButton.isEnabled = status.actionEnabled
         refreshFileSearch()
     }
     private func refreshFileSearch() {

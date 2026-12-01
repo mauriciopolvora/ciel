@@ -35,7 +35,7 @@ private let logger = Logger(subsystem: AppIdentity.bundleIdentifier, category: "
         fileURL = folder.appending(path: model.fileName)
         let size = try? fileURL.resourceValues(forKeys: [.fileSizeKey]).fileSize
         let installed = size.map(Int64.init) == model.byteCount
-        state = installed ? .downloading(fraction: 1) : .notDownloaded
+        state = installed ? .verifying : .notDownloaded
         if installed { check() }
     }
 

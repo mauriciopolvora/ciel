@@ -19,6 +19,15 @@ import Testing
         #expect(failed.applying(.start) == .downloading(fraction: 0))
     }
 
+    @Test func aCheckedInstallIsReadyOrFailedAndOnlyRemoveLeavesIt() {
+        #expect(ModelState.verifying.applying(.verified) == .ready)
+        #expect(ModelState.verifying.applying(.failed("Download corrupted")) == .failed("Download corrupted"))
+        #expect(ModelState.verifying.applying(.removed) == .notDownloaded)
+        for event in [ModelState.Event.start, .progress(0.5), .cancelled] {
+            #expect(ModelState.verifying.applying(event) == .verifying)
+        }
+    }
+
     @Test func cancellingOrRemovingLeavesNothingDownloaded() {
         #expect(ModelState.downloading(fraction: 0.5).applying(.cancelled) == .notDownloaded)
         for state in [ModelState.ready, .failed("Offline"), .downloading(fraction: 0.2), .notDownloaded] {
@@ -38,7 +47,8 @@ import Testing
 
     @Test(arguments: [
         (ModelState.notDownloaded, "Not downloaded", ModelStatus.Action.download),
-        (.downloading(fraction: 0.37), "Downloading 37%", .cancel), (.ready, "Ready", .remove),
+        (.downloading(fraction: 0.37), "Downloading 37%", .cancel), (.verifying, "Checking…", .remove),
+        (.ready, "Ready", .remove),
         (.failed("Offline"), "Offline", .download),
     ])
     func eachModelStateShowsItsStatusAndTheActionThatLeavesIt(
@@ -46,11 +56,12 @@ import Testing
     ) {
         #expect(state.status.text == text)
         #expect(state.status.action == action)
+        #expect(state.status.actionEnabled == (state != .verifying))
     }
 
     @Test func onlyAFailedDownloadReadsAsAnError() {
         #expect(ModelState.failed("Offline").status.tone == .error)
-        for state in [ModelState.notDownloaded, .downloading(fraction: 0.5), .ready] {
+        for state in [ModelState.notDownloaded, .downloading(fraction: 0.5), .verifying, .ready] {
             #expect(state.status.tone != .error)
         }
     }
@@ -75,7 +86,7 @@ import Testing
         let model = ModelFile.embeddingGemma2
         let status = ModelState.notDownloaded.status(for: model)
         #expect(status.text == "295.5 MB" && status.tone == .quiet && status.action == .download)
-        for state in [ModelState.downloading(fraction: 0.5), .ready, .failed("Offline")] {
+        for state in [ModelState.downloading(fraction: 0.5), .verifying, .ready, .failed("Offline")] {
             #expect(state.status(for: model) == state.status)
         }
     }

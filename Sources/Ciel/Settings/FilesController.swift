@@ -132,6 +132,7 @@ final class FilesController: PreferencesController {
             case .error: Theme.error
             }
         meaningButton.title = model.action.rawValue
+        meaningButton.isEnabled = model.actionEnabled
         meaningButton.setAccessibilityLabel("\(model.action.rawValue) meaning model")
     }
 

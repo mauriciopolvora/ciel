@@ -173,12 +173,13 @@ import UniformTypeIdentifiers
         for (name, state, text, action) in [
             ("not-downloaded", ModelState.notDownloaded, model.model.size, "Download"),
             ("downloading", .downloading(fraction: 0.37), "Downloading 37%", "Cancel"),
-            ("ready", .ready, "Ready", "Remove"), ("failed", .failed(failed), failed, "Download"),
+            ("verifying", .verifying, "Checking…", "Remove"), ("ready", .ready, "Ready", "Remove"),
+            ("failed", .failed(failed), failed, "Download"),
         ] {
             model.showForCheck(state)
             files.refresh()
             guard files.meaningStatus.stringValue == text, files.meaningButton.title == action,
-                files.meaningSwitch.state == .on
+                files.meaningButton.isEnabled == (state != .verifying), files.meaningSwitch.state == .on
             else {
                 print("FAIL meaning search settings: \(name) shows \(files.meaningStatus.stringValue)")
                 exit(1)
@@ -188,7 +189,7 @@ import UniformTypeIdentifiers
         model.showForCheck(original)
         preferences.meaningSearchEnabled = wasEnabled
         files.refresh()
-        print("PASS meaning search settings: not downloaded, downloading, ready and failed")
+        print("PASS meaning search settings: not downloaded, downloading, checking, ready and failed")
     }
 
     private static func captureSpeechStates(
@@ -200,7 +201,8 @@ import UniformTypeIdentifiers
         preferences.speechEnabled = true
         for (name, state) in [
             ("not-downloaded", ModelState.notDownloaded), ("downloading", .downloading(fraction: 0.37)),
-            ("ready", .ready), ("failed", .failed(ModelDownloadError.mismatch.localizedDescription)),
+            ("verifying", .verifying), ("ready", .ready),
+            ("failed", .failed(ModelDownloadError.mismatch.localizedDescription)),
         ] {
             speech.showForCheck(state)
             settings.refresh()

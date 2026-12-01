@@ -167,7 +167,7 @@ private let logger = Logger(subsystem: AppIdentity.bundleIdentifier, category: "
 }
 
 enum DictationError: LocalizedError, Equatable {
-    case off, notReady
+    case off, notReady, checking
     case downloading(percent: Int)
 
     static func blocking(speechEnabled: Bool, model: ModelState) -> DictationError? {
@@ -175,6 +175,7 @@ enum DictationError: LocalizedError, Equatable {
         switch model {
         case .ready: return nil
         case .downloading(let fraction): return .downloading(percent: Int(fraction * 100))
+        case .verifying: return .checking
         case .notDownloaded, .failed: return .notReady
         }
     }
@@ -183,6 +184,7 @@ enum DictationError: LocalizedError, Equatable {
         switch self {
         case .off: "Turn on Speech to text in Settings."
         case .notReady: "Download the speech model in Settings."
+        case .checking: "The speech model is still being checked."
         case .downloading(let percent): "The speech model is still downloading (\(percent)%)."
         }
     }

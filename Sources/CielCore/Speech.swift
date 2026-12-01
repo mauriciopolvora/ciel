@@ -59,6 +59,7 @@ public struct ModelFile: Sendable, Equatable {
 public enum ModelState: Sendable, Equatable {
     case notDownloaded
     case downloading(fraction: Double)
+    case verifying
     case ready
     case failed(String)
 
@@ -75,8 +76,8 @@ public enum ModelState: Sendable, Equatable {
         switch (self, event) {
         case (.notDownloaded, .start), (.failed, .start): .downloading(fraction: 0)
         case (.downloading, .progress(let fraction)): .downloading(fraction: min(max(fraction, 0), 1))
-        case (.downloading, .verified): .ready
-        case (.downloading, .failed(let message)): .failed(message)
+        case (.downloading, .verified), (.verifying, .verified): .ready
+        case (.downloading, .failed(let message)), (.verifying, .failed(let message)): .failed(message)
         case (.downloading, .cancelled), (_, .removed): .notDownloaded
         default: self
         }
@@ -94,6 +95,7 @@ public struct ModelStatus: Sendable, Equatable {
     public let text: String
     public let tone: Tone
     public let action: Action
+    public var actionEnabled = true
 }
 
 extension ModelState {
@@ -107,6 +109,7 @@ extension ModelState {
         case .notDownloaded: ModelStatus(text: "Not downloaded", tone: .quiet, action: .download)
         case .downloading(let fraction):
             ModelStatus(text: "Downloading \(Int(fraction * 100))%", tone: .quiet, action: .cancel)
+        case .verifying: ModelStatus(text: "Checking…", tone: .quiet, action: .remove, actionEnabled: false)
         case .ready: ModelStatus(text: "Ready", tone: .ready, action: .remove)
         case .failed(let message): ModelStatus(text: message, tone: .error, action: .download)
         }
