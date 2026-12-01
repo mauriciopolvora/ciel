@@ -96,8 +96,16 @@ public enum CatchUp: Equatable, Sendable {
             lock.withLock {
                 guard stream == nil else { return true }
                 var context = FSEventStreamContext(
-                    version: 0, info: Unmanaged.passUnretained(self).toOpaque(), retain: nil, release: nil,
-                    copyDescription: nil)
+                    version: 0, info: Unmanaged.passUnretained(self).toOpaque(),
+                    retain: { info in
+                        guard let info else { return nil }
+                        _ = Unmanaged<FileEventStream>.fromOpaque(info).retain()
+                        return info
+                    },
+                    release: { info in
+                        guard let info else { return }
+                        Unmanaged<FileEventStream>.fromOpaque(info).release()
+                    }, copyDescription: nil)
                 let callback: FSEventStreamCallback = { _, info, count, paths, flags, ids in
                     guard let info else { return }
                     let stream = Unmanaged<FileEventStream>.fromOpaque(info).takeUnretainedValue()

@@ -23,7 +23,8 @@ struct FileSettingsTests {
         let nested = FileSettings(folders: [home, home + "/Code"])
         #expect(nested.scope(home: home, fullDiskAllowed: true).roots == [home])
         let behindBlock = FileSettings(folders: [home, home + "/Desktop/Work"])
-        #expect(behindBlock.scope(home: home, fullDiskAllowed: false).roots == [home, home + "/Desktop/Work"])
+        #expect(
+            behindBlock.scope(home: home, fullDiskAllowed: false).roots == [home, home + "/Desktop/Work"])
         let excluded = FileSettings(folders: [home, home + "/Code/app"], exclusions: [home + "/Code"])
         #expect(excluded.scope(home: home, fullDiskAllowed: true).roots == [home, home + "/Code/app"])
         let hidden = FileSettings(folders: [home, home + "/.config", home + "/Library/Notes"])
@@ -43,7 +44,8 @@ struct FileSettingsTests {
     }
 
     @Test func pathsAreUniqueAndAddingAFolderTakesItOutOfTheExclusions() {
-        let settings = FileSettings(folders: [home, home + "/", home + "/Code/"], exclusions: [home + "/Code"])
+        let settings = FileSettings(
+            folders: [home, home + "/", home + "/Code/"], exclusions: [home + "/Code"])
         #expect(settings.folders == [home, home + "/Code"])
         let added = settings.adding(folder: home + "/Code")
         #expect(added.exclusions.isEmpty)

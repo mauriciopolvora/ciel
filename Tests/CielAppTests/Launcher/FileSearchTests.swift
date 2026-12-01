@@ -1,6 +1,7 @@
 import AppKit
 import CielCore
 import Testing
+import os
 
 @testable import CielApp
 
@@ -239,7 +240,7 @@ struct LauncherFileSearchTests {
     @Test func theAccessNoteStaysWhileTheNextKeyIsSearched() async throws {
         let source = CheckFileSource(held: false)
         let view = launcher(source)
-        view.folderAccess = { FolderAccess(readable: ["Desktop"], denied: ["Downloads"]) }
+        view.folderAccess = { FolderAccess(denied: ["Downloads"]) }
         type("no", in: view)
         try await waitUntil { view.fileLine.stringValue == "No access to Downloads" }
         type("not", in: view)
@@ -251,11 +252,11 @@ struct LauncherFileSearchTests {
     @Test func aHeldAccessNoteGoesWhenAccessChanges() async throws {
         let source = CheckFileSource(held: false)
         let view = launcher(source)
-        var access = FolderAccess(readable: ["Desktop"], denied: ["Downloads"])
+        var access = FolderAccess(denied: ["Downloads"])
         view.folderAccess = { access }
         type("no", in: view)
         try await waitUntil { view.fileLine.stringValue == "No access to Downloads" }
-        access = FolderAccess(readable: ["Desktop", "Downloads"])
+        access = FolderAccess()
         view.searchFilesAgain()
         #expect(view.fileLine.isHidden)
     }
@@ -263,13 +264,13 @@ struct LauncherFileSearchTests {
     @Test func aPendingSearchDropsItsNoteWhenAccessChanges() async throws {
         let source = CheckFileSource(held: false)
         let view = launcher(source)
-        var access = FolderAccess(readable: ["Desktop"], denied: ["Downloads"])
+        var access = FolderAccess(denied: ["Downloads"])
         view.folderAccess = { access }
         type("no", in: view)
         try await waitUntil { view.fileLine.stringValue == "No access to Downloads" }
         type("not", in: view)
         #expect(view.fileLine.stringValue == "No access to Downloads")
-        access = FolderAccess(readable: ["Desktop", "Downloads"])
+        access = FolderAccess()
         view.searchFilesAgain()
         #expect(view.fileLine.isHidden)
     }
@@ -296,7 +297,7 @@ struct LauncherFileSearchTests {
     @Test func anEmptyAnswerWithADeniedFolderSaysSoBelowTheApps() async throws {
         let source = CheckFileSource(held: false)
         let view = launcher(source)
-        view.folderAccess = { FolderAccess(readable: ["Desktop"], denied: ["Documents", "Downloads"]) }
+        view.folderAccess = { FolderAccess(denied: ["Documents", "Downloads"]) }
         type("no", in: view)
         try await waitUntil { view.fileLine.stringValue == "No access to Documents and Downloads" }
         #expect(!view.fileLine.isHidden)
@@ -306,7 +307,7 @@ struct LauncherFileSearchTests {
     @Test func anEmptyAnswerWithEveryFolderOpenShowsNoNote() async throws {
         let source = CheckFileSource(held: false)
         let view = launcher(source)
-        view.folderAccess = { FolderAccess(readable: ["Desktop", "Documents", "Downloads"]) }
+        view.folderAccess = { FolderAccess() }
         type("no", in: view)
         try await waitForQueries(source, ["no"])
         try await Task.sleep(for: .milliseconds(500))
@@ -329,7 +330,7 @@ struct LauncherFileSearchTests {
     func noMatchesNamesFilesOnlyWhenAFileSearchRan(enabled: Bool, detail: String) async throws {
         let source = CheckFileSource(held: false)
         let view = launcher(source, enabled: enabled)
-        view.folderAccess = { FolderAccess(readable: ["Desktop", "Documents", "Downloads"]) }
+        view.folderAccess = { FolderAccess() }
         type("zq", in: view)
         try await waitUntil { !view.emptyTitle.isHidden }
         #expect(view.emptyDetail.stringValue == detail)
@@ -430,6 +431,36 @@ struct FileIndexStoreTests {
         await store.configure(nil, fullDiskAllowed: true, home: home.path)
     }
 
+    @Test func turningOffStopsTheWalkAndPublishesNothing() async throws {
+        let home = try home()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let lister = HeldLister()
+        let store = FileIndexStore(file: home.appendingPathComponent("files.index"), lister: lister)
+        await store.configure(FileSettings.standard(home: home.path), fullDiskAllowed: true, home: home.path)
+        try await waitUntil { lister.calls == 1 }
+        await store.configure(nil, fullDiskAllowed: true, home: home.path)
+        lister.release()
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(lister.calls == 1)
+        #expect(store.status.phase == .off)
+        #expect(store.search("readme", usage: Usage()).isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: home.appendingPathComponent("files.index").path))
+    }
+
+    @Test func aCanceledSearchReturnsNothingFromAReadyIndex() async throws {
+        let home = try home()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let store = FileIndexStore(file: nil, lister: POSIXLister())
+        await store.configure(FileSettings.standard(home: home.path), fullDiskAllowed: true, home: home.path)
+        try await ready(store)
+        let source = IndexFileSource(store: store)
+        #expect(await source.files(for: "readme", usage: Usage()).count == 1)
+        let task = Task { await source.files(for: "readme", usage: Usage()) }
+        task.cancel()
+        #expect(await task.value.isEmpty)
+        await store.configure(nil, fullDiskAllowed: true, home: home.path)
+    }
+
     @Test func anExclusionLeavesItsFilesOut() async throws {
         let home = try home()
         defer { try? FileManager.default.removeItem(at: home) }
@@ -460,5 +491,24 @@ struct IndexFileSourceTests {
         let task = Task { await source.files(for: "readme", usage: Usage()) }
         task.cancel()
         #expect(await task.value.isEmpty)
+    }
+}
+
+private final class HeldLister: DirectoryLister {
+    private let gate = DispatchSemaphore(value: 0)
+    private let count = OSAllocatedUnfairLock(initialState: 0)
+
+    var calls: Int { count.withLock { $0 } }
+
+    func release() { gate.signal() }
+
+    func list(_ path: String) throws(ListError) -> [DirectoryItem] {
+        if count.withLock({ value in
+            value += 1
+            return value == 1
+        }) {
+            gate.wait()
+        }
+        return try POSIXLister().list(path)
     }
 }

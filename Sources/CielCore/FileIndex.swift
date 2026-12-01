@@ -251,7 +251,7 @@ extension FileIndex {
         var stats = WalkStats()
         var level = start
         var descendExisting = existing
-        while !level.isEmpty {
+        while !level.isEmpty, !Task.isCancelled {
             let results = Self.list(level.map(\.path), lister: lister, workers: workers)
             var next: [Pending] = []
             for (pending, result) in zip(level, results) {

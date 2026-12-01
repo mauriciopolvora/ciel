@@ -28,9 +28,9 @@ actor FileIndexStore {
     private var scope: FileScope?
     private var stream: FileEventStream?
     private var generation = 0
-    private var walking = false
     private var pending: [FileEvent] = []
     private var saving: Task<Void, Never>?
+    private var walking: Task<Void, Never>?
     private var blocked: [String] = []
 
     init(file: URL? = FileIndexStore.defaultFile, lister: any DirectoryLister = BulkLister()) {
@@ -110,8 +110,9 @@ actor FileIndexStore {
         stream = nil
         saving?.cancel()
         saving = nil
+        walking?.cancel()
+        walking = nil
         pending = []
-        walking = false
     }
 
     private func start(_ scope: FileScope, fresh: Bool) {
@@ -141,11 +142,10 @@ actor FileIndexStore {
     }
 
     private func walk(_ scope: FileScope, since: UInt64, device: String?, generation: Int) {
-        walking = true
         publish(nil, phase: .indexing, dirty: false)
         let lister = lister
         let published = published
-        Task.detached(priority: .utility) { [weak self] in
+        walking = Task.detached(priority: .utility) { [weak self] in
             let begin = ContinuousClock.now
             var fresh = FileIndex(scope: scope)
             _ = fresh.walk(lister: lister) { level in
@@ -160,6 +160,7 @@ actor FileIndexStore {
                     for observer in observers { observer() }
                 }
             }
+            guard !Task.isCancelled else { return }
             fresh.lastEventID = since
             fresh.deviceUUID = device
             fresh.updated = Date()
@@ -172,7 +173,7 @@ actor FileIndexStore {
 
     private func finish(_ walked: FileIndex, generation: Int) {
         guard generation == self.generation else { return }
-        walking = false
+        walking = nil
         index = walked
         let events = pending
         pending = []
@@ -186,7 +187,7 @@ actor FileIndexStore {
 
     private func receive(_ events: [FileEvent], generation: Int) {
         guard generation == self.generation, !events.isEmpty else { return }
-        if walking {
+        if walking != nil {
             pending += events
         } else {
             apply(events)

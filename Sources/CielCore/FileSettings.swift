@@ -36,8 +36,10 @@ public struct FileSettings: Equatable, Sendable {
         let roots = folders.filter { folder in
             !folders.contains { other in
                 other != folder && FileSettings.isWithin(folder, other)
-                    && !blocked.contains { FileSettings.isWithin($0, other) && $0 != other
-                        && FileSettings.isWithin(folder, $0) }
+                    && !blocked.contains {
+                        FileSettings.isWithin($0, other) && $0 != other
+                            && FileSettings.isWithin(folder, $0)
+                    }
                     && !FileSettings.hidden(between: other, and: folder, home: home)
             }
         }

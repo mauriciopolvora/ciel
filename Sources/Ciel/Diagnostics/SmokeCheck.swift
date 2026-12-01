@@ -107,7 +107,7 @@ import UniformTypeIdentifiers
         let store = FileIndexStore.shared
         let original = store.status
         let updated = Date(timeIntervalSince1970: 1_796_000_000)
-        let blocked = FolderAccess(readable: ["Desktop"], denied: ["Documents", "Downloads"])
+        let blocked = FolderAccess(denied: ["Documents", "Downloads"])
         let states: [(String, Bool, FileIndexStatus, String)] = [
             ("off", false, FileIndexStatus(), "Off"),
             ("indexing", true, FileIndexStatus(phase: .indexing, count: 12_480), "Indexing… 12,480 files"),
@@ -554,7 +554,7 @@ import UniformTypeIdentifiers
         }
         capture(launcher, "file-search-files", output: output)
         launcher.fileSource = CheckFileSource(held: false)
-        launcher.folderAccess = { FolderAccess(readable: ["Desktop", "Documents"], denied: ["Downloads"]) }
+        launcher.folderAccess = { FolderAccess(denied: ["Downloads"]) }
         launcher.searchField.stringValue = "calcu"
         launcher.updateResults()
         await waitFor("the folder access note") { launcher.fileLine.stringValue == "No access to Downloads" }

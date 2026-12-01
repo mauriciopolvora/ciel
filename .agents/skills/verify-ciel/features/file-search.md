@@ -17,10 +17,8 @@ Under All, a query of 2 or more characters also searches file names in Ciel's ow
 ## Driving it with ciel-verify.sh
 
 Preconditions:
-
 - The launcher is open after `launch`. `launch` turns on Search files, so Ciel walks the home folder at once.
-- TextEdit is installed and is not running.
-- In CI, Spotlight indexing is off (`sudo mdutil -a -i off`) and `CIEL_VERIFY_SPOTLIGHT_OFF=1` makes the journey fail unless `mdutil -s /System/Volumes/Data` says `Indexing disabled`.
+- TextEdit is installed and is not running. In CI, Spotlight indexing is off (`sudo mdutil -a -i off`) and `CIEL_VERIFY_SPOTLIGHT_OFF=1` makes the journey fail unless `mdutil -s /System/Volumes/Data` says `Indexing disabled`.
 
 - **First index.** The journey waits up to 180 s for the `Ciel: file index walked` (or `replayed`) line in `ciel.log` and prints it.
 - **Fixture.** The journey writes `<word> notes.txt` and the decoy `<word> draft.txt` with a unique word in `~/Ciel Verify <run id>/` while Ciel runs. `ciel-verify.sh fixture file-search` does only this step and prints the word and the path.
@@ -32,7 +30,6 @@ Preconditions:
 
 ## Gotchas
 
-- File events reach Ciel about 0.5 s after a write, so a fixture row can take a second to show. The waits allow 15 s.
-- A search during the first walk waits up to 10 s for the walk, then searches what the walk has so far.
+- File events reach Ciel about 0.5 s after a write, so a fixture row can take a second to show (the waits allow 15 s). A search during the first walk waits up to 10 s, then searches what the walk has so far.
 - The journey keeps the fixture folder, as `window-commands` keeps its Finder folder. Delete old `~/Ciel Verify *` folders by hand.
 - The `Searching files…` line comes and goes too fast to catch through System Events. `--smoke-test` captures it with a file source that holds its answer, in `.build/smoke/file-search-searching.png`.
