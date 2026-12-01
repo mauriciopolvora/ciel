@@ -33,6 +33,10 @@ struct MeaningIndexTests {
         let shown = ["Documents", "Documents/Tax 2026.pdf", "code", "code/site"].map { home + "/" + $0 }
         #expect(Set(index.paths) == Set(shown))
         #expect(index.paths.count == shown.count)
+        #expect(shown.allSatisfy(index.lists(path:)))
+        let unlisted = [home, home + "/code/site/node_modules", home + "/code/site/node_modules/a.js"]
+        #expect(!unlisted.contains(where: index.lists(path:)))
+        #expect(!index.lists(path: home + "/Documents/Tax 2025.pdf"))
     }
 
     @Test func nearestRanksByCosine() async {
@@ -59,20 +63,38 @@ struct MeaningIndexTests {
         #expect(await index.nearest(to: axis(1), limit: 1).first?.path == "/a")
     }
 
-    @Test func removingKeepsTheOtherVectorsWithTheirPaths() async {
-        var index = index(["/a": axis(0), "/b": axis(1), "/c": axis(2)])
-        index.remove("/a")
-        index.remove("/missing")
-        #expect(index.count == 2)
-        #expect(!index.contains("/a"))
-        #expect(await index.nearest(to: axis(2), limit: 1).first?.path == "/c")
+    @Test func keepDropsEveryOtherPathAndTheRestKeepTheirVectors() async throws {
+        var index = index(["/a": axis(0), "/b": axis(1), "/c": axis(2), "/d": axis(3)])
+        index.keep { $0 == "/b" || $0 == "/d" }
+        #expect(index.paths == ["/b", "/d"])
+        #expect(!index.contains("/a") && !index.contains("/c"))
+        #expect(await index.nearest(to: axis(3), limit: 1).first?.path == "/d")
         #expect(await index.nearest(to: axis(1), limit: 1).first?.path == "/b")
+        index.insert("/d", vector: axis(4))
+        index.insert("/e", vector: axis(5))
+        #expect(index.paths == ["/b", "/d", "/e"])
+        #expect(await index.nearest(to: axis(4), limit: 1).first?.path == "/d")
+        let decoded = try MeaningIndex(decoding: index.encoded(), model: "test.gguf")
+        #expect(decoded == index)
     }
 
-    @Test func keepDropsEveryPathOutsideTheSet() {
-        var index = index(["/a": axis(0), "/b": axis(1), "/c": axis(2)])
-        index.keep(only: ["/b", "/z"])
-        #expect(index.paths == ["/b"])
+    @Test func nearestSkipsRowsOutsideTheListBeforeTheyTakeASlot() async {
+        var index = MeaningIndex(model: "test.gguf")
+        for row in 0..<30 { index.insert("/gone/\(row)", vector: axis(0)) }
+        index.insert("/kept/close", vector: mix(0, 1, 0.9))
+        index.insert("/kept/far", vector: mix(0, 1, 0.8))
+        let found = await index.nearest(to: axis(0), limit: 2) { $0.hasPrefix("/kept/") }
+        #expect(found.map(\.path) == ["/kept/close", "/kept/far"])
+    }
+
+    @Test func aCanceledNearestReturnsNothing() async {
+        var index = MeaningIndex(model: "test.gguf")
+        for row in 0..<20_000 { index.insert("/f\(row)", vector: axis(row % 200)) }
+        let search = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return await index.nearest(to: axis(7), limit: 2)
+        }
+        #expect(await search.value.isEmpty)
     }
 
     @Test func aVectorOfTheWrongWidthIsIgnored() {

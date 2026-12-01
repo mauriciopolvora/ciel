@@ -55,6 +55,11 @@ extension FileIndex {
             flags[node].isDisjoint(with: Flags.unlisted) ? path(of: UInt32(node)) : nil
         }
     }
+
+    public func lists(path: String) -> Bool {
+        guard let found = nearest(FileScope.trim(path)), found.exact else { return false }
+        return flags[Int(found.node)].isDisjoint(with: Flags.unlisted)
+    }
 }
 
 public struct MeaningIndex: Equatable, Sendable {
@@ -70,6 +75,7 @@ public struct MeaningIndex: Equatable, Sendable {
     private static let version: UInt32 = 1
     private static let width = MeaningSearch.dimensions
     private static let parallelRows = 8192
+    private static let cancelRows = 4096
     private typealias Lane = SIMD16<Int8>
 
     public init(model: String) { self.model = model }
@@ -92,40 +98,48 @@ public struct MeaningIndex: Equatable, Sendable {
         }
     }
 
-    public mutating func remove(_ path: String) {
-        guard let row = rows.removeValue(forKey: path) else { return }
-        let last = paths.count - 1
-        if row != last {
-            let moved = paths[last]
-            paths[row] = moved
-            rows[moved] = row
-            scales[row] = scales[last]
-            codes.replaceSubrange(
-                row * Self.width..<(row + 1) * Self.width,
-                with: codes[last * Self.width..<(last + 1) * Self.width])
+    public mutating func keep(where kept: (String) -> Bool) {
+        var count = 0
+        for row in paths.indices {
+            let path = paths[row]
+            guard kept(path) else {
+                rows[path] = nil
+                continue
+            }
+            if row != count {
+                paths[count] = path
+                scales[count] = scales[row]
+                rows[path] = count
+                codes.withUnsafeMutableBufferPointer { codes in
+                    let base = codes.baseAddress!
+                    (base + count * Self.width).update(from: base + row * Self.width, count: Self.width)
+                }
+            }
+            count += 1
         }
-        paths.removeLast()
-        scales.removeLast()
-        codes.removeLast(Self.width)
+        paths.removeLast(paths.count - count)
+        scales.removeLast(scales.count - count)
+        codes.removeLast(codes.count - count * Self.width)
     }
 
-    public mutating func keep(only kept: Set<String>) {
-        for path in paths where !kept.contains(path) { remove(path) }
-    }
-
-    public func nearest(to query: [Float], limit: Int) async -> [MeaningMatch] {
-        guard query.count == Self.width, limit > 0, !paths.isEmpty else { return [] }
+    public func nearest(
+        to query: [Float], limit: Int, where listed: @escaping @Sendable (String) -> Bool = { _ in true }
+    ) async -> [MeaningMatch] {
+        guard query.count == Self.width, limit > 0, !paths.isEmpty, !Task.isCancelled else { return [] }
         let (code, scale) = Self.quantize(query)
         let parts = count < Self.parallelRows ? 1 : max(1, ProcessInfo.processInfo.activeProcessorCount)
         let size = (count + parts - 1) / parts
         let best = await withTaskGroup(of: [(row: Int, score: Float)].self) { group in
             for start in stride(from: 0, to: count, by: size) {
-                group.addTask { self.best(in: start..<min(start + size, count), query: code, limit: limit) }
+                group.addTask {
+                    self.best(in: start..<min(start + size, count), query: code, limit: limit, where: listed)
+                }
             }
             var all: [(row: Int, score: Float)] = []
             for await part in group { all += part }
             return all
         }
+        guard !Task.isCancelled else { return [] }
         return best.sorted { $0.score > $1.score || ($0.score == $1.score && $0.row < $1.row) }
             .prefix(limit).map { MeaningMatch(path: paths[$0.row], score: $0.score * scale) }
     }
@@ -136,12 +150,15 @@ public struct MeaningIndex: Equatable, Sendable {
         return (vector.map { scale > 0 ? Int8(max(-127, min(127, ($0 / scale).rounded()))) : 0 }, scale)
     }
 
-    private func best(in range: Range<Int>, query: [Int8], limit: Int) -> [(row: Int, score: Float)] {
+    private func best(
+        in range: Range<Int>, query: [Int8], limit: Int, where listed: (String) -> Bool
+    ) -> [(row: Int, score: Float)] {
         var top: [(row: Int, score: Float)] = []
         codes.withUnsafeBytes { codes in
             query.withUnsafeBytes { query in
                 scales.withUnsafeBufferPointer { scales in
                     for row in range {
+                        if row % Self.cancelRows == 0, Task.isCancelled { return }
                         let base = row * Self.width
                         var sum = SIMD16<Int32>()
                         for offset in stride(from: 0, to: Self.width, by: 16) {
@@ -150,7 +167,9 @@ public struct MeaningIndex: Equatable, Sendable {
                             sum &+= SIMD16(truncatingIfNeeded: one) &* SIMD16(truncatingIfNeeded: two)
                         }
                         let score = Float(sum.wrappedSum()) * scales[row]
-                        guard top.count < limit || score > top[top.count - 1].score else { continue }
+                        guard top.count < limit || score > top[top.count - 1].score, listed(paths[row]) else {
+                            continue
+                        }
                         let at = top.firstIndex { $0.score < score } ?? top.count
                         top.insert((row, score), at: at)
                         if top.count > limit { top.removeLast() }
