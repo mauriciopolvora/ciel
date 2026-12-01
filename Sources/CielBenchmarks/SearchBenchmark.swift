@@ -233,48 +233,54 @@ func runtime() -> Report.Runtime {
         buildConfiguration: buildConfiguration)
 }
 
-if let command = CommandLine.arguments.dropFirst().first, let tool = FileBenchmarks.commands[command] {
-    let arguments = Array(CommandLine.arguments.dropFirst(2))
-    if arguments.contains("--help") {
-        print(FileBenchmarks.usage)
-        exit(0)
-    }
-    do {
-        exit(try tool(arguments) ? 0 : 1)
-    } catch {
-        FileHandle.standardError.write(Data("\(error)\n\(FileBenchmarks.usage)\n".utf8))
-        exit(2)
-    }
-}
+@main
+enum Benchmarks {
+    static func main() {
+        if let command = CommandLine.arguments.dropFirst().first, let tool = FileBenchmarks.commands[command]
+        {
+            let arguments = Array(CommandLine.arguments.dropFirst(2))
+            if arguments.contains("--help") {
+                print(FileBenchmarks.usage)
+                exit(0)
+            }
+            do {
+                exit(try tool(arguments) ? 0 : 1)
+            } catch {
+                FileHandle.standardError.write(Data("\(error)\n\(FileBenchmarks.usage)\n".utf8))
+                exit(2)
+            }
+        }
 
-if CommandLine.arguments.dropFirst().contains("--help") {
-    print(Configuration.usage + "\n\n" + FileBenchmarks.usage)
-    exit(0)
-}
+        if CommandLine.arguments.dropFirst().contains("--help") {
+            print(Configuration.usage + "\n\n" + FileBenchmarks.usage)
+            exit(0)
+        }
 
-do {
-    let configuration = try Configuration(arguments: Array(CommandLine.arguments.dropFirst()))
-    let report = try run(configuration)
-    let encoder = JSONEncoder()
-    encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-    let output = try encoder.encode(report)
-    if let path = configuration.outputPath {
-        let url = URL(fileURLWithPath: path)
-        try FileManager.default.createDirectory(
-            at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try output.write(to: url, options: .atomic)
+        do {
+            let configuration = try Configuration(arguments: Array(CommandLine.arguments.dropFirst()))
+            let report = try run(configuration)
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+            let output = try encoder.encode(report)
+            if let path = configuration.outputPath {
+                let url = URL(fileURLWithPath: path)
+                try FileManager.default.createDirectory(
+                    at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try output.write(to: url, options: .atomic)
+            }
+            FileHandle.standardOutput.write(output)
+            FileHandle.standardOutput.write(Data("\n".utf8))
+            for measurement in report.cases where !measurement.withinBudget || !measurement.correctResults {
+                let message = String(
+                    format: "FAIL %d entries, %@: p95 %.3f ms, budget %.3f ms, valid results %@\n",
+                    measurement.catalogEntries, measurement.name, measurement.p95Milliseconds,
+                    measurement.budgetMilliseconds, measurement.correctResults ? "yes" : "no")
+                FileHandle.standardError.write(Data(message.utf8))
+            }
+            exit(report.passed ? 0 : 1)
+        } catch {
+            FileHandle.standardError.write(Data("\(error)\n\(Configuration.usage)\n".utf8))
+            exit(2)
+        }
     }
-    FileHandle.standardOutput.write(output)
-    FileHandle.standardOutput.write(Data("\n".utf8))
-    for measurement in report.cases where !measurement.withinBudget || !measurement.correctResults {
-        let message = String(
-            format: "FAIL %d entries, %@: p95 %.3f ms, budget %.3f ms, valid results %@\n",
-            measurement.catalogEntries, measurement.name, measurement.p95Milliseconds,
-            measurement.budgetMilliseconds, measurement.correctResults ? "yes" : "no")
-        FileHandle.standardError.write(Data(message.utf8))
-    }
-    exit(report.passed ? 0 : 1)
-} catch {
-    FileHandle.standardError.write(Data("\(error)\n\(Configuration.usage)\n".utf8))
-    exit(2)
 }

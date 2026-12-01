@@ -158,6 +158,7 @@ extension NameIndex {
         var top = Top(limit)
         withNames(query) { score in
             for index in 0..<count {
+                if index & 4095 == 0, Task.isCancelled { return }
                 guard let value = score(index), order[index] != Self.excluded else { continue }
                 top.push(value, index, order)
             }

@@ -37,6 +37,7 @@ public struct FileIndex: Sendable {
         let path: String
         let depth: Int
         let mtime: Double?
+        let descend: Bool
     }
 
     static let none = UInt32.max
@@ -99,6 +100,8 @@ extension FileIndex {
     func mtime(_ node: UInt32) -> Double {
         Double(UInt64(UInt32.max) - (order[Int(node)] >> 31 & 0xFFFF_FFFF))
     }
+
+    static func seconds(_ mtime: Double) -> UInt64 { UInt64(min(max(mtime, 0), Double(UInt32.max))) }
 
     func depth(of node: UInt32) -> Int {
         var depth = 0
@@ -217,18 +220,18 @@ extension FileIndex {
     ) -> WalkStats {
         guard let path else {
             self = FileIndex(scope: scope, lastEventID: lastEventID, deviceUUID: deviceUUID)
-            let start = roots.map { Pending(node: $0, path: name($0), depth: 0, mtime: nil) }
-            let stats = run(start, existing: true, lister: lister, workers: workers, onLevel: onLevel)
+            let start = roots.map { Pending(node: $0, path: name($0), depth: 0, mtime: nil, descend: true) }
+            let stats = run(start, lister: lister, workers: workers, onLevel: onLevel)
             self = compacted()
             return stats
         }
-        guard let start = pending(FileScope.trim(path)) else { return WalkStats() }
-        return run([start], existing: true, lister: lister, workers: workers, onLevel: onLevel)
+        guard let start = pending(FileScope.trim(path), descend: true) else { return WalkStats() }
+        return run([start], lister: lister, workers: workers, onLevel: onLevel)
     }
 
     public mutating func reconcile(directory: String, lister: some DirectoryLister) -> WalkStats {
-        guard let start = pending(FileScope.trim(directory)) else { return WalkStats() }
-        return run([start], existing: false, lister: lister, workers: 4, onLevel: { _ in })
+        guard let start = pending(FileScope.trim(directory), descend: false) else { return WalkStats() }
+        return run([start], lister: lister, workers: 4, onLevel: { _ in })
     }
 
     init(scope: FileScope, lastEventID: UInt64, deviceUUID: String?) {
@@ -237,27 +240,25 @@ extension FileIndex {
         self.deviceUUID = deviceUUID
     }
 
-    func pending(_ path: String) -> Pending? {
+    func pending(_ path: String, descend: Bool) -> Pending? {
         guard var node = nearest(path)?.node else { return nil }
         if !flags[Int(node)].contains(.directory) { node = parent[Int(node)] }
-        guard node != Self.none, flags[Int(node)].isDisjoint(with: [.cache, .removed]) else { return nil }
-        return Pending(node: node, path: self.path(of: node), depth: depth(of: node), mtime: nil)
+        guard node != Self.none, !flags[Int(node)].contains(.removed) else { return nil }
+        return Pending(
+            node: node, path: self.path(of: node), depth: depth(of: node), mtime: nil, descend: descend)
     }
 
     mutating func run(
-        _ start: [Pending], existing: Bool, lister: some DirectoryLister, workers: Int,
-        onLevel: (FileIndex) -> Void
+        _ start: [Pending], lister: some DirectoryLister, workers: Int, onLevel: (FileIndex) -> Void
     ) -> WalkStats {
         var stats = WalkStats()
         var level = start
-        var descendExisting = existing
         while !level.isEmpty, !Task.isCancelled {
             let results = Self.list(level.map(\.path), lister: lister, workers: workers)
             var next: [Pending] = []
             for (pending, result) in zip(level, results) {
-                next += merge(pending, result, descendExisting: descendExisting, stats: &stats)
+                next += merge(pending, result, stats: &stats)
             }
-            descendExisting = true
             level = next
             onLevel(self)
         }
@@ -267,8 +268,7 @@ extension FileIndex {
     }
 
     mutating func merge(
-        _ pending: Pending, _ result: Result<[DirectoryItem], ListError>, descendExisting: Bool,
-        stats: inout WalkStats
+        _ pending: Pending, _ result: Result<[DirectoryItem], ListError>, stats: inout WalkStats
     ) -> [Pending] {
         let node = pending.node
         let items: [DirectoryItem]
@@ -310,18 +310,23 @@ extension FileIndex {
             let path = (pending.path == "/" ? "" : pending.path) + "/" + item.name
             if let child = known[item.name], flags[Int(child)].intersection([.directory, .package]) == shape {
                 seen.insert(child)
-                if !flags[Int(child)].contains(.cache) {
+                let cached = flags[Int(child)].contains(.cache)
+                let changed = !cached && Self.seconds(item.mtime) != Self.seconds(mtime(child))
+                if !cached {
                     order[Int(child)] = Self.key(folder: kind == .folder, mtime: item.mtime, depth: depth)
                 }
-                if kind == .folder, descendExisting {
-                    next.append(Pending(node: child, path: path, depth: depth, mtime: item.mtime))
+                if kind == .folder, pending.descend || changed {
+                    next.append(
+                        Pending(
+                            node: child, path: path, depth: depth, mtime: item.mtime, descend: pending.descend
+                        ))
                 }
                 continue
             }
             let child = append(item.name, parent: node, flags: shape, mtime: item.mtime)
             stats.entries += 1
             if kind == .folder {
-                next.append(Pending(node: child, path: path, depth: depth, mtime: item.mtime))
+                next.append(Pending(node: child, path: path, depth: depth, mtime: item.mtime, descend: true))
             }
         }
         for child in known.values where !seen.contains(child) { tombstone(child) }

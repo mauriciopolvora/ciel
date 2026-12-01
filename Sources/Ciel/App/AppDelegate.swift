@@ -43,7 +43,7 @@ import CielCore
     private var observers: [Cleanup] = []
     private var session: WindowTarget?
     private var pendingCheck: (@MainActor (CheckHandles) -> Void)?
-    private var fileAccess = FolderAccess()
+    private var fileStatus = FileIndexStatus()
     private var configuring: Task<Void, Never>?
     private var meaningConfiguring: Task<Void, Never>?
     private var meaningLive = false
@@ -86,18 +86,20 @@ import CielCore
     }
 
     private func fileIndexChanged() {
-        let access = FileIndexStore.shared.status.access
+        let status = FileIndexStore.shared.status
         meaningChanged()
-        guard access != fileAccess else { return }
-        fileAccess = access
+        let previous = fileStatus
+        fileStatus = status
+        guard status.changesResults(since: previous) else { return }
         panel.launcher.searchFilesAgain()
     }
 
     private func fileAccessMayHaveChanged() {
-        guard Preferences().fileSearchEnabled,
-            FullDiskAccess.isAllowed() != FileIndexStore.shared.status.fullDiskAllowed
-        else { return }
-        fileSearchChanged()
+        guard Preferences().fileSearchEnabled else { return }
+        guard FullDiskAccess.isAllowed() == FileIndexStore.shared.status.fullDiskAllowed else {
+            return fileSearchChanged()
+        }
+        Task { await FileIndexStore.shared.recheck() }
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -116,7 +118,10 @@ import CielCore
             NSWorkspace.didMountNotification, NSWorkspace.didUnmountNotification,
             NSWorkspace.didWakeNotification,
         ].map { name in
-            NSWorkspace.shared.notificationCenter.observe(name) { [weak self] in self?.catalog.refresh() }
+            NSWorkspace.shared.notificationCenter.observe(name) { [weak self] in
+                self?.catalog.refresh()
+                self?.fileAccessMayHaveChanged()
+            }
         }
         let activation = [
             NSApplication.didBecomeActiveNotification, NSApplication.didResignActiveNotification,

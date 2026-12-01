@@ -19,18 +19,27 @@ struct FileSettingsTests {
         #expect(settings.allowedProtected(home: home, fullDiskAllowed: true) == [home + "/Documents"])
     }
 
-    @Test func aFolderInsideAnotherIsNoSecondRootUnlessABlockOrAHiddenFolderLiesBetween() {
+    @Test func aFolderInsideAnotherIsNoSecondRootUnlessAHiddenFolderLiesBetween() {
         let nested = FileSettings(folders: [home, home + "/Code"])
         #expect(nested.scope(home: home, fullDiskAllowed: true).roots == [home])
-        let behindBlock = FileSettings(folders: [home, home + "/Desktop/Work"])
-        #expect(
-            behindBlock.scope(home: home, fullDiskAllowed: false).roots == [home, home + "/Desktop/Work"])
-        let excluded = FileSettings(folders: [home, home + "/Code/app"], exclusions: [home + "/Code"])
-        #expect(excluded.scope(home: home, fullDiskAllowed: true).roots == [home, home + "/Code/app"])
         let hidden = FileSettings(folders: [home, home + "/.config", home + "/Library/Notes"])
         #expect(
             hidden.scope(home: home, fullDiskAllowed: true).roots
                 == [home, home + "/.config", home + "/Library/Notes"])
+    }
+
+    @Test func aFolderInsideAnExclusionOrABlockedProtectedFolderIsNotWalked() {
+        let behindBlock = FileSettings(folders: [home, home + "/Desktop/Work"])
+        #expect(behindBlock.scope(home: home, fullDiskAllowed: false).roots == [home])
+        #expect(
+            behindBlock.scope(home: home, fullDiskAllowed: true).roots == [home])
+        let inside = FileSettings(folders: [home + "/Desktop/Work"])
+        #expect(inside.scope(home: home, fullDiskAllowed: false).roots.isEmpty)
+        #expect(inside.blockedNames(home: home, fullDiskAllowed: false, exists: { _ in true }) == ["Desktop"])
+        let excluded = FileSettings(folders: [home, home + "/Code/app"], exclusions: [home + "/Code"])
+        #expect(excluded.scope(home: home, fullDiskAllowed: true).roots == [home])
+        let chosen = FileSettings(folders: [home + "/Desktop/Work"], access: .folders)
+        #expect(chosen.scope(home: home, fullDiskAllowed: false).roots == [home + "/Desktop/Work"])
     }
 
     @Test func blockedNamesAreTheExistingProtectedFoldersWithoutFullDiskAccess() {

@@ -118,4 +118,10 @@ struct FileIndexCodingTests {
         ]
         #expect(Set(changed.map(\.hash) + [base.hash]).count == 5)
     }
+
+    @Test func reorderedRootsGetANewHashBecauseTheIndexNumbersRootsInOrder() {
+        let first = FileScope(home: "/Users/ana", roots: ["/Users/ana/a", "/Users/ana/b"])
+        let second = FileScope(home: "/Users/ana", roots: ["/Users/ana/b", "/Users/ana/a"])
+        #expect(first.hash != second.hash)
+    }
 }

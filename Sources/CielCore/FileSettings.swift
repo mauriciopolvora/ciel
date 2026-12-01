@@ -34,14 +34,11 @@ public struct FileSettings: Equatable, Sendable {
         let allowed = allowedProtected(home: home, fullDiskAllowed: fullDiskAllowed)
         let blocked = FileScope.protectedFolders(home: home).filter { !allowed.contains($0) } + exclusions
         let roots = folders.filter { folder in
-            !folders.contains { other in
-                other != folder && FileSettings.isWithin(folder, other)
-                    && !blocked.contains {
-                        FileSettings.isWithin($0, other) && $0 != other
-                            && FileSettings.isWithin(folder, $0)
-                    }
-                    && !FileSettings.hidden(between: other, and: folder, home: home)
-            }
+            !blocked.contains { FileSettings.isWithin(folder, $0) }
+                && !folders.contains { other in
+                    other != folder && FileSettings.isWithin(folder, other)
+                        && !FileSettings.hidden(between: other, and: folder, home: home)
+                }
         }
         return FileScope(home: home, roots: roots, exclusions: exclusions, protected: allowed)
     }
@@ -50,7 +47,8 @@ public struct FileSettings: Equatable, Sendable {
         guard access == .fullDisk, !fullDiskAllowed else { return [] }
         return FileMatch.protectedFolders.filter { name in
             let path = FileMatch.path(of: name, home: home)
-            return folders.contains { FileSettings.isWithin(path, $0) } && exists(path)
+            return folders.contains { FileSettings.isWithin(path, $0) || FileSettings.isWithin($0, path) }
+                && exists(path)
         }
     }
 

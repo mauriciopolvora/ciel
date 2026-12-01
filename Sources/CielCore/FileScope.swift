@@ -18,7 +18,7 @@ public struct FileScope: Codable, Equatable, Sendable {
     public var hash: UInt64 {
         var value: UInt64 = 0xcbf2_9ce4_8422_2325
         var parts: [String] = ["\(FileRules.version)", home]
-        parts += roots.sorted()
+        parts += roots
         parts.append("")
         parts += exclusions.sorted()
         parts.append("")

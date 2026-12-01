@@ -156,6 +156,22 @@ struct FileIndexTests {
         #expect(!Self.has(index, "a/old.txt"))
     }
 
+    @Test func reconcileListsAKnownFolderAgainWhenItsTimeChanged() {
+        var index = Self.indexed(Self.start, mtimes: ["a/b": 10])
+        let swapped = MemoryLister(
+            home: Self.home, ["a/b/new.txt", "a/old.txt", "z.txt"], mtimes: ["a/b": 20])
+        _ = index.reconcile(directory: Self.home + "/a", lister: swapped)
+        #expect(Self.has(index, "a/b/new.txt") && !Self.has(index, "a/b/c.txt"))
+    }
+
+    @Test func removingTheCacheTagBringsTheFolderBack() {
+        var index = Self.indexed(["a/x/CACHEDIR.TAG", "a/x/y.txt"])
+        #expect(!Self.has(index, "a/x/y.txt"))
+        _ = index.reconcile(
+            directory: Self.home + "/a/x", lister: MemoryLister(home: Self.home, ["a/x/y.txt"]))
+        #expect(Self.has(index, "a/x/y.txt"))
+    }
+
     static func applied(_ events: [FileEvent], after: [String]) -> (FileIndex, FileRepair) {
         var index = indexed(start)
         index.lastEventID = 7
