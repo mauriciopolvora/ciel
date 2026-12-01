@@ -419,10 +419,10 @@ readme_fixture() {
     local id="$1" start=$SECONDS count=0 package
     readme_root="$HOME/Developer/ciel-verify-$id"
     readme_dir="$readme_root/app"
-    readme_file="$readme_dir/README.md"
+    readme_file="$readme_dir/README"
     for package in $(seq 1 "$readme_decoys"); do
         mkdir -p "$readme_dir/node_modules/pkg$package"
-        printf 'pkg%s\n' "$package" >"$readme_dir/node_modules/pkg$package/README.md"
+        printf 'pkg%s\n' "$package" >"$readme_dir/node_modules/pkg$package/README"
     done
     sleep 1
     printf '# Ciel verify %s\n' "$id" >"$readme_file"
@@ -452,9 +452,9 @@ journey_file_search_readme() {
     reopen_launcher file-search
     begin="$(now_ms)"
     type_text readme
-    wait_for "AXCell description=\"README\\.md, ~/Developer/ciel-verify-$id/app\"" 15 ||
+    wait_for "AXCell description=\"README, ~/Developer/ciel-verify-$id/app\"" 15 ||
         fail_with_evidence file-search-readme-missing \
-            "file-search: typing \"readme\" showed no README.md row for ~/Developer/ciel-verify-$id/app."
+            "file-search: typing \"readme\" showed no README row for ~/Developer/ciel-verify-$id/app."
     found="$(now_ms)"
     tree="$(evidence_dir)/file-search-readme.ax.txt"
     for _ in {1..10}; do
@@ -470,7 +470,7 @@ journey_file_search_readme() {
         fail "file-search: no complete snapshot after typing \"readme\" lists the README, so it cannot prove that no node_modules README shows."
     ! grep -qF node_modules "$tree" || fail "file-search: typing \"readme\" listed a README under node_modules."
     shot_window file-search-readme Ciel >/dev/null
-    step "file-search: typing \"readme\" lists README.md in ~/Developer/ciel-verify-$id/app $((found - begin)) ms after the last key, and no node_modules README"
+    step "file-search: typing \"readme\" lists README in ~/Developer/ciel-verify-$id/app $((found - begin)) ms after the last key, and no node_modules README"
     rm -rf "$readme_root"
     step "file-search: removed $readme_root"
     readme_root=""
