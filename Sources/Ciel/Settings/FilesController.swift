@@ -62,6 +62,7 @@ final class FilesController: PreferencesController {
         scroll.scrollerStyle = .overlay
         scroll.documentView = form
         content.addSubview(scroll)
+        (window as? PreferencesWindow)?.onCancel = { [weak self] in self?.close() }
         build()
     }
     required init?(coder: NSCoder) { fatalError() }
@@ -127,8 +128,6 @@ final class FilesController: PreferencesController {
         fit(on: screen)
         super.present(on: screen)
     }
-
-    override func cancelOperation(_ sender: Any?) { close() }
 
     override func windowWillClose(_ notification: Notification) {
         super.windowWillClose(notification)

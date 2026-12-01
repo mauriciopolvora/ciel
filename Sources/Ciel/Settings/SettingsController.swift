@@ -2,6 +2,18 @@ import AppKit
 import CielCore
 import ServiceManagement
 
+final class PreferencesWindow: NSWindow {
+    var onCancel: (() -> Void)?
+
+    override func cancelOperation(_ sender: Any?) {
+        guard let onCancel else {
+            _ = nextResponder?.tryToPerform(#selector(NSResponder.cancelOperation(_:)), with: sender)
+            return
+        }
+        onCancel()
+    }
+}
+
 class PreferencesController: NSWindowController, NSWindowDelegate {
     let hotKeys: HotKeys
     let content: SurfaceView
@@ -13,7 +25,7 @@ class PreferencesController: NSWindowController, NSWindowDelegate {
         self.hotKeys = hotKeys
         baseSize = size
         content = SurfaceView(frame: NSRect(origin: .zero, size: size))
-        let window = NSWindow(
+        let window = PreferencesWindow(
             contentRect: content.frame, styleMask: [.titled, .closable],
             backing: .buffered, defer: false)
         window.title = title

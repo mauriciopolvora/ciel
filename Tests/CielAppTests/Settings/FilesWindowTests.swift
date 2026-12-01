@@ -66,7 +66,7 @@ struct FilesWindowTests {
         withFiles(FileSettings(folders: [Self.home])) { files, _ in
             var closed = false
             files.onClose = { closed = true }
-            files.cancelOperation(nil)
+            files.window?.cancelOperation(nil)
             #expect(closed)
             #expect(files.window?.isVisible == false)
         }
