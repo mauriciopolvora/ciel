@@ -122,14 +122,18 @@ import UniformTypeIdentifiers
                 "31,002 files"
             ),
         ]
+        var buttonEdge: CGFloat?
         for (name, enabled, status, text) in states {
             preferences.fileSearchEnabled = enabled
             store.showForCheck(status)
             settings.refresh()
             settings.content.layoutSubtreeIfNeeded()
             let status = settings.fileStatus
+            let button = settings.filesButton
+            let edge = button.convert(button.bounds, to: settings.content).minX
+            buttonEdge = buttonEdge ?? edge
             guard status.stringValue == text, (settings.fileSwitch.state == .on) == enabled,
-                status.intrinsicContentSize.width <= status.frame.width + 0.5
+                status.intrinsicContentSize.width <= status.frame.width + 0.5, edge == buttonEdge
             else {
                 print("FAIL file search settings: \(name) shows \(settings.fileStatus.stringValue)")
                 exit(1)
@@ -141,25 +145,61 @@ import UniformTypeIdentifiers
             print("FAIL file search settings: the Files button opens no window")
             exit(1)
         }
-        for (name, status, access) in [
-            ("allowed", states[2].2, "Allowed"), ("not-allowed", states[3].2, "Not allowed"),
-        ] {
+        let saved = preferences.fileSettings
+        let chosen = { (access: FolderAccess) in
+            FileIndexStatus(phase: .ready, count: 31_002, updated: updated, access: access)
+        }
+        let windowStates: [(String, FileAccessMode, FileIndexStatus, String)] = [
+            ("allowed", .fullDisk, states[2].2, "Allowed"),
+            ("not-allowed", .fullDisk, states[3].2, "Not allowed"),
+            ("folders-allowed", .folders, chosen(FolderAccess(state: .allowed)), "Allowed"),
+            ("folders-partly", .folders, chosen(FolderAccess(denied: ["Downloads"])), "Partly allowed"),
+            (
+                "folders-not-allowed", .folders, chosen(FolderAccess(denied: blocked.denied, state: .denied)),
+                "Not allowed"
+            ),
+        ]
+        for (name, mode, status, access) in windowStates {
+            preferences.fileSettings = FileSettings(
+                folders: saved.folders, exclusions: saved.exclusions, access: mode)
             store.showForCheck(status)
             files.refresh()
-            guard files.accessStatus.stringValue == access,
+            let note = access == "Allowed" ? nil : status.access.note
+            let label = [access, note].compactMap { $0 }.joined(separator: ". ")
+            guard files.accessStatus.stringValue == access, files.accessStatus.toolTip == note,
+                files.accessStatus.accessibilityLabel() == label,
                 files.accessButton.isHidden == (access == "Allowed"),
-                files.indexStatus.stringValue == states[name == "allowed" ? 2 : 3].3
+                files.indexStatus.stringValue == status.summary
             else {
                 print("FAIL Files window: \(name) shows \(files.accessStatus.stringValue)")
                 exit(1)
             }
             capture(files.content, "files-window-" + name, output: output)
         }
-        files.close()
+        preferences.fileSettings = saved
+        pressEscape(in: files.window)
+        let focused =
+            !settings.filesButton.acceptsFirstResponder || settings.window?.isVisible != true
+            || settings.window?.firstResponder === settings.filesButton
+        guard files.window?.isVisible == false, focused else {
+            print("FAIL Files window: Escape leaves it open or does not focus the Files button")
+            exit(1)
+        }
         preferences.fileSearchEnabled = wasEnabled
         store.showForCheck(original)
         settings.refresh()
-        print("PASS file search settings: off, indexing, ready, blocked, and the Files window with access")
+        print("PASS file search settings: every index state, every Files window access state and Escape")
+    }
+
+    private static func pressEscape(in window: NSWindow?) {
+        guard let window,
+            let event = NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+                windowNumber: window.windowNumber, context: nil, characters: "\u{1B}",
+                charactersIgnoringModifiers: "\u{1B}", isARepeat: false, keyCode: 53)
+        else { return }
+        window.makeKeyAndOrderFront(nil)
+        window.sendEvent(event)
     }
 
     private static func captureSpeechStates(

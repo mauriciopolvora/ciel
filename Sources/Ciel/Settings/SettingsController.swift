@@ -241,6 +241,11 @@ final class SettingsController: PreferencesController {
         for control in [launcher, dictationRecorder, permissionButton, modelButton, filesButton] {
             control.widthAnchor.constraint(equalToConstant: Self.controlWidth).isActive = true
         }
+        let widest = Self.status()
+        widest.stringValue = FileIndexStatus(phase: .indexing, count: 9_999_999).summary
+        let slot = fileStatus.widthAnchor.constraint(equalToConstant: ceil(widest.intrinsicContentSize.width))
+        slot.priority = .init(999)
+        slot.isActive = true
         canCheckObservation = updater.observeCanCheck { [weak self] can in
             self?.updateButton.isEnabled = can
         }
@@ -383,6 +388,11 @@ final class SettingsController: PreferencesController {
         if files == nil {
             files = FilesController(hotKeys: hotKeys, store: fileStore, open: open)
             files?.onChange = { [weak self] in self?.onFileSearchChange?() }
+            files?.onClose = { [weak self] in
+                guard let self, let window, window.isVisible else { return }
+                window.makeKeyAndOrderFront(nil)
+                window.makeFirstResponder(filesButton)
+            }
         }
         if let screen = window?.screen { files?.present(on: screen) } else { files?.present() }
     }

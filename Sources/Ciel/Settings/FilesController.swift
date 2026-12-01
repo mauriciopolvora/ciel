@@ -2,13 +2,25 @@ import AppKit
 import CielCore
 
 final class FilesController: PreferencesController {
+    enum Focus: Equatable {
+        case access, addFolder, addExclusion
+        case folder(Int)
+        case exclusion(Int)
+    }
     let accessPopup = NSPopUpButton(frame: .zero, pullsDown: false)
     let accessStatus = SettingsController.status()
     let accessButton = NSButton(title: "Open Settings…", target: nil, action: nil)
+    let addFolderButton = NSButton(title: "Add Folder…", target: nil, action: nil)
+    let addExclusionButton = NSButton(title: "Add Exclusion…", target: nil, action: nil)
     let indexStatus = SettingsController.status()
     let updatedStatus = SettingsController.status()
     let rebuildButton = NSButton(title: "Rebuild", target: nil, action: nil)
+    let scroll = NSScrollView()
+    let document = FlippedView()
+    private(set) var folderRemoves: [NSButton] = []
+    private(set) var exclusionRemoves: [NSButton] = []
     var onChange: (() -> Void)?
+    var onClose: (() -> Void)?
     var choose: @MainActor (_ title: String) -> String? = FilesController.chooseFolder
     private let store: FileIndexStore
     private let preferences: Preferences
@@ -30,7 +42,10 @@ final class FilesController: PreferencesController {
         accessPopup.action = #selector(chooseAccess)
         accessPopup.font = .systemFont(ofSize: 12)
         accessPopup.setAccessibilityLabel("Access")
-        let actions = [(accessButton, #selector(openAccessSettings)), (rebuildButton, #selector(rebuild))]
+        let actions = [
+            (accessButton, #selector(openAccessSettings)), (rebuildButton, #selector(rebuild)),
+            (addFolderButton, #selector(addFolder)), (addExclusionButton, #selector(addExclusion)),
+        ]
         for (button, action) in actions {
             button.bezelStyle = .rounded
             button.font = .systemFont(ofSize: 12)
@@ -41,55 +56,97 @@ final class FilesController: PreferencesController {
             control.widthAnchor.constraint(equalToConstant: SettingsController.controlWidth).isActive = true
         }
         rebuildButton.setAccessibilityLabel("Rebuild index")
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        scroll.drawsBackground = false
+        scroll.scrollerStyle = .overlay
+        scroll.documentView = document
+        content.addSubview(scroll)
         build()
     }
     required init?(coder: NSCoder) { fatalError() }
 
     private func build() {
-        for view in content.subviews where view !== errorLabel { view.removeFromSuperview() }
+        for view in document.subviews { view.removeFromSuperview() }
         let settings = preferences.fileSettings
         var y: CGFloat = 20
-        column("Access", [accessPopup], at: &y)
-        column("", [accessStatus, accessButton], at: &y)
-        rule(at: &y)
-        list("Folders", settings.folders, removable: settings.folders.count > 1, at: &y)
-        column("", [button("Add Folder…", #selector(addFolder))], at: &y)
-        rule(at: &y)
-        list("Excluded", settings.exclusions, removable: true, at: &y)
-        let exclude = button("Add Exclusion…", #selector(addExclusion))
-        column(settings.exclusions.isEmpty ? "Excluded" : "", [exclude], at: &y)
-        rule(at: &y)
-        column("Index", [indexStatus], at: &y)
-        column("Updated", [updatedStatus], at: &y)
-        column("", [rebuildButton], at: &y)
-        resize(toHeight: y + 20)
+        column("Access", [accessPopup], at: &y, in: document)
+        column("", [accessStatus, accessButton], at: &y, in: document)
+        rule(at: &y, in: document)
+        let several = settings.folders.count > 1
+        folderRemoves = paths(
+            "Folders", settings.folders, removable: several, #selector(removeFolder), at: &y)
+        column("", [addFolderButton], at: &y, in: document)
+        rule(at: &y, in: document)
+        exclusionRemoves = paths(
+            "Excluded", settings.exclusions, removable: true, #selector(removeExclusion), at: &y)
+        column(settings.exclusions.isEmpty ? "Excluded" : "", [addExclusionButton], at: &y, in: document)
+        rule(at: &y, in: document)
+        column("Index", [indexStatus], at: &y, in: document)
+        column("Updated", [updatedStatus], at: &y, in: document)
+        column("", [rebuildButton], at: &y, in: document)
+        document.frame = NSRect(x: 0, y: 0, width: content.bounds.width, height: y + 20)
+        fit(on: window?.screen ?? NSScreen.main)
         refresh()
     }
 
-    private func list(
-        _ name: String, _ paths: [String], removable: Bool, at y: inout CGFloat
-    ) {
+    private func paths(
+        _ name: String, _ paths: [String], removable: Bool, _ action: Selector, at y: inout CGFloat
+    ) -> [NSButton] {
+        var removes: [NSButton] = []
         for (index, path) in paths.enumerated() {
             let shown = FilesController.display(path, home: home)
             let label = Theme.label(shown, size: 13)
             label.lineBreakMode = .byTruncatingMiddle
             label.toolTip = path
             label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-            let remove = TextButton(
-                size: 12, color: Theme.secondary, target: self, action: #selector(removePath))
+            let remove = TextButton(size: 12, color: Theme.secondary, target: self, action: action)
             remove.text = "Remove"
+            remove.tag = index
             remove.identifier = NSUserInterfaceItemIdentifier(path)
             remove.setAccessibilityLabel("Remove \(shown)")
             remove.isHidden = !removable
-            column(index == 0 ? name : "", [label, remove], at: &y, height: 28)
+            if removable { removes.append(remove) }
+            column(index == 0 ? name : "", [label, remove], at: &y, height: 28, in: document)
+        }
+        return removes
+    }
+
+    private func fit(on screen: NSScreen?) {
+        guard let window else { return }
+        let most = screen.map { window.contentRect(forFrameRect: $0.visibleFrame).height }
+        let height = min(document.frame.height, most ?? .greatestFiniteMagnitude)
+        resize(toHeight: height)
+        scroll.frame = NSRect(x: 0, y: 0, width: content.bounds.width, height: height)
+        guard let area = screen?.visibleFrame else { return }
+        let top = area.maxY - window.frame.height
+        window.setFrameOrigin(NSPoint(x: window.frame.minX, y: min(max(window.frame.minY, area.minY), top)))
+    }
+
+    override func present(on screen: NSScreen) {
+        fit(on: screen)
+        super.present(on: screen)
+    }
+
+    override func cancelOperation(_ sender: Any?) { close() }
+
+    override func windowWillClose(_ notification: Notification) {
+        super.windowWillClose(notification)
+        onClose?()
+    }
+
+    func focusTarget(_ focus: Focus) -> NSView {
+        switch focus {
+        case .access: accessPopup
+        case .addFolder: addFolderButton
+        case .addExclusion: addExclusionButton
+        case .folder(let index): Self.nearest(index, in: folderRemoves) ?? addFolderButton
+        case .exclusion(let index): Self.nearest(index, in: exclusionRemoves) ?? addExclusionButton
         }
     }
 
-    private func button(_ title: String, _ action: Selector) -> NSButton {
-        let button = NSButton(title: title, target: self, action: action)
-        button.bezelStyle = .rounded
-        button.font = .systemFont(ofSize: 12)
-        return button
+    private static func nearest(_ index: Int, in buttons: [NSButton]) -> NSButton? {
+        buttons.isEmpty ? nil : buttons[min(index, buttons.count - 1)]
     }
 
     override func refresh() {
@@ -98,19 +155,31 @@ final class FilesController: PreferencesController {
         let status = store.status
         accessPopup.selectItem(at: FileAccessMode.allCases.firstIndex(of: settings.access) ?? 0)
         let line = FilesController.accessLine(settings.access, status: status)
+        let blocked = line.state == .partly || line.state == .denied
+        let note = blocked ? status.access.note : nil
         accessStatus.stringValue = line.text
-        accessStatus.textColor = line.allowed ? Theme.success : Theme.secondary
-        accessStatus.toolTip = line.allowed ? nil : status.access.note
-        accessButton.isHidden = line.allowed
+        accessStatus.textColor = line.state == .allowed ? Theme.success : Theme.secondary
+        accessStatus.toolTip = note
+        accessStatus.setAccessibilityLabel([line.text, note].compactMap { $0 }.joined(separator: ". "))
+        accessButton.isHidden = !blocked
         indexStatus.stringValue = status.summary
         updatedStatus.stringValue = status.updated.map(FilesController.updatedText) ?? "Never"
         rebuildButton.isEnabled = status.phase == .ready
     }
 
-    static func accessLine(_ mode: FileAccessMode, status: FileIndexStatus) -> (text: String, allowed: Bool) {
-        switch mode {
-        case .fullDisk: status.fullDiskAllowed ? ("Allowed", true) : ("Not allowed", false)
-        case .folders: status.access.denied.isEmpty ? ("Allowed", true) : ("Partly allowed", false)
+    static func accessLine(
+        _ mode: FileAccessMode, status: FileIndexStatus
+    ) -> (text: String, state: FolderAccess.State) {
+        let state: FolderAccess.State =
+            switch mode {
+            case .fullDisk: status.fullDiskAllowed ? .allowed : .denied
+            case .folders: status.access.state
+            }
+        switch state {
+        case .unchecked: return ("Not checked", state)
+        case .allowed: return ("Allowed", state)
+        case .partly: return ("Partly allowed", state)
+        case .denied: return ("Not allowed", state)
         }
     }
 
@@ -122,16 +191,19 @@ final class FilesController: PreferencesController {
         date.formatted(date: Calendar.current.isDateInToday(date) ? .omitted : .abbreviated, time: .shortened)
     }
 
-    private func save(_ settings: FileSettings) {
+    private func save(_ settings: FileSettings, focus: Focus) {
         preferences.fileSettings = settings
         onChange?()
         build()
+        let target = focusTarget(focus)
+        window?.makeFirstResponder(target)
+        target.scrollToVisible(target.bounds)
     }
 
     @objc private func chooseAccess() {
         var settings = preferences.fileSettings
         settings.access = FileAccessMode.allCases[max(accessPopup.indexOfSelectedItem, 0)]
-        save(settings)
+        save(settings, focus: .access)
     }
 
     @objc private func openAccessSettings() {
@@ -141,21 +213,26 @@ final class FilesController: PreferencesController {
 
     @objc private func addFolder() {
         guard let path = choose("Add") else { return }
-        save(preferences.fileSettings.adding(folder: path))
+        save(preferences.fileSettings.adding(folder: path), focus: .addFolder)
     }
 
     @objc private func addExclusion() {
         guard let path = choose("Exclude") else { return }
-        save(preferences.fileSettings.adding(exclusion: path))
+        save(preferences.fileSettings.adding(exclusion: path), focus: .addExclusion)
     }
 
-    @objc private func removePath(_ sender: NSButton) {
+    @objc private func removeFolder(_ sender: NSButton) {
+        var settings = preferences.fileSettings
+        guard let path = sender.identifier?.rawValue, settings.folders.count > 1 else { return }
+        settings.folders.removeAll { $0 == path }
+        save(settings, focus: .folder(sender.tag))
+    }
+
+    @objc private func removeExclusion(_ sender: NSButton) {
+        var settings = preferences.fileSettings
         guard let path = sender.identifier?.rawValue else { return }
-        let settings = preferences.fileSettings
-        save(
-            FileSettings(
-                folders: settings.folders.filter { $0 != path || settings.folders.count == 1 },
-                exclusions: settings.exclusions.filter { $0 != path }, access: settings.access))
+        settings.exclusions.removeAll { $0 == path }
+        save(settings, focus: .exclusion(sender.tag))
     }
 
     @objc private func rebuild() {
