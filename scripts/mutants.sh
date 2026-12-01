@@ -81,6 +81,8 @@ mutants=(
     "M66|Give a folder named like the query the exact-name bonus of a file"
     "M67|Score a typo at the first letter like a scattered subsequence"
     "M68|Show No matches while the meaning search is still running"
+    "M69|Hide Searching files when the name pass ends while the meaning search still runs"
+    "M70|Select the first row of a meaning answer after a dropped pick emptied the list"
 )
 
 mutate() {
@@ -216,6 +218,8 @@ mutate() {
         M66) swap Sources/CielCore/NameMatch.swift 's/Tier\.exact \+ \(file \? Tier\.fileName : 0\)/Tier.exact + Tier.fileName/' ;;
         M67) swap Sources/CielCore/NameMatch.swift 's/return Tier\.anchoredTypo \+/return Tier.subsequence +/' ;;
         M68) swap Sources/Ciel/Launcher/LauncherView.swift 's/ \|\| state\.meaningPending\n/\n/' ;;
+        M69) swap Sources/Ciel/Launcher/LauncherView.swift 's/if !state\.meaningPending \{ stopIndicator\(\) \}/stopIndicator()/' ;;
+        M70) swap Sources/Ciel/Launcher/LauncherState.swift 's/ \|\| keepsNoSelection\)/)/' ;;
     esac
 }
 

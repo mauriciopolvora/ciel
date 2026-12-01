@@ -215,6 +215,25 @@ struct LauncherFileStateTests {
         #expect(state.selectedIndex == nil)
     }
 
+    @Test func aDroppedPickStaysUnselectedWhenTheMeaningAnswerFillsAnEmptyList() {
+        let state = LauncherState()
+        state.setFilesEnabled(true)
+        state.updateEntries(applications)
+        state.setQuery("plan")
+        state.receiveFiles([file("plan.md")], for: "plan", meaningFollows: true)
+        state.receiveMeaning([file("plan.md")], for: "plan")
+        #expect(state.selectedEntry == file("plan.md"))
+        state.searchFilesAgain()
+        state.receiveFiles([], for: "plan", meaningFollows: true)
+        #expect(state.results.isEmpty && state.selectedIndex == nil)
+        state.receiveMeaning([file("roadmap.md")], for: "plan")
+        #expect(state.results == [file("roadmap.md")])
+        #expect(state.selectedIndex == nil)
+        state.setQuery("plans")
+        state.receiveFiles([file("plans.md")], for: "plans")
+        #expect(state.selectedIndex == 0)
+    }
+
     @Test func aRefreshWithMeaningOffDropsItsRows() {
         let state = meaningOnly()
         state.receiveFiles([], for: "plan")
@@ -323,9 +342,12 @@ struct LauncherFileSearchTests {
         try await waitUntil { source.asked.withLock { $0 } }
         #expect(view.results.isEmpty)
         #expect(view.emptyTitle.isHidden)
+        try await waitUntil { !view.fileLine.isHidden }
+        #expect(view.fileLine.stringValue == "Searching files…")
         await source.release()
         try await waitUntil { !view.emptyTitle.isHidden }
         #expect(view.results.isEmpty)
+        #expect(view.fileLine.isHidden)
     }
 
     @Test func aQueryWithMeaningOffNeverAsksForIt() async throws {

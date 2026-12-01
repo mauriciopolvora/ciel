@@ -154,6 +154,7 @@ struct DictationTests {
         (true, .failed("Download corrupted"), "Download the speech model in Settings."),
         (true, .downloading(fraction: 0.37), "The speech model is still downloading (37%)."),
         (true, .verifying, "The speech model is still being checked."),
+        (true, .downloading(fraction: 1), "The speech model is still being checked."),
     ])
     func aPressBeforeTheModelIsReadySaysWhy(speechEnabled: Bool, model: ModelState, message: String) {
         let blocked = DictationError.blocking(speechEnabled: speechEnabled, model: model)

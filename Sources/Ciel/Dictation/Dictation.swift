@@ -174,6 +174,7 @@ enum DictationError: LocalizedError, Equatable {
         guard speechEnabled else { return .off }
         switch model {
         case .ready: return nil
+        case .downloading(let fraction) where fraction >= 1: return .checking
         case .downloading(let fraction): return .downloading(percent: Int(fraction * 100))
         case .verifying: return .checking
         case .notDownloaded, .failed: return .notReady

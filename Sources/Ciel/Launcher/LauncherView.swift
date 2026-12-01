@@ -300,7 +300,7 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
     private func followFileSearch() {
         guard case .searching(let key, _) = state.fileSearch else {
             if fileTaskKey != nil, state.fileSearch.key == fileTaskKey {
-                stopIndicator()
+                if !state.meaningPending { stopIndicator() }
             } else {
                 cancelFileSearch()
             }

@@ -53,6 +53,7 @@ import Foundation
     private(set) var filesEnabled = false
     private var apps: [SearchEntry] = []
     private var entries: [SearchEntry] = []
+    private var keepsNoSelection = false
 
     var hasQuery: Bool { !SearchEngine.tokens(in: query).isEmpty }
     var selectedEntry: SearchEntry? { selectedIndex.map { results[$0] } }
@@ -119,6 +120,7 @@ import Foundation
         let nextIndex = index.flatMap { results.indices.contains($0) ? $0 : nil }
         guard selectedIndex != nextIndex else { return Change() }
         selectedIndex = nextIndex
+        keepsNoSelection = false
         return Change(selectionChanged: true)
     }
 
@@ -169,6 +171,7 @@ import Foundation
         var change = commit(preserveSelection: true, update: update)
         if lost == true {
             selectedIndex = nil
+            keepsNoSelection = true
             change.selectionChanged = true
         }
         return change
@@ -194,6 +197,7 @@ import Foundation
             if fileSearch.key != previous.key {
                 meaning = []
                 meaningPending = false
+                keepsNoSelection = false
             }
         }
     }
@@ -209,10 +213,12 @@ import Foundation
         let selectedID = preserveSelection ? selectedEntry?.id : nil
         update()
         results = apps + fileSearch.rows + meaning
-        let keepsNone = preserveSelection && previousIndex == nil && !previousResults.isEmpty
+        let keepsNone =
+            preserveSelection && previousIndex == nil && (!previousResults.isEmpty || keepsNoSelection)
         selectedIndex =
             results.isEmpty
             ? nil : selectedID.flatMap { id in results.firstIndex { $0.id == id } } ?? (keepsNone ? nil : 0)
+        if selectedIndex != nil { keepsNoSelection = false }
         return Change(
             queryChanged: previousQuery != query,
             hasQueryChanged: previousHasQuery != hasQuery,
