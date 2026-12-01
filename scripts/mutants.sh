@@ -136,7 +136,7 @@ mutate() {
             swap Sources/Ciel/Launcher/IconCache.swift \
                 's/\n(\s+)loadsInFlight -= 1\n(\s+defer \{ startQueuedLoads\(\) \}\n\s+guard loads\[path\] === load else \{ return \}\n)/\n$2$1loadsInFlight -= 1\n/'
             ;;
-        M23) swap Sources/Ciel/App/ModelStore.swift 's/guard digest == model\.sha256 else/guard !digest.isEmpty else/' ;;
+        M23) swap Sources/Ciel/App/ModelStore.swift 's/return digest == model\.sha256/return !digest.isEmpty/' ;;
         M24) swap Sources/Ciel/Onboarding/SpotlightGuide.swift 's/if spotlight\.owns\(shortcut\) \{/if false {/' ;;
         M25)
             swap Sources/Ciel/Shortcuts/SpotlightShortcuts.swift \

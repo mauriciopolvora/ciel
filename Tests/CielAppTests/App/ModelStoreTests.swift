@@ -24,7 +24,41 @@ struct ModelStoreTests {
             #expect(!FileManager.default.fileExists(atPath: store.partialURL.path))
             let reopened = ModelStore(
                 model: store.model, folder: store.fileURL.deletingLastPathComponent())
+            #expect(reopened.state != .ready)
+            await reopened.idle()
             #expect(reopened.state == .ready)
+        }
+    }
+
+    @Test func aFileOfTheRightSizeWithTheWrongDigestFailsOnLaunch() async throws {
+        try await withStore(replies: []) { store in
+            let folder = store.fileURL.deletingLastPathComponent()
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try Data(repeating: 0, count: body.count).write(to: store.fileURL)
+            let reopened = ModelStore(model: store.model, folder: folder)
+            #expect(reopened.state != .ready)
+            await reopened.idle()
+            #expect(reopened.state == .failed(ModelDownloadError.mismatch.localizedDescription))
+            #expect(reopened.state.status(for: reopened.model).action == .download)
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func cancelWhileTheDownloadIsVerifiedKeepsItOut(downloadAgain: Bool) async throws {
+        let gate = VerifyGate()
+        let replies = [StubURLProtocol.Reply](repeating: .init(status: 200, body: body), count: 2)
+        let verify: @Sendable (URL, ModelFile) async -> Bool = { await gate.verify($0, $1) }
+        try await withStore(replies: replies, verify: verify) { store in
+            store.download()
+            try await waitFor { await gate.entered == 1 }
+            store.cancel()
+            #expect(store.state == .notDownloaded)
+            if downloadAgain { store.download() }
+            await gate.open()
+            await store.idle()
+            #expect(store.state == (downloadAgain ? .ready : .notDownloaded))
+            #expect(FileManager.default.fileExists(atPath: store.fileURL.path) == downloadAgain)
+            #expect(!FileManager.default.fileExists(atPath: store.partialURL.path))
         }
     }
 
@@ -133,8 +167,17 @@ struct ModelStoreTests {
         #expect(ModelStore(model: model, folder: folder).state == .notDownloaded)
     }
 
+    private func waitFor(_ condition: () async -> Bool) async throws {
+        for _ in 0..<3000 {
+            if await condition() { return }
+            try await Task.sleep(for: .milliseconds(1))
+        }
+        throw WaitTimedOut()
+    }
+
     private func withStore(
         replies: [StubURLProtocol.Reply], sha256: String? = nil,
+        verify: @escaping @Sendable (URL, ModelFile) async -> Bool = ModelDownload.matches,
         _ run: (ModelStore) async throws -> Void
     ) async throws {
         let folder = FileManager.default.temporaryDirectory.appending(
@@ -146,11 +189,34 @@ struct ModelStoreTests {
             fileName: "model.gguf", url: url, byteCount: Int64(body.count), sha256: sha256 ?? hex(body))
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [StubURLProtocol.self]
-        try await run(ModelStore(model: model, folder: folder, configuration: configuration))
+        try await run(ModelStore(model: model, folder: folder, configuration: configuration, verify: verify))
     }
 
     private func hex(_ data: Data) -> String {
         SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+}
+
+private actor VerifyGate {
+    private(set) var entered = 0
+    private var opened = false
+    private var waiting: [CheckedContinuation<Void, Never>] = []
+
+    nonisolated func verify(_ file: URL, _ model: ModelFile) async -> Bool {
+        await pass()
+        return await ModelDownload.matches(file, model)
+    }
+
+    func open() {
+        opened = true
+        for continuation in waiting { continuation.resume() }
+        waiting = []
+    }
+
+    private func pass() async {
+        entered += 1
+        guard !opened else { return }
+        await withCheckedContinuation { waiting.append($0) }
     }
 }
 

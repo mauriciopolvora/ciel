@@ -13,7 +13,9 @@ private let logger = Logger(subsystem: AppIdentity.bundleIdentifier, category: "
         didSet { if state != oldValue { onChange() } }
     }
     private let configuration: URLSessionConfiguration
+    private let verify: @Sendable (URL, ModelFile) async -> Bool
     private var work: Task<Void, Never>?
+    private var attempt = 0
 
     static var defaultFolder: URL {
         URL.applicationSupportDirectory.appending(
@@ -24,13 +26,17 @@ private let logger = Logger(subsystem: AppIdentity.bundleIdentifier, category: "
 
     init(
         model: ModelFile = .parakeetUltra, folder: URL = defaultFolder,
-        configuration: URLSessionConfiguration = .default
+        configuration: URLSessionConfiguration = .default,
+        verify: @escaping @Sendable (URL, ModelFile) async -> Bool = ModelDownload.matches
     ) {
         self.model = model
         self.configuration = configuration
+        self.verify = verify
         fileURL = folder.appending(path: model.fileName)
         let size = try? fileURL.resourceValues(forKeys: [.fileSizeKey]).fileSize
-        state = size.map(Int64.init) == model.byteCount ? .ready : .notDownloaded
+        let installed = size.map(Int64.init) == model.byteCount
+        state = installed ? .downloading(fraction: 1) : .notDownloaded
+        if installed { check() }
     }
 
     var partialURL: URL { ModelDownload.partialURL(for: fileURL) }
@@ -38,34 +44,39 @@ private let logger = Logger(subsystem: AppIdentity.bundleIdentifier, category: "
     func download() {
         guard state.applying(.start) != state else { return }
         apply(.start)
+        attempt += 1
+        let attempt = attempt
         let activity = ProcessInfo.processInfo.beginActivity(
             options: .userInitiated, reason: "Downloading \(model.fileName)")
         let (chunks, continuation) = AsyncThrowingStream.makeStream(of: ModelDownload.Chunk.self)
         let session = URLSession(
             configuration: configuration, delegate: ModelDownload.Delegate(continuation), delegateQueue: nil)
         let previous = work
-        work = Task { [model, fileURL] in
+        work = Task { [model, fileURL, partialURL, verify] in
             defer { ProcessInfo.processInfo.endActivity(activity) }
             await previous?.value
             do {
                 try await ModelDownload.fetch(model, to: fileURL, session: session, chunks: chunks) {
                     fraction in
-                    await self.apply(.progress(fraction))
+                    await self.apply(.progress(fraction), attempt: attempt)
                 }
-                apply(.verified)
+                let matches = await verify(partialURL, model)
+                try promote(matches, attempt: attempt)
             } catch is CancellationError {} catch {
-                apply(.failed(error.localizedDescription))
+                apply(.failed(error.localizedDescription), attempt: attempt)
             }
         }
     }
 
     func cancel() {
         guard case .downloading = state else { return }
+        attempt += 1
         work?.cancel()
         apply(.cancelled)
     }
 
     func remove() {
+        attempt += 1
         work?.cancel()
         apply(.removed)
         let previous = work
@@ -84,6 +95,36 @@ private let logger = Logger(subsystem: AppIdentity.bundleIdentifier, category: "
     }
 
     func showForCheck(_ state: ModelState) { self.state = state }
+
+    private func check() {
+        attempt += 1
+        let attempt = attempt
+        work = Task(priority: .utility) { [model, fileURL, verify] in
+            let matches = await verify(fileURL, model)
+            let failed = ModelState.Event.failed(ModelDownloadError.mismatch.localizedDescription)
+            apply(matches ? .verified : failed, attempt: attempt)
+        }
+    }
+
+    private func promote(_ matches: Bool, attempt: Int) throws {
+        let manager = FileManager.default
+        guard attempt == self.attempt else {
+            try? manager.removeItem(at: partialURL)
+            return
+        }
+        guard matches else {
+            try? manager.removeItem(at: partialURL)
+            throw ModelDownloadError.mismatch
+        }
+        try? manager.removeItem(at: fileURL)
+        try manager.moveItem(at: partialURL, to: fileURL)
+        apply(.verified)
+    }
+
+    private func apply(_ event: ModelState.Event, attempt: Int) {
+        guard attempt == self.attempt else { return }
+        apply(event)
+    }
 
     private func apply(_ event: ModelState.Event) {
         let name = model.fileName
@@ -154,15 +195,9 @@ enum ModelDownload {
             }
             let handle = try FileHandle(forUpdating: partial)
             defer { try? handle.close() }
-            var hasher = SHA256()
-            var received: Int64 = 0
-            while let data = try handle.read(upToCount: 1 << 20), !data.isEmpty {
-                hasher.update(data: data)
-                received += Int64(data.count)
-            }
+            var received = try Int64(handle.seekToEnd())
             if received > model.byteCount {
                 try handle.truncate(atOffset: 0)
-                hasher = SHA256()
                 received = 0
             }
             if received < model.byteCount {
@@ -179,14 +214,12 @@ enum ModelDownload {
                             // A server that ignores the range sends the whole file again.
                             if chunk.status == 200 {
                                 try handle.truncate(atOffset: 0)
-                                hasher = SHA256()
                                 received = 0
                             } else if chunk.status != 206 {
                                 throw ModelDownloadError.status(chunk.status ?? 0)
                             }
                         }
                         try handle.write(contentsOf: chunk.data)
-                        hasher.update(data: chunk.data)
                         received += Int64(chunk.data.count)
                         guard received <= model.byteCount else { throw ModelDownloadError.mismatch }
                         let now = Int(received * 100 / model.byteCount)
@@ -201,18 +234,25 @@ enum ModelDownload {
             }
             try Task.checkCancellation()
             guard received == model.byteCount else { throw ModelDownloadError.incomplete }
-            let digest = hasher.finalize().map { String(format: "%02x", $0) }.joined()
-            guard digest == model.sha256 else {
-                try? manager.removeItem(at: partial)
-                throw ModelDownloadError.mismatch
-            }
-            try? manager.removeItem(at: file)
-            try manager.moveItem(at: partial, to: file)
         } catch {
             guard Task.isCancelled else { throw error }
             try? manager.removeItem(at: partial)
             throw CancellationError()
         }
+    }
+
+    static func matches(_ file: URL, _ model: ModelFile) async -> Bool {
+        guard let handle = try? FileHandle(forReadingFrom: file) else { return false }
+        defer { try? handle.close() }
+        var hasher = SHA256()
+        var count: Int64 = 0
+        while !Task.isCancelled, let data = try? handle.read(upToCount: 1 << 20), !data.isEmpty {
+            hasher.update(data: data)
+            count += Int64(data.count)
+        }
+        guard !Task.isCancelled, count == model.byteCount else { return false }
+        let digest = hasher.finalize().map { String(format: "%02x", $0) }.joined()
+        return digest == model.sha256
     }
 }
 

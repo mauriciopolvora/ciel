@@ -86,7 +86,7 @@ network|Resources/Info.plist: <key>SUEnableAutomaticChecks</key><true/>
 network|Resources/Info.plist: <key>SUFeedURL</key><string>https://github.com/mauriciopolvora/ciel/releases/latest/download/appcast.xml</string>
 network|Resources/Info.plist: <key>SUPublicEDKey</key><string>pj+OdMDGmclTCwEn4vf29Yn02ok+/hz/D+zk3F5tcV0=</string>
 network|Sources/Ciel/App/ModelStore.swift: _ model: ModelFile, to file: URL, session: URLSession,
-network|Sources/Ciel/App/ModelStore.swift: configuration: URLSessionConfiguration = .default
+network|Sources/Ciel/App/ModelStore.swift: configuration: URLSessionConfiguration = .default,
 network|Sources/Ciel/App/ModelStore.swift: final class Delegate: NSObject, URLSessionDataDelegate, Sendable {
 network|Sources/Ciel/App/ModelStore.swift: func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
 network|Sources/Ciel/App/ModelStore.swift: func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?)
