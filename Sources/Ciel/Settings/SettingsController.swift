@@ -35,7 +35,15 @@ class PreferencesController: NSWindowController, NSWindowDelegate {
         window.delegate = self
         content.wantsLayer = true
         content.refreshSurface()
-        window.contentView = content
+        let scroll = NSScrollView(frame: content.frame)
+        scroll.drawsBackground = false
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        scroll.scrollerStyle = .overlay
+        scroll.verticalScrollElasticity = .none
+        scroll.horizontalScrollElasticity = .none
+        scroll.documentView = content
+        window.contentView = scroll
         errorLabel.frame = NSRect(x: 24, y: size.height - 6, width: size.width - 48, height: 40)
         errorLabel.maximumNumberOfLines = 2
         errorLabel.isHidden = true
@@ -136,9 +144,9 @@ class PreferencesController: NSWindowController, NSWindowDelegate {
         errorLabel.isHidden = message.isEmpty
         guard let window else { return }
         let height = baseSize.height + (message.isEmpty ? 0 : 48)
+        content.setFrameSize(NSSize(width: baseSize.width, height: height))
         var frame = window.frame
-        let size = window.frameRect(forContentRect: NSRect(x: 0, y: 0, width: baseSize.width, height: height))
-            .size
+        let size = fittedSize(in: (window.screen ?? NSScreen.main)?.visibleFrame)
         frame.origin.y = frame.maxY - size.height
         frame.size = size
         window.setFrame(frame, display: true)
@@ -155,9 +163,14 @@ class PreferencesController: NSWindowController, NSWindowDelegate {
     }
     func present(on screen: NSScreen) {
         if let window, !(window.isVisible && window.screen?.frame == screen.frame) {
-            window.setFrame(Self.centered(window.frame.size, in: screen.visibleFrame), display: false)
+            let area = screen.visibleFrame
+            window.setFrame(Self.centered(fittedSize(in: area), in: area), display: false)
         }
         present()
+    }
+    func fittedSize(in area: NSRect?) -> NSSize {
+        let full = window?.frameRect(forContentRect: content.bounds).size ?? content.bounds.size
+        return NSSize(width: full.width, height: min(full.height, area?.height ?? full.height))
     }
     static func centered(_ size: NSSize, in area: NSRect) -> NSRect {
         NSRect(

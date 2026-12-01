@@ -198,6 +198,22 @@ struct FilesWindowTests {
         }
     }
 
+    @Test func settingsScrollsWhenTheScreenIsShorterThanIt() {
+        withEmptyDefaults { defaults in
+            let folder = FileManager.default.temporaryDirectory.appending(
+                path: "ciel-settings-" + UUID().uuidString)
+            let settings = SettingsController(
+                hotKeys: hotKeys(defaults), speech: SpeechModelStore(folder: folder), updater: Updater(),
+                fileStore: FileIndexStore(file: nil))
+            #expect(settings.content.enclosingScrollView === settings.window?.contentView)
+            let full = settings.fittedSize(in: nil)
+            #expect(full == settings.window?.frameRect(forContentRect: settings.content.bounds).size)
+            let short = NSRect(x: 0, y: 0, width: 1024, height: 400)
+            #expect(settings.fittedSize(in: short) == NSSize(width: full.width, height: 400))
+            #expect(settings.fittedSize(in: NSRect(x: 0, y: 0, width: 1024, height: 4000)) == full)
+        }
+    }
+
     private static func leading(of view: NSView, in content: NSView) -> CGFloat? {
         let rect = view.alignmentRect(forFrame: view.frame)
         return view.superview.map { $0.convert(rect, to: content).minX }

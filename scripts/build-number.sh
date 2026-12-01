@@ -7,7 +7,8 @@ if [[ "$(git rev-parse --show-toplevel 2>/dev/null)" == "$(pwd -P)" ]] &&
 else
     # WARNING: outside a git checkout, the fixed number in Info.plist is lower than any commit time, so Sparkle still offers each release.
     plist="$(dirname "$0")/../Resources/Info.plist"
-    fixed="$(sed -n 's/.*<key>CFBundleVersion<\/key><string>\([0-9][0-9]*\)<\/string>.*/\1/p' "$plist")"
+    fixed="$(tr -d '\n\r\t' <"$plist" |
+        sed -n 's/.*<key>CFBundleVersion<\/key> *<string> *\([0-9][0-9]*\) *<\/string>.*/\1/p')"
     [[ -n "$fixed" ]] || { echo "build-number: no CFBundleVersion in $plist" >&2; exit 1; }
     printf '%s\n' "$fixed"
 fi
