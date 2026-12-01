@@ -24,7 +24,7 @@ extension Transcriber {
     public func prepare() async throws {}
 }
 
-public struct SpeechModel: Sendable, Equatable {
+public struct ModelFile: Sendable, Equatable {
     public let fileName: String
     public let url: URL
     public let byteCount: Int64
@@ -38,11 +38,20 @@ public struct SpeechModel: Sendable, Equatable {
     }
 
     /// Pinned to one Hugging Face commit, so the size and hash below can never drift from the file.
-    public static let parakeetUltra = SpeechModel(
+    public static let parakeetUltra = ModelFile(
         fileName: "parakeet-ultra-Q5_K_M.gguf",
         url: URL(
             string: huggingFace + "a1539be1b849ea7463b88343e5277b373d0c4ea9/parakeet-ultra-Q5_K_M.gguf")!,
         byteCount: 549_800_864, sha256: "f6e3d8172547a3bb468e92ff395696e6d2e0371a9e52690a27741b4e8561c997")
+
+    public static let embeddingGemma2 = ModelFile(
+        fileName: "embeddinggemma-2-Q8_0.gguf",
+        url: URL(
+            string: "https://huggingface.co/ggml-org/embeddinggemma-2-GGUF/resolve/"
+                + "6ea3e3a309d12a4779cfda98b8c19800d2d5da71/embeddinggemma-2-Q8_0.gguf")!,
+        byteCount: 309_855_456, sha256: "2188ac1deca4b77dffefd603c2776a9d76d9d74ec01841392982ebb840b09135")
+
+    public var size: String { String(format: "%.1f MB", Double(byteCount) / 1_048_576) }
 
     private static let huggingFace = "https://huggingface.co/handy-computer/parakeet-ultra-gguf/resolve/"
 }
@@ -88,6 +97,11 @@ public struct ModelStatus: Sendable, Equatable {
 }
 
 extension ModelState {
+    public func status(for model: ModelFile) -> ModelStatus {
+        guard self == .notDownloaded else { return status }
+        return ModelStatus(text: model.size, tone: .quiet, action: .download)
+    }
+
     public var status: ModelStatus {
         switch self {
         case .notDownloaded: ModelStatus(text: "Not downloaded", tone: .quiet, action: .download)
