@@ -171,6 +171,7 @@ struct LauncherFileStateTests {
         #expect(change.resultsChanged && change.selectionChanged)
         #expect(state.results.map(\.id) == ["notes", "notion", file("notes.txt").id])
         #expect(state.selectedIndex == nil)
+        #expect(!state.meaningPending)
         #expect(state.receiveMeaning([file("journal.md")], for: "no").isEmpty)
     }
 
@@ -179,33 +180,54 @@ struct LauncherFileStateTests {
         state.setFilesEnabled(true)
         state.updateEntries(applications)
         state.setQuery("plan")
-        state.receiveFiles([], for: "plan")
+        state.receiveFiles([], for: "plan", meaningFollows: true)
+        #expect(state.meaningPending)
         state.receiveMeaning([file("budget.xlsx"), file("roadmap.md")], for: "plan")
+        #expect(!state.meaningPending)
         state.moveSelection(1)
         state.searchFilesAgain()
-        state.receiveFiles([], for: "plan")
-        #expect(state.selectedIndex == nil)
         return state
     }
 
-    @Test func aPickedMeaningRowStaysSelectedAcrossARefresh() {
+    @Test func aRefreshKeepsThePickedMeaningRowUntilTheNextMeaningAnswer() {
         let state = meaningOnly()
+        state.receiveFiles([], for: "plan", meaningFollows: true)
+        #expect(state.results == [file("budget.xlsx"), file("roadmap.md")])
+        #expect(state.selectedEntry == file("roadmap.md"))
+        #expect(state.meaningPending)
         let change = state.receiveMeaning([file("budget.xlsx"), file("roadmap.md")], for: "plan")
-        #expect(change.selectionChanged)
+        #expect(change.fileSearchChanged && !change.selectionChanged)
+        #expect(state.selectedEntry == file("roadmap.md"))
+    }
+
+    @Test func aMeaningRowThatTurnsIntoANameMatchStaysPicked() {
+        let state = meaningOnly()
+        state.receiveFiles([file("roadmap.md")], for: "plan", meaningFollows: true)
+        #expect(state.results == [file("roadmap.md"), file("budget.xlsx")])
         #expect(state.selectedEntry == file("roadmap.md"))
     }
 
     @Test func aPickedMeaningRowThatTheRefreshDropsLeavesNoSelection() {
         let state = meaningOnly()
+        state.receiveFiles([], for: "plan", meaningFollows: true)
         state.receiveMeaning([file("budget.xlsx")], for: "plan")
         #expect(state.results == [file("budget.xlsx")])
         #expect(state.selectedIndex == nil)
     }
 
+    @Test func aRefreshWithMeaningOffDropsItsRows() {
+        let state = meaningOnly()
+        state.receiveFiles([], for: "plan")
+        #expect(state.results.isEmpty)
+        #expect(state.selectedIndex == nil)
+        #expect(!state.meaningPending)
+    }
+
     @Test func aNewQuerySelectsTheFirstRowWhenItsMeaningLands() {
         let state = meaningOnly()
         state.setQuery("plans")
-        state.receiveFiles([], for: "plans")
+        #expect(state.meaning.isEmpty && !state.meaningPending)
+        state.receiveFiles([], for: "plans", meaningFollows: true)
         state.receiveMeaning([file("budget.xlsx"), file("roadmap.md")], for: "plans")
         #expect(state.selectedIndex == 0)
     }
@@ -290,6 +312,20 @@ struct LauncherFileSearchTests {
         await held.release()
         try await Task.sleep(for: .milliseconds(100))
         #expect(view.results.map(\.id) == ["notes", "notion", file("notes.txt").id])
+    }
+
+    @Test func noMatchesWaitsForTheMeaningAnswer() async throws {
+        let source = HeldMeaningSource(files: [], meaning: [])
+        let view = launcher(CheckFileSource())
+        view.fileSource = source
+        view.setMeaning(enabled: true)
+        type("zq", in: view)
+        try await waitUntil { source.asked.withLock { $0 } }
+        #expect(view.results.isEmpty)
+        #expect(view.emptyTitle.isHidden)
+        await source.release()
+        try await waitUntil { !view.emptyTitle.isHidden }
+        #expect(view.results.isEmpty)
     }
 
     @Test func aQueryWithMeaningOffNeverAsksForIt() async throws {

@@ -48,11 +48,11 @@ import Foundation
     private(set) var selectedIndex: Int?
     private(set) var fileSearch = FileSearch.off
     private(set) var meaning: [SearchEntry] = []
+    private(set) var meaningPending = false
     private(set) var usage = Usage()
     private(set) var filesEnabled = false
     private var apps: [SearchEntry] = []
     private var entries: [SearchEntry] = []
-    private var lostMeaning: String?
 
     var hasQuery: Bool { !SearchEngine.tokens(in: query).isEmpty }
     var selectedEntry: SearchEntry? { selectedIndex.map { results[$0] } }
@@ -129,13 +129,14 @@ import Foundation
     }
 
     @discardableResult
-    func receiveFiles(_ files: [SearchEntry], for key: String) -> Change {
+    func receiveFiles(_ files: [SearchEntry], for key: String, meaningFollows: Bool = false) -> Change {
         guard fileSearch.key == key else { return Change() }
-        let selected = selectedEntry?.id
-        return keepingLostFileUnselected(files) {
-            lostMeaning = meaning.contains { $0.id == selected } ? selected : nil
+        let names = Set(files.map(\.id))
+        let kept = meaningFollows ? meaning.filter { !names.contains($0.id) } : []
+        return keepingLostFileUnselected(files + kept) {
             fileSearch = .done(key: key, files: files)
-            meaning = []
+            meaning = kept
+            meaningPending = meaningFollows
         }
     }
 
@@ -143,20 +144,20 @@ import Foundation
     func receiveMeaning(_ blended: [SearchEntry], for key: String) -> Change {
         guard case .done(let current, let files) = fileSearch, current == key else { return Change() }
         let names = Set(files.map(\.id))
-        let lost = selectedIndex == nil ? lostMeaning : nil
-        lostMeaning = nil
-        var change = commit(preserveSelection: true) { meaning = blended.filter { !names.contains($0.id) } }
-        if let lost {
-            selectedIndex = results.firstIndex { $0.id == lost }
-            change.selectionChanged = selectedIndex != nil
+        let fresh = blended.filter { !names.contains($0.id) }
+        return keepingLostFileUnselected(files + fresh) {
+            meaning = fresh
+            meaningPending = false
         }
-        return change
     }
 
     @discardableResult
     func dropMeaning() -> Change {
-        guard !meaning.isEmpty else { return Change() }
-        return keepingLostFileUnselected(fileSearch.rows) { meaning = [] }
+        guard !meaning.isEmpty || meaningPending else { return Change() }
+        return keepingLostFileUnselected(fileSearch.rows) {
+            meaning = []
+            meaningPending = false
+        }
     }
 
     func entry(at index: Int) -> SearchEntry? {
@@ -190,7 +191,10 @@ import Foundation
                 fileSearch = .searching(
                     key: key, carried: previous.rows.filter { FileMatch.matches($0, query: key) })
             }
-            if fileSearch.key != previous.key { meaning = [] }
+            if fileSearch.key != previous.key {
+                meaning = []
+                meaningPending = false
+            }
         }
     }
 
@@ -201,6 +205,7 @@ import Foundation
         let previousResults = results
         let previousIndex = selectedIndex
         let previousFileSearch = fileSearch
+        let previousPending = meaningPending
         let selectedID = preserveSelection ? selectedEntry?.id : nil
         update()
         results = apps + fileSearch.rows + meaning
@@ -214,6 +219,6 @@ import Foundation
             filterChanged: previousFilter != filter,
             resultsChanged: previousResults != results,
             selectionChanged: previousIndex != selectedIndex,
-            fileSearchChanged: previousFileSearch != fileSearch)
+            fileSearchChanged: previousFileSearch != fileSearch || previousPending != meaningPending)
     }
 }

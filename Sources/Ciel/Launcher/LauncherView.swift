@@ -280,9 +280,9 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
         let rows = CGFloat(min(results.count, 7)) * Theme.rowHeight + (results.count > 7 ? 20 : 0)
         let indicator = lineText == nil ? 0 : Theme.rowHeight
         let height = !state.hasQuery ? Self.initialHeight : results.isEmpty ? 140 : 76 + rows + indicator
-        let holdsNote =
-            results.isEmpty && state.fileSearch.isSearching && !showsIndicator && accessNote != nil
-        let noMatches = !state.hasQuery || !results.isEmpty || state.fileSearch.isSearching
+        let waiting = state.fileSearch.isSearching || state.meaningPending
+        let holdsNote = results.isEmpty && waiting && !showsIndicator && accessNote != nil
+        let noMatches = !state.hasQuery || !results.isEmpty || waiting
         emptyTitle.isHidden = noMatches
         emptyDetail.isHidden = noMatches && !holdsNote
         let kinds = state.fileSearch == .off ? "app name or window command" : "app, file or window command"
@@ -327,7 +327,7 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
                 try? await Task.sleep(until: shown + .milliseconds(300), clock: .continuous)
             }
             guard !Task.isCancelled, let self else { return }
-            render(state.receiveFiles(files, for: key))
+            render(state.receiveFiles(files, for: key, meaningFollows: meaningEnabled))
             guard meaningEnabled else { return }
             let blended = await source.meaning(for: key, names: files)
             guard !Task.isCancelled, meaningEnabled else { return }

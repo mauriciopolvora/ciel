@@ -60,6 +60,7 @@ private let logger = Logger(subsystem: AppIdentity.bundleIdentifier, category: "
                     fraction in
                     await self.apply(.progress(fraction), attempt: attempt)
                 }
+                apply(.progress(1), attempt: attempt)
                 let matches = await verify(partialURL, model)
                 try promote(matches, attempt: attempt)
             } catch is CancellationError {} catch {

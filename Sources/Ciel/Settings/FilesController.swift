@@ -66,6 +66,12 @@ final class FilesController: PreferencesController {
         for control in [accessPopup, accessButton, rebuildButton, meaningButton] {
             control.widthAnchor.constraint(equalToConstant: SettingsController.controlWidth).isActive = true
         }
+        meaningStatus.alignment = .left
+        meaningStatus.lineBreakMode = .byTruncatingTail
+        let room = Self.lineEdge - Self.controlEdge - SettingsController.controlWidth - 8
+        let slot = meaningStatus.widthAnchor.constraint(equalToConstant: room)
+        slot.priority = .init(999)
+        slot.isActive = true
         rebuildButton.setAccessibilityLabel("Rebuild index")
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true

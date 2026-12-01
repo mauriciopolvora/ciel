@@ -107,6 +107,8 @@ extension ModelState {
     public var status: ModelStatus {
         switch self {
         case .notDownloaded: ModelStatus(text: "Not downloaded", tone: .quiet, action: .download)
+        case .downloading(let fraction) where fraction >= 1:
+            ModelStatus(text: "Checking…", tone: .quiet, action: .cancel)
         case .downloading(let fraction):
             ModelStatus(text: "Downloading \(Int(fraction * 100))%", tone: .quiet, action: .cancel)
         case .verifying: ModelStatus(text: "Checking…", tone: .quiet, action: .remove, actionEnabled: false)

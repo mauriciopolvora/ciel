@@ -73,6 +73,8 @@ struct ModelStoreTests {
         try await withStore(replies: replies, verify: verify) { store in
             store.download()
             try await waitFor { await gate.entered == 1 }
+            #expect(store.state == .downloading(fraction: 1))
+            #expect(store.state.status(for: store.model).text == "Checking…")
             store.cancel()
             #expect(store.state == .notDownloaded)
             if downloadAgain { store.download() }

@@ -13,6 +13,13 @@ import Testing
         #expect(downloading.applying(.progress(-1)) == .downloading(fraction: 0))
     }
 
+    @Test func aFullDownloadIsCheckedAndCanStillBeCancelled() {
+        #expect(ModelState.downloading(fraction: 0.99).status.text == "Downloading 99%")
+        let checking = ModelState.downloading(fraction: 1).status
+        #expect(checking.text == "Checking…")
+        #expect(checking.action == .cancel && checking.actionEnabled)
+    }
+
     @Test func aFailedDownloadCanStartAgain() {
         let failed = ModelState.downloading(fraction: 0.5).applying(.failed("Offline"))
         #expect(failed == .failed("Offline"))

@@ -24,6 +24,27 @@ struct FilesWindowTests {
         }
     }
 
+    @Test func theModelButtonStaysPutWhileTheModelStatusChanges() {
+        withFiles(FileSettings(folders: [Self.home])) { files, _ in
+            var edges: Set<CGFloat> = []
+            for state in [
+                ModelState.notDownloaded, .downloading(fraction: 0.07), .downloading(fraction: 0.37),
+                .downloading(fraction: 1), .verifying, .ready,
+                .failed(ModelDownloadError.incomplete.localizedDescription),
+                .failed(ModelDownloadError.mismatch.localizedDescription),
+            ] {
+                files.meaning.showForCheck(state)
+                files.refresh()
+                files.form.layoutSubtreeIfNeeded()
+                let label = files.meaningStatus
+                #expect(label.intrinsicContentSize.width <= label.frame.width + 0.5, "\(label.stringValue)")
+                let button = files.meaningButton
+                edges.insert(button.convert(button.bounds, to: files.form).minX)
+            }
+            #expect(edges.count == 1, "\(edges)")
+        }
+    }
+
     @Test func manyFoldersScrollAndKeepRebuildReachable() throws {
         let screen = try #require(NSScreen.main)
         let folders = (0..<80).map { Self.home + "/Folder \($0)" }
