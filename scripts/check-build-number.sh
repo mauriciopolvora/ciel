@@ -21,6 +21,12 @@ fixed="$(sed -n 's/.*<key>CFBundleVersion<\/key><string>\([0-9]*\)<\/string>.*/\
 [[ -n "$fixed" && "$loose" == "$fixed" ]] ||
     fail "a folder that is not the root of a git checkout gave $loose, not the fixed CFBundleVersion $fixed of Info.plist."
 (( fixed < number )) || fail "the fixed CFBundleVersion $fixed is not lower than the commit time $number."
+mkdir -p "$work/copy/scripts" "$work/copy/Resources"
+cp scripts/build-number.sh "$work/copy/scripts/"
+printf '<plist>\n<dict>\n\t<key>CFBundleVersion</key>\n\t<string>37</string>\n</dict>\n</plist>\n' \
+    >"$work/copy/Resources/Info.plist"
+[[ "$(cd "$work/plain" && bash "$work/copy/scripts/build-number.sh")" == 37 ]] ||
+    fail 'a plist with its key and its string on separate lines did not give its CFBundleVersion 37.'
 grep -qF 'Set :CFBundleVersion $(bash scripts/build-number.sh)' scripts/build.sh ||
     fail 'scripts/build.sh does not write the build number into the app.'
 grep -qF 'build=$(bash scripts/build-number.sh)' .github/workflows/release.yml ||
