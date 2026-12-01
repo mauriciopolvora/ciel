@@ -58,11 +58,12 @@ final class WindowOperationEngine {
         _ process: ForeignProcess?, onRelease: (@Sendable (UUID) -> Void)? = nil
     ) -> WindowSelection {
         let selection = WindowSelection(onRelease: onRelease)
-        let pid = accessibility.isTrusted ? process?.pid : nil
+        let trusted = accessibility.isTrusted
+        let pid = trusted ? process?.pid : nil
         captures.append(
             Capture(
                 selectionID: selection.id, pid: pid,
-                window: pid.flatMap { try? frontWindow(pid: $0) }))
+                window: trusted ? (try? frontWindow(active: pid)) : nil))
         return selection
     }
 
@@ -147,11 +148,27 @@ final class WindowOperationEngine {
         guard let captureIndex = captures.firstIndex(where: { $0.selectionID == selection.id }) else {
             throw WindowError.noWindow
         }
-        if captures[captureIndex].window == nil, let pid = captures[captureIndex].pid {
-            captures[captureIndex].window = try frontWindow(pid: pid)
+        if captures[captureIndex].window == nil {
+            captures[captureIndex].window = try frontWindow(active: captures[captureIndex].pid)
         }
         guard let window = captures[captureIndex].window else { throw WindowError.noWindow }
         return window
+    }
+
+    private func frontWindow(active: pid_t?) throws -> (any WindowAccess)? {
+        if let active, let window = try frontWindow(pid: active) { return window }
+        var tried: Set<pid_t> = active.map { [$0] } ?? []
+        var busy = false
+        for owner in accessibility.windowOwners() {
+            guard ForeignProcess(owner) != nil, tried.insert(owner).inserted else { continue }
+            do {
+                if let window = try frontWindow(pid: owner) { return window }
+            } catch WindowError.timedOut {
+                busy = true
+            }
+        }
+        if busy { throw WindowError.timedOut }
+        return nil
     }
 
     private func frontWindow(pid: pid_t) throws -> (any WindowAccess)? {
@@ -169,7 +186,11 @@ final class WindowOperationEngine {
     private static func front(in app: any ApplicationWindows, budget: Budget) throws -> (any WindowAccess)? {
         var busy = false
         let focused = try attempt(&busy, budget: budget) { try app.focusedWindow(timeout: budget.timeout()) }
-        if let focused { return focused }
+        if let focused {
+            var roleBusy = false
+            if try isWindow(focused, budget: budget, busy: &roleBusy) { return focused }
+            if roleBusy { throw LookupBusy() }
+        }
         let main = try attempt(&busy, budget: budget) { try app.mainWindow(timeout: budget.timeout()) }
         if let main, try isUsable(main, budget: budget, busy: &busy) { return main }
         let listed = try attempt(&busy, budget: budget) { try app.windows(timeout: budget.timeout()) } ?? []
@@ -180,10 +201,17 @@ final class WindowOperationEngine {
         return nil
     }
 
+    private static func isWindow(
+        _ window: any WindowAccess, budget: Budget, busy: inout Bool
+    ) throws -> Bool {
+        try attempt(&busy, budget: budget) { try window.isWindow(timeout: budget.timeout()) } == true
+    }
+
     private static func isUsable(
         _ window: any WindowAccess, budget: Budget, busy: inout Bool
     ) throws -> Bool {
         let frame = try attempt(&busy, budget: budget) { () throws -> CGRect? in
+            if try !window.isWindow(timeout: budget.timeout()) { return nil }
             if try window.isMinimized(timeout: budget.timeout()) { return nil }
             return try window.frame(timeout: budget.timeout())
         }

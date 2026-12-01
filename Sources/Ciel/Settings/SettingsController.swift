@@ -273,6 +273,19 @@ final class SettingsController: PreferencesController {
         column("Speech model", [modelStatus, modelButton], at: &y)
         place(guideButton, x: 20, top: y + 20)
         place(aboutButton, right: 460, top: y + 20)
+        let version = Theme.label(AppIdentity.version(), size: 11, color: Theme.secondary)
+        version.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
+        version.alignment = .center
+        place(version)
+        version.setContentCompressionResistancePriority(.init(700), for: .horizontal)
+        let centered = version.centerXAnchor.constraint(equalTo: content.centerXAnchor)
+        centered.priority = .defaultLow
+        NSLayoutConstraint.activate([
+            centered,
+            version.centerYAnchor.constraint(equalTo: aboutButton.centerYAnchor),
+            version.leadingAnchor.constraint(greaterThanOrEqualTo: guideButton.trailingAnchor, constant: 8),
+            version.trailingAnchor.constraint(lessThanOrEqualTo: aboutButton.leadingAnchor, constant: -8),
+        ])
         return y + 61
     }
 

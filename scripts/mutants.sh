@@ -56,15 +56,19 @@ mutants=(
     "M41|Move the selection to the first row when file rows arrive"
     "M42|Hold the app rows until the file search answers"
     "M43|Show No matches while the file search is still running"
-    "M44|Search files while Search files is off"
-    "M45|Search a protected folder that did not open"
-    "M46|Hide the note that a folder has no access"
-    "M47|Forget the version after showing What's New, so it shows on every launch"
-    "M48|Open a protected folder with a folder check that turning Search files off replaced"
-    "M49|Keep node_modules, hidden and Library files in the Spotlight answer, so they fill the cap"
-    "M50|Say only apps and window commands under No matches after a file search ran"
-    "M51|Keep only the most recent files over the cap, so an exact name or a learned pick can drop"
-    "M52|Let a canceled file search run on until a newer search starts"
+    "M44|Target only the active app, so an active app with no window gives no target"
+    "M45|Take an app's focused element as its window when its role is not AXWindow"
+    "M46|Take an app's main or listed element as its window when its role is not AXWindow"
+    "M47|Take the main window when the focused window's role read is busy"
+    "M48|Search files while Search files is off"
+    "M49|Search a protected folder that did not open"
+    "M50|Hide the note that a folder has no access"
+    "M51|Forget the version after showing What's New, so it shows on every launch"
+    "M52|Open a protected folder with a folder check that turning Search files off replaced"
+    "M53|Keep node_modules, hidden and Library files in the Spotlight answer, so they fill the cap"
+    "M54|Say only apps and window commands under No matches after a file search ran"
+    "M55|Keep only the most recent files over the cap, so an exact name or a learned pick can drop"
+    "M56|Let a canceled file search run on until a newer search starts"
 )
 
 mutate() {
@@ -166,15 +170,19 @@ mutate() {
         M41) swap Sources/Ciel/Launcher/LauncherState.swift 's/var change = commit\(preserveSelection: true\) \{ fileSearch = \.done/var change = commit(preserveSelection: false) { fileSearch = .done/' ;;
         M42) swap Sources/Ciel/Launcher/LauncherState.swift 's/results = apps \+ fileSearch\.rows/results = fileSearch.isSearching ? [] : apps + fileSearch.rows/' ;;
         M43) swap Sources/Ciel/Launcher/LauncherView.swift 's/ \|\| !results\.isEmpty \|\| state\.fileSearch\.isSearching/ || !results.isEmpty/' ;;
-        M44) swap Sources/CielCore/FileMatch.swift 's/enabled && filter == nil/filter == nil/' ;;
-        M45) swap Sources/CielCore/FileMatch.swift 's/\n\s+&& \(!protectedFolders\.contains\(folder\) \|\| readable\.contains\(folder\)\)//' ;;
-        M46) swap Sources/Ciel/Launcher/LauncherView.swift 's/where files\.isEmpty: folderAccess\(\)\.note/where files.isEmpty: nil/' ;;
-        M47) swap Sources/CielCore/WhatsNew.swift 's/remember = running/remember = lastSeen/' ;;
-        M48) swap Sources/Ciel/Launcher/FolderAccessStore.swift 's/isCurrent\(round\) && opens/opens/' ;;
-        M49) swap Sources/CielCore/FileMatch.swift 's/isListed\(candidate\.path, home: home\) && seen/seen/' ;;
-        M51) swap Sources/CielCore/FileMatch.swift 's/guard first\(one\) == first\(other\) else \{ return first\(one\) \}\n//' ;;
-        M52) swap Sources/Ciel/Launcher/FileSearch.swift 's/if latest == ticket \{ latest \+= 1 \}/_ = latest/' ;;
-        M50) swap Sources/Ciel/Launcher/LauncherView.swift 's/let kinds = state\.fileSearch == \.off \?/let kinds = true ?/' ;;
+        M44) swap Sources/Ciel/Windows/WindowOperationEngine.swift 's/for owner in accessibility\.windowOwners\(\) \{/for owner in accessibility.windowOwners().prefix(0) {/' ;;
+        M45) swap Sources/Ciel/Windows/WindowOperationEngine.swift 's/if try isWindow\(focused, budget: budget, busy: &roleBusy\) \{/if try isWindow(focused, budget: budget, busy: &roleBusy) || true {/' ;;
+        M46) swap Sources/Ciel/Windows/WindowOperationEngine.swift 's/\n\s+if try !window\.isWindow\(timeout: budget\.timeout\(\)\) \{ return nil \}//' ;;
+        M47) swap Sources/Ciel/Windows/WindowOperationEngine.swift 's/\n\s+if roleBusy \{ throw LookupBusy\(\) \}//' ;;
+        M48) swap Sources/CielCore/FileMatch.swift 's/enabled && filter == nil/filter == nil/' ;;
+        M49) swap Sources/CielCore/FileMatch.swift 's/\n\s+&& \(!protectedFolders\.contains\(folder\) \|\| readable\.contains\(folder\)\)//' ;;
+        M50) swap Sources/Ciel/Launcher/LauncherView.swift 's/where files\.isEmpty: folderAccess\(\)\.note/where files.isEmpty: nil/' ;;
+        M51) swap Sources/CielCore/WhatsNew.swift 's/remember = running/remember = lastSeen/' ;;
+        M52) swap Sources/Ciel/Launcher/FolderAccessStore.swift 's/isCurrent\(round\) && opens/opens/' ;;
+        M53) swap Sources/CielCore/FileMatch.swift 's/isListed\(candidate\.path, home: home\) && seen/seen/' ;;
+        M54) swap Sources/Ciel/Launcher/LauncherView.swift 's/let kinds = state\.fileSearch == \.off \?/let kinds = true ?/' ;;
+        M55) swap Sources/CielCore/FileMatch.swift 's/guard first\(one\) == first\(other\) else \{ return first\(one\) \}\n//' ;;
+        M56) swap Sources/Ciel/Launcher/FileSearch.swift 's/if latest == ticket \{ latest \+= 1 \}/_ = latest/' ;;
     esac
 }
 

@@ -595,24 +595,91 @@ journey_window_commands() {
     frame="$(window_frame Finder "$name" "$screen")" || fail "window-commands: cannot read the frame of the Finder window $name."
     grep -qx "window [^ ]* [^ ]* $size" <<<"$frame" || fail "window-commands: Center changed the Finder window size from $size: $frame"
     step "window-commands: Center moves the Finder window to the middle of screen $screen and keeps its $size size"
+    window_target_with_no_active_window "$screen"
+}
+
+frontmost_app() {
+    osa -e 'tell application "System Events"' \
+        -e 'set frontApp to (first process whose frontmost is true)' \
+        -e 'return (unix id of frontApp as text) & ", " & name of frontApp' \
+        -e 'end tell'
+}
+
+window_target_with_no_active_window() {
+    local screen="$1" file name="" pid comm front started=0
+    close_finder_window
+    file="$run_dir/ciel-verify-$$-$RANDOM.txt"
+    printf 'Ciel window target\n' >"$file"
+    [[ -n "$(app_pid TextEdit)" ]] || started=1
+    open -a TextEdit "$file"
+    for _ in {1..40}; do
+        name="$(osa -e 'on run argv' -e 'tell application "System Events" to tell process "TextEdit"' \
+            -e 'get name of first window whose name contains (item 1 of argv)' -e 'end tell' -e 'end run' \
+            "$(basename "$file" .txt)" 2>/dev/null)" && break
+        sleep 0.25
+    done
+    [[ -n "$name" ]] || fail "window-commands: TextEdit opened no window for $file."
+    if [[ $started -eq 1 ]]; then
+        pid="$(app_pid TextEdit)"
+        comm="$(ps -p "$pid" -o comm=)"
+        printf '%s\t%s\n' "$pid" "$comm" >>"$started_file"
+    fi
+    osa -e 'on run argv' -e 'tell application "System Events" to tell window (item 1 of argv) of process "TextEdit"' \
+        -e 'set position to {120, 160}' -e 'set size to {700, 500}' -e 'end tell' -e 'end run' "$name" >/dev/null ||
+        fail "window-commands: cannot move the TextEdit window $name."
+    osa -e 'tell application "Finder" to activate' >/dev/null
+    for _ in {1..20}; do
+        front="$(frontmost_app)"
+        [[ "$front" == *", Finder" ]] && break
+        sleep 0.25
+    done
+    [[ "$front" == *", Finder" ]] || fail "window-commands: Finder did not become the active app, $front is."
+    [[ "$(osa -e 'tell application "System Events" to count windows of process "Finder"')" == 0 ]] ||
+        fail "window-commands: Finder still has a window, so it is not an active app with no window."
+    run_window_command "right half" "Right Half" "$name" "$screen" '^layout right-half$' TextEdit
+    step "window-commands: Right Half moves the TextEdit window in front while Finder is the active app with no window"
+}
+
+window_diagnostics() {
+    printf 'active app: %s\n' "$(frontmost_app)"
+    local attribute
+    for attribute in AXFocusedWindow AXMainWindow; do
+        osa -e 'on run argv' -e 'tell application "System Events" to tell process "Finder"' -e 'try' \
+            -e 'set found to value of attribute (item 1 of argv)' \
+            -e 'if found is missing value then return "Finder " & (item 1 of argv) & ": none"' \
+            -e 'return "Finder " & (item 1 of argv) & ": " & (role of found) & " " & (name of found)' \
+            -e 'on error message' -e 'return "Finder " & (item 1 of argv) & ": error " & message' \
+            -e 'end try' -e 'end tell' -e 'end run' "$attribute" || true
+    done
+    osa -l JavaScript -e 'ObjC.import("CoreGraphics")' \
+        -e 'const list = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo(17, 0))) || []' \
+        -e 'list.slice(0, 15).map(w => ["window", w.kCGWindowOwnerPID, w.kCGWindowOwnerName, w.kCGWindowLayer,' \
+        -e '  w.kCGWindowAlpha, JSON.stringify(w.kCGWindowBounds)].join(" ")).join("\n")' || true
 }
 
 run_window_command() {
-    local query="$1" title="$2" name="$3" screen="$4" expected="$5" frame=""
+    local query="$1" title="$2" name="$3" screen="$4" expected="$5" owner="${6:-Finder}" frame=""
     press ctrl+opt+space
     wait_for 'Search apps and commands' 5 || fail "window-commands: Control-Option-Space did not open the launcher."
     type_text "$query"
     wait_for "AXCell description=\"$title, " 5 || fail "window-commands: typing \"$query\" showed no $title row."
     press return
     wait_gone 'Search apps and commands' 5 || fail "window-commands: Return on $title did not close the launcher."
+    [[ "$owner" == Finder ]] || snapshot "window-commands-${query// /-}-after" | grep -o 'value="[^"]*"' || true
     for _ in {1..20}; do
-        frame="$(window_frame Finder "$name" "$screen")" || fail "window-commands: cannot read the frame of the Finder window $name."
+        frame="$(window_frame "$owner" "$name" "$screen")" || fail "window-commands: cannot read the frame of the $owner window $name."
         grep -q "$expected" <<<"$frame" && break
         sleep 0.25
     done
     printf 'after %s\n%s\n' "$title" "$frame" >>"$(evidence_dir)/window-commands.frame.txt"
-    grep -q "$expected" <<<"$frame" || fail "window-commands: $title did not give the expected frame: $frame"
+    if ! grep -q "$expected" <<<"$frame"; then
+        snapshot "window-commands-${query// /-}-failed" | grep -o 'value="[^"]*"' || true
+        [[ "$owner" == Finder ]] || window_diagnostics
+        fail "window-commands: $title did not give the expected frame: $frame"
+    fi
 }
+
+plist_value() { /usr/libexec/PlistBuddy -c "Print $1" "$repo/Resources/Info.plist"; }
 
 journey_settings() {
     local recorder='AXButton title="⌃⌥Space" description="Launcher shortcut"'
@@ -624,6 +691,15 @@ journey_settings() {
         fail "settings: the Launcher shortcut recorder is not in the Ciel Settings window."
     shot settings >/dev/null
     step "settings: Command-Comma opens Ciel Settings with the Launcher shortcut recorder set to Control-Option-Space"
+    local version commit
+    version="Version $(plist_value CFBundleShortVersionString) ($(plist_value CFBundleVersion))"
+    if [[ "$(git -C "$repo" rev-parse --show-toplevel 2>/dev/null)" == "$(cd "$repo" && pwd -P)" ]] &&
+        commit="$(git -C "$repo" rev-parse -q --verify --short=7 'HEAD^{commit}')"; then
+        version+=" · $commit"
+    fi
+    awk '/^AXWindow/ { inside = /title="Ciel Settings"/ } inside' "$(evidence_dir)/settings.ax.txt" | grep -qF "value=\"$version\"" ||
+        fail "settings: Ciel Settings does not show $version."
+    step "settings: Ciel Settings shows $version"
     close_window 'Ciel Settings'
     wait_gone 'AXWindow title="Ciel Settings"' 5 || fail "settings: the close button did not close Ciel Settings."
     step "settings: the close button closes Ciel Settings"

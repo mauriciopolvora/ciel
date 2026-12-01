@@ -482,6 +482,130 @@ struct WindowOperationTests {
         #expect(lookup.clock.now == 0)
     }
 
+    @Test("When the active app has no window, the command moves the Discord window in front on screen")
+    func discordInFrontOfAnActiveAppWithNoWindow() throws {
+        let own = ProcessInfo.processInfo.processIdentifier
+        let finder: pid_t = 342
+        let discord: pid_t = 6605
+        for active in [ForeignProcess(finder), ForeignProcess(own)] {
+            let chat = FakeWindow(frame: original)
+            let accessibility = FakeWindowAccessibility(window: nil)
+            accessibility.apps[discord] = FakeWindowAccessibility(window: nil)
+            accessibility.apps[discord]?.listed = [chat]
+            accessibility.owners = [own, finder, 7001, 7001, discord, 42]
+            let engine = WindowOperationEngine(accessibility: accessibility, clock: FakeWindowClock())
+            let selection = engine.capture(active)
+            #expect(try engine.perform(.leftHalf, selection: selection, displays: displays) == .applied)
+            #expect(accessibility.pids == [finder, 7001, discord])
+            #expect(chat.currentFrame == WindowAction.leftHalf.frame(in: screen, current: original))
+        }
+    }
+
+    @Test("Finder's desktop as its focused and main window is not a target, so the window in front moves")
+    func finderDesktopIsNotAWindow() throws {
+        let desktop = FakeWindow(frame: CGRect(x: 0, y: 0, width: 1200, height: 830))
+        desktop.isWindowRole = false
+        let chat = FakeWindow(frame: original)
+        let finder = FakeWindowAccessibility(window: desktop)
+        finder.main = desktop
+        let accessibility = FakeWindowAccessibility(window: nil)
+        accessibility.apps[342] = finder
+        accessibility.apps[6605] = FakeWindowAccessibility(window: chat)
+        accessibility.owners = [6605]
+        let engine = WindowOperationEngine(accessibility: accessibility, clock: FakeWindowClock())
+        let selection = engine.capture(ForeignProcess(342))
+        #expect(try engine.perform(.leftHalf, selection: selection, displays: displays) == .applied)
+        #expect(chat.currentFrame == WindowAction.leftHalf.frame(in: screen, current: original))
+        #expect(desktop.writes.isEmpty)
+    }
+
+    @Test("A busy role read on the focused window retries, so the main window behind it does not move")
+    func busyRoleReadOnFocusedWindow() throws {
+        let dialog = FakeWindow(frame: original)
+        var reads = 0
+        dialog.roleHandler = {
+            reads += 1
+            if reads == 1 { throw WindowError.rejected(AXError.cannotComplete.rawValue) }
+            return true
+        }
+        let document = FakeWindow(frame: CGRect(x: 40, y: 40, width: 900, height: 700))
+        let accessibility = FakeWindowAccessibility(window: dialog)
+        accessibility.main = document
+        let engine = WindowOperationEngine(accessibility: accessibility, clock: FakeWindowClock())
+        let selection = engine.capture(ForeignProcess(342))
+        #expect(try engine.perform(.leftHalf, selection: selection, displays: displays) == .applied)
+        #expect(reads == 2)
+        #expect(dialog.currentFrame == WindowAction.leftHalf.frame(in: screen, current: original))
+        #expect(document.writes.isEmpty)
+    }
+
+    @Test("A busy app in front of Discord times out, and the command still moves the Discord window")
+    func busyAppInFrontOfDiscord() throws {
+        let clock = FakeWindowClock()
+        let chat = FakeWindow(frame: original)
+        let busy = FakeWindowAccessibility(window: FakeWindow(frame: original))
+        busy.readHandler = { timeout in
+            clock.now += timeout
+            throw WindowError.rejected(AXError.cannotComplete.rawValue)
+        }
+        let accessibility = FakeWindowAccessibility(window: nil)
+        accessibility.apps[7002] = busy
+        accessibility.apps[6605] = FakeWindowAccessibility(window: chat)
+        accessibility.owners = [7002, 6605]
+        let engine = WindowOperationEngine(accessibility: accessibility, clock: clock)
+        let selection = engine.capture(ForeignProcess(342))
+        #expect(try engine.perform(.leftHalf, selection: selection, displays: displays) == .applied)
+        #expect(accessibility.pids == [342, 7002, 6605])
+        #expect(chat.currentFrame == WindowAction.leftHalf.frame(in: screen, current: original))
+    }
+
+    @Test("When every app on screen is busy, the command gives the timeout message")
+    func everyAppOnScreenBusy() {
+        let clock = FakeWindowClock()
+        let busy = FakeWindowAccessibility(window: FakeWindow(frame: original))
+        busy.readHandler = { timeout in
+            clock.now += timeout
+            throw WindowError.rejected(AXError.cannotComplete.rawValue)
+        }
+        let accessibility = FakeWindowAccessibility(window: nil)
+        accessibility.apps[7002] = busy
+        accessibility.owners = [7002]
+        let engine = WindowOperationEngine(accessibility: accessibility, clock: clock)
+        let selection = engine.capture(ForeignProcess(342))
+        #expect(throws: WindowError.timedOut) {
+            try engine.perform(.leftHalf, selection: selection, displays: displays)
+        }
+    }
+
+    @Test("An active app with a window stays the target, and the screen is not read")
+    func activeAppWithAWindowIsTheTarget() throws {
+        let front = FakeWindow(frame: original)
+        let discord = FakeWindow(frame: original)
+        var accessibility: FakeWindowAccessibility?
+        let lookup = windowLookup { fake, _ in
+            fake.window = front
+            fake.apps[6605] = FakeWindowAccessibility(window: discord)
+            fake.owners = [6605, 42]
+            accessibility = fake
+        }
+        _ = try lookup.engine.perform(.leftHalf, selection: lookup.selection, displays: displays)
+        #expect(front.currentFrame == WindowAction.leftHalf.frame(in: screen, current: original))
+        #expect(discord.writes.isEmpty)
+        #expect(accessibility?.ownersRead == false)
+    }
+
+    @Test("Window owners keep the screen order and skip menu bar, invisible and empty windows")
+    func screenWindowOwners() {
+        let windows = [
+            ScreenWindow(pid: 1, layer: 25, alpha: 1, bounds: original),
+            ScreenWindow(pid: 2, layer: 0, alpha: 0, bounds: original),
+            ScreenWindow(pid: 3, layer: 0, alpha: 1, bounds: .zero),
+            ScreenWindow(pid: 6605, layer: 0, alpha: 1, bounds: original),
+            ScreenWindow(pid: 42, layer: 0, alpha: 0.5, bounds: original),
+        ]
+        #expect(ScreenWindow.owners(windows) == [6605, 42])
+    }
+
     @Test("An app with no focused window gets its main window before its window list")
     func mainWindowFallback() throws {
         let main = FakeWindow(frame: original)
@@ -663,7 +787,18 @@ private final class FakeWindowAccessibility: WindowAccessibility, ApplicationWin
     var mainError: (any Error)?
 
     init(window: (any WindowAccess)?) { self.window = window }
-    func application(pid: pid_t) -> any ApplicationWindows { self }
+    var apps: [pid_t: FakeWindowAccessibility] = [:]
+    var owners: [pid_t] = []
+    private(set) var pids: [pid_t] = []
+    private(set) var ownersRead = false
+    func application(pid: pid_t) -> any ApplicationWindows {
+        pids.append(pid)
+        return apps[pid] ?? self
+    }
+    func windowOwners() -> [pid_t] {
+        ownersRead = true
+        return owners
+    }
     func focusedWindow(timeout: TimeInterval) throws -> (any WindowAccess)? {
         try readHandler?(timeout)
         if let focusedError { throw focusedError }
@@ -696,6 +831,8 @@ private final class FakeWindow: WindowAccess {
     var resizable = true
     var movable = true
     var minimized = false
+    var isWindowRole = true
+    var roleHandler: (() throws -> Bool)?
     var enhanced: Bool?
     var sizeHandler: ((CGSize) throws -> Void)?
     var positionHandler: ((CGPoint) throws -> Void)?
@@ -741,6 +878,10 @@ private final class FakeWindow: WindowAccess {
     func isMinimized(timeout: TimeInterval) throws -> Bool {
         beforeCall?(timeout)
         return try minimizedHandler?() ?? minimized
+    }
+    func isWindow(timeout: TimeInterval) throws -> Bool {
+        beforeCall?(timeout)
+        return try roleHandler?() ?? isWindowRole
     }
     func minimize(timeout: TimeInterval) throws {
         beforeCall?(timeout)
