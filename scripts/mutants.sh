@@ -61,14 +61,14 @@ mutants=(
     "M46|Take an app's main or listed element as its window when its role is not AXWindow"
     "M47|Take the main window when the focused window's role read is busy"
     "M48|Search files while Search files is off"
-    "M49|Search a protected folder that did not open"
+    "M49|Walk the protected folders without Full Disk Access"
     "M50|Hide the note that a folder has no access"
     "M51|Forget the version after showing What's New, so it shows on every launch"
-    "M52|Open a protected folder with a folder check that turning Search files off replaced"
+    "M52|Let a walk that turning Search files off replaced run on"
     "M53|Index node_modules and the other build folders, so their files fill the rows"
     "M54|Say only apps and window commands under No matches after a file search ran"
     "M55|Rank a learned pick below the matcher score, so the file the user picked drops"
-    "M56|Let a canceled file search run on until a newer search starts"
+    "M56|Search the index for a file search that was canceled"
     "M57|Index the inside of a folder that holds CACHEDIR.TAG"
     "M58|Index the contents of a package instead of the package as one entry"
     "M59|Replay saved events after the device UUID changed"
@@ -186,17 +186,17 @@ mutate() {
         M46) swap Sources/Ciel/Windows/WindowOperationEngine.swift 's/\n\s+if try !window\.isWindow\(timeout: budget\.timeout\(\)\) \{ return nil \}//' ;;
         M47) swap Sources/Ciel/Windows/WindowOperationEngine.swift 's/\n\s+if roleBusy \{ throw LookupBusy\(\) \}//' ;;
         M48) swap Sources/CielCore/FileMatch.swift 's/enabled && filter == nil/filter == nil/' ;;
-        M49) swap Sources/CielCore/FileMatch.swift 's/\n\s+&& \(!protectedFolders\.contains\(folder\) \|\| readable\.contains\(folder\)\)//' ;;
+        M49) swap Sources/CielCore/FileSettings.swift 's/return fullDiskAllowed \? Set\(protected\) : \[\]/return Set(protected)/' ;;
         M50) swap Sources/Ciel/Launcher/LauncherView.swift 's/where files\.isEmpty: folderAccess\(\)\.note/where files.isEmpty: nil/' ;;
         M51) swap Sources/CielCore/WhatsNew.swift 's/remember = running/remember = lastSeen/' ;;
-        M52) swap Sources/Ciel/Launcher/FolderAccessStore.swift 's/isCurrent\(round\) && opens/opens/' ;;
+        M52) swap Sources/Ciel/Launcher/FileIndexStore.swift 's/\n\s+walking\?\.cancel\(\)//' ;;
         M53) swap Sources/CielCore/FileScope.swift 's/\n\s+if Self\.skippedFolders\.contains\(item\.name\) \{ return \.skip \}//' ;;
         M54) swap Sources/Ciel/Launcher/LauncherView.swift 's/let kinds = state\.fileSearch == \.off \?/let kinds = true ?/' ;;
         M55)
             swap Sources/CielCore/FileIndex.swift \
                 's/(\n\s+if one\.learned != other\.learned \{[^\n]*\})(\n\s+if one\.score != other\.score \{[^\n]*\})/$2$1/'
             ;;
-        M56) swap Sources/Ciel/Launcher/FileSearch.swift 's/if latest == ticket \{ latest \+= 1 \}/_ = latest/' ;;
+        M56) swap Sources/Ciel/Launcher/FileIndexStore.swift 's/\n\s+guard !Task\.isCancelled else \{ return \[\] \}//' ;;
         M57) swap Sources/CielCore/FileIndex.swift 's/items\.contains\(where: \{ \$0\.name == FileRules\.cacheTag \}\)/false/' ;;
         M58) swap Sources/CielCore/FileScope.swift 's/return Self\.isPackage\(item\.name\) \? \.package : \.folder/return .folder/' ;;
         M59) swap Sources/CielCore/FileEvents.swift 's/guard savedUUID == currentUUID else/guard !savedUUID.isEmpty else/' ;;

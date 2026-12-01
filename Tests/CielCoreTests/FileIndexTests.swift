@@ -81,6 +81,18 @@ struct FileIndexTests {
         #expect(levels == levels.sorted() && levels.last == four.count)
     }
 
+    @Test func aCanceledWalkStopsAfterTheLevelItIsOn() async {
+        let lister = MemoryLister(home: Self.home, ["a/b/c/d.txt"])
+        let task = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            var index = FileIndex(scope: FileScope(home: Self.home))
+            _ = index.walk(lister: lister)
+            return index
+        }
+        let index = await task.value
+        #expect(!Self.has(index, "a"))
+    }
+
     @Test func aDeniedProtectedFolderIsReported() {
         let denied: Set<String> = [Self.home + "/Documents", Self.home + "/code"]
         let index = Self.indexed(["Documents/a.txt", "code/b.txt"], denied: denied)

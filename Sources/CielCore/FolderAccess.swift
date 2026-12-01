@@ -1,9 +1,7 @@
 public struct FolderAccess: Equatable, Sendable {
-    public var readable: Set<String>
     public var denied: [String]
 
-    public init(readable: Set<String> = [], denied: [String] = []) {
-        self.readable = readable
+    public init(denied: [String] = []) {
         self.denied = denied
     }
 

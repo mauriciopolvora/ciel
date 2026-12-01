@@ -11,15 +11,6 @@ public enum FileMatch {
         enabled && filter == nil && key.count >= minimumKeyLength
     }
 
-    public static func scopes(home: String, folders: [String], readable: Set<String>) -> [String] {
-        let visible = folders.filter { folder in
-            !folder.hasPrefix(".") && folder != "Library"
-                && (!protectedFolders.contains(folder) || readable.contains(folder))
-        }
-        let drive = readable.contains(iCloudDriveName) ? [path(of: iCloudDriveName, home: home)] : []
-        return visible.sorted().map { home + "/" + $0 } + drive
-    }
-
     public static func path(of folder: String, home: String) -> String {
         folder == iCloudDriveName ? home + iCloudDrive : home + "/" + folder
     }
