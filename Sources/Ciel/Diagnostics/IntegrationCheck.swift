@@ -133,7 +133,7 @@ import CielCore
 
     private func checkBackgroundDictation(then body: @escaping () -> Void) {
         let hud = StatusHUD()
-        let speech = SpeechModelStore(folder: directory)
+        let speech = ModelStore(folder: directory)
         speech.showForCheck(.downloading(fraction: 0.37))
         let dictation = Dictation(
             recorder: SilentRecorder(),

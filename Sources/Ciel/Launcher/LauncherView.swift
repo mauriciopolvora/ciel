@@ -316,6 +316,9 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
             }
             guard !Task.isCancelled, let self else { return }
             render(state.receiveFiles(files, for: key))
+            let blended = await source.meaning(for: key, names: files)
+            guard !Task.isCancelled, blended.count > files.count else { return }
+            render(state.receiveFiles(blended, for: key))
         }
     }
 

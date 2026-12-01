@@ -8,21 +8,28 @@ final class FilesController: PreferencesController {
     let indexStatus = SettingsController.status()
     let updatedStatus = SettingsController.status()
     let rebuildButton = NSButton(title: "Rebuild", target: nil, action: nil)
+    let meaningSwitch = MonochromeSwitch(frame: .zero)
+    let meaningStatus = SettingsController.status()
+    let meaningButton = NSButton(title: "", target: nil, action: nil)
     private(set) var folderRows: [String: NSButton] = [:]
     private(set) var exclusionRows: [String: NSButton] = [:]
     var onChange: (() -> Void)?
+    var onMeaningChange: (() -> Void)?
     var choose: @MainActor (_ title: String) -> String? = FilesController.chooseFolder
     private let store: FileIndexStore
+    let meaning: ModelStore
     private let preferences: Preferences
     private let home: String
     private let open: @MainActor (URL) -> Void
 
     init(
-        hotKeys: HotKeys, store: FileIndexStore = .shared, preferences: Preferences = Preferences(),
-        home: String = NSHomeDirectory(),
+        hotKeys: HotKeys, store: FileIndexStore = .shared,
+        meaning: ModelStore = ModelStore(model: .embeddingGemma2),
+        preferences: Preferences = Preferences(), home: String = NSHomeDirectory(),
         open: @escaping @MainActor (URL) -> Void = { _ = NSWorkspace.shared.open($0) }
     ) {
         self.store = store
+        self.meaning = meaning
         self.preferences = preferences
         self.home = home
         self.open = open
@@ -32,14 +39,20 @@ final class FilesController: PreferencesController {
         accessPopup.action = #selector(chooseAccess)
         accessPopup.font = .systemFont(ofSize: 12)
         accessPopup.setAccessibilityLabel("Access")
-        let actions = [(accessButton, #selector(openAccessSettings)), (rebuildButton, #selector(rebuild))]
+        let actions = [
+            (accessButton, #selector(openAccessSettings)), (rebuildButton, #selector(rebuild)),
+            (meaningButton, #selector(meaningAction)),
+        ]
         for (button, action) in actions {
             button.bezelStyle = .rounded
             button.font = .systemFont(ofSize: 12)
             button.target = self
             button.action = action
         }
-        for control in [accessPopup, accessButton, rebuildButton] {
+        meaningSwitch.target = self
+        meaningSwitch.action = #selector(toggleMeaning)
+        meaningSwitch.setAccessibilityLabel("Meaning search")
+        for control in [accessPopup, accessButton, rebuildButton, meaningButton] {
             control.widthAnchor.constraint(equalToConstant: SettingsController.controlWidth).isActive = true
         }
         rebuildButton.setAccessibilityLabel("Rebuild index")
@@ -64,6 +77,9 @@ final class FilesController: PreferencesController {
         column("Index", [indexStatus], at: &y)
         column("Updated", [updatedStatus], at: &y)
         column("", [rebuildButton], at: &y)
+        rule(at: &y)
+        column("Meaning", [switchLine(meaningSwitch, "Meaning search")], at: &y)
+        column("Model", [meaningStatus, meaningButton], at: &y)
         resize(toHeight: y + 20)
         refresh()
     }
@@ -110,6 +126,18 @@ final class FilesController: PreferencesController {
         indexStatus.stringValue = status.summary
         updatedStatus.stringValue = status.updated.map(FilesController.updatedText) ?? "Never"
         rebuildButton.isEnabled = status.phase == .ready
+        meaningSwitch.state = preferences.meaningSearchEnabled ? .on : .off
+        let model = meaning.state.status(for: meaning.model)
+        meaningStatus.stringValue = model.text
+        meaningStatus.toolTip = model.text
+        meaningStatus.textColor =
+            switch model.tone {
+            case .quiet: Theme.secondary
+            case .ready: Theme.success
+            case .error: Theme.error
+            }
+        meaningButton.title = model.action.rawValue
+        meaningButton.setAccessibilityLabel("\(model.action.rawValue) meaning model")
     }
 
     static func accessLine(_ mode: FileAccessMode, status: FileIndexStatus) -> (text: String, allowed: Bool) {
@@ -161,6 +189,20 @@ final class FilesController: PreferencesController {
             FileSettings(
                 folders: settings.folders.filter { $0 != path || settings.folders.count == 1 },
                 exclusions: settings.exclusions.filter { $0 != path }, access: settings.access))
+    }
+
+    @objc private func toggleMeaning() {
+        preferences.meaningSearchEnabled = meaningSwitch.state == .on
+        onMeaningChange?()
+        refresh()
+    }
+
+    @objc private func meaningAction() {
+        switch meaning.state.status.action {
+        case .download: meaning.download()
+        case .cancel: meaning.cancel()
+        case .remove: meaning.remove()
+        }
     }
 
     @objc private func rebuild() {

@@ -181,7 +181,8 @@ final class SettingsController: PreferencesController {
     let updateButton: NSButton
     let dictationRecorder: ShortcutRecorder
     private var canCheckObservation: NSKeyValueObservation?
-    private let speech: SpeechModelStore
+    private let speech: ModelStore
+    private let meaning: ModelStore
     private let updater: Updater
     private let open: @MainActor (URL) -> Void
     let spotlightGuide: SpotlightGuide
@@ -195,14 +196,16 @@ final class SettingsController: PreferencesController {
     var onMenuBarIconChange: (() -> Void)?
     var onSpeechChange: (() -> Void)?
     var onFileSearchChange: (() -> Void)?
+    var onMeaningChange: (() -> Void)?
     private let fileStore: FileIndexStore
 
     init(
-        hotKeys: HotKeys, speech: SpeechModelStore, updater: Updater, spotlight: SpotlightShortcuts = .system,
-        fileStore: FileIndexStore = .shared,
+        hotKeys: HotKeys, speech: ModelStore, meaning: ModelStore = ModelStore(model: .embeddingGemma2),
+        updater: Updater, spotlight: SpotlightShortcuts = .system, fileStore: FileIndexStore = .shared,
         open: @escaping @MainActor (URL) -> Void = { _ = NSWorkspace.shared.open($0) }
     ) {
         self.speech = speech
+        self.meaning = meaning
         self.fileStore = fileStore
         self.open = open
         self.updater = updater
@@ -381,8 +384,9 @@ final class SettingsController: PreferencesController {
     }
     @objc func openFiles() {
         if files == nil {
-            files = FilesController(hotKeys: hotKeys, store: fileStore, open: open)
+            files = FilesController(hotKeys: hotKeys, store: fileStore, meaning: meaning, open: open)
             files?.onChange = { [weak self] in self?.onFileSearchChange?() }
+            files?.onMeaningChange = { [weak self] in self?.onMeaningChange?() }
         }
         if let screen = window?.screen { files?.present(on: screen) } else { files?.present() }
     }

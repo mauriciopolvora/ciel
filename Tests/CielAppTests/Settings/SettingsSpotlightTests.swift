@@ -142,7 +142,7 @@ struct SettingsSpotlightTests {
         withEmptyDefaults { defaults in
             let hotKeys = HotKeys(
                 defaults: defaults, registrar: FakeHotKeyRegistrar(), onPress: { _ in }, onChange: {})
-            let speech = SpeechModelStore(
+            let speech = ModelStore(
                 folder: FileManager.default.temporaryDirectory.appending(
                     path: "ciel-settings-" + UUID().uuidString))
             let settings = SettingsController(hotKeys: hotKeys, speech: speech, updater: Updater())
@@ -234,7 +234,7 @@ struct SettingsSpotlightTests {
         let folder = FileManager.default.temporaryDirectory.appending(
             path: "ciel-settings-" + UUID().uuidString)
         let settings = SettingsController(
-            hotKeys: hotKeys, speech: SpeechModelStore(folder: folder), updater: Updater(),
+            hotKeys: hotKeys, speech: ModelStore(folder: folder), updater: Updater(),
             spotlight: SpotlightShortcuts { system.symbolicHotKeys }, open: { system.opened.append($0) })
         return (settings, hotKeys, system)
     }

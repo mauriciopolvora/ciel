@@ -3,10 +3,10 @@ import CryptoKit
 import Foundation
 import os
 
-private let logger = Logger(subsystem: AppIdentity.bundleIdentifier, category: "Speech")
+private let logger = Logger(subsystem: AppIdentity.bundleIdentifier, category: "Models")
 
-@MainActor final class SpeechModelStore {
-    let model: SpeechModel
+@MainActor final class ModelStore {
+    let model: ModelFile
     let fileURL: URL
     var onChange: () -> Void = {}
     private(set) var state: ModelState {
@@ -23,7 +23,7 @@ private let logger = Logger(subsystem: AppIdentity.bundleIdentifier, category: "
     }
 
     init(
-        model: SpeechModel = .parakeetUltra, folder: URL = defaultFolder,
+        model: ModelFile = .parakeetUltra, folder: URL = defaultFolder,
         configuration: URLSessionConfiguration = .default
     ) {
         self.model = model
@@ -39,7 +39,7 @@ private let logger = Logger(subsystem: AppIdentity.bundleIdentifier, category: "
         guard state.applying(.start) != state else { return }
         apply(.start)
         let activity = ProcessInfo.processInfo.beginActivity(
-            options: .userInitiated, reason: "Downloading the speech model")
+            options: .userInitiated, reason: "Downloading \(model.fileName)")
         let (chunks, continuation) = AsyncThrowingStream.makeStream(of: ModelDownload.Chunk.self)
         let session = URLSession(
             configuration: configuration, delegate: ModelDownload.Delegate(continuation), delegateQueue: nil)
@@ -86,20 +86,22 @@ private let logger = Logger(subsystem: AppIdentity.bundleIdentifier, category: "
     func showForCheck(_ state: ModelState) { self.state = state }
 
     private func apply(_ event: ModelState.Event) {
+        let name = model.fileName
         let previous = state
         state = state.applying(event)
         guard state != previous else { return }
         switch event {
-        case .start: logger.log("Speech model download started")
+        case .start: logger.log("\(name, privacy: .public) download started")
         case .progress(let fraction):
             guard case .downloading(let before) = previous, Int(before * 10) != Int(fraction * 10) else {
                 return
             }
-            logger.log("Speech model downloading \(Int(fraction * 100), privacy: .public)%")
-        case .verified: logger.log("Speech model ready")
-        case .failed(let message): logger.error("Speech model download failed: \(message, privacy: .public)")
-        case .cancelled: logger.log("Speech model download cancelled")
-        case .removed: logger.log("Speech model removed")
+            logger.log("\(name, privacy: .public) downloading \(Int(fraction * 100), privacy: .public)%")
+        case .verified: logger.log("\(name, privacy: .public) ready")
+        case .failed(let message):
+            logger.error("\(name, privacy: .public) download failed: \(message, privacy: .public)")
+        case .cancelled: logger.log("\(name, privacy: .public) download cancelled")
+        case .removed: logger.log("\(name, privacy: .public) removed")
         }
     }
 }
@@ -136,7 +138,7 @@ enum ModelDownload {
     static func partialURL(for file: URL) -> URL { file.appendingPathExtension("partial") }
 
     static func fetch(
-        _ model: SpeechModel, to file: URL, session: URLSession,
+        _ model: ModelFile, to file: URL, session: URLSession,
         chunks: AsyncThrowingStream<Chunk, any Error>,
         progress: @escaping @Sendable (Double) async -> Void
     ) async throws {

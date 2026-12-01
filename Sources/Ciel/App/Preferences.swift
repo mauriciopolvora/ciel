@@ -26,6 +26,11 @@ struct Preferences {
         nonmutating set { defaults.set(newValue, forKey: "fileSearchEnabled") }
     }
 
+    var meaningSearchEnabled: Bool {
+        get { defaults.bool(forKey: "meaningSearchEnabled") }
+        nonmutating set { defaults.set(newValue, forKey: "meaningSearchEnabled") }
+    }
+
     var fileSettings: FileSettings {
         get {
             let access = defaults.string(forKey: "fileAccess").flatMap(FileAccessMode.init) ?? .fullDisk

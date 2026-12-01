@@ -48,6 +48,10 @@ actor FileIndexStore {
 
     nonisolated var isIndexing: Bool { status.phase == .indexing }
 
+    nonisolated var readyPaths: [String]? {
+        published.withLock { $0.status.phase == .ready ? $0.index?.paths : nil }
+    }
+
     nonisolated func observe(_ observer: @escaping Observer) {
         published.withLock { $0.observers.append(observer) }
     }
@@ -269,11 +273,18 @@ actor FileIndexStore {
 
 struct IndexFileSource: FileSearching {
     let store: FileIndexStore
+    let meaning: MeaningStore
     let waitLimit: Duration
 
-    init(store: FileIndexStore = .shared, waitLimit: Duration = .seconds(10)) {
+    init(store: FileIndexStore = .shared, meaning: MeaningStore = .shared, waitLimit: Duration = .seconds(10))
+    {
         self.store = store
+        self.meaning = meaning
         self.waitLimit = waitLimit
+    }
+
+    func meaning(for query: String, names: [SearchEntry]) async -> [SearchEntry] {
+        await meaning.search(query, names: names)
     }
 
     func files(for query: String, usage: Usage) async -> [SearchEntry] {
@@ -290,6 +301,11 @@ struct IndexFileSource: FileSearching {
 
 protocol FileSearching: Sendable {
     func files(for query: String, usage: Usage) async -> [SearchEntry]
+    func meaning(for query: String, names: [SearchEntry]) async -> [SearchEntry]
+}
+
+extension FileSearching {
+    func meaning(for query: String, names: [SearchEntry]) async -> [SearchEntry] { names }
 }
 
 enum FullDiskAccess {

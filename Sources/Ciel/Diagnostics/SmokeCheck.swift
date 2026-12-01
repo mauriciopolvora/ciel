@@ -7,7 +7,7 @@ import UniformTypeIdentifiers
 @MainActor enum SmokeCheck {
     static func run(
         launcher: LauncherView, fieldEditor: MonochromeFieldEditor, catalog: AppCatalog, hotKeys: HotKeys,
-        speech: SpeechModelStore, menu: NSMenu?, showSettings: @escaping () -> SettingsController?,
+        speech: ModelStore, menu: NSMenu?, showSettings: @escaping () -> SettingsController?,
         windowShortcuts: @escaping () -> WindowShortcutsController?,
         showGuide: @escaping () -> KeyboardGuideController?
     ) {
@@ -152,6 +152,7 @@ import UniformTypeIdentifiers
             }
             capture(files.content, "files-window-" + name, output: output)
         }
+        captureMeaningStates(files, output: output)
         files.close()
         preferences.fileSearchEnabled = wasEnabled
         store.showForCheck(original)
@@ -159,8 +160,36 @@ import UniformTypeIdentifiers
         print("PASS file search settings: off, indexing, ready, blocked, and the Files window with access")
     }
 
+    private static func captureMeaningStates(_ files: FilesController, output: String) {
+        let preferences = Preferences()
+        let wasEnabled = preferences.meaningSearchEnabled
+        let model = files.meaning
+        let original = model.state
+        preferences.meaningSearchEnabled = true
+        let failed = ModelDownloadError.mismatch.localizedDescription
+        for (name, state, text, action) in [
+            ("not-downloaded", ModelState.notDownloaded, model.model.size, "Download"),
+            ("downloading", .downloading(fraction: 0.37), "Downloading 37%", "Cancel"),
+            ("ready", .ready, "Ready", "Remove"), ("failed", .failed(failed), failed, "Download"),
+        ] {
+            model.showForCheck(state)
+            files.refresh()
+            guard files.meaningStatus.stringValue == text, files.meaningButton.title == action,
+                files.meaningSwitch.state == .on
+            else {
+                print("FAIL meaning search settings: \(name) shows \(files.meaningStatus.stringValue)")
+                exit(1)
+            }
+            capture(files.content, "files-meaning-" + name, output: output)
+        }
+        model.showForCheck(original)
+        preferences.meaningSearchEnabled = wasEnabled
+        files.refresh()
+        print("PASS meaning search settings: not downloaded, downloading, ready and failed")
+    }
+
     private static func captureSpeechStates(
-        _ settings: SettingsController, speech: SpeechModelStore, output: String
+        _ settings: SettingsController, speech: ModelStore, output: String
     ) {
         let preferences = Preferences()
         let wasEnabled = preferences.speechEnabled
@@ -181,7 +210,7 @@ import UniformTypeIdentifiers
     }
 
     private static func checkSettings(
-        _ settings: SettingsController, speech: SpeechModelStore, output: String
+        _ settings: SettingsController, speech: ModelStore, output: String
     ) {
         guard !settings.updateButton.isEnabled, settings.updateButton.window === settings.window,
             settings.updateButton.action == #selector(SPUStandardUpdaterController.checkForUpdates(_:))
@@ -387,7 +416,7 @@ import UniformTypeIdentifiers
         print("PASS onboarding states")
     }
 
-    private static func captureSpotlightSheet(speech: SpeechModelStore, output: String) {
+    private static func captureSpotlightSheet(speech: ModelStore, output: String) {
         let suite = "ciel.checks.settings-spotlight"
         let defaults = UserDefaults(suiteName: suite)!
         defaults.removePersistentDomain(forName: suite)

@@ -8,7 +8,7 @@ import os
 
 @Suite(.timeLimit(.minutes(1)))
 @MainActor
-struct SpeechModelStoreTests {
+struct ModelStoreTests {
     /// URLSession holds back the first 512 bytes of a reply to sniff its type, so every reply that
     /// breaks off sends more than that.
     private let body = Data((0..<4000).map { UInt8($0 % 251) })
@@ -22,7 +22,7 @@ struct SpeechModelStoreTests {
             let saved = try Data(contentsOf: store.fileURL)
             #expect(saved == body)
             #expect(!FileManager.default.fileExists(atPath: store.partialURL.path))
-            let reopened = SpeechModelStore(
+            let reopened = ModelStore(
                 model: store.model, folder: store.fileURL.deletingLastPathComponent())
             #expect(reopened.state == .ready)
         }
@@ -124,29 +124,29 @@ struct SpeechModelStoreTests {
             path: "ciel-speech-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: folder) }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let model = SpeechModel(
+        let model = ModelFile(
             fileName: "model.gguf", url: URL(string: "https://example.invalid/model.gguf")!,
             byteCount: Int64(body.count), sha256: hex(body))
         try body.write(to: ModelDownload.partialURL(for: folder.appending(path: model.fileName)))
-        #expect(SpeechModelStore(model: model, folder: folder).state == .notDownloaded)
+        #expect(ModelStore(model: model, folder: folder).state == .notDownloaded)
         try body.prefix(10).write(to: folder.appending(path: model.fileName))
-        #expect(SpeechModelStore(model: model, folder: folder).state == .notDownloaded)
+        #expect(ModelStore(model: model, folder: folder).state == .notDownloaded)
     }
 
     private func withStore(
         replies: [StubURLProtocol.Reply], sha256: String? = nil,
-        _ run: (SpeechModelStore) async throws -> Void
+        _ run: (ModelStore) async throws -> Void
     ) async throws {
         let folder = FileManager.default.temporaryDirectory.appending(
             path: "ciel-speech-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: folder) }
         let url = URL(string: "https://example.invalid/\(UUID().uuidString)/model.gguf")!
         StubURLProtocol.queue(replies, for: url)
-        let model = SpeechModel(
+        let model = ModelFile(
             fileName: "model.gguf", url: url, byteCount: Int64(body.count), sha256: sha256 ?? hex(body))
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [StubURLProtocol.self]
-        try await run(SpeechModelStore(model: model, folder: folder, configuration: configuration))
+        try await run(ModelStore(model: model, folder: folder, configuration: configuration))
     }
 
     private func hex(_ data: Data) -> String {

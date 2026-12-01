@@ -5,7 +5,7 @@
 2 Sources/Ciel/Diagnostics/CatalogCheck.swift
 1 Sources/Ciel/Diagnostics/InteractionTiming.swift
 3 Sources/Ciel/Diagnostics/SmokeCheck.swift
-1 Sources/Ciel/Dictation/SpeechModelStore.swift
+1 Sources/Ciel/App/ModelStore.swift
 3 Sources/Ciel/Dictation/TranscribeCppTranscriber.swift
 1 Sources/Ciel/Launcher/CatalogState.swift
 1 Sources/Ciel/Launcher/IconCache.swift
@@ -26,6 +26,6 @@
 2 Sources/CielCore/Speech.swift
 1 Sources/CielCore/UsageHistory.swift
 1 Sources/CielCore/WindowAction.swift
-4 Tests/CielAppTests/Dictation/SpeechModelStoreTests.swift
+4 Tests/CielAppTests/App/ModelStoreTests.swift
 1 Tests/CielAppTests/Settings/SettingsSpotlightTests.swift
 3 scripts/release/GenerateDMGBackground.swift

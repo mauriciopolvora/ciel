@@ -17,9 +17,10 @@ concurrency:
 jobs:
   check:
     runs-on: macos-15
-    timeout-minutes: 20
+    timeout-minutes: 25
     env:
       CIEL_SPEECH_MODEL: ${{ github.workspace }}/.build/speech/parakeet-ultra-Q5_K_M.gguf
+      CIEL_MEANING_MODEL: ${{ github.workspace }}/.build/meaning/embeddinggemma-2-Q8_0.gguf
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -37,6 +38,12 @@ jobs:
           key: parakeet-ultra-Q5_K_M-f6e3d8172547a3bb468e92ff395696e6d2e0371a9e52690a27741b4e8561c997
       - name: Download the speech model
         run: bash scripts/fetch.sh https://huggingface.co/handy-computer/parakeet-ultra-gguf/resolve/a1539be1b849ea7463b88343e5277b373d0c4ea9/parakeet-ultra-Q5_K_M.gguf f6e3d8172547a3bb468e92ff395696e6d2e0371a9e52690a27741b4e8561c997 "$CIEL_SPEECH_MODEL"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .build/meaning/embeddinggemma-2-Q8_0.gguf
+          key: embeddinggemma-2-Q8_0-2188ac1deca4b77dffefd603c2776a9d76d9d74ec01841392982ebb840b09135
+      - name: Download the meaning model
+        run: bash scripts/fetch.sh https://huggingface.co/ggml-org/embeddinggemma-2-GGUF/resolve/6ea3e3a309d12a4779cfda98b8c19800d2d5da71/embeddinggemma-2-Q8_0.gguf 2188ac1deca4b77dffefd603c2776a9d76d9d74ec01841392982ebb840b09135 "$CIEL_MEANING_MODEL"
       - name: gitleaks on the new commits
         if: ${{ !cancelled() && github.event_name != 'workflow_dispatch' }}
         env:
@@ -85,6 +92,11 @@ jobs:
           path: .build/performance/search-engine.json
           if-no-files-found: warn
           retention-days: 14
+      - name: Summarize the meaning benchmark
+        if: always()
+        run: |
+          [[ -f .build/performance/meaning-bench.json ]] || exit 0
+          { echo '```json'; cat .build/performance/meaning-bench.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Archive native check reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -92,6 +104,7 @@ jobs:
           name: Ciel-native-checks
           path: |
             .build/performance/native-ui.json
+            .build/performance/meaning-bench.json
             .build/smoke
           if-no-files-found: warn
           retention-days: 14
@@ -110,7 +123,7 @@ jobs:
         run: bash scripts/build.sh
       - name: Verify architecture and signature
         run: |
-          for binary in MacOS/Ciel Frameworks/CTranscribe.framework/CTranscribe; do
+          for binary in MacOS/Ciel Frameworks/CTranscribe.framework/CTranscribe Frameworks/llama.framework/llama; do
             archs=$(lipo -archs "dist/Ciel.app/Contents/$binary")
             [[ $archs == arm64 ]] || { echo "::error::$binary has the architectures $archs, not only arm64. Build with CIEL_ARCH=arm64 bash scripts/build.sh."; exit 1; }
           done
