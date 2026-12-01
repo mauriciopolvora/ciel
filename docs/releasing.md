@@ -4,7 +4,7 @@
 
 `.github/workflows/release.yml` publishes a release on a macOS runner. No Mac is needed. To start it:
 
-1. Bump `CFBundleShortVersionString` in `Resources/Info.plist` and merge. Do not change `CFBundleVersion`: `scripts/build.sh` writes the number from `scripts/build-number.sh` into the app, the UTC commit time of `HEAD` as `YYMMDDHHMM` (the UTC build time outside a git checkout). Each commit gets a new number, and the number grows with each commit on `main`, so Sparkle offers each release.
+1. Bump `CFBundleShortVersionString` in `Resources/Info.plist` and merge. Do not change `CFBundleVersion`: `scripts/build.sh` writes the number from `scripts/build-number.sh` into the app, the UTC commit time of `HEAD` as `YYMMDDHHMM` (outside a git checkout, the fixed `CFBundleVersion` in `Resources/Info.plist`, which is lower than every commit time, so Sparkle offers such a build each release). Each commit gets a new number, and the number grows with each commit on `main`, so Sparkle offers each release. Two commits in the same UTC minute share a number. The release check refuses a number that is not higher than the latest appcast, so release from a later commit then. The number has minutes, not seconds, so the Settings footer shows it in full.
 2. Wait for the `push` run of `Check Ciel` to pass on the head of `main`. A manual run does not count. A newer push to `main` replaces a run that has not started yet.
 3. Run the workflow on `main` from the Actions tab, or with `gh workflow run release.yml --ref main -f version=<version>`. It releases the head of `main` and creates the tag `v<version>` on that commit.
 

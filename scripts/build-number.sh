@@ -5,5 +5,9 @@ if [[ "$(git rev-parse --show-toplevel 2>/dev/null)" == "$(pwd -P)" ]] &&
     stamp="$(TZ=UTC git log -1 --format=%cd --date=format-local:%y%m%d%H%M 'HEAD^{commit}' 2>/dev/null)" && [[ -n "$stamp" ]]; then
     printf '%s\n' "$stamp"
 else
-    date -u +%y%m%d%H%M
+    # WARNING: outside a git checkout, the fixed number in Info.plist is lower than any commit time, so Sparkle still offers each release.
+    plist="$(dirname "$0")/../Resources/Info.plist"
+    fixed="$(sed -n 's/.*<key>CFBundleVersion<\/key><string>\([0-9][0-9]*\)<\/string>.*/\1/p' "$plist")"
+    [[ -n "$fixed" ]] || { echo "build-number: no CFBundleVersion in $plist" >&2; exit 1; }
+    printf '%s\n' "$fixed"
 fi
