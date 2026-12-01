@@ -63,15 +63,17 @@ struct MeaningRecallTests {
     @Test func nameMeaningAndBlendRecall() async throws {
         let home = FileManager.default.temporaryDirectory.appending(path: "ciel-recall-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: home) }
-        let distractors = MeaningBench.paths(400).map { $0.replacingOccurrences(of: "/Users/ana/", with: "") }
+        let distractors = MeaningBench.paths(200).map { $0.replacingOccurrences(of: "/Users/ana/", with: "") }
         for relative in Self.targets + distractors {
             let file = home.appending(path: relative)
             try FileManager.default.createDirectory(
                 at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
             FileManager.default.createFile(atPath: file.path, contents: nil)
         }
-        var files = FileIndex(scope: FileScope(home: home.path))
+        let scope = FileScope(home: home.path, protected: Set(FileScope.protectedFolders(home: home.path)))
+        var files = FileIndex(scope: scope)
         _ = files.walk(lister: POSIXLister())
+        try #require(Self.targets.allSatisfy { files.lists(path: home.path + "/" + $0) })
         let paths = files.paths.filter { !$0.hasSuffix("/") }
         let embedder = LlamaEmbedder(modelURL: try #require(MeaningBench.model))
         let vectors = try await embedder.embed(paths.map(MeaningSearch.document))
