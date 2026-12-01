@@ -1,7 +1,6 @@
 import AppKit
 import CielCore
 import Testing
-import os
 
 @testable import CielApp
 
@@ -275,14 +274,23 @@ struct LauncherFileSearchTests {
         #expect(view.fileLine.isHidden)
     }
 
-    @Test func folderStatusAsksUntilTheFirstCheckEnds() {
-        #expect(FolderStatus(enabled: false, access: nil) == .off)
-        #expect(FolderStatus(enabled: true, access: nil) == .asking)
-        #expect(FolderStatus(enabled: true, access: FolderAccess()) == .allowed)
-        #expect(FolderStatus(enabled: true, access: FolderAccess(readable: ["Desktop"])) == .allowed)
-        #expect(FolderStatus(enabled: true, access: FolderAccess(denied: ["Downloads"])) == .denied)
-        let partly = FolderAccess(readable: ["Desktop"], denied: ["Downloads"])
-        #expect(FolderStatus(enabled: true, access: partly) == .partly)
+    @Test func theIndexStatusNamesThePhaseAndTheCount() {
+        #expect(FileIndexStatus().summary == "Off")
+        #expect(FileIndexStatus(phase: .indexing).summary == "Indexing…")
+        #expect(FileIndexStatus(phase: .indexing, count: 1200).summary == "Indexing… 1,200 files")
+        #expect(FileIndexStatus(phase: .ready, count: 1).summary == "1 file")
+        #expect(FileIndexStatus(phase: .ready, count: 48_210).summary == "48,210 files")
+    }
+
+    @Test func accessIsAllowedOnlyWithFullDiskAccessOrEveryChosenFolderOpen() {
+        let allowed = FileIndexStatus(fullDiskAllowed: true)
+        #expect(FilesController.accessLine(.fullDisk, status: allowed) == ("Allowed", true))
+        #expect(FilesController.accessLine(.fullDisk, status: FileIndexStatus()) == ("Not allowed", false))
+        #expect(FilesController.accessLine(.folders, status: FileIndexStatus()) == ("Allowed", true))
+        let denied = FileIndexStatus(access: FolderAccess(denied: ["Downloads"]))
+        #expect(FilesController.accessLine(.folders, status: denied) == ("Partly allowed", false))
+        #expect(FilesController.display("/Users/ana/Code", home: "/Users/ana") == "~/Code")
+        #expect(FilesController.display("/Volumes/Work", home: "/Users/ana") == "/Volumes/Work")
     }
 
     @Test func anEmptyAnswerWithADeniedFolderSaysSoBelowTheApps() async throws {
@@ -353,134 +361,104 @@ struct LauncherFileSearchTests {
     }
 }
 
-@Suite("Spotlight file source", .timeLimit(.minutes(1)))
-struct SpotlightFileSourceTests {
-    @Test func aRunningQueryDoesNotHoldBackItsReplacement() async throws {
-        let started = DispatchSemaphore(value: 0)
-        let gate = DispatchSemaphore(value: 0)
-        let slowEnded = OSAllocatedUnfairLock(initialState: false)
-        let slowWasCurrent = OSAllocatedUnfairLock(initialState: [Bool]())
-        let source = SpotlightFileSource { text, home, isCurrent in
-            guard text.contains(#""slow*""#) else {
-                return [FileMatch.Candidate(path: home + "/Documents/fast notes.txt", lastUsed: 0)]
-            }
-            slowWasCurrent.withLock { $0.append(isCurrent()) }
-            started.signal()
-            _ = gate.wait(timeout: .now() + 5)
-            slowWasCurrent.withLock { $0.append(isCurrent()) }
-            slowEnded.withLock { $0 = true }
-            return []
+@MainActor @Suite("File index store", .serialized, .timeLimit(.minutes(1)))
+struct FileIndexStoreTests {
+    private func home() throws -> URL {
+        let base = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ciel-index-\(UUID().uuidString)").resolvingSymlinksInPath()
+        for folder in ["Code/app", "Code/app/node_modules/left", ".hidden", "Library/Caches"] {
+            try FileManager.default.createDirectory(
+                at: base.appendingPathComponent(folder), withIntermediateDirectories: true)
         }
-        let slow = Task { await source.files(for: "slow", usage: Usage()) }
-        let didStart = await withCheckedContinuation { continuation in
-            DispatchQueue.global().async {
-                continuation.resume(returning: started.wait(timeout: .now() + 5) == .success)
-            }
+        for file in [
+            "Code/app/README.md", "Code/app/node_modules/left/README.md", ".hidden/README.md",
+            "Library/Caches/README.md", "notes.txt",
+        ] {
+            try Data("x".utf8).write(to: base.appendingPathComponent(file))
         }
-        try #require(didStart)
-        let fast = await source.files(for: "fast", usage: Usage())
-        #expect(!slowEnded.withLock { $0 })
-        gate.signal()
-        #expect(fast.map(\.title) == ["fast notes.txt"])
-        #expect(await slow.value.isEmpty)
-        #expect(slowWasCurrent.withLock { $0 } == [true, false])
+        return base
     }
 
-    @Test func cancelingAStartedRequestStopsItsQuery() async throws {
-        let started = DispatchSemaphore(value: 0)
-        let gate = DispatchSemaphore(value: 0)
-        let wasCurrent = OSAllocatedUnfairLock(initialState: [Bool]())
-        let source = SpotlightFileSource { _, home, isCurrent in
-            wasCurrent.withLock { $0.append(isCurrent()) }
-            started.signal()
-            _ = gate.wait(timeout: .now() + 5)
-            wasCurrent.withLock { $0.append(isCurrent()) }
-            return [FileMatch.Candidate(path: home + "/Documents/notes.txt", lastUsed: 0)]
-        }
-        let request = Task { await source.files(for: "notes", usage: Usage()) }
-        let didStart = await withCheckedContinuation { continuation in
-            DispatchQueue.global().async {
-                continuation.resume(returning: started.wait(timeout: .now() + 5) == .success)
-            }
-        }
-        try #require(didStart)
-        request.cancel()
-        gate.signal()
-        #expect(await request.value.isEmpty)
-        #expect(wasCurrent.withLock { $0 } == [true, false])
+    private func ready(_ store: FileIndexStore) async throws {
+        try await waitUntil { store.status.phase == .ready }
     }
 
-    @Test func aCanceledRequestRunsNoQuery() async {
-        let runs = OSAllocatedUnfairLock(initialState: 0)
-        let source = SpotlightFileSource { _, home, _ in
-            runs.withLock { $0 += 1 }
-            return [FileMatch.Candidate(path: home + "/Documents/notes.txt", lastUsed: 0)]
-        }
-        let canceled = Task {
-            withUnsafeCurrentTask { $0?.cancel() }
-            return await source.files(for: "notes", usage: Usage())
-        }
-        #expect(await canceled.value.isEmpty)
-        #expect(runs.withLock { $0 } == 0)
-        #expect(await source.files(for: "notes", usage: Usage()).map(\.title) == ["notes.txt"])
+    @Test func aWalkFindsTheReadmeAndSkipsDependenciesHiddenFoldersAndLibrary() async throws {
+        let home = try home()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let store = FileIndexStore(file: home.appendingPathComponent("files.index"), lister: POSIXLister())
+        await store.configure(FileSettings.standard(home: home.path), fullDiskAllowed: true, home: home.path)
+        try await ready(store)
+        let found = store.search("readme", usage: Usage()).map(\.id)
+        #expect(found == [home.path + "/Code/app/README.md"])
+        #expect(store.search("notes", usage: Usage()).count == 1)
+        await store.configure(nil, fullDiskAllowed: true, home: home.path)
+    }
+
+    @Test func aRelaunchWithTheSavedIndexIsReadyAtOnceAndTurningOffDeletesIt() async throws {
+        let home = try home()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let file = home.appendingPathComponent(".ciel/files.index")
+        let settings = FileSettings.standard(home: home.path)
+        let first = FileIndexStore(file: file, lister: POSIXLister())
+        await first.configure(settings, fullDiskAllowed: true, home: home.path)
+        try await ready(first)
+        first.saveForQuit()
+        #expect(FileManager.default.fileExists(atPath: file.path))
+        await first.configure(nil, fullDiskAllowed: true, home: home.path)
+        #expect(first.status.phase == .off)
+        #expect(!FileManager.default.fileExists(atPath: file.path))
+        await first.configure(settings, fullDiskAllowed: true, home: home.path)
+        try await ready(first)
+        first.saveForQuit()
+        let second = FileIndexStore(file: file, lister: POSIXLister())
+        await second.configure(settings, fullDiskAllowed: true, home: home.path)
+        #expect(second.status.phase == .ready)
+        #expect(second.search("readme", usage: Usage()).count == 1)
+        await first.configure(nil, fullDiskAllowed: true, home: home.path)
+        await second.configure(nil, fullDiskAllowed: true, home: home.path)
+    }
+
+    @Test func aNewFileIsFoundWithoutAWalk() async throws {
+        let home = try home()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let store = FileIndexStore(file: home.appendingPathComponent("files.index"), lister: POSIXLister())
+        await store.configure(FileSettings.standard(home: home.path), fullDiskAllowed: true, home: home.path)
+        try await ready(store)
+        try Data("x".utf8).write(to: home.appendingPathComponent("Code/app/CHANGELOG.md"))
+        try await waitUntil(polls: 10000) { !store.search("changelog", usage: Usage()).isEmpty }
+        await store.configure(nil, fullDiskAllowed: true, home: home.path)
+    }
+
+    @Test func anExclusionLeavesItsFilesOut() async throws {
+        let home = try home()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let store = FileIndexStore(file: home.appendingPathComponent("files.index"), lister: POSIXLister())
+        let settings = FileSettings.standard(home: home.path).adding(exclusion: home.path + "/Code")
+        await store.configure(settings, fullDiskAllowed: true, home: home.path)
+        try await ready(store)
+        #expect(store.search("readme", usage: Usage()).isEmpty)
+        await store.configure(nil, fullDiskAllowed: true, home: home.path)
     }
 }
 
-@Suite("Folder access store", .timeLimit(.minutes(1)))
-struct FolderAccessStoreTests {
-    private func makeStore(_ probed: OSAllocatedUnfairLock<[String]>) -> FolderAccessStore {
-        FolderAccessStore(
-            isFolder: { path in
-                probed.withLock { $0.append(path) }
-                return true
-            },
-            opens: { path in
-                probed.withLock { $0.append(path) }
-                return !path.hasSuffix("Downloads")
-            })
+@Suite("Index file source", .timeLimit(.minutes(1)))
+struct IndexFileSourceTests {
+    @Test func aSearchDuringTheFirstWalkGivesUpAtTheLimit() async {
+        let store = FileIndexStore(file: nil, lister: POSIXLister())
+        store.showForCheck(FileIndexStatus(phase: .indexing))
+        let source = IndexFileSource(store: store, waitLimit: .milliseconds(300))
+        let start = ContinuousClock.now
+        #expect(await source.files(for: "readme", usage: Usage()).isEmpty)
+        #expect(ContinuousClock.now - start >= .milliseconds(300))
     }
 
-    @Test func aCheckThatTurningOffReplacedTouchesNoFolder() async {
-        let probed = OSAllocatedUnfairLock(initialState: [String]())
-        let store = makeStore(probed)
-        let round = store.begin()
-        store.forget()
-        #expect(await store.check(round, home: "/Users/ana") == nil)
-        #expect(probed.withLock { $0 }.isEmpty)
-        #expect(store.current == nil)
-    }
-
-    @Test func turningOffDuringTheCheckOpensNoFurtherFolder() async {
-        let opened = OSAllocatedUnfairLock(initialState: [String]())
-        let turnOff = OSAllocatedUnfairLock<FolderAccessStore?>(initialState: nil)
-        let store = FolderAccessStore(
-            isFolder: { _ in
-                turnOff.withLock { store in
-                    store?.forget()
-                    store = nil
-                }
-                return true
-            },
-            opens: { path in
-                opened.withLock { $0.append(path) }
-                return true
-            })
-        turnOff.withLock { $0 = store }
-        let round = store.begin()
-        #expect(await store.check(round, home: "/Users/ana") == nil)
-        #expect(opened.withLock { $0 }.isEmpty)
-        #expect(store.current == nil)
-    }
-
-    @Test func onlyTheNewestCheckPublishes() async {
-        let probed = OSAllocatedUnfairLock(initialState: [String]())
-        let store = makeStore(probed)
-        let older = store.begin()
-        let newer = store.begin()
-        #expect(await store.check(older, home: "/Users/ana") == nil)
-        #expect(store.current == nil)
-        let access = await store.check(newer, home: "/Users/ana")
-        #expect(access?.denied == ["Downloads"])
-        #expect(store.current == access)
+    @Test func aCanceledSearchReturnsNothing() async {
+        let store = FileIndexStore(file: nil, lister: POSIXLister())
+        store.showForCheck(FileIndexStatus(phase: .indexing))
+        let source = IndexFileSource(store: store)
+        let task = Task { await source.files(for: "readme", usage: Usage()) }
+        task.cancel()
+        #expect(await task.value.isEmpty)
     }
 }

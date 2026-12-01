@@ -27,8 +27,8 @@ Usage: ciel-verify.sh <command>
   type <text>             type text into the focused field.
   snapshot <name>         write the accessibility tree of Ciel's windows to <name>.ax.txt and print it.
   shot <name>             write a screenshot to <name>.png.
-  fixture file-search     write a file and a decoy with a unique word in ~/Documents/Ciel Verify <run id>/, wait
-                          up to 150 s for Spotlight to index both. The folder stays after the run.
+  fixture file-search     write a file and a decoy with a unique word in ~/Ciel Verify <run id>/. Ciel's own
+                          index finds them through file events. The folder stays after the run.
   wait-for <regex> [s]    wait until a read of the accessibility tree matches the extended regex (default 10 s).
   wait-gone <regex> [s]   wait until a read of the tree succeeds and no longer matches.
   journey <feature>       launch, doctor, drive one feature, clean up: launcher-search, open-app,
@@ -395,28 +395,20 @@ journey_open_app() {
 }
 
 file_fixture() {
-    local id="$1" start=$SECONDS
+    local id="$1"
     fixture_word="cielverify$(date +%s)$$"
-    fixture_dir="$HOME/Documents/Ciel Verify $id"
+    fixture_dir="$HOME/Ciel Verify $id"
     fixture_name="$fixture_word notes.txt"
     fixture_file="$fixture_dir/$fixture_name"
     decoy_file="$fixture_dir/$fixture_word draft.txt"
     mkdir -p "$fixture_dir"
     printf '%s\n' "$fixture_word" >"$fixture_file"
     printf '%s\n' "$fixture_word" >"$decoy_file"
-    step "file-search: wrote $fixture_file and the decoy $decoy_file"
-    while ((SECONDS - start <= 150)); do
-        if [[ "$(mdfind -onlyin "$fixture_dir" -name "$fixture_word" 2>/dev/null | grep -cxF -e "$fixture_file" -e "$decoy_file")" == 2 ]]; then
-            step "file-search: Spotlight lists $fixture_name and the decoy after $((SECONDS - start)) s"
-            return 0
-        fi
-        sleep 1
-    done
-    fail "file-search: Spotlight did not index $fixture_file within 150 s. Check that indexing is on with mdutil -s \"$HOME\"."
+    step "file-search: wrote $fixture_file and the decoy $decoy_file while Ciel runs"
 }
 
 readme_fixture() {
-    local id="$1" start=$SECONDS count=0 package
+    local id="$1" package
     readme_root="$HOME/Developer/ciel-verify-$id"
     readme_dir="$readme_root/app"
     readme_file="$readme_dir/README"
@@ -424,18 +416,28 @@ readme_fixture() {
         mkdir -p "$readme_dir/node_modules/pkg$package"
         printf 'pkg%s\n' "$package" >"$readme_dir/node_modules/pkg$package/README"
     done
-    sleep 1
     printf '# Ciel verify %s\n' "$id" >"$readme_file"
-    step "file-search: wrote $readme_file and $readme_decoys node_modules READMEs beside it"
-    while ((SECONDS - start <= 150)); do
-        count="$(mdfind -onlyin "$readme_dir" -count 'kMDItemFSName == "readme*"cdw' 2>/dev/null)" || count=0
-        if ((count > readme_decoys)); then
-            step "file-search: Spotlight lists $count READMEs under $readme_dir after $((SECONDS - start)) s"
-            return 0
-        fi
-        sleep 1
+    step "file-search: wrote $readme_file and $readme_decoys node_modules READMEs beside it while Ciel runs"
+}
+
+spotlight_state() {
+    local state
+    state="$(mdutil -s /System/Volumes/Data 2>&1 | tr '\n\t' '  ')" || state="unknown"
+    printf '%s\n' "$state" >"$(evidence_dir)/spotlight.txt"
+    if [[ "${CIEL_VERIFY_SPOTLIGHT_OFF:-}" == 1 ]] && ! grep -q 'Indexing disabled' <<<"$state"; then
+        fail "file-search: CIEL_VERIFY_SPOTLIGHT_OFF is set, but mdutil says: $state"
+    fi
+    step "file-search: Spotlight on the data volume: $state"
+}
+
+index_line() {
+    local line="" end=$((SECONDS + $3))
+    while ((SECONDS <= end)); do
+        line="$(grep -E "Ciel: file index ($1)" "$(evidence_dir)/$2" | tail -1)" && break
+        sleep 0.25
     done
-    fail "file-search: Spotlight listed $count of $((readme_decoys + 1)) READMEs under $readme_dir within 150 s."
+    [[ -n "$line" ]] || return 1
+    printf '%s\n' "${line#*Ciel: }"
 }
 
 now_ms() {
@@ -443,12 +445,9 @@ now_ms() {
 }
 
 journey_file_search_readme() {
-    local id begin found home_count tree complete=""
+    local id begin found tree complete="" line
     id="$(basename "$(evidence_dir)")"
     readme_fixture "$id"
-    begin="$(now_ms)"
-    home_count="$(mdfind -onlyin "$HOME" -count 'kMDItemFSName == "readme*"cdw' 2>/dev/null)" || home_count="?"
-    step "file-search: Spotlight lists $home_count README names under $HOME, in $(($(now_ms) - begin)) ms"
     reopen_launcher file-search
     begin="$(now_ms)"
     type_text readme
@@ -471,9 +470,37 @@ journey_file_search_readme() {
     ! grep -qF node_modules "$tree" || fail "file-search: typing \"readme\" listed a README under node_modules."
     shot_window file-search-readme Ciel >/dev/null
     step "file-search: typing \"readme\" lists README in ~/Developer/ciel-verify-$id/app $((found - begin)) ms after the last key, and no node_modules README"
+    journey_file_search_relaunch "$id"
     rm -rf "$readme_root"
     step "file-search: removed $readme_root"
     readme_root=""
+}
+
+journey_file_search_relaunch() {
+    local id="$1" pid word later line
+    pid="$(ciel_pid)" || fail "file-search: no Ciel instance from this script is running."
+    osa -e 'on run argv' -e 'tell application id (item 1 of argv) to quit' -e 'end run' "$bundle_id" >/dev/null ||
+        fail "file-search: Ciel did not take the quit command."
+    for _ in {1..40}; do pid_runs "$pid" "$binary" || break; sleep 0.25; done
+    ! pid_runs "$pid" "$binary" || fail "file-search: Ciel $pid did not quit within 10 s."
+    step "file-search: Ciel $pid quit and saved its index"
+    word="cielrelaunch$(date +%s)$$"
+    later="$readme_dir/$word.txt"
+    printf '%s\n' "$word" >"$later"
+    step "file-search: wrote $later while Ciel was not running"
+    nohup "$binary" >"$(evidence_dir)/ciel-relaunch.log" 2>&1 9>&- &
+    printf '%s\n' "$!" >"$pid_file"
+    disown
+    wait_for 'Search apps and commands' 15 || fail "file-search: Ciel did not open its launcher after the relaunch."
+    line="$(index_line 'replayed|walked' ciel-relaunch.log 180)" ||
+        fail "file-search: the relaunch log has no catch-up line. See $(evidence_dir)/ciel-relaunch.log."
+    step "file-search: after the relaunch, $line"
+    type_text "$word"
+    wait_for "AXCell description=\"$word\\.txt, ~/Developer/ciel-verify-$id/app\"" 15 ||
+        fail_with_evidence file-search-relaunch-missing \
+            "file-search: after the relaunch, typing \"$word\" showed no row for the file written while Ciel was not running."
+    shot_window file-search-relaunch Ciel >/dev/null
+    step "file-search: after the relaunch, typing \"$word\" lists the file written while Ciel was not running"
 }
 
 textedit_document() {
@@ -484,7 +511,11 @@ textedit_document() {
 }
 
 journey_file_search() {
-    local pid="" comm document="" typed tree complete=""
+    local pid="" comm document="" typed tree complete="" line
+    spotlight_state
+    line="$(index_line 'walked|replayed' ciel.log 180)" ||
+        fail "file-search: Ciel wrote no first index line within 180 s. See $(evidence_dir)/ciel.log."
+    step "file-search: at launch, $line"
     file_fixture "$(basename "$(evidence_dir)")"
     for _ in {1..20}; do
         [[ -z "$(app_pid TextEdit)" ]] && break
@@ -495,7 +526,7 @@ journey_file_search() {
     reopen_launcher file-search
     typed="not ${fixture_word:0:${#fixture_word}-2}"
     type_text "$typed"
-    wait_for "AXCell description=\"$fixture_word notes\\.txt, ~/Documents/Ciel Verify " 15 ||
+    wait_for "AXCell description=\"$fixture_word notes\\.txt, ~/Ciel Verify " 15 ||
         fail_with_evidence file-search-missing "file-search: typing \"$typed\" showed no $fixture_name row."
     tree="$(evidence_dir)/file-search.ax.txt"
     for _ in {1..10}; do

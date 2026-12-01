@@ -10,7 +10,7 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
     var onExecute: ((SearchEntry, String) -> Void)?
     var onDismiss: (() -> Void)?
     var onHeightChange: ((CGFloat) -> Void)?
-    var fileSource: any FileSearching = SpotlightFileSource()
+    var fileSource: any FileSearching = IndexFileSource()
     private let state = LauncherState()
     var results: [SearchEntry] { state.results }
     var filter: SearchEntry.Kind? { state.filter }
@@ -25,7 +25,7 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
     let emptyDetail = Theme.label(
         "Try another name, or switch to All.", size: 13, color: Theme.secondary)
     let fileLine = Theme.label("", size: 13, color: Theme.secondary)
-    var folderAccess: () -> FolderAccess = { FolderAccessStore.shared.current ?? FolderAccess() }
+    var folderAccess: () -> FolderAccess = { FileIndexStore.shared.status.access }
     private var fileTask: Task<Void, Never>?
     private var fileTaskKey: String?
     private var graceTask: Task<Void, Never>?

@@ -151,8 +151,15 @@ jobs:
           kill -0 $! || { echo "::error::dist/Ciel.app quit in its first 5 s. Run dist/Ciel.app/Contents/MacOS/Ciel on a Mac to read why, then fix it."; exit 1; }
           kill $!
           wait $! || true
+      - name: Turn off Spotlight indexing, so file search proves it needs none
+        timeout-minutes: 2
+        run: |
+          sudo mdutil -a -i off
+          mdutil -s /System/Volumes/Data | tee /dev/stderr | grep -q 'Indexing disabled' || { echo "::error::mdutil did not turn off Spotlight indexing on the data volume."; exit 1; }
       - name: Drive the built app with verify-ciel
-        timeout-minutes: 8
+        timeout-minutes: 12
+        env:
+          CIEL_VERIFY_SPOTLIGHT_OFF: "1"
         run: bash .agents/skills/verify-ciel/scripts/ciel-verify.sh journey all
       - name: Archive the verify-ciel evidence
         if: always()

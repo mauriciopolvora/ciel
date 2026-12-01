@@ -1,3 +1,4 @@
+import CielCore
 import Foundation
 
 struct Preferences {
@@ -23,6 +24,20 @@ struct Preferences {
     var fileSearchEnabled: Bool {
         get { defaults.bool(forKey: "fileSearchEnabled") }
         nonmutating set { defaults.set(newValue, forKey: "fileSearchEnabled") }
+    }
+
+    var fileSettings: FileSettings {
+        get {
+            let access = defaults.string(forKey: "fileAccess").flatMap(FileAccessMode.init) ?? .fullDisk
+            return FileSettings(
+                folders: defaults.stringArray(forKey: "fileFolders") ?? [NSHomeDirectory()],
+                exclusions: defaults.stringArray(forKey: "fileExclusions") ?? [], access: access)
+        }
+        nonmutating set {
+            defaults.set(newValue.folders, forKey: "fileFolders")
+            defaults.set(newValue.exclusions, forKey: "fileExclusions")
+            defaults.set(newValue.access.rawValue, forKey: "fileAccess")
+        }
     }
 
     var onboarded: Bool {

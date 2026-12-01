@@ -104,31 +104,59 @@ import UniformTypeIdentifiers
     private static func captureFileSettings(_ settings: SettingsController, output: String) {
         let preferences = Preferences()
         let wasEnabled = preferences.fileSearchEnabled
-        let original = FolderAccessStore.shared.current
-        let partly = FolderAccess(readable: ["Desktop", "Documents"], denied: ["Downloads"])
-        let states: [(String, Bool, FolderAccess?, FolderStatus)] = [
-            ("off", false, nil, .off),
-            ("asking", true, nil, .asking),
-            ("allowed", true, FolderAccess(readable: ["Desktop", "Documents", "Downloads"]), .allowed),
-            ("partly", true, partly, .partly),
+        let store = FileIndexStore.shared
+        let original = store.status
+        let updated = Date(timeIntervalSince1970: 1_796_000_000)
+        let blocked = FolderAccess(readable: ["Desktop"], denied: ["Documents", "Downloads"])
+        let states: [(String, Bool, FileIndexStatus, String)] = [
+            ("off", false, FileIndexStatus(), "Off"),
+            ("indexing", true, FileIndexStatus(phase: .indexing, count: 12_480), "Indexing… 12,480 files"),
+            (
+                "ready", true,
+                FileIndexStatus(phase: .ready, count: 48_210, updated: updated, fullDiskAllowed: true),
+                "48,210 files"
+            ),
+            (
+                "blocked", true,
+                FileIndexStatus(phase: .ready, count: 31_002, updated: updated, access: blocked),
+                "31,002 files"
+            ),
         ]
-        for (name, enabled, access, status) in states {
+        for (name, enabled, status, text) in states {
             preferences.fileSearchEnabled = enabled
-            FolderAccessStore.shared.showForCheck(access)
+            store.showForCheck(status)
             settings.refresh()
-            guard settings.folderStatus.stringValue == status.rawValue,
-                settings.folderButton.isHidden == (status != .partly),
-                (settings.fileSwitch.state == .on) == enabled
+            guard settings.fileStatus.stringValue == text, (settings.fileSwitch.state == .on) == enabled
             else {
-                print("FAIL file search settings: \(name) shows \(settings.folderStatus.stringValue)")
+                print("FAIL file search settings: \(name) shows \(settings.fileStatus.stringValue)")
                 exit(1)
             }
             capture(settings.content, "settings-files-" + name, output: output)
         }
+        settings.openFiles()
+        guard let files = settings.files, files.window?.isVisible == true else {
+            print("FAIL file search settings: the Files button opens no window")
+            exit(1)
+        }
+        for (name, status, access) in [
+            ("allowed", states[2].2, "Allowed"), ("not-allowed", states[3].2, "Not allowed"),
+        ] {
+            store.showForCheck(status)
+            files.refresh()
+            guard files.accessStatus.stringValue == access,
+                files.accessButton.isHidden == (access == "Allowed"),
+                files.indexStatus.stringValue == states[name == "allowed" ? 2 : 3].3
+            else {
+                print("FAIL Files window: \(name) shows \(files.accessStatus.stringValue)")
+                exit(1)
+            }
+            capture(files.content, "files-window-" + name, output: output)
+        }
+        files.close()
         preferences.fileSearchEnabled = wasEnabled
-        FolderAccessStore.shared.showForCheck(original)
+        store.showForCheck(original)
         settings.refresh()
-        print("PASS file search settings: off, asking, allowed, and partly allowed with Open Settings")
+        print("PASS file search settings: off, indexing, ready, blocked, and the Files window with access")
     }
 
     private static func captureSpeechStates(
@@ -531,7 +559,7 @@ import UniformTypeIdentifiers
         launcher.updateResults()
         await waitFor("the folder access note") { launcher.fileLine.stringValue == "No access to Downloads" }
         capture(launcher, "file-search-no-access", output: output)
-        launcher.folderAccess = { FolderAccessStore.shared.current ?? FolderAccess() }
+        launcher.folderAccess = { FileIndexStore.shared.status.access }
         launcher.setFileSearch(enabled: false)
         print("PASS file search: off makes no query, apps at once, indicator, files below, access note")
     }

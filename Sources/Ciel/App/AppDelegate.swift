@@ -42,14 +42,39 @@ import CielCore
     private var observers: [Cleanup] = []
     private var session: WindowTarget?
     private var pendingCheck: (@MainActor (CheckHandles) -> Void)?
+    private var fileAccess = FolderAccess()
+    private var configuring: Task<Void, Never>?
 
     init(check: (@MainActor (CheckHandles) -> Void)?) {
         pendingCheck = check
     }
 
     private func fileSearchChanged() {
-        panel.launcher.setFileSearch(enabled: Preferences().fileSearchEnabled)
+        let preferences = Preferences()
+        let settings = preferences.fileSearchEnabled ? preferences.fileSettings : nil
+        let allowed = FullDiskAccess.isAllowed()
+        let previous = configuring
+        configuring = Task {
+            await previous?.value
+            await FileIndexStore.shared.configure(settings, fullDiskAllowed: allowed)
+        }
+        panel.launcher.setFileSearch(enabled: preferences.fileSearchEnabled)
         panel.launcher.searchFilesAgain()
+    }
+
+    private func fileIndexChanged() {
+        let access = FileIndexStore.shared.status.access
+        settings?.refresh()
+        guard access != fileAccess else { return }
+        fileAccess = access
+        panel.launcher.searchFilesAgain()
+    }
+
+    private func fileAccessMayHaveChanged() {
+        guard Preferences().fileSearchEnabled,
+            FullDiskAccess.isAllowed() != FileIndexStore.shared.status.fullDiskAllowed
+        else { return }
+        fileSearchChanged()
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -75,6 +100,10 @@ import CielCore
         observers += activation.map { name in
             NotificationCenter.default.observe(name) { [weak self] in self?.hotKeys.retryUnregistered() }
         }
+        observers.append(
+            NotificationCenter.default.observe(NSApplication.didBecomeActiveNotification) { [weak self] in
+                self?.fileAccessMayHaveChanged()
+            })
         DistributedNotificationCenter.default().addObserver(
             self, selector: #selector(accessibilityChanged),
             name: Notification.Name("com.apple.accessibility.api"),
@@ -85,14 +114,8 @@ import CielCore
             checking: pendingCheck != nil, entries: WhatsNewController.folder.map(WhatsNew.load) ?? [])
         if let version = whatsNewLaunch.remember { Preferences().lastSeenVersion = version }
         guard pendingCheck == nil else { return }
+        FileIndexStore.shared.observe { [weak self] in self?.fileIndexChanged() }
         fileSearchChanged()
-        if Preferences().fileSearchEnabled {
-            let round = FolderAccessStore.shared.begin()
-            Task {
-                guard await FolderAccessStore.shared.check(round) != nil else { return }
-                fileSearchChanged()
-            }
-        }
         updater.start()
         Preferences().dropRetiredKeys()
         let accessLost = Preferences().windowAccessLost(trusted: WindowController.isTrusted)
@@ -125,6 +148,7 @@ import CielCore
     /// The reply goes through the run loop, not the main actor: a quit started inside a main queue job holds that
     /// queue until the reply arrives.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        FileIndexStore.shared.saveForQuit()
         guard let transcriber else { return .terminateNow }
         Task.detached {
             await transcriber.close()
