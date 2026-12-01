@@ -72,7 +72,7 @@ import CielCore
         let preferences = Preferences()
         let on =
             preferences.fileSearchEnabled && preferences.meaningSearchEnabled && meaningModel.state == .ready
-        let paths = FileIndexStore.shared.readyPaths
+        let index = FileIndexStore.shared.readyIndex
         let model = meaningModel.fileURL
         let allowed = PowerSource.onAC
         let previous = meaningConfiguring
@@ -81,7 +81,7 @@ import CielCore
             let store = MeaningStore.shared
             guard on else { return await store.turnOff() }
             await store.start(LlamaEmbedder(modelURL: model))
-            if let paths { await store.sync(paths, allowed: allowed) }
+            if let index { await store.sync(index, allowed: allowed) }
         }
     }
 

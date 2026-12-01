@@ -49,6 +49,14 @@ public enum MeaningSearch {
     }
 }
 
+extension FileIndex {
+    public var paths: [String] {
+        flags.indices.compactMap { node in
+            flags[node].isDisjoint(with: Flags.unlisted) ? path(of: UInt32(node)) : nil
+        }
+    }
+}
+
 public struct MeaningIndex: Equatable, Sendable {
     public enum FormatError: Error, Equatable { case header, truncated }
 

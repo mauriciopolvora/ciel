@@ -15,7 +15,7 @@ actor MeaningStore {
     private nonisolated let shared = OSAllocatedUnfairLock(initialState: Shared())
     private nonisolated let file: URL?
     private let model: String
-    private var paths: [String] = []
+    private var source: FileIndex?
     private var version = 0
     private var allowed = false
     private var runs = 0
@@ -61,14 +61,14 @@ actor MeaningStore {
         stop()
         saving?.cancel()
         saving = nil
-        paths = []
+        source = nil
         shared.withLock { $0 = Shared() }
         if let file { try? FileManager.default.removeItem(at: file) }
     }
 
-    func sync(_ paths: [String], allowed: Bool) {
-        if paths != self.paths {
-            self.paths = paths
+    func sync(_ index: FileIndex, allowed: Bool) {
+        if index.updated != source?.updated || index.count != source?.count {
+            source = index
             version += 1
         }
         self.allowed = allowed
@@ -100,11 +100,13 @@ actor MeaningStore {
     private func work(_ embedder: any Embedder, run: Int) async {
         let begin = ContinuousClock.now
         var seen = -1
+        var pruned = begin
         var pending: [String] = []
         var added = 0
         while !Task.isCancelled {
-            if seen != version {
+            if seen != version, pending.isEmpty || ContinuousClock.now - pruned > .seconds(60) {
                 seen = version
+                pruned = .now
                 pending = prune()
             }
             guard !pending.isEmpty else { break }
@@ -138,7 +140,7 @@ actor MeaningStore {
     }
 
     private func prune() -> [String] {
-        guard var index = shared.withLock({ $0.index }) else { return [] }
+        guard var index = shared.withLock({ $0.index }), let paths = source?.paths else { return [] }
         let kept = Set(paths)
         if index.paths.contains(where: { !kept.contains($0) }) {
             index.keep(only: kept)

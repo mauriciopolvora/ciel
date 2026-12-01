@@ -24,6 +24,17 @@ struct MeaningIndexTests {
         return index
     }
 
+    @Test func fileIndexPathsListEveryShownFileAndFolderButNotTheHomeOrACache() {
+        let home = "/Users/ana"
+        let scope = FileScope(home: home, protected: Set(FileScope.protectedFolders(home: home)))
+        var index = FileIndex(scope: scope)
+        _ = index.walk(
+            lister: MemoryLister(home: home, ["Documents/Tax 2026.pdf", "code/site/node_modules/a.js"]))
+        let shown = ["Documents", "Documents/Tax 2026.pdf", "code", "code/site"].map { home + "/" + $0 }
+        #expect(Set(index.paths) == Set(shown))
+        #expect(index.paths.count == shown.count)
+    }
+
     @Test func nearestRanksByCosine() async {
         let index = index(["/a": axis(0), "/b": mix(0, 1, 0.8), "/c": axis(1), "/d": mix(0, 2, 0.6)])
         let found = await index.nearest(to: axis(0), limit: 3)

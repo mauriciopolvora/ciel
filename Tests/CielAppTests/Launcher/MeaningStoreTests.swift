@@ -13,7 +13,7 @@ struct MeaningStoreTests {
     init() throws {
         folder = FileManager.default.temporaryDirectory.appending(path: "ciel-meaning-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        file = folder.appending(path: "meaning.index")
+        file = folder.appendingPathExtension("index")
     }
 
     func paths(_ names: [String]) throws -> [String] {
@@ -24,12 +24,18 @@ struct MeaningStoreTests {
         }
     }
 
+    func walked() -> FileIndex {
+        var index = FileIndex(scope: FileScope(home: folder.path))
+        _ = index.walk(lister: BulkLister())
+        return index
+    }
+
     @Test func onPowerItEmbedsEveryFileAndFillsTheEmptyRowsBelowTheNames() async throws {
         let embedder = AxisEmbedder()
         let store = MeaningStore(file: file)
         let files = try paths(["2024 taxes.pdf", "lisbon trip.heic", "notes.txt"])
         await store.start(embedder)
-        await store.sync(files, allowed: true)
+        await store.sync(walked(), allowed: true)
         try await waitUntil { FileManager.default.fileExists(atPath: file.path) }
         #expect(await embedder.documents == 3)
         let names = [FileMatch.entry(path: files[2], home: folder.path)]
@@ -45,9 +51,9 @@ struct MeaningStoreTests {
     @Test func onBatteryItEmbedsNoFileButAQueryStillRuns() async throws {
         let embedder = AxisEmbedder()
         let store = MeaningStore(file: file)
-        let files = try paths(["2024 taxes.pdf"])
+        _ = try paths(["2024 taxes.pdf"])
         await store.start(embedder)
-        await store.sync(files, allowed: false)
+        await store.sync(walked(), allowed: false)
         try await Task.sleep(for: .milliseconds(200))
         #expect(await embedder.documents == 0)
         #expect(await store.search("taxes", names: [], home: folder.path).isEmpty)
@@ -60,10 +66,11 @@ struct MeaningStoreTests {
         let store = MeaningStore(file: file)
         let files = try paths(["2024 taxes.pdf", "lisbon trip.heic"])
         await store.start(embedder)
-        await store.sync(files, allowed: true)
+        await store.sync(walked(), allowed: true)
         try await waitUntil { FileManager.default.fileExists(atPath: file.path) }
         try FileManager.default.removeItem(at: file)
-        await store.sync([files[1]], allowed: true)
+        try FileManager.default.removeItem(atPath: files[0])
+        await store.sync(walked(), allowed: true)
         try await waitUntil { FileManager.default.fileExists(atPath: file.path) }
         let index = try MeaningIndex(
             decoding: Data(contentsOf: file), model: ModelFile.embeddingGemma2.sha256)
@@ -78,12 +85,12 @@ struct MeaningStoreTests {
         let files = try paths(["2024 taxes.pdf"])
         let first = MeaningStore(file: file)
         await first.start(AxisEmbedder())
-        await first.sync(files, allowed: true)
+        await first.sync(walked(), allowed: true)
         try await waitUntil { FileManager.default.fileExists(atPath: file.path) }
         let embedder = AxisEmbedder()
         let second = MeaningStore(file: file)
         await second.start(embedder)
-        await second.sync(files, allowed: true)
+        await second.sync(walked(), allowed: true)
         let rows = await second.search("tax", names: [], home: folder.path)
         #expect(rows.map(\.path) == files)
         #expect(await embedder.documents == 0)

@@ -48,8 +48,8 @@ actor FileIndexStore {
 
     nonisolated var isIndexing: Bool { status.phase == .indexing }
 
-    nonisolated var readyPaths: [String]? {
-        published.withLock { $0.status.phase == .ready ? $0.index?.paths : nil }
+    nonisolated var readyIndex: FileIndex? {
+        published.withLock { $0.status.phase == .ready ? $0.index : nil }
     }
 
     nonisolated func observe(_ observer: @escaping Observer) {
