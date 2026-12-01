@@ -314,6 +314,19 @@ struct LauncherFileSearchTests {
         #expect(view.emptyDetail.stringValue == "No access to Downloads")
     }
 
+    @Test(arguments: [
+        (true, "Try another app, file or window command."), (false, "Try another app name or window command."),
+    ])
+    func noMatchesNamesFilesOnlyWhenAFileSearchRan(enabled: Bool, detail: String) async throws {
+        let source = CheckFileSource(held: false)
+        let view = launcher(source, enabled: enabled)
+        view.folderAccess = { FolderAccess(readable: ["Desktop", "Documents", "Downloads"]) }
+        type("zq", in: view)
+        try await waitUntil { !view.emptyTitle.isHidden }
+        #expect(view.emptyDetail.stringValue == detail)
+        #expect(await source.queries == (enabled ? ["zq"] : []))
+    }
+
     @Test func theNoMatchesNoteStaysWhileTheNextKeyIsSearched() async throws {
         let source = CheckFileSource(held: false)
         let view = launcher(source)
@@ -345,12 +358,15 @@ struct SpotlightFileSourceTests {
         let started = DispatchSemaphore(value: 0)
         let gate = DispatchSemaphore(value: 0)
         let slowEnded = OSAllocatedUnfairLock(initialState: false)
-        let source = SpotlightFileSource { text, home in
+        let slowWasCurrent = OSAllocatedUnfairLock(initialState: [Bool]())
+        let source = SpotlightFileSource { text, home, isCurrent in
             guard text.contains(#""slow*""#) else {
                 return [FileMatch.Candidate(path: home + "/Documents/fast notes.txt", lastUsed: 0)]
             }
+            slowWasCurrent.withLock { $0.append(isCurrent()) }
             started.signal()
             _ = gate.wait(timeout: .now() + 5)
+            slowWasCurrent.withLock { $0.append(isCurrent()) }
             slowEnded.withLock { $0 = true }
             return []
         }
@@ -366,11 +382,12 @@ struct SpotlightFileSourceTests {
         gate.signal()
         #expect(fast.map(\.title) == ["fast notes.txt"])
         #expect(await slow.value.isEmpty)
+        #expect(slowWasCurrent.withLock { $0 } == [true, false])
     }
 
     @Test func aCanceledRequestRunsNoQuery() async {
         let runs = OSAllocatedUnfairLock(initialState: 0)
-        let source = SpotlightFileSource { _, home in
+        let source = SpotlightFileSource { _, home, _ in
             runs.withLock { $0 += 1 }
             return [FileMatch.Candidate(path: home + "/Documents/notes.txt", lastUsed: 0)]
         }

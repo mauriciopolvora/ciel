@@ -277,8 +277,8 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
         let noMatches = !state.hasQuery || !results.isEmpty || state.fileSearch.isSearching
         emptyTitle.isHidden = noMatches
         emptyDetail.isHidden = noMatches && !holdsNote
-        let tryAgain =
-            filter == nil ? "Try another app name or window command." : "Try another name, or switch to All."
+        let kinds = state.fileSearch == .off ? "app name or window command" : "app, file or window command"
+        let tryAgain = filter == nil ? "Try another \(kinds)." : "Try another name, or switch to All."
         emptyDetail.stringValue = accessNote ?? tryAgain
         if !showsIndicator { heldNote = accessNote }
         fileLine.stringValue = lineText ?? ""

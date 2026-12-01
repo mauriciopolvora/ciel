@@ -4,6 +4,7 @@ here="$(cd "$(dirname "$0")" && pwd)"
 repo="$(cd "$here/../../../.." && pwd)"
 run_dir="${CIEL_VERIFY_DIR:-$repo/.build/verify}"
 evidence_root="$run_dir/evidence"
+readme_decoys=1500
 bundle_id="$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$repo/Resources/Info.plist").verify"
 app="$run_dir/CielVerify.app"
 binary="$app/Contents/MacOS/Ciel"
@@ -412,6 +413,55 @@ file_fixture() {
     fail "file-search: Spotlight did not index $fixture_file within 150 s. Check that indexing is on with mdutil -s \"$HOME\"."
 }
 
+readme_fixture() {
+    local id="$1" start=$SECONDS count=0 package
+    readme_dir="$HOME/Developer/ciel-verify-$id/app"
+    readme_file="$readme_dir/README.md"
+    for package in $(seq 1 "$readme_decoys"); do
+        mkdir -p "$readme_dir/node_modules/pkg$package"
+        printf 'pkg%s\n' "$package" >"$readme_dir/node_modules/pkg$package/README.md"
+    done
+    sleep 1
+    printf '# Ciel verify %s\n' "$id" >"$readme_file"
+    step "file-search: wrote $readme_file and $readme_decoys node_modules READMEs beside it"
+    while ((SECONDS - start <= 150)); do
+        count="$(mdfind -onlyin "$readme_dir" -count 'kMDItemFSName == "readme*"cdw' 2>/dev/null)" || count=0
+        if ((count > readme_decoys)); then
+            step "file-search: Spotlight lists $count READMEs under $readme_dir after $((SECONDS - start)) s"
+            return 0
+        fi
+        sleep 1
+    done
+    fail "file-search: Spotlight listed $count of $((readme_decoys + 1)) READMEs under $readme_dir within 150 s."
+}
+
+now_ms() {
+    perl -MTime::HiRes=time -e 'printf "%.0f\n", time * 1000'
+}
+
+journey_file_search_readme() {
+    local id begin found home_count tree
+    id="$(basename "$(evidence_dir)")"
+    readme_fixture "$id"
+    begin="$(now_ms)"
+    home_count="$(mdfind -onlyin "$HOME" -count 'kMDItemFSName == "readme*"cdw' 2>/dev/null)" || home_count="?"
+    step "file-search: Spotlight lists $home_count README names under $HOME, in $(($(now_ms) - begin)) ms"
+    reopen_launcher file-search
+    begin="$(now_ms)"
+    type_text readme
+    wait_for "AXCell description=\"README\\.md, ~/Developer/ciel-verify-$id/app\"" 15 ||
+        fail_with_evidence file-search-readme-missing \
+            "file-search: typing \"readme\" showed no README.md row for ~/Developer/ciel-verify-$id/app."
+    found="$(now_ms)"
+    tree="$(evidence_dir)/file-search-readme.ax.txt"
+    snapshot file-search-readme >/dev/null
+    ! grep -qF node_modules "$tree" || fail "file-search: typing \"readme\" listed a README under node_modules."
+    shot_window file-search-readme Ciel >/dev/null
+    step "file-search: typing \"readme\" lists README.md in ~/Developer/ciel-verify-$id/app $((found - begin)) ms after the last key, and no node_modules README"
+    rm -rf "$HOME/Developer/ciel-verify-$id"
+    step "file-search: removed $HOME/Developer/ciel-verify-$id"
+}
+
 textedit_document() {
     local url
     url="$(osa -e 'on run argv' -e 'tell application "System Events" to tell (first process whose unix id is (item 1 of argv as integer))' \
@@ -470,6 +520,7 @@ journey_file_search() {
     step "file-search: TextEdit shows the document $fixture_file"
     if pid_runs "$pid" "$comm"; then kill -TERM "$pid" 2>/dev/null || true; fi
     step "file-search: stopped TextEdit $pid, and kept $fixture_dir"
+    journey_file_search_readme
 }
 
 window_frame() {

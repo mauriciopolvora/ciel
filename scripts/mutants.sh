@@ -61,6 +61,8 @@ mutants=(
     "M46|Hide the note that a folder has no access"
     "M47|Forget the version after showing What's New, so it shows on every launch"
     "M48|Open a protected folder with a folder check that turning Search files off replaced"
+    "M49|Keep node_modules, hidden and Library files in the Spotlight answer, so they fill the cap"
+    "M50|Say only apps and window commands under No matches after a file search ran"
 )
 
 mutate() {
@@ -167,6 +169,8 @@ mutate() {
         M46) swap Sources/Ciel/Launcher/LauncherView.swift 's/where files\.isEmpty: folderAccess\(\)\.note/where files.isEmpty: nil/' ;;
         M47) swap Sources/CielCore/WhatsNew.swift 's/remember = running/remember = lastSeen/' ;;
         M48) swap Sources/Ciel/Launcher/FolderAccessStore.swift 's/isCurrent\(round\) && opens/opens/' ;;
+        M49) swap Sources/CielCore/FileMatch.swift 's/isListed\(candidate\.path, home: home\) && seen/seen/' ;;
+        M50) swap Sources/Ciel/Launcher/LauncherView.swift 's/let kinds = state\.fileSearch == \.off \?/let kinds = true ?/' ;;
     esac
 }
 

@@ -12,7 +12,8 @@ public enum FileMatch {
     }
 
     public static let rowLimit = 5
-    public static let fetchLimit = 200
+    public static let candidateLimit = 2000
+    public static let gatherTime = DispatchTimeInterval.seconds(2)
     public static let minimumKeyLength = 2
     public static let iCloudDriveName = "iCloud Drive"
     public static let protectedFolders = ["Desktop", "Documents", "Downloads", iCloudDriveName]
@@ -68,6 +69,17 @@ public enum FileMatch {
         }
     }
 
+    public static func listed(
+        _ candidates: some Sequence<Candidate>, home: String, limit: Int = candidateLimit
+    ) -> [Candidate] {
+        var seen: Set<String> = []
+        let kept = candidates.filter { candidate in
+            isListed(candidate.path, home: home) && seen.insert(candidate.path).inserted
+        }
+        guard kept.count > limit else { return kept }
+        return Array(kept.sorted { $0.lastUsed > $1.lastUsed }.prefix(limit))
+    }
+
     public static func entry(path: String, home: String) -> SearchEntry {
         let slash = path.lastIndex(of: "/") ?? path.startIndex
         let name = String(path[path.index(after: slash)...])
@@ -88,11 +100,7 @@ public enum FileMatch {
         _ candidates: [Candidate], query: String, home: String, usage: Usage, limit: Int = rowLimit
     ) -> [SearchEntry] {
         var usage = usage
-        var seen: Set<String> = []
-        let entries = candidates.compactMap { candidate -> SearchEntry? in
-            guard isListed(candidate.path, home: home), seen.insert(candidate.path).inserted else {
-                return nil
-            }
+        let entries = listed(candidates, home: home, limit: .max).map { candidate in
             let entry = entry(path: candidate.path, home: home)
             usage.lastUsed[entry.id] = max(usage.lastUsed[entry.id, default: 0], candidate.lastUsed)
             return entry

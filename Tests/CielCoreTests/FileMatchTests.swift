@@ -109,6 +109,25 @@ struct FileMatchTests {
         #expect(!FileMatch.isListed(pages, home: home))
     }
 
+    @Test func aReadmeUnderAHomeFolderIsKeptBehindManyNodeModulesReadmes() {
+        let packages = (0..<300).map { index in
+            FileMatch.Candidate(path: "\(home)/Developer/app/node_modules/pkg\(index)/README.md", lastUsed: 1)
+        }
+        let readme = FileMatch.Candidate(path: home + "/Developer/personal-git/ciel/README.md", lastUsed: 0)
+        let kept = FileMatch.listed(packages + [readme, readme], home: home, limit: 200)
+        #expect(kept == [readme])
+        let ranked = FileMatch.rank(kept, query: "readme", home: home, usage: Usage())
+        #expect(ranked.map(\.subtitle) == ["~/Developer/personal-git/ciel"])
+    }
+
+    @Test func listedKeepsTheMostRecentListedFilesOverTheLimit() {
+        let files = [3.0, 9, 1, 7, 5].map { used in
+            FileMatch.Candidate(path: "\(home)/Documents/notes \(Int(used)).txt", lastUsed: used)
+        }
+        #expect(FileMatch.listed(files, home: home, limit: 3).map(\.lastUsed) == [9, 7, 5])
+        #expect(FileMatch.listed(files, home: home, limit: 5) == files)
+    }
+
     @Test func rankKeepsFiveListedFilesAndBreaksTiesByRecentUse() {
         let visible = (0..<8).map {
             FileMatch.Candidate(path: "/Users/ana/Documents/notes \($0).txt", lastUsed: Double($0))
