@@ -13,7 +13,7 @@ if [[ -f "$file" && "$(sum "$file")" == "$want" ]]; then exit 0; fi
 mkdir -p "$(dirname "$file")"
 part="$(mktemp "$file.XXXXXX")"
 trap 'rm -f "$part"' EXIT
-if ! curl -fsSL --retry 3 -o "$part" "$url"; then
+if ! curl -fsSL --retry 3 --retry-all-errors --retry-delay 5 -o "$part" "$url"; then
     printf 'fetch.sh: could not download %s. Check that the version and the url in the workflow name a published file.\n' "$url" >&2
     exit 1
 fi

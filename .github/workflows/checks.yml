@@ -53,7 +53,7 @@ jobs:
           PATH="$RUNNER_TEMP:$PATH" bash scripts/scan-secrets.sh "$range" || { echo "::error::gitleaks found a secret in $range, or could not scan it (keep fetch-depth: 0 on the checkout of this job). Revoke a real secret first, then remove it from each commit and push again."; exit 1; }
       - name: Fail when Package.resolved does not match Package.swift
         if: ${{ !cancelled() }}
-        run: swift package resolve --force-resolved-versions || { echo "::error::Package.resolved does not match Package.swift. Run swift package resolve and commit Package.resolved."; exit 1; }
+        run: bash scripts/resolve-packages.sh
       - name: Fail on a high or critical advisory in a dependency
         if: ${{ !cancelled() }}
         env:
@@ -198,6 +198,8 @@ jobs:
         run: bash scripts/git-auth.sh
       - name: Select Swift 6 toolchain
         run: sudo xcode-select -s /Applications/Xcode_16.4.app/Contents/Developer
+      - name: Resolve Swift packages, and try again after a failed download
+        run: bash scripts/resolve-packages.sh
       - name: Check that the tests catch each recorded past mistake
         if: ${{ !cancelled() }}
         env:
@@ -224,6 +226,8 @@ jobs:
         run: bash scripts/git-auth.sh
       - name: Select Swift 6 toolchain
         run: sudo xcode-select -s /Applications/Xcode_16.4.app/Contents/Developer
+      - name: Resolve Swift packages, and try again after a failed download
+        run: bash scripts/resolve-packages.sh
       - name: Check that the tests catch each recorded past mistake
         if: ${{ !cancelled() }}
         env:
@@ -250,6 +254,8 @@ jobs:
         run: bash scripts/git-auth.sh
       - name: Select Swift 6 toolchain
         run: sudo xcode-select -s /Applications/Xcode_16.4.app/Contents/Developer
+      - name: Resolve Swift packages, and try again after a failed download
+        run: bash scripts/resolve-packages.sh
       - name: Measure unit test coverage
         run: bash scripts/coverage.sh
       - name: Archive the coverage report
@@ -276,6 +282,8 @@ jobs:
         run: bash scripts/git-auth.sh
       - name: Select Swift 6 toolchain
         run: sudo xcode-select -s /Applications/Xcode_16.4.app/Contents/Developer
+      - name: Resolve Swift packages, and try again after a failed download
+        run: bash scripts/resolve-packages.sh
       - name: Install periphery
         run: |
           bash scripts/fetch.sh "https://github.com/peripheryapp/periphery/releases/download/${PERIPHERY_VERSION}/periphery-${PERIPHERY_VERSION}.zip" "$PERIPHERY_SHA256" "$RUNNER_TEMP/periphery.zip"
