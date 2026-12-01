@@ -323,6 +323,21 @@ struct FileIndexTests {
         #expect(Self.ranked(paths, "plan") == ["a/plan.txt", "b/plan.txt", "x/y/plan.txt"])
     }
 
+    @Test func aNewerFileInTheSameSecondBeatsShallowerCopiesPastTheCandidateLimit() {
+        let shallow = (0..<40).map { "f\($0)/plan.txt" }
+        let deep = "x/y/z/plan.txt"
+        var mtimes = Dictionary(uniqueKeysWithValues: shallow.map { ($0, 100.25) })
+        mtimes[deep] = 100.75
+        let found = Self.indexed(shallow + [deep], mtimes: mtimes).search("plan", usage: Usage(), limit: 1)
+        #expect(found.map(\.path) == [Self.home + "/" + deep])
+    }
+
+    @Test func theDeepestFolderAtTimeZeroIsStillFound() {
+        let deep = (0..<260).map { "d\($0)" }.joined(separator: "/") + "/plan.txt"
+        let found = Self.indexed([deep], mtimes: [deep: 0]).search("plan", usage: Usage())
+        #expect(found.map(\.path) == [Self.home + "/" + deep])
+    }
+
     @Test func aFileMatchNeedsEachWordInTheNameNotScatteredLetters() {
         let paths = [
             "SinksReachableFromSanitizer.qlx", "arshal_default.go", "Left Half.png", "lefthalf-notes.txt",

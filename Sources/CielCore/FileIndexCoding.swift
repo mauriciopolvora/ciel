@@ -6,7 +6,7 @@ public enum FileIndexError: Error, Equatable, Sendable {
 
 extension FileIndex {
     static let magic = Array("CIELFIDX".utf8)
-    static let formatVersion: UInt32 = 1
+    static let formatVersion: UInt32 = 2
 
     public func encoded() throws -> Data {
         let source = removed > 0 ? compacted() : self

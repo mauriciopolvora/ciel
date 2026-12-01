@@ -99,14 +99,14 @@ extension FileIndex {
         let clamped = min(max(mtime, 0), Double(UInt32.max))
         let seconds = UInt64(clamped)
         let part = min(UInt64((clamped - Double(seconds)) * Double(fraction + 1)), fraction)
-        return (folder ? 1 << 63 : 0) | (UInt64(UInt32.max) - seconds) << 31 | UInt64(min(depth, 255)) << 23
-            | (fraction - part)
+        return (folder ? 1 << 63 : 0) | (UInt64(UInt32.max) - seconds) << 31 | (fraction - part) << 8
+            | UInt64(min(max(depth, 0), 254))
     }
 
     func mtime(_ node: UInt32) -> Double {
         let key = order[Int(node)]
         return Double(UInt64(UInt32.max) - (key >> 31 & 0xFFFF_FFFF))
-            + Double(Self.fraction - (key & Self.fraction)) / Double(Self.fraction + 1)
+            + Double(Self.fraction - (key >> 8 & Self.fraction)) / Double(Self.fraction + 1)
     }
 
     func depth(of node: UInt32) -> Int {
