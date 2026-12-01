@@ -227,7 +227,11 @@ click_button() {
     guard_input click
     pid="$(ciel_pid)"
     osa -e 'on run argv' -e 'tell application "System Events" to tell (first process whose unix id is (item 1 of argv as integer))' \
-        -e 'click (first button of window (item 2 of argv) whose title is (item 3 of argv))' -e 'end tell' -e 'end run' \
+        -e 'tell window (item 2 of argv)' \
+        -e 'if exists (first button whose title is (item 3 of argv)) then' \
+        -e 'click (first button whose title is (item 3 of argv))' \
+        -e 'else' -e 'click (first button of scroll area 1 whose title is (item 3 of argv))' -e 'end if' \
+        -e 'end tell' -e 'end tell' -e 'end run' \
         "$pid" "$1" "$2" >/dev/null
 }
 
