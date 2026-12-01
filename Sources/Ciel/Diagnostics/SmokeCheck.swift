@@ -177,29 +177,28 @@ import UniformTypeIdentifiers
             capture(files.content, "files-window-" + name, output: output)
         }
         preferences.fileSettings = saved
-        pressEscape(in: files.window)
-        let focused =
+        files.window?.makeKeyAndOrderFront(nil)
+        let responder: NSResponder? = files.window?.firstResponder ?? files.window
+        guard responder?.tryToPerform(#selector(NSResponder.cancelOperation(_:)), with: nil) == true,
+            files.window?.isVisible == false
+        else {
+            print("FAIL Files window: Escape from \(String(describing: responder)) leaves it open")
+            exit(1)
+        }
+        let focus = settings.window?.firstResponder
+        guard
             !settings.filesButton.acceptsFirstResponder || settings.window?.isVisible != true
-            || settings.window?.firstResponder === settings.filesButton
-        guard files.window?.isVisible == false, focused else {
-            print("FAIL Files window: Escape leaves it open or does not focus the Files button")
+                || focus === settings.filesButton
+        else {
+            print(
+                "FAIL Files window: after Escape, \(String(describing: focus)) has focus, not the Files button"
+            )
             exit(1)
         }
         preferences.fileSearchEnabled = wasEnabled
         store.showForCheck(original)
         settings.refresh()
         print("PASS file search settings: every index state, every Files window access state and Escape")
-    }
-
-    private static func pressEscape(in window: NSWindow?) {
-        guard let window,
-            let event = NSEvent.keyEvent(
-                with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
-                windowNumber: window.windowNumber, context: nil, characters: "\u{1B}",
-                charactersIgnoringModifiers: "\u{1B}", isARepeat: false, keyCode: 53)
-        else { return }
-        window.makeKeyAndOrderFront(nil)
-        window.sendEvent(event)
     }
 
     private static func captureSpeechStates(

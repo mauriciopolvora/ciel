@@ -754,6 +754,14 @@ journey_settings() {
     close_window 'Ciel Keyboard Guide'
     wait_gone 'AXWindow title="Ciel Keyboard Guide"' 5 || fail "settings: the close button did not close Ciel Keyboard Guide."
     step "settings: Keyboard Guide… opens Ciel Keyboard Guide with the key list, and its close button closes it"
+    click_button 'Ciel Settings' 'Files…' ||
+        fail_with_evidence settings-files-missing "settings: cannot click Files… in Ciel Settings."
+    wait_for 'AXWindow title="Files"' 5 ||
+        fail_with_evidence settings-files-missing "settings: Files… did not open the Files window."
+    press escape
+    wait_gone 'AXWindow title="Files"' 5 ||
+        fail_with_evidence settings-files-escape "settings: Escape did not close the Files window."
+    step "settings: Files… opens the Files window, and Escape closes it"
     click_button 'Ciel Settings' 'About Ciel…' ||
         fail_with_evidence settings-about-missing "settings: cannot click About Ciel… in Ciel Settings."
     wait_for 'AXWindow title="About Ciel"' 5 ||
