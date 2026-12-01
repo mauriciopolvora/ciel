@@ -143,7 +143,8 @@ struct LauncherCellTests {
             FileMatch.entry(path: deep + name, home: "/Users/ana"), index: 0, icons: icons, selected: false,
             showKeys: false)
         cell.layoutSubtreeIfNeeded()
-        #expect(cell.folderLabel.frame.width >= ResultCell.folderWidth)
+        #expect(cell.folderLabel.frame.width == ResultCell.folderWidth)
+        #expect(cell.titleLabel.frame.width == room - ResultCell.folderWidth - 8)
     }
 }
 
