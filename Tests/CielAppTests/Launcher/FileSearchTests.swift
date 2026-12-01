@@ -278,7 +278,7 @@ struct LauncherFileSearchTests {
     @Test func theIndexStatusNamesThePhaseAndTheCount() {
         #expect(FileIndexStatus().summary == "Off")
         #expect(FileIndexStatus(phase: .indexing).summary == "Indexing…")
-        #expect(FileIndexStatus(phase: .indexing, count: 1200).summary == "Indexing… 1,200 files")
+        #expect(FileIndexStatus(phase: .indexing, count: 1200).summary == "Indexing… 1,200")
         #expect(FileIndexStatus(phase: .ready, count: 1).summary == "1 file")
         #expect(FileIndexStatus(phase: .ready, count: 48_210).summary == "48,210 files")
     }

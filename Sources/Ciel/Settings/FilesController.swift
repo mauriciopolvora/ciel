@@ -178,7 +178,7 @@ extension FileIndexStatus {
     var summary: String {
         switch phase {
         case .off: "Off"
-        case .indexing: count == 0 ? "Indexing…" : "Indexing… \(count.formatted()) files"
+        case .indexing: count == 0 ? "Indexing…" : "Indexing… \(count.formatted())"
         case .ready: count == 1 ? "1 file" : "\(count.formatted()) files"
         }
     }
