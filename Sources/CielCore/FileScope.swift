@@ -17,9 +17,12 @@ public struct FileScope: Codable, Equatable, Sendable {
 
     public var hash: UInt64 {
         var value: UInt64 = 0xcbf2_9ce4_8422_2325
-        let parts =
-            ["\(FileRules.version)", home] + roots.sorted() + [""] + exclusions.sorted() + [""]
-            + protected.sorted()
+        var parts: [String] = ["\(FileRules.version)", home]
+        parts += roots.sorted()
+        parts.append("")
+        parts += exclusions.sorted()
+        parts.append("")
+        parts += protected.sorted()
         for part in parts {
             for byte in part.utf8 + [0] {
                 value = (value ^ UInt64(byte)) &* 0x100_0000_01b3
