@@ -137,7 +137,7 @@ END {
     printf "{\n  \"scale\": %s,\n  \"node_modules_copies\": %d,\n  \"files\": %d,\n  \"directories\": %d,\n  \"trees\": {\n", scale, copies, count["all", "f"], count["all", "d"]
     for (i = 1; i <= ntrees; i++) {
         t = trees[i]
-        printf "    \"%s\": { \"files\": %d, \"directories\": %d, \"expected_skipped\": %s }%s\n", t, count[t, "f"], count[t, "d"], skipped[i] ? "true" : "false", i < ntrees ? "," : ""
+        printf "    \"%s\": { \"files\": %d, \"directories\": %d, \"expected_skipped\": %s }%s\n", t, count[t, "f"], count[t, "d"], (skipped[i] ? "true" : "false"), (i < ntrees ? "," : "")
         if (skipped[i]) { files += count[t, "f"]; dirs += count[t, "d"] }
     }
     printf "  },\n  \"expected_skipped\": { \"files\": %d, \"directories\": %d },\n", files, dirs
