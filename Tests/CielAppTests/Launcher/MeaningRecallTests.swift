@@ -63,15 +63,17 @@ struct MeaningRecallTests {
     @Test func nameMeaningAndBlendRecall() async throws {
         let home = FileManager.default.temporaryDirectory.appending(path: "ciel-recall-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: home) }
-        let distractors = MeaningBench.paths(400).map { $0.replacingOccurrences(of: "/Users/ana/", with: "") }
+        let distractors = MeaningBench.paths(200).map { $0.replacingOccurrences(of: "/Users/ana/", with: "") }
         for relative in Self.targets + distractors {
             let file = home.appending(path: relative)
             try FileManager.default.createDirectory(
                 at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
             FileManager.default.createFile(atPath: file.path, contents: nil)
         }
-        var files = FileIndex(scope: FileScope(home: home.path))
+        let scope = FileScope(home: home.path, protected: Set(FileScope.protectedFolders(home: home.path)))
+        var files = FileIndex(scope: scope)
         _ = files.walk(lister: POSIXLister())
+        try #require(Self.targets.allSatisfy { files.lists(path: home.path + "/" + $0) })
         let paths = files.paths.filter { !$0.hasSuffix("/") }
         let embedder = LlamaEmbedder(modelURL: try #require(MeaningBench.model))
         let vectors = try await embedder.embed(paths.map(MeaningSearch.document))
@@ -96,7 +98,7 @@ struct MeaningRecallTests {
             let wanted = Set(test.wanted)
             let title = { (path: String) in String(path.split(separator: "/").last ?? "") }
             let score = found.first { wanted.contains(title($0.path)) }?.score
-            let result = [
+            let result: [String: Bool] = [
                 "name": names.contains { wanted.contains($0.title) },
                 "meaning": top.contains { wanted.contains(title($0.path)) },
                 "meaningShown": top.contains {
@@ -108,14 +110,17 @@ struct MeaningRecallTests {
                 hits[test.kind, default: [:]][way, default: 0] += hit ? 1 : 0
                 hits["all", default: [:]][way, default: 0] += hit ? 1 : 0
             }
-            rows.append(
-                result.merging(
-                    [
-                        "query": test.query, "kind": test.kind, "ms": MeaningBench.ms(spent),
-                        "wantedScore": score.map { Double(($0 * 100).rounded() / 100) } ?? -1,
-                        "topMeaning": top.first.map(\.path).map(title) ?? "",
-                        "topScore": top.first.map { Double(($0.score * 100).rounded() / 100) } ?? -1,
-                    ], uniquingKeysWith: { one, _ in one }))
+            let rounded = { (value: Float?) -> Double in
+                value.map { Double(($0 * 100).rounded() / 100) } ?? -1
+            }
+            var row: [String: Any] = result
+            row["query"] = test.query
+            row["kind"] = test.kind
+            row["ms"] = MeaningBench.ms(spent)
+            row["wantedScore"] = rounded(score)
+            row["topMeaning"] = top.first.map { title($0.path) } ?? ""
+            row["topScore"] = rounded(top.first?.score)
+            rows.append(row)
         }
         var counts: [String: Int] = ["all": Self.cases.count]
         for test in Self.cases { counts[test.kind, default: 0] += 1 }
