@@ -144,9 +144,10 @@ actor MeaningStore {
         let kept = Set(paths)
         if index.paths.contains(where: { !kept.contains($0) }) {
             index.keep(only: kept)
+            let pruned = index
             shared.withLock { state in
                 guard state.index != nil else { return }
-                state.index = index
+                state.index = pruned
                 state.dirty = true
             }
         }

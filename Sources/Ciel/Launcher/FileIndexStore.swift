@@ -72,7 +72,7 @@ actor FileIndexStore {
             var isFolder: ObjCBool = false
             return FileManager.default.fileExists(atPath: $0, isDirectory: &isFolder) && isFolder.boolValue
         }
-        publish { $0.fullDiskAllowed = fullDiskAllowed }
+        publish { $0.status.fullDiskAllowed = fullDiskAllowed }
         guard scope != self.scope else { return }
         self.scope = scope
         start(scope, fresh: false)
@@ -258,7 +258,7 @@ actor FileIndexStore {
         }
     }
 
-    private func publish(_ change: (inout Published) -> Void) {
+    private func publish(_ change: @Sendable (inout Published) -> Void) {
         let observers = published.withLock { state -> [Observer] in
             let before = state.status
             change(&state)
