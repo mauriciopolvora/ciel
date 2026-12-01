@@ -345,6 +345,8 @@ struct LauncherFileSearchTests {
         try await waitUntil { !view.fileLine.isHidden }
         #expect(view.fileLine.stringValue == "Searching files…")
         await source.release()
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(!view.fileLine.isHidden)
         try await waitUntil { !view.emptyTitle.isHidden }
         #expect(view.results.isEmpty)
         #expect(view.fileLine.isHidden)

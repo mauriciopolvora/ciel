@@ -208,7 +208,7 @@ enum ModelDownload {
                 try await withTaskCancellationHandler {
                     task.resume()
                     var first = true
-                    var percent = Int(received * 100 / model.byteCount)
+                    var shown = percent(received, of: model.byteCount)
                     for try await chunk in chunks {
                         if first {
                             first = false
@@ -223,9 +223,9 @@ enum ModelDownload {
                         try handle.write(contentsOf: chunk.data)
                         received += Int64(chunk.data.count)
                         guard received <= model.byteCount else { throw ModelDownloadError.mismatch }
-                        let now = Int(received * 100 / model.byteCount)
-                        if now != percent {
-                            percent = now
+                        let now = percent(received, of: model.byteCount)
+                        if now != shown {
+                            shown = now
                             await progress(Double(now) / 100)
                         }
                     }
@@ -240,6 +240,10 @@ enum ModelDownload {
             try? manager.removeItem(at: partial)
             throw CancellationError()
         }
+    }
+
+    static func percent(_ received: Int64, of total: Int64) -> Int {
+        min(Int(received * 100 / total), 99)
     }
 
     static func matches(_ file: URL, _ model: ModelFile) async -> Bool {

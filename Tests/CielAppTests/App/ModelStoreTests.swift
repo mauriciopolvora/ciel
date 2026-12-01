@@ -13,6 +13,13 @@ struct ModelStoreTests {
     /// breaks off sends more than that.
     private let body = Data((0..<4000).map { UInt8($0 % 251) })
 
+    @Test func theFetchStopsShortOf100SoOnlyTheChecksumStepSaysChecking() {
+        #expect(ModelDownload.percent(0, of: 200) == 0)
+        #expect(ModelDownload.percent(100, of: 200) == 50)
+        #expect(ModelDownload.percent(199, of: 200) == 99)
+        #expect(ModelDownload.percent(200, of: 200) == 99)
+    }
+
     @Test func aVerifiedDownloadIsReady() async throws {
         try await withStore(replies: [.init(status: 200, body: body)]) { store in
             store.download()

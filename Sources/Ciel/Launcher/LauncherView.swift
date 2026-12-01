@@ -323,16 +323,20 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
             try? await Task.sleep(for: .milliseconds(40))
             guard !Task.isCancelled else { return }
             let files = await source.files(for: key, usage: usage)
-            if let view = self, view.showsIndicator, let shown = view.indicatorShownAt {
-                try? await Task.sleep(until: shown + .milliseconds(300), clock: .continuous)
-            }
+            await self?.holdIndicator()
             guard !Task.isCancelled, let self else { return }
             render(state.receiveFiles(files, for: key, meaningFollows: meaningEnabled))
             guard meaningEnabled else { return }
             let blended = await source.meaning(for: key, names: files)
+            await holdIndicator()
             guard !Task.isCancelled, meaningEnabled else { return }
             render(state.receiveMeaning(blended, for: key))
         }
+    }
+
+    private func holdIndicator() async {
+        guard showsIndicator, let shown = indicatorShownAt else { return }
+        try? await Task.sleep(until: shown + .milliseconds(300), clock: .continuous)
     }
 
     func cancelFileSearch() {
