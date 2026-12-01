@@ -417,6 +417,7 @@ final class SettingsController: PreferencesController {
         speechSwitch.state = speechEnabled ? .on : .off
         dictationRecorder.isEnabled = speechEnabled
         Self.show(speech.state.status, in: modelStatus, modelButton)
+        modelButton.setAccessibilityLabel("\(modelButton.title) speech model")
         refreshFileSearch()
     }
     private static func show(_ status: ModelStatus, in label: NSTextField, _ button: NSButton) {

@@ -203,6 +203,8 @@ struct FilesWindowTests {
                     #expect(Self.leading(of: toggle ?? label, in: content) == SettingsController.controlEdge)
                     #expect(Self.leading(of: label, in: content) == start ?? SettingsController.controlEdge)
                     #expect(label.alignment == .left)
+                    let names = [settings.modelButton, settings.meaningButton].map { $0.accessibilityLabel() }
+                    #expect(names[0] != names[1], "\(names)")
                     edges.insert(button.convert(button.bounds, to: content).minX)
                 }
                 #expect(edges == fileEdges, "\(edges)")
