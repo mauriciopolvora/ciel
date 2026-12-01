@@ -134,7 +134,7 @@ struct FilesWindowTests {
             let folder = FileManager.default.temporaryDirectory.appending(
                 path: "ciel-settings-" + UUID().uuidString)
             let settings = SettingsController(
-                hotKeys: hotKeys(defaults), speech: SpeechModelStore(folder: folder), updater: Updater(),
+                hotKeys: hotKeys(defaults), speech: ModelStore(folder: folder), updater: Updater(),
                 fileStore: store)
             var edges: Set<CGFloat> = []
             for status in [
