@@ -83,6 +83,7 @@ mutants=(
     "M68|Show No matches while the meaning search is still running"
     "M69|Hide Searching files when the name pass ends while the meaning search still runs"
     "M70|Select the first row of a meaning answer after a dropped pick emptied the list"
+    "M71|Hide the Files banner while a folder is blocked"
 )
 
 mutate() {
@@ -220,6 +221,7 @@ mutate() {
         M68) swap Sources/Ciel/Launcher/LauncherView.swift 's/ \|\| state\.meaningPending\n/\n/' ;;
         M69) swap Sources/Ciel/Launcher/LauncherView.swift 's/if !state\.meaningPending \{ stopIndicator\(\) \}/stopIndicator()/' ;;
         M70) swap Sources/Ciel/Launcher/LauncherState.swift 's/ \|\| keepsNoSelection\)/)/' ;;
+        M71) swap Sources/Ciel/Settings/FilesPane.swift 's/let shows = text != nil/let shows = false/' ;;
     esac
 }
 

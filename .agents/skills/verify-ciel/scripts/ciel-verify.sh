@@ -24,6 +24,7 @@ Usage: ciel-verify.sh <command>
   press <key>             press a key: ctrl+opt+space, escape, return, tab, down, up, cmd+comma.
   close <title>           click the close button of Ciel's window with that title.
   click <title> <button>  click the button with that title in Ciel's window with that title.
+  tab <title> <tab>       click the tab with that title in Ciel's window with that title.
   type <text>             type text into the focused field.
   snapshot <name>         write the accessibility tree of Ciel's windows to <name>.ax.txt and print it.
   shot <name>             write a screenshot to <name>.png.
@@ -231,6 +232,19 @@ click_button() {
         -e 'if exists (first button whose title is (item 3 of argv)) then' \
         -e 'click (first button whose title is (item 3 of argv))' \
         -e 'else' -e 'click (first button of scroll area 1 whose title is (item 3 of argv))' -e 'end if' \
+        -e 'end tell' -e 'end tell' -e 'end run' \
+        "$pid" "$1" "$2" >/dev/null
+}
+
+click_tab() {
+    local pid
+    guard_input click
+    pid="$(ciel_pid)"
+    osa -e 'on run argv' -e 'tell application "System Events" to tell (first process whose unix id is (item 1 of argv as integer))' \
+        -e 'tell window (item 2 of argv)' \
+        -e 'if exists (first radio button of tab group 1 whose title is (item 3 of argv)) then' \
+        -e 'click (first radio button of tab group 1 whose title is (item 3 of argv))' \
+        -e 'else' -e 'click (first radio button of entire contents whose title is (item 3 of argv))' -e 'end if' \
         -e 'end tell' -e 'end tell' -e 'end run' \
         "$pid" "$1" "$2" >/dev/null
 }
@@ -761,14 +775,19 @@ journey_settings() {
     close_window 'Ciel Keyboard Guide'
     wait_gone 'AXWindow title="Ciel Keyboard Guide"' 5 || fail "settings: the close button did not close Ciel Keyboard Guide."
     step "settings: Keyboard Guide… opens Ciel Keyboard Guide with the key list, and its close button closes it"
-    click_button 'Ciel Settings' 'Files…' ||
-        fail_with_evidence settings-files-missing "settings: cannot click Files… in Ciel Settings."
-    wait_for 'AXWindow title="Files"' 5 ||
-        fail_with_evidence settings-files-missing "settings: Files… did not open the Files window."
-    press escape
-    wait_gone 'AXWindow title="Files"' 5 ||
-        fail_with_evidence settings-files-escape "settings: Escape did not close the Files window."
-    step "settings: Files… opens the Files window, and Escape closes it"
+    click_tab 'Ciel Settings' 'Files' ||
+        fail_with_evidence settings-files-missing "settings: cannot click the Files tab in Ciel Settings."
+    wait_for 'Rebuild Index' 5 ||
+        fail_with_evidence settings-files-missing "settings: the Files tab does not show Rebuild Index."
+    wait_for 'Last searches' 5 ||
+        fail_with_evidence settings-files-missing "settings: the Files tab does not show Last searches."
+    snapshot settings-files >/dev/null
+    shot settings-files >/dev/null
+    click_tab 'Ciel Settings' 'General' ||
+        fail_with_evidence settings-general-missing "settings: cannot click the General tab in Ciel Settings."
+    wait_for 'Keyboard Guide…' 5 ||
+        fail_with_evidence settings-general-missing "settings: the General tab does not show the Keyboard Guide… button."
+    step "settings: the Files tab shows the file index and the last searches, and the General tab comes back"
     click_button 'Ciel Settings' 'About Ciel…' ||
         fail_with_evidence settings-about-missing "settings: cannot click About Ciel… in Ciel Settings."
     wait_for 'AXWindow title="About Ciel"' 5 ||
@@ -831,6 +850,7 @@ doctor) doctor ;;
 press) [[ $# -eq 1 ]] || usage; press "$1" ;;
 close) [[ $# -eq 1 ]] || usage; close_window "$1" ;;
 click) [[ $# -eq 2 ]] || usage; click_button "$1" "$2" ;;
+tab) [[ $# -eq 2 ]] || usage; click_tab "$1" "$2" ;;
 type) [[ $# -eq 1 ]] || usage; type_text "$1" ;;
 snapshot) [[ $# -eq 1 ]] || usage; snapshot "$1" ;;
 shot) [[ $# -eq 1 ]] || usage; shot "$1" ;;
