@@ -17,6 +17,9 @@ struct FileSettingsTests {
     @Test func chosenFoldersAllowOnlyTheProtectedFoldersTheyPointInto() {
         let settings = FileSettings(folders: [home, home + "/Documents/Work"], access: .folders)
         #expect(settings.allowedProtected(home: home, fullDiskAllowed: true) == [home + "/Documents"])
+        let excluded = FileSettings(
+            folders: [home, home + "/Documents/Work"], exclusions: [home + "/Documents"], access: .folders)
+        #expect(excluded.allowedProtected(home: home, fullDiskAllowed: true).isEmpty)
     }
 
     @Test func aFolderInsideAnotherIsNoSecondRootUnlessAHiddenFolderLiesBetween() {

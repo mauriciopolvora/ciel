@@ -114,8 +114,9 @@ public struct NameQuery: Sendable {
     let bytes: [UInt8]
     let tokens: [Token]
     let whole: [UInt8]
+    let loose: Bool
 
-    public init(_ query: String) {
+    public init(_ query: String, loose: Bool = true) {
         let words = NameIndex.fold(query).split(whereSeparator: { $0.isWhitespace })
         var bytes: [UInt8] = []
         var tokens: [Token] = []
@@ -129,6 +130,7 @@ public struct NameQuery: Sendable {
         self.bytes = bytes
         self.tokens = tokens
         self.whole = Array(words.joined(separator: " ").utf8)
+        self.loose = loose
     }
 
     public var isEmpty: Bool { tokens.isEmpty }
@@ -190,7 +192,8 @@ extension NameIndex {
                         let file = stems[index] != Self.folder
                         let stem = file ? Int(stems[index]) : name.count
                         return Self.score(
-                            name, stem, file, bags[index], words[index], query.tokens, tokens, whole)
+                            name, stem, file, bags[index], words[index], query.tokens, tokens, whole,
+                            query.loose)
                     }
                 }
             }
@@ -200,14 +203,15 @@ extension NameIndex {
     @inline(__always)
     static func score(
         _ name: UnsafeBufferPointer<UInt8>, _ stem: Int, _ file: Bool, _ bag: UInt64, _ words: UInt64,
-        _ tokens: [NameQuery.Token], _ query: UnsafeBufferPointer<UInt8>, _ whole: UnsafeBufferPointer<UInt8>
+        _ tokens: [NameQuery.Token], _ query: UnsafeBufferPointer<UInt8>, _ whole: UnsafeBufferPointer<UInt8>,
+        _ loose: Bool
     ) -> Int32? {
         var total: Int32 = 0
         for token in tokens {
             let text = UnsafeBufferPointer(rebasing: query[token.offset..<token.offset + token.count])
             let missing = token.bag & ~bag
             var best: Int32?
-            if missing == 0 { best = strict(name, stem, file, words, text) }
+            if missing == 0 { best = strict(name, stem, file, words, text, loose) }
             if token.maxEdits > 0, missing.nonzeroBitCount <= token.maxEdits, best ?? 0 < Tier.substring,
                 let typo = typo(name, stem, words, text, token.maxEdits)
             {
@@ -243,7 +247,7 @@ extension NameIndex {
 
     static func strict(
         _ name: UnsafeBufferPointer<UInt8>, _ stem: Int, _ file: Bool, _ words: UInt64,
-        _ text: UnsafeBufferPointer<UInt8>
+        _ text: UnsafeBufferPointer<UInt8>, _ loose: Bool = true
     ) -> Int32? {
         let length = name.count
         let count = text.count
@@ -266,7 +270,7 @@ extension NameIndex {
             index += 1
         }
         if best >= 0 { return best }
-        return subsequence(name, stem, words, text)
+        return loose ? subsequence(name, stem, words, text) : nil
     }
 
     static func subsequence(

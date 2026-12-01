@@ -6,7 +6,7 @@ public enum FileIndexError: Error, Equatable, Sendable {
 
 extension FileIndex {
     static let magic = Array("CIELFIDX".utf8)
-    static let formatVersion: UInt32 = 1
+    static let formatVersion: UInt32 = 2
 
     public func encoded() throws -> Data {
         let source = removed > 0 ? compacted() : self
@@ -106,6 +106,7 @@ extension FileIndex {
     func compacted() -> FileIndex {
         var copy = FileIndex(scope: scope, lastEventID: lastEventID, deviceUUID: deviceUUID)
         copy.updated = updated
+        copy.changes = changes
         let kept = self.flags.indices.filter { !self.flags[$0].contains(.removed) }
         var moved = Array(repeating: Self.none, count: self.flags.count)
         var names = NameIndex()

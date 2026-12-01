@@ -27,7 +27,8 @@ public struct FileSettings: Equatable, Sendable {
     public func allowedProtected(home: String, fullDiskAllowed: Bool) -> Set<String> {
         let protected = FileScope.protectedFolders(home: home)
         if access == .fullDisk { return fullDiskAllowed ? Set(protected) : [] }
-        return Set(protected.filter { folder in folders.contains { FileSettings.isWithin($0, folder) } })
+        let chosen = folders.filter { folder in !exclusions.contains { FileSettings.isWithin(folder, $0) } }
+        return Set(protected.filter { folder in chosen.contains { FileSettings.isWithin($0, folder) } })
     }
 
     public func scope(home: String, fullDiskAllowed: Bool) -> FileScope {

@@ -196,7 +196,10 @@ mutate() {
             swap Sources/CielCore/FileIndex.swift \
                 's/(\n\s+if one\.learned != other\.learned \{[^\n]*\})(\n\s+if one\.score != other\.score \{[^\n]*\})/$2$1/'
             ;;
-        M56) swap Sources/Ciel/Launcher/FileIndexStore.swift 's/\n\s+guard !Task\.isCancelled else \{ return \[\] \}//' ;;
+        M56)
+            swap Sources/Ciel/Launcher/FileIndexStore.swift 's/\n\s+guard !Task\.isCancelled else \{ return \[\] \}//' &&
+                swap Sources/Ciel/Launcher/FileIndexStore.swift 's/\n\s+search\.cancel\(\)//'
+            ;;
         M57) swap Sources/CielCore/FileIndex.swift 's/items\.contains\(where: \{ \$0\.name == FileRules\.cacheTag \}\)/false/' ;;
         M58) swap Sources/CielCore/FileScope.swift 's/return Self\.isPackage\(item\.name\) \? \.package : \.folder/return .folder/' ;;
         M59) swap Sources/CielCore/FileEvents.swift 's/guard savedUUID == currentUUID else/guard !savedUUID.isEmpty else/' ;;

@@ -90,10 +90,9 @@ actor FileIndexStore {
         guard walking == nil, var index else { return }
         let denied = index.deniedFolders
         guard !denied.isEmpty else { return }
-        var listed = 0
-        for path in denied { listed += index.walk(lister: lister, under: path).directories }
-        guard listed > 0 else { return }
-        index.updated = Date()
+        let before = index.changes
+        for path in denied { _ = index.walk(lister: lister, under: path) }
+        guard index.changes != before else { return }
         self.index = index
         publish(index, phase: .ready, dirty: true)
         scheduleSave()
@@ -240,7 +239,6 @@ actor FileIndexStore {
         switch index.apply(events, lister: lister) {
         case .applied:
             index.lastEventID = max(index.lastEventID, events.map(\.id).max() ?? 0)
-            index.updated = Date()
             self.index = index
             publish(index, phase: .ready, dirty: true)
             scheduleSave()

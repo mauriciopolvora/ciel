@@ -126,9 +126,14 @@ struct NameMatchTests {
         ("pakage", "park-and-garage-entry.txt", "package.json"),
         ("changelgo", "chain gel logo.png", "CHANGELOG.md"),
     ])
-    func aTypoAtTheFirstLetterBeatsAScatteredSubsequence(query: String, scattered: String, wanted: String) {
+    func aTypoAtTheFirstLetterFindsAFileAndAScatteredMatchDoesNot(
+        query: String, scattered: String, wanted: String
+    ) {
         let paths = [scattered, "deep/er/still/" + wanted]
-        #expect(titles(paths, query, mtimes: [scattered: 900]) == [wanted, scattered])
+        #expect(titles(paths, query, mtimes: [scattered: 900]) == [wanted])
+        let names = [scattered, wanted]
+        let found = NameIndex(names: names).search(NameQuery(query), limit: 5, order: [0, 1])
+        #expect(found.map { names[$0.index] } == [wanted, scattered])
     }
 
     @Test func anExactFileNameBeatsTheSameStemWithAnExtension() {
