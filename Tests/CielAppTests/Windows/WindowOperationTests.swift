@@ -519,6 +519,26 @@ struct WindowOperationTests {
         #expect(desktop.writes.isEmpty)
     }
 
+    @Test("A busy role read on the focused window retries, so the main window behind it does not move")
+    func busyRoleReadOnFocusedWindow() throws {
+        let dialog = FakeWindow(frame: original)
+        var reads = 0
+        dialog.roleHandler = {
+            reads += 1
+            if reads == 1 { throw WindowError.rejected(AXError.cannotComplete.rawValue) }
+            return true
+        }
+        let document = FakeWindow(frame: CGRect(x: 40, y: 40, width: 900, height: 700))
+        let accessibility = FakeWindowAccessibility(window: dialog)
+        accessibility.main = document
+        let engine = WindowOperationEngine(accessibility: accessibility, clock: FakeWindowClock())
+        let selection = engine.capture(ForeignProcess(342))
+        #expect(try engine.perform(.leftHalf, selection: selection, displays: displays) == .applied)
+        #expect(reads == 2)
+        #expect(dialog.currentFrame == WindowAction.leftHalf.frame(in: screen, current: original))
+        #expect(document.writes.isEmpty)
+    }
+
     @Test("A busy app in front of Discord times out, and the command still moves the Discord window")
     func busyAppInFrontOfDiscord() throws {
         let clock = FakeWindowClock()
@@ -812,6 +832,7 @@ private final class FakeWindow: WindowAccess {
     var movable = true
     var minimized = false
     var isWindowRole = true
+    var roleHandler: (() throws -> Bool)?
     var enhanced: Bool?
     var sizeHandler: ((CGSize) throws -> Void)?
     var positionHandler: ((CGPoint) throws -> Void)?
@@ -858,7 +879,10 @@ private final class FakeWindow: WindowAccess {
         beforeCall?(timeout)
         return try minimizedHandler?() ?? minimized
     }
-    func isWindow(timeout: TimeInterval) throws -> Bool { isWindowRole }
+    func isWindow(timeout: TimeInterval) throws -> Bool {
+        beforeCall?(timeout)
+        return try roleHandler?() ?? isWindowRole
+    }
     func minimize(timeout: TimeInterval) throws {
         beforeCall?(timeout)
         writes.append(.minimize)

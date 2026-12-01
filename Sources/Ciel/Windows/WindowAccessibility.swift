@@ -201,7 +201,8 @@ private final class SystemWindowAccess: WindowAccess {
     }
 
     func isWindow(timeout: TimeInterval) throws -> Bool {
-        try value(window, kAXRoleAttribute, timeout: timeout) as? String == kAXWindowRole
+        guard let role = try value(window, kAXRoleAttribute, timeout: timeout) as? String else { return true }
+        return role == kAXWindowRole
     }
 
     func minimize(timeout: TimeInterval) throws {

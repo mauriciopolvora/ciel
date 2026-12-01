@@ -186,7 +186,11 @@ final class WindowOperationEngine {
     private static func front(in app: any ApplicationWindows, budget: Budget) throws -> (any WindowAccess)? {
         var busy = false
         let focused = try attempt(&busy, budget: budget) { try app.focusedWindow(timeout: budget.timeout()) }
-        if let focused, try isWindow(focused, budget: budget, busy: &busy) { return focused }
+        if let focused {
+            var roleBusy = false
+            if try isWindow(focused, budget: budget, busy: &roleBusy) { return focused }
+            if roleBusy { throw LookupBusy() }
+        }
         let main = try attempt(&busy, budget: budget) { try app.mainWindow(timeout: budget.timeout()) }
         if let main, try isUsable(main, budget: budget, busy: &busy) { return main }
         let listed = try attempt(&busy, budget: budget) { try app.windows(timeout: budget.timeout()) } ?? []
