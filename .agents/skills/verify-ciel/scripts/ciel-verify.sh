@@ -711,7 +711,7 @@ run_window_command() {
     fi
 }
 
-plist_value() { /usr/libexec/PlistBuddy -c "Print $1" "$repo/Resources/Info.plist"; }
+plist_value() { /usr/libexec/PlistBuddy -c "Print $1" "$app/Contents/Info.plist"; }
 
 journey_settings() {
     local recorder='AXButton title="⌃⌥Space" description="Launcher shortcut"'
