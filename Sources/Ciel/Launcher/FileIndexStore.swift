@@ -351,6 +351,8 @@ enum FullDiskAccess {
         string: "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders")!
     static let probes = ["Library/Containers/com.apple.stocks", "Library/Safari"]
 
+    static func settings(for mode: FileAccessMode) -> URL { mode == .fullDisk ? settings : folderSettings }
+
     static func isAllowed(home: String = NSHomeDirectory()) -> Bool {
         for probe in probes {
             do {

@@ -505,12 +505,12 @@ struct LauncherFileSearchTests {
 
     @Test func fullDiskAccessReadsAllowedOrNotAllowed() {
         let allowed = FileIndexStatus(fullDiskAllowed: true)
-        let open = FilesController.accessLine(.fullDisk, status: allowed)
+        let open = FilesPane.accessLine(.fullDisk, status: allowed)
         #expect(open.text == "Allowed" && open.state == .allowed)
-        let closed = FilesController.accessLine(.fullDisk, status: FileIndexStatus())
+        let closed = FilesPane.accessLine(.fullDisk, status: FileIndexStatus())
         #expect(closed.text == "Not allowed" && closed.state == .denied)
-        #expect(FilesController.display("/Users/ana/Code", home: "/Users/ana") == "~/Code")
-        #expect(FilesController.display("/Volumes/Work", home: "/Users/ana") == "/Volumes/Work")
+        #expect(FilesText.display("/Users/ana/Code", home: "/Users/ana") == "~/Code")
+        #expect(FilesText.display("/Volumes/Work", home: "/Users/ana") == "/Volumes/Work")
     }
 
     @Test func anEmptyAnswerWithADeniedFolderSaysSoBelowTheApps() async throws {

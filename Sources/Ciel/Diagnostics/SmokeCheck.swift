@@ -65,19 +65,25 @@ import UniformTypeIdentifiers
                 exit(1)
             }
             print("PASS keyboard guide")
+            preferences.tabs.select(0, animated: false)
             for (name, controller) in [
                 ("settings", preferences as PreferencesController),
                 ("window-shortcuts", shortcuts as PreferencesController),
                 ("keyboard-guide", guide as PreferencesController),
             ] {
-                capture(controller.content, name, output: output)
+                let view =
+                    controller === preferences
+                    ? preferences.window?.contentView ?? preferences.content
+                    : controller.content
+                capture(view, name, output: output)
                 for (mode, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
                     NSApp.appearance = NSAppearance(named: appearance)
-                    capture(controller.content, name + "-" + mode, output: output)
+                    capture(view, name + "-" + mode, output: output)
                 }
                 NSApp.appearance = NSAppearance(named: .darkAqua)
             }
-            captureFileSettings(preferences, output: output)
+            shot(preferences, "settings-general", output: output)
+            await checkFilesTab(preferences, output: output)
             checkSettings(preferences, speech: speech, output: output)
             captureSpeechStates(preferences, speech: speech, output: output)
             capturePillStates(output: output)
@@ -101,176 +107,142 @@ import UniformTypeIdentifiers
         }
     }
 
-    private static func captureFileSettings(_ settings: SettingsController, output: String) {
+    private static func shot(_ settings: SettingsController, _ name: String, output: String) {
+        guard let view = settings.window?.contentView else { return }
+        capture(view, name, output: output)
+    }
+
+    private static func checkFilesTab(_ settings: SettingsController, output: String) async {
         let preferences = Preferences()
-        let wasEnabled = preferences.fileSearchEnabled
+        let saved = (
+            preferences.fileSearchEnabled, preferences.meaningSearchEnabled, preferences.fileSettings
+        )
         let store = FileIndexStore.shared
         let original = store.status
+        let model = settings.meaning
+        let originalModel = model.state
+        let history = SearchHistory.shared
+        let originalLog = history.log
+        let failure = await filesFailure(settings, preferences: preferences, output: output)
+        preferences.fileSearchEnabled = saved.0
+        preferences.meaningSearchEnabled = saved.1
+        preferences.fileSettings = saved.2
+        store.showForCheck(original)
+        model.showForCheck(originalModel)
+        MeaningStore.shared.showForCheck(nil)
+        history.showForCheck(originalLog)
+        settings.tabs.select(0, animated: false)
+        settings.refresh()
+        if let failure {
+            print("FAIL Files tab: \(failure)")
+            exit(1)
+        }
+        print(
+            "PASS Files tab: the banner, both cards, the meaning gate, the tip, the log and each access line")
+    }
+
+    private static func filesFailure(
+        _ settings: SettingsController, preferences: Preferences, output: String
+    ) async -> String? {
+        let files = settings.files
+        let store = FileIndexStore.shared
+        let model = settings.meaning
         let updated = Date(timeIntervalSince1970: 1_796_000_000)
-        let blocked = FolderAccess(denied: ["Documents", "Downloads"])
-        let states: [(String, Bool, FileIndexStatus, String)] = [
-            ("off", false, FileIndexStatus(), "Off"),
-            ("indexing", true, FileIndexStatus(phase: .indexing, count: 482_915), "Indexing… 482,915"),
-            (
-                "ready", true,
-                FileIndexStatus(phase: .ready, count: 48_210, updated: updated, fullDiskAllowed: true),
-                "48,210 files"
-            ),
-            (
-                "blocked", true,
-                FileIndexStatus(phase: .ready, count: 31_002, updated: updated, access: blocked),
-                "31,002 files"
-            ),
-        ]
-        var buttonEdge: CGFloat?
-        for (name, enabled, status, text) in states {
-            preferences.fileSearchEnabled = enabled
-            store.showForCheck(status)
-            settings.refresh()
-            settings.content.layoutSubtreeIfNeeded()
-            let status = settings.fileStatus
-            let button = settings.filesButton
-            let edge = button.convert(button.bounds, to: settings.content).minX
-            buttonEdge = buttonEdge ?? edge
-            guard status.stringValue == text, (settings.fileSwitch.state == .on) == enabled,
-                status.intrinsicContentSize.width <= status.frame.width + 0.5, edge == buttonEdge
-            else {
-                print("FAIL file search settings: \(name) shows \(settings.fileStatus.stringValue)")
-                exit(1)
-            }
-            capture(settings.content, "settings-files-" + name, output: output)
+        let home = NSHomeDirectory()
+        preferences.fileSearchEnabled = true
+        preferences.meaningSearchEnabled = false
+        preferences.fileSettings = FileSettings(folders: [home], exclusions: [], access: .fullDisk)
+        SearchHistory.shared.showForCheck(
+            SearchLog(entries: [
+                .init(
+                    query: "tax papers", name: .init(count: 0, milliseconds: 4),
+                    meaning: .ran(.init(count: 3, milliseconds: 38))),
+                .init(query: "invoice", name: .init(count: 12, milliseconds: 3), meaning: .skipped),
+                .init(
+                    query: "mentoria", name: .init(count: 2, milliseconds: 5),
+                    meaning: .ran(.init(count: 4, milliseconds: 41))),
+                .init(query: "safari", name: .init(count: 1, milliseconds: 2), meaning: .off),
+            ]))
+        MeaningStore.shared.showForCheck(MeaningStats(total: 48_210))
+        let blocked = FolderAccess(
+            denied: ["Desktop", "Documents", "Downloads", "iCloud Drive"], state: .denied)
+        model.showForCheck(.notDownloaded)
+        store.showForCheck(FileIndexStatus(phase: .ready, count: 48_210, updated: updated, access: blocked))
+        settings.tabs.select(1, animated: false)
+        settings.refresh()
+        guard files.showsBanner, !files.banner.isHidden, !files.view.isHidden,
+            files.bannerText.stringValue
+                == "Ciel can't search Desktop, Documents, Downloads and iCloud Drive.",
+            files.bannerHint.stringValue == FileAccessMode.fullDisk.allowHint,
+            files.fileCount.stringValue == "48,210",
+            files.fileScope.stringValue == "files in ~ (4 folders blocked)",
+            files.lastSearch.stringValue == "last search 4 ms",
+            settings.tabs.tabs[1].accessibilityLabel() == "Files, needs access",
+            files.modelText.stringValue == "Needs a \(model.model.size) model, on this Mac only.",
+            files.modelButton.title == "Download", files.accessStatus.stringValue == "Not allowed"
+        else { return "missing access shows \(files.bannerText.stringValue), \(files.fileScope.stringValue)" }
+        shot(settings, "settings-files-missing", output: output)
+        files.meaningSwitch.performClick(nil)
+        guard files.meaningSwitch.state == .on, !preferences.meaningSearchEnabled else {
+            return "a click on the meaning switch without the model turned meaning search on"
         }
-        if let failure = captureMeaningStates(settings, output: output) {
-            preferences.fileSearchEnabled = wasEnabled
-            store.showForCheck(original)
-            settings.refresh()
-            print("FAIL meaning search settings: \(failure)")
-            exit(1)
+        await waitFor("the meaning switch to spring back") { files.meaningSwitch.state == .off }
+        guard !preferences.meaningSearchEnabled,
+            let ring = files.modelButton.superview?.subviews.last as? FillView, ring.ring != nil
+        else { return "the meaning switch sprang back without a ring around Download" }
+        ring.layer?.opacity = 1
+        shot(settings, "settings-files-nudge", output: output)
+        ring.removeFromSuperview()
+        files.infoButton.performClick(nil)
+        guard !files.tip.isHidden else { return "a click on the info button shows no tip" }
+        settings.window?.cancelOperation(nil)
+        guard files.tip.isHidden, settings.window?.isVisible == true else {
+            return "Escape did not hide the tip, or it closed Settings"
         }
-        print("PASS meaning search settings: each model state, and dimmed but kept while Search files is off")
-        settings.openFiles()
-        guard let files = settings.files, files.window?.isVisible == true else {
-            print("FAIL file search settings: the Files button opens no window")
-            exit(1)
-        }
+        model.showForCheck(.ready)
+        MeaningStore.shared.showForCheck(MeaningStats(embedded: 31_420, total: 48_210, bytes: 94_371_840))
+        store.showForCheck(
+            FileIndexStatus(
+                phase: .ready, count: 48_210, updated: updated, fullDiskAllowed: true,
+                access: FolderAccess(state: .allowed)))
+        files.meaningSwitch.performClick(nil)
+        guard preferences.meaningSearchEnabled else { return "with the model ready, the switch stays off" }
+        await waitFor("the banner to collapse") { !files.showsBanner && files.banner.isHidden }
+        guard files.meaningCount.stringValue == "31,420",
+            files.meaningCaption.stringValue == "names understood of 48,210",
+            files.meaningSize.stringValue == "90.0 MB on disk", files.modelText.stringValue == "Model ready",
+            files.modelButton.title == "Remove", settings.tabs.tabs[1].accessibilityLabel() == "Files",
+            files.accessStatus.stringValue == "Allowed", files.fileScope.stringValue == "files in ~"
+        else { return "ready shows \(files.meaningCount.stringValue) \(files.modelText.stringValue)" }
+        shot(settings, "settings-files-ready", output: output)
         let saved = preferences.fileSettings
         let chosen = { (access: FolderAccess) in
             FileIndexStatus(phase: .ready, count: 31_002, updated: updated, access: access)
         }
-        let windowStates: [(String, FileAccessMode, FileIndexStatus, String)] = [
-            ("allowed", .fullDisk, states[2].2, "Allowed"),
-            ("not-allowed", .fullDisk, states[3].2, "Not allowed"),
-            ("folders-allowed", .folders, chosen(FolderAccess(state: .allowed)), "Allowed"),
-            ("folders-partly", .folders, chosen(FolderAccess(denied: ["Downloads"])), "Partly allowed"),
+        for (mode, status, access) in [
+            (FileAccessMode.folders, chosen(FolderAccess(state: .allowed)), "Allowed"),
+            (.folders, chosen(FolderAccess(denied: ["Downloads"])), "Partly allowed"),
             (
-                "folders-not-allowed", .folders, chosen(FolderAccess(denied: blocked.denied, state: .denied)),
+                .folders, chosen(FolderAccess(denied: ["Documents", "Downloads"], state: .denied)),
                 "Not allowed"
             ),
-        ]
-        for (name, mode, status, access) in windowStates {
+        ] {
             preferences.fileSettings = FileSettings(
                 folders: saved.folders, exclusions: saved.exclusions, access: mode)
             store.showForCheck(status)
-            files.refresh()
+            settings.refresh()
             let note = access == "Allowed" ? nil : status.access.note
             let label = [access, note].compactMap { $0 }.joined(separator: ". ")
             guard files.accessStatus.stringValue == access, files.accessStatus.toolTip == note,
                 files.accessStatus.accessibilityLabel() == label,
-                files.accessButton.isHidden == (access == "Allowed"),
-                files.indexStatus.stringValue == status.summary
-            else {
-                print("FAIL Files window: \(name) shows \(files.accessStatus.stringValue)")
-                exit(1)
-            }
-            capture(files.content, "files-window-" + name, output: output)
-        }
-        preferences.fileSettings = saved
-        files.window?.makeKeyAndOrderFront(nil)
-        let responder: NSResponder? = files.window?.firstResponder ?? files.window
-        guard responder?.tryToPerform(#selector(NSResponder.cancelOperation(_:)), with: nil) == true,
-            files.window?.isVisible == false
-        else {
-            print("FAIL Files window: Escape from \(String(describing: responder)) leaves it open")
-            exit(1)
-        }
-        let focus = settings.window?.firstResponder
-        guard
-            !settings.filesButton.acceptsFirstResponder || settings.window?.isVisible != true
-                || focus === settings.filesButton
-        else {
-            print(
-                "FAIL Files window: after Escape, \(String(describing: focus)) has focus, not the Files button"
-            )
-            exit(1)
-        }
-        preferences.fileSearchEnabled = wasEnabled
-        store.showForCheck(original)
-        settings.refresh()
-        print("PASS file search settings: every index state, every Files window access state and Escape")
-    }
-
-    private static func captureMeaningStates(_ settings: SettingsController, output: String) -> String? {
-        let preferences = Preferences()
-        let wasEnabled = preferences.meaningSearchEnabled
-        let filesOn = preferences.fileSearchEnabled
-        let model = settings.meaning
-        let original = model.state
-        let failure = meaningFailure(settings, preferences: preferences, output: output)
-        model.showForCheck(original)
-        preferences.meaningSearchEnabled = wasEnabled
-        preferences.fileSearchEnabled = filesOn
-        settings.refresh()
-        return failure
-    }
-
-    private static func meaningFailure(
-        _ settings: SettingsController, preferences: Preferences, output: String
-    ) -> String? {
-        let model = settings.meaning
-        preferences.fileSearchEnabled = true
-        preferences.meaningSearchEnabled = true
-        let failed = ModelDownloadError.mismatch.localizedDescription
-        var buttonEdge: CGFloat?
-        for (name, state, text, tip, action) in [
-            ("not-downloaded", ModelState.notDownloaded, model.model.size, model.model.size, "Download"),
-            ("downloading", .downloading(fraction: 0.37), "37%", "Downloading 37%", "Cancel"),
-            ("verifying", .verifying, "Checking…", "Checking…", "Remove"),
-            ("ready", .ready, "Ready", "Ready", "Remove"),
-            ("failed", .failed(failed), "Failed", failed, "Download"),
-        ] {
-            model.showForCheck(state)
-            settings.refresh()
-            settings.content.layoutSubtreeIfNeeded()
-            let status = settings.meaningStatus
-            let button = settings.meaningButton
-            let edge = button.convert(button.bounds, to: settings.content).minX
-            buttonEdge = buttonEdge ?? edge
-            guard status.stringValue == text, status.toolTip == tip, status.accessibilityLabel() == tip,
-                button.title == action, button.isEnabled == (state != .verifying),
-                settings.meaningSwitch.state == .on, settings.meaningSwitch.isEnabled, edge == buttonEdge,
-                status.intrinsicContentSize.width <= status.frame.width + 0.5
-            else { return "\(name) shows \(status.stringValue)" }
-            capture(settings.content, "settings-meaning-" + name, output: output)
+                files.showsBanner == (access != "Allowed"),
+                access == "Allowed" || files.bannerHint.stringValue == FileAccessMode.folders.allowHint
+            else { return "\(access) shows \(files.accessStatus.stringValue)" }
         }
         preferences.fileSearchEnabled = false
         settings.refresh()
-        guard !settings.meaningSwitch.isEnabled, !settings.meaningName.isEnabled,
-            settings.meaningSwitch.state == .on
-        else {
-            return "with Search files off, the switch or its name is not dimmed, or the switch is off"
-        }
-        capture(settings.content, "settings-meaning-files-off", output: output)
-        preferences.fileSearchEnabled = true
-        settings.refresh()
-        guard settings.meaningSwitch.isEnabled, settings.meaningName.isEnabled,
-            settings.meaningSwitch.state == .on
-        else {
-            return "after Search files is on again, the switch and its name are not on and enabled"
-        }
-        settings.meaningName.performClick(nil)
-        guard settings.meaningSwitch.state == .off, !preferences.meaningSearchEnabled else {
-            return "a click on the Meaning search name did not turn the switch off"
-        }
+        guard !files.meaningSwitch.isEnabled, files.meaningSwitch.state == .on, files.fileSwitch.state == .off
+        else { return "with Search files off, the meaning switch is not dimmed or lost its state" }
         return nil
     }
 
@@ -281,6 +253,7 @@ import UniformTypeIdentifiers
         let wasEnabled = preferences.speechEnabled
         let original = speech.state
         preferences.speechEnabled = true
+        settings.tabs.select(2, animated: false)
         for (name, state) in [
             ("not-downloaded", ModelState.notDownloaded), ("downloading", .downloading(fraction: 0.37)),
             ("verifying", .verifying), ("ready", .ready),
@@ -293,6 +266,8 @@ import UniformTypeIdentifiers
         speech.showForCheck(original)
         preferences.speechEnabled = wasEnabled
         settings.refresh()
+        shot(settings, "settings-dictation", output: output)
+        settings.tabs.select(0, animated: false)
         print("PASS speech settings states")
     }
 

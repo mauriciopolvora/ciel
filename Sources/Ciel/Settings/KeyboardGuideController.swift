@@ -13,7 +13,7 @@ final class KeyboardGuideController: PreferencesController {
             ("⌘1 … ⌘9", "Run one of the first nine results"), ("⇥  /  ⇧⇥", "Change search category"),
             ("⎋", "Close Ciel"), ("⌘,", "Open Settings"),
         ]
-        let list = group(NSRect(x: 20, y: 88, width: 440, height: 7 * 36))
+        let list = Self.group(NSRect(x: 20, y: 88, width: 440, height: 7 * 36), in: content)
         for (index, row) in rows.enumerated() {
             let y = CGFloat(index) * 36 + 8
             if index == 0 {

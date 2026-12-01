@@ -98,6 +98,9 @@ import CielCore
         NSApp.setActivationPolicy(.accessory)
         setupMenu()
         panel.launcher.onExecute = { [weak self] entry, query in self?.execute(entry, query: query) }
+        panel.launcher.onAllowAccess = {
+            _ = NSWorkspace.shared.open(FullDiskAccess.settings(for: Preferences().fileSettings.access))
+        }
         panel.onSettings = { [weak self] in self?.showSettings() }
         catalog.onUpdate = { [weak self] update in self?.catalogUpdated(update) }
         speech.onChange = { [weak self] in self?.speechChanged() }
