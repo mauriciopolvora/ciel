@@ -96,7 +96,7 @@ struct MeaningRecallTests {
             let wanted = Set(test.wanted)
             let title = { (path: String) in String(path.split(separator: "/").last ?? "") }
             let score = found.first { wanted.contains(title($0.path)) }?.score
-            let result = [
+            let result: [String: Bool] = [
                 "name": names.contains { wanted.contains($0.title) },
                 "meaning": top.contains { wanted.contains(title($0.path)) },
                 "meaningShown": top.contains {
@@ -108,14 +108,17 @@ struct MeaningRecallTests {
                 hits[test.kind, default: [:]][way, default: 0] += hit ? 1 : 0
                 hits["all", default: [:]][way, default: 0] += hit ? 1 : 0
             }
-            rows.append(
-                result.merging(
-                    [
-                        "query": test.query, "kind": test.kind, "ms": MeaningBench.ms(spent),
-                        "wantedScore": score.map { Double(($0 * 100).rounded() / 100) } ?? -1,
-                        "topMeaning": top.first.map(\.path).map(title) ?? "",
-                        "topScore": top.first.map { Double(($0.score * 100).rounded() / 100) } ?? -1,
-                    ], uniquingKeysWith: { one, _ in one }))
+            let rounded = { (value: Float?) -> Double in
+                value.map { Double(($0 * 100).rounded() / 100) } ?? -1
+            }
+            var row: [String: Any] = result
+            row["query"] = test.query
+            row["kind"] = test.kind
+            row["ms"] = MeaningBench.ms(spent)
+            row["wantedScore"] = rounded(score)
+            row["topMeaning"] = top.first.map { title($0.path) } ?? ""
+            row["topScore"] = rounded(top.first?.score)
+            rows.append(row)
         }
         var counts: [String: Int] = ["all": Self.cases.count]
         for test in Self.cases { counts[test.kind, default: 0] += 1 }
