@@ -33,6 +33,7 @@ extension PreferencesController {
         label.text = name
         label.refusesFirstResponder = true
         label.setAccessibilityElement(false)
+        label.cell?.setAccessibilityElement(false)
         return stack([toggle, label])
     }
 

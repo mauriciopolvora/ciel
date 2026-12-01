@@ -117,6 +117,7 @@ struct FilesWindowTests {
             let line = try #require(controller.switchLine(toggle, "Search files") as? NSStackView)
             let name = try #require(line.views.last as? TextButton)
             #expect(!name.isAccessibilityElement())
+            #expect(name.cell?.isAccessibilityElement() == false)
             #expect(!name.acceptsFirstResponder)
             let before = toggle.state
             name.performClick(nil)
