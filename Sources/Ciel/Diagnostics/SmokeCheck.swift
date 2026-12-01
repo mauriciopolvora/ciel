@@ -205,16 +205,35 @@ import UniformTypeIdentifiers
     private static func captureMeaningStates(_ settings: SettingsController, output: String) {
         let preferences = Preferences()
         let wasEnabled = preferences.meaningSearchEnabled
+        let filesOn = preferences.fileSearchEnabled
         let model = settings.meaning
         let original = model.state
+        let failure = meaningFailure(settings, preferences: preferences, output: output)
+        model.showForCheck(original)
+        preferences.meaningSearchEnabled = wasEnabled
+        preferences.fileSearchEnabled = filesOn
+        settings.refresh()
+        if let failure {
+            print("FAIL meaning search settings: \(failure)")
+            exit(1)
+        }
+        print("PASS meaning search settings: each model state, and dimmed but kept while Search files is off")
+    }
+
+    private static func meaningFailure(
+        _ settings: SettingsController, preferences: Preferences, output: String
+    ) -> String? {
+        let model = settings.meaning
+        preferences.fileSearchEnabled = true
         preferences.meaningSearchEnabled = true
         let failed = ModelDownloadError.mismatch.localizedDescription
         var buttonEdge: CGFloat?
-        for (name, state, text, action) in [
-            ("not-downloaded", ModelState.notDownloaded, model.model.size, "Download"),
-            ("downloading", .downloading(fraction: 0.37), "Downloading 37%", "Cancel"),
-            ("verifying", .verifying, "Checking…", "Remove"), ("ready", .ready, "Ready", "Remove"),
-            ("failed", .failed(failed), failed, "Download"),
+        for (name, state, text, tip, action) in [
+            ("not-downloaded", ModelState.notDownloaded, model.model.size, model.model.size, "Download"),
+            ("downloading", .downloading(fraction: 0.37), "37%", "Downloading 37%", "Cancel"),
+            ("verifying", .verifying, "Checking…", "Checking…", "Remove"),
+            ("ready", .ready, "Ready", "Ready", "Remove"),
+            ("failed", .failed(failed), "Failed", failed, "Download"),
         ] {
             model.showForCheck(state)
             settings.refresh()
@@ -223,29 +242,25 @@ import UniformTypeIdentifiers
             let button = settings.meaningButton
             let edge = button.convert(button.bounds, to: settings.content).minX
             buttonEdge = buttonEdge ?? edge
-            guard status.stringValue == text, button.title == action,
-                button.isEnabled == (state != .verifying), settings.meaningSwitch.state == .on,
-                settings.meaningSwitch.isEnabled, edge == buttonEdge,
+            guard status.stringValue == text, status.toolTip == tip, status.accessibilityLabel() == tip,
+                button.title == action, button.isEnabled == (state != .verifying),
+                settings.meaningSwitch.state == .on, settings.meaningSwitch.isEnabled, edge == buttonEdge,
                 status.intrinsicContentSize.width <= status.frame.width + 0.5
-            else {
-                print("FAIL meaning search settings: \(name) shows \(status.stringValue)")
-                exit(1)
-            }
+            else { return "\(name) shows \(status.stringValue)" }
             capture(settings.content, "settings-meaning-" + name, output: output)
         }
-        let filesOn = preferences.fileSearchEnabled
         preferences.fileSearchEnabled = false
         settings.refresh()
-        guard !settings.meaningSwitch.isEnabled else {
-            print("FAIL meaning search settings: the switch stays on while Search files is off")
-            exit(1)
+        guard !settings.meaningSwitch.isEnabled, settings.meaningSwitch.state == .on else {
+            return "while Search files is off, the switch is not dimmed or lost its on state"
         }
         capture(settings.content, "settings-meaning-files-off", output: output)
-        preferences.fileSearchEnabled = filesOn
-        model.showForCheck(original)
-        preferences.meaningSearchEnabled = wasEnabled
+        preferences.fileSearchEnabled = true
         settings.refresh()
-        print("PASS meaning search settings: each model state, and off while Search files is off")
+        guard settings.meaningSwitch.isEnabled, settings.meaningSwitch.state == .on else {
+            return "after Search files is on again, the switch is not on and enabled"
+        }
+        return nil
     }
 
     private static func captureSpeechStates(

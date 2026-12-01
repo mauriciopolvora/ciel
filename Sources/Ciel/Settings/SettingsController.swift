@@ -267,7 +267,8 @@ final class SettingsController: PreferencesController {
         widest.stringValue = FileIndexStatus(phase: .indexing, count: 99_999_999).summary
         let room = Self.lineEdge - Self.controlEdge - Self.controlWidth - 8
         let fileWidth = max(room, ceil(widest.intrinsicContentSize.width))
-        for (status, width) in [(fileStatus, fileWidth), (meaningStatus, room), (modelStatus, room)] {
+        let meaningRoom = room - meaningSwitch.intrinsicContentSize.width - 8
+        for (status, width) in [(fileStatus, fileWidth), (meaningStatus, meaningRoom), (modelStatus, room)] {
             status.alignment = .left
             status.lineBreakMode = .byTruncatingTail
             let slot = status.widthAnchor.constraint(equalToConstant: width)
@@ -299,9 +300,10 @@ final class SettingsController: PreferencesController {
         column("Accessibility", [permissionLabel, permissionButton], at: &y)
         rule(at: &y)
         column("Files", [switchLine(fileSwitch, "Search files")], at: &y)
-        column("", [switchLine(meaningSwitch, "Meaning search")], at: &y)
         column("Index", [fileStatus, filesButton], at: &y)
-        column("Meaning model", [meaningStatus, meaningButton], at: &y)
+        let meaningLine = stack([meaningSwitch, meaningStatus, meaningButton])
+        meaningLine.alignment = .centerY
+        column("Meaning search", [meaningLine], at: &y)
         rule(at: &y)
         column("Dictation", [switchLine(speechSwitch, "Speech to text")], at: &y)
         column("Shortcut", [dictationRecorder], at: &y)
@@ -408,7 +410,10 @@ final class SettingsController: PreferencesController {
         fileSwitch.state = preferences.fileSearchEnabled ? .on : .off
         meaningSwitch.state = preferences.meaningSearchEnabled ? .on : .off
         meaningSwitch.isEnabled = preferences.fileSearchEnabled
-        Self.show(meaning.state.status(for: meaning.model), in: meaningStatus, meaningButton)
+        let model = meaning.state.status(for: meaning.model)
+        Self.show(model, in: meaningStatus, meaningButton)
+        meaningStatus.stringValue = Self.brief(meaning.state, size: meaning.model.size)
+        meaningStatus.setAccessibilityLabel(model.text)
         meaningButton.setAccessibilityLabel("\(meaningButton.title) meaning model")
         fileStatus.stringValue = status.summary
         let blocked = !status.access.denied.isEmpty
@@ -421,6 +426,15 @@ final class SettingsController: PreferencesController {
         Preferences().fileSearchEnabled = fileSwitch.state == .on
         onFileSearchChange?()
         refresh()
+    }
+    static func brief(_ state: ModelState, size: String) -> String {
+        switch state {
+        case .notDownloaded: size
+        case .downloading(let fraction) where fraction < 1: "\(Int(fraction * 100))%"
+        case .downloading, .verifying: "Checking…"
+        case .ready: "Ready"
+        case .failed: "Failed"
+        }
     }
     @objc private func toggleMeaning() {
         Preferences().meaningSearchEnabled = meaningSwitch.state == .on
