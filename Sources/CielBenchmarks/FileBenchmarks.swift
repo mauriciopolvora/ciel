@@ -14,7 +14,7 @@ enum FileBenchmarks {
                CielBenchmarks watch <home> [--samples 50] [--idle-seconds 60] [--protected] [--output FILE]
 
         files measures a seeded synthetic index. index walks a real home folder. watch needs macOS: it
-        measures the time from a file change under <home>/ciel-sweep-probe to a search that finds it.
+        measures the time from a file change under a new <home>/ciel-sweep-probe-<uuid> folder to a search that finds it.
         Each prints JSON and writes it to --output. files exits 1 when a case is over a budget.
         """
 

@@ -9,6 +9,11 @@ struct FileIndexStatus: Equatable, Sendable {
     var updated: Date?
     var fullDiskAllowed = false
     var access = FolderAccess()
+
+    func changesResults(since previous: FileIndexStatus) -> Bool {
+        (phase == .ready && previous.phase != .ready) || updated != previous.updated
+            || access != previous.access
+    }
 }
 
 actor FileIndexStore {
@@ -27,6 +32,7 @@ actor FileIndexStore {
     private var index: FileIndex?
     private var scope: FileScope?
     private var stream: FileEventStream?
+    private var receiving: Task<Void, Never>?
     private var generation = 0
     private var pending: [FileEvent] = []
     private var saving: Task<Void, Never>?
@@ -53,8 +59,9 @@ actor FileIndexStore {
     }
 
     nonisolated func search(_ query: String, usage: Usage) -> [SearchEntry] {
-        guard let index = published.withLock({ $0.index }) else { return [] }
-        return index.search(query, usage: usage)
+        guard !Task.isCancelled, let index = published.withLock({ $0.index }) else { return [] }
+        let found = index.search(query, usage: usage)
+        return Task.isCancelled ? [] : found
     }
 
     nonisolated func showForCheck(_ status: FileIndexStatus) {
@@ -69,9 +76,28 @@ actor FileIndexStore {
             return FileManager.default.fileExists(atPath: $0, isDirectory: &isFolder) && isFolder.boolValue
         }
         publish { $0.status.fullDiskAllowed = fullDiskAllowed }
-        guard scope != self.scope else { return }
+        guard scope != self.scope else { return resume() }
         self.scope = scope
         start(scope, fresh: false)
+    }
+
+    func recheck() {
+        resume()
+        guard walking == nil, var index else { return }
+        let denied = index.deniedFolders
+        guard !denied.isEmpty else { return }
+        var listed = 0
+        for path in denied { listed += index.walk(lister: lister, under: path).directories }
+        guard listed > 0 else { return }
+        index.updated = Date()
+        self.index = index
+        publish(index, phase: .ready, dirty: true)
+        scheduleSave()
+    }
+
+    private func resume() {
+        guard stream == nil, walking == nil, let scope, let index else { return }
+        listen(scope, since: index.lastEventID, generation: generation)
     }
 
     func rebuild() {
@@ -108,6 +134,8 @@ actor FileIndexStore {
         published.withLock { $0.generation = generation }
         stream?.stop()
         stream = nil
+        receiving?.cancel()
+        receiving = nil
         saving?.cancel()
         saving = nil
         walking?.cancel()
@@ -135,10 +163,19 @@ actor FileIndexStore {
     }
 
     private func listen(_ scope: FileScope, since: UInt64, generation: Int) {
-        let stream = FileEventStream(scope: scope, since: since) { [weak self] events in
-            Task { await self?.receive(events, generation: generation) }
+        let (batches, input) = AsyncStream.makeStream(of: [FileEvent].self)
+        let stream = FileEventStream(scope: scope, since: since) { _ = input.yield($0) }
+        guard stream.start() else {
+            input.finish()
+            NSLog("Ciel: file events did not start, Ciel tries again at the next activation")
+            return
         }
-        self.stream = stream.start() ? stream : nil
+        self.stream = stream
+        receiving = Task { [weak self] in
+            for await events in batches {
+                await self?.receive(events, generation: generation)
+            }
+        }
     }
 
     private func walk(_ scope: FileScope, since: UInt64, device: String?, generation: Int) {
@@ -285,7 +322,12 @@ struct IndexFileSource: FileSearching {
         }
         guard !Task.isCancelled else { return [] }
         let store = store
-        return await Task.detached(priority: .userInitiated) { store.search(query, usage: usage) }.value
+        let search = Task.detached(priority: .userInitiated) { store.search(query, usage: usage) }
+        return await withTaskCancellationHandler {
+            await search.value
+        } onCancel: {
+            search.cancel()
+        }
     }
 }
 

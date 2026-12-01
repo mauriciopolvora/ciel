@@ -81,9 +81,8 @@ extension FileBenchmarks {
             let samples = Int(try options.number("--samples", 50))
             let idleSeconds = try options.number("--idle-seconds", 60)
             let files = FileManager.default
-            let probe = scope.home + "/ciel-sweep-probe"
-            try? files.removeItem(atPath: probe)
-            try files.createDirectory(atPath: probe, withIntermediateDirectories: true)
+            let probe = scope.home + "/ciel-sweep-probe-" + UUID().uuidString
+            try files.createDirectory(atPath: probe, withIntermediateDirectories: false)
             defer { try? files.removeItem(atPath: probe) }
             var index = FileIndex(scope: scope)
             let walk = timed { index.walk(lister: BulkLister()) }.1

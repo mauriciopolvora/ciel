@@ -283,6 +283,22 @@ struct LauncherFileSearchTests {
         #expect(FileIndexStatus(phase: .ready, count: 48_210).summary == "48,210 files")
     }
 
+    @Test func anOpenQueryIsSearchedAgainWhenTheIndexIsReadyOrChangesOrAccessChanges() {
+        let now = Date()
+        let indexing = FileIndexStatus(phase: .indexing, count: 10)
+        let ready = FileIndexStatus(phase: .ready, count: 10, updated: now)
+        #expect(!FileIndexStatus(phase: .indexing, count: 20).changesResults(since: indexing))
+        #expect(ready.changesResults(since: indexing))
+        #expect(!ready.changesResults(since: ready))
+        #expect(FileIndexStatus(phase: .ready, count: 11, updated: now + 1).changesResults(since: ready))
+        let denied = FileIndexStatus(
+            phase: .ready, count: 10, updated: now, access: FolderAccess(denied: ["Documents"]))
+        #expect(denied.changesResults(since: ready))
+        #expect(
+            !FileIndexStatus(phase: .ready, count: 10, updated: now, fullDiskAllowed: true).changesResults(
+                since: ready))
+    }
+
     @Test func accessIsAllowedOnlyWithFullDiskAccessOrEveryChosenFolderOpen() {
         let allowed = FileIndexStatus(fullDiskAllowed: true)
         #expect(FilesController.accessLine(.fullDisk, status: allowed) == ("Allowed", true))
@@ -449,6 +465,25 @@ struct FileIndexStoreTests {
         #expect(!FileManager.default.fileExists(atPath: home.appendingPathComponent("files.index").path))
     }
 
+    @Test func aRecheckListsAFolderThatAccessOpenedLater() async throws {
+        let home = try home()
+        defer { try? FileManager.default.removeItem(at: home) }
+        try FileManager.default.createDirectory(
+            at: home.appendingPathComponent("Documents"), withIntermediateDirectories: true)
+        try Data("x".utf8).write(to: home.appendingPathComponent("Documents/plan.txt"))
+        let lister = DenyingLister(denied: [home.path + "/Documents"])
+        let store = FileIndexStore(file: nil, lister: lister)
+        await store.configure(FileSettings.standard(home: home.path), fullDiskAllowed: true, home: home.path)
+        try await ready(store)
+        #expect(store.status.access.denied == ["Documents"])
+        #expect(store.search("plan", usage: Usage()).isEmpty)
+        lister.allow()
+        await store.recheck()
+        #expect(store.status.access.denied.isEmpty)
+        #expect(store.search("plan", usage: Usage()).count == 1)
+        await store.configure(nil, fullDiskAllowed: true, home: home.path)
+    }
+
     @Test func aCanceledSearchReturnsNothingFromAReadyIndex() async throws {
         let home = try home()
         defer { try? FileManager.default.removeItem(at: home) }
@@ -511,6 +546,19 @@ private final class HeldLister: DirectoryLister {
         }) {
             gate.wait()
         }
+        return try POSIXLister().list(path)
+    }
+}
+
+private final class DenyingLister: DirectoryLister {
+    private let denied: OSAllocatedUnfairLock<Set<String>>
+
+    init(denied: Set<String>) { self.denied = OSAllocatedUnfairLock(initialState: denied) }
+
+    func allow() { denied.withLock { $0 = [] } }
+
+    func list(_ path: String) throws(ListError) -> [DirectoryItem] {
+        if denied.withLock({ $0.contains(path) }) { throw .denied }
         return try POSIXLister().list(path)
     }
 }

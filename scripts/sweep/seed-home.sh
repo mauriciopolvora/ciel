@@ -45,9 +45,8 @@ elif [[ -n "$(ls -A "$target")" ]]; then
     exit 1
 fi
 
-work="$(dirname "$target")/.$(basename "$target").seed"
-rm -rf "$work"
-mkdir -p "$work/stamps"
+work="$(mktemp -d "$(dirname "$target")/.$(basename "$target").seed.XXXXXX")"
+mkdir "$work/stamps"
 trap 'rm -rf "$work"' EXIT
 cd "$target"
 : >"$marker"
