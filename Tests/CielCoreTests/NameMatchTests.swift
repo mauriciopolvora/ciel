@@ -136,6 +136,12 @@ struct NameMatchTests {
         #expect(found.map { names[$0.index] } == [wanted, scattered])
     }
 
+    @Test(arguments: ["mentori", "mentoria"])
+    func aWordThatEndsInAnotherLanguageStillFindsTheFileByItsStem(query: String) {
+        let paths = ["notes/anciios-mentorship.md", "code/alpha-mentorship/", "notes/monitor.txt"]
+        #expect(Set(titles(paths, query)) == ["anciios-mentorship.md", "alpha-mentorship"])
+    }
+
     @Test func anExactFileNameBeatsTheSameStemWithAnExtension() {
         #expect(titles(["Makefile.am", "deep/Makefile"], "makefile") == ["Makefile", "Makefile.am"])
     }
