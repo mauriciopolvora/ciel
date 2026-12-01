@@ -262,9 +262,14 @@ final class SettingsController: PreferencesController {
         version.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
         version.alignment = .center
         place(version)
+        version.setContentCompressionResistancePriority(.init(700), for: .horizontal)
+        let centered = version.centerXAnchor.constraint(equalTo: content.centerXAnchor)
+        centered.priority = .defaultLow
         NSLayoutConstraint.activate([
-            version.centerXAnchor.constraint(equalTo: content.centerXAnchor),
+            centered,
             version.centerYAnchor.constraint(equalTo: aboutButton.centerYAnchor),
+            version.leadingAnchor.constraint(greaterThanOrEqualTo: guideButton.trailingAnchor, constant: 8),
+            version.trailingAnchor.constraint(lessThanOrEqualTo: aboutButton.leadingAnchor, constant: -8),
         ])
         return y + 61
     }
