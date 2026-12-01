@@ -47,6 +47,7 @@ import Foundation
     private(set) var results: [SearchEntry] = []
     private(set) var selectedIndex: Int?
     private(set) var fileSearch = FileSearch.off
+    private(set) var meaning: [SearchEntry] = []
     private(set) var usage = Usage()
     private(set) var filesEnabled = false
     private var apps: [SearchEntry] = []
@@ -129,17 +130,37 @@ import Foundation
     @discardableResult
     func receiveFiles(_ files: [SearchEntry], for key: String) -> Change {
         guard fileSearch.key == key else { return Change() }
+        return keepingLostFileUnselected(files) {
+            fileSearch = .done(key: key, files: files)
+            meaning = []
+        }
+    }
+
+    @discardableResult
+    func receiveMeaning(_ blended: [SearchEntry], for key: String) -> Change {
+        guard case .done(let current, let files) = fileSearch, current == key else { return Change() }
+        let names = Set(files.map(\.id))
+        return commit(preserveSelection: true) { meaning = blended.filter { !names.contains($0.id) } }
+    }
+
+    @discardableResult
+    func dropMeaning() -> Change {
+        guard !meaning.isEmpty else { return Change() }
+        return keepingLostFileUnselected(fileSearch.rows) { meaning = [] }
+    }
+
+    func entry(at index: Int) -> SearchEntry? {
+        results.indices.contains(index) ? results[index] : nil
+    }
+
+    private func keepingLostFileUnselected(_ files: [SearchEntry], update: () -> Void) -> Change {
         let lost = selectedEntry.map { entry in entry.kind == .file && !files.contains { $0.id == entry.id } }
-        var change = commit(preserveSelection: true) { fileSearch = .done(key: key, files: files) }
+        var change = commit(preserveSelection: true, update: update)
         if lost == true {
             selectedIndex = nil
             change.selectionChanged = true
         }
         return change
-    }
-
-    func entry(at index: Int) -> SearchEntry? {
-        results.indices.contains(index) ? results[index] : nil
     }
 
     private func transition(preserveSelection: Bool, update: () -> Void) -> Change {
@@ -159,6 +180,7 @@ import Foundation
                 fileSearch = .searching(
                     key: key, carried: previous.rows.filter { FileMatch.matches($0, query: key) })
             }
+            if fileSearch.key != previous.key { meaning = [] }
         }
     }
 
@@ -171,7 +193,7 @@ import Foundation
         let previousFileSearch = fileSearch
         let selectedID = preserveSelection ? selectedEntry?.id : nil
         update()
-        results = apps + fileSearch.rows
+        results = apps + fileSearch.rows + meaning
         let keepsNone = preserveSelection && previousIndex == nil && !previousResults.isEmpty
         selectedIndex =
             results.isEmpty

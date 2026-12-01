@@ -9,6 +9,7 @@ import CielCore
     private let history = UsageHistory()
     private let speech = ModelStore()
     private let meaningModel = ModelStore(model: .embeddingGemma2)
+    private lazy var meaning = MeaningSetup(model: meaningModel)
     private let updater = Updater()
     private var transcriber: TranscribeCppTranscriber?
     private lazy var hotKeys = HotKeys(
@@ -45,9 +46,7 @@ import CielCore
     private var pendingCheck: (@MainActor (CheckHandles) -> Void)?
     private var fileStatus = FileIndexStatus()
     private var configuring: Task<Void, Never>?
-    private var meaningConfiguring: Task<Void, Never>?
     private var meaningLive = false
-    private var meaningOn = false
 
     init(check: (@MainActor (CheckHandles) -> Void)?) {
         pendingCheck = check
@@ -71,25 +70,10 @@ import CielCore
         settings?.refresh()
         guard meaningLive else { return }
         let preferences = Preferences()
-        let on =
-            preferences.fileSearchEnabled && preferences.meaningSearchEnabled && meaningModel.state == .ready
-        let index = FileIndexStore.shared.readyIndex
-        let model = meaningModel.fileURL
-        let onAC = PowerSource.onAC
-        let wasOn = meaningOn
-        meaningOn = on
-        let previous = meaningConfiguring
-        meaningConfiguring = Task { [weak self] in
-            await previous?.value
-            let store = MeaningStore.shared
-            guard on else {
-                await store.turnOff()
-                if wasOn { self?.panel.launcher.searchFilesAgain() }
-                return
-            }
-            await store.start(LlamaEmbedder(modelURL: model))
-            await store.sync(index, onAC: onAC)
-        }
+        meaning.update(
+            wanted: preferences.fileSearchEnabled && preferences.meaningSearchEnabled,
+            files: FileIndexStore.shared.readyIndex, onAC: PowerSource.onAC)
+        panel.launcher.setMeaning(enabled: meaning.isOn)
     }
 
     private func fileIndexChanged() {

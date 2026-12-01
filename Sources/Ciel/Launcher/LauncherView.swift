@@ -28,6 +28,7 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
     var folderAccess: () -> FolderAccess = { FileIndexStore.shared.status.access }
     private var fileTask: Task<Void, Never>?
     private var fileTaskKey: String?
+    private(set) var meaningEnabled = false
     private var graceTask: Task<Void, Never>?
     private var indicatorShownAt: ContinuousClock.Instant?
     private var heldNote: String?
@@ -144,6 +145,13 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
     func setFileSearch(enabled: Bool) {
         render(state.setFilesEnabled(enabled))
     }
+    func setMeaning(enabled: Bool) {
+        guard meaningEnabled != enabled else { return }
+        meaningEnabled = enabled
+        guard !enabled else { return }
+        if case .done(let key, _) = state.fileSearch, key == fileTaskKey { fileTask?.cancel() }
+        render(state.dropMeaning())
+    }
     func searchFilesAgain() {
         let change = state.searchFilesAgain()
         fileTask?.cancel()
@@ -259,7 +267,7 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
     private var showsIndicator: Bool { indicatorShownAt != nil && results.count < 7 }
     private var accessNote: String? {
         switch state.fileSearch {
-        case .done(_, let files) where files.isEmpty: folderAccess().note
+        case .done(_, let files) where files.isEmpty && state.meaning.isEmpty: folderAccess().note
         case .searching(_, let carried) where carried.isEmpty && heldNote == folderAccess().note: heldNote
         default: nil
         }
@@ -320,9 +328,10 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
             }
             guard !Task.isCancelled, let self else { return }
             render(state.receiveFiles(files, for: key))
+            guard meaningEnabled else { return }
             let blended = await source.meaning(for: key, names: files)
-            guard !Task.isCancelled, blended.count > files.count else { return }
-            render(state.receiveFiles(blended, for: key))
+            guard !Task.isCancelled, meaningEnabled else { return }
+            render(state.receiveMeaning(blended, for: key))
         }
     }
 

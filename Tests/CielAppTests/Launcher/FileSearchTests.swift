@@ -154,6 +154,25 @@ struct LauncherFileStateTests {
         #expect(state.fileSearch == .done(key: "no", files: [file("notes.txt")]))
         #expect(state.results.last == file("notes.txt"))
     }
+
+    @Test func droppingMeaningKeepsTheFileNameRowsAndUnselectsAMeaningRow() {
+        let state = LauncherState()
+        state.setFilesEnabled(true)
+        state.updateEntries(applications)
+        state.setQuery("no")
+        state.receiveFiles([file("notes.txt")], for: "no")
+        state.receiveMeaning([file("notes.txt"), file("journal.md")], for: "no")
+        #expect(state.results.map(\.id) == ["notes", "notion", file("notes.txt").id, file("journal.md").id])
+        state.searchFilesAgain()
+        #expect(state.results.last == file("journal.md"))
+        state.moveSelection(3)
+        #expect(state.selectedEntry == file("journal.md"))
+        let change = state.dropMeaning()
+        #expect(change.resultsChanged && change.selectionChanged)
+        #expect(state.results.map(\.id) == ["notes", "notion", file("notes.txt").id])
+        #expect(state.selectedIndex == nil)
+        #expect(state.receiveMeaning([file("journal.md")], for: "no").isEmpty)
+    }
 }
 
 @MainActor @Suite("Launcher file search", .timeLimit(.minutes(1)))
@@ -203,6 +222,7 @@ struct LauncherFileSearchTests {
         let source = HeldMeaningSource(files: [file("notes.txt")], meaning: [file("journal.md")])
         let view = launcher(CheckFileSource())
         view.fileSource = source
+        view.setMeaning(enabled: true)
         type("no", in: view)
         let down = #selector(NSResponder.moveDown(_:))
         #expect(view.control(view.searchField, textView: NSTextView(), doCommandBy: down))
@@ -213,6 +233,40 @@ struct LauncherFileSearchTests {
         try await waitUntil { view.results.count == 4 }
         #expect(view.results.map(\.id) == ["notes", "notion", file("notes.txt").id, file("journal.md").id])
         #expect(view.results[view.table.selectedRow].id == "notion")
+    }
+
+    @Test func turningMeaningOffClearsItsRowsKeepsTheFileRowsAndDropsALateAnswer() async throws {
+        let source = HeldMeaningSource(files: [file("notes.txt")], meaning: [file("journal.md")])
+        let view = launcher(CheckFileSource())
+        view.fileSource = source
+        view.setMeaning(enabled: true)
+        type("no", in: view)
+        await source.release()
+        try await waitUntil { view.results.count == 4 }
+        view.setMeaning(enabled: false)
+        #expect(view.results.map(\.id) == ["notes", "notion", file("notes.txt").id])
+        let held = HeldMeaningSource(files: [file("notes.txt")], meaning: [file("journal.md")])
+        view.fileSource = held
+        view.setMeaning(enabled: true)
+        type("not", in: view)
+        try await waitUntil { held.asked.withLock { $0 } }
+        view.setMeaning(enabled: false)
+        await held.release()
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(view.results.map(\.id) == ["notes", "notion", file("notes.txt").id])
+    }
+
+    @Test func aQueryWithMeaningOffNeverAsksForIt() async throws {
+        let source = HeldMeaningSource(files: [file("notes.txt")], meaning: [file("journal.md")])
+        let view = launcher(CheckFileSource())
+        view.fileSource = source
+        view.setMeaning(enabled: true)
+        view.setMeaning(enabled: false)
+        type("no", in: view)
+        try await waitUntil { view.results.count == 3 }
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(!source.asked.withLock { $0 })
+        #expect(view.results.count == 3)
     }
 
     @Test func noMatchesWaitsForTheFileSearchAndTheIndicatorTakesItsPlace() async throws {
