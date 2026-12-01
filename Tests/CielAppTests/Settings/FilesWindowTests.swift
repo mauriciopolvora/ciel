@@ -11,6 +11,8 @@ struct FilesWindowTests {
     @Test func removingAnExclusionKeepsTheSamePathAsAFolder() {
         let code = Self.home + "/Code"
         withFiles(FileSettings(folders: [Self.home, code], exclusions: [code])) { files, preferences in
+            #expect(files.folderRemoves[1].accessibilityLabel() == "Remove ~/Code from Folders")
+            #expect(files.exclusionRemoves[0].accessibilityLabel() == "Remove ~/Code from Excluded")
             click(files.exclusionRemoves[0])
             #expect(preferences.fileSettings.folders == [Self.home, code])
             #expect(preferences.fileSettings.exclusions.isEmpty)
@@ -139,7 +141,7 @@ struct FilesWindowTests {
             var edges: Set<CGFloat> = []
             for status in [
                 FileIndexStatus(), FileIndexStatus(phase: .ready, count: 48_210),
-                FileIndexStatus(phase: .indexing, count: 9_999_999),
+                FileIndexStatus(phase: .indexing, count: 10_000_000),
             ] {
                 store.showForCheck(status)
                 settings.refresh()
