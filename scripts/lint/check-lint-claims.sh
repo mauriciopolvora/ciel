@@ -40,7 +40,7 @@ expect 'a changed audio tap' 1 'audio site/public/privacy.html:' \
 expect 'a comment' 0 '' 'printf "// URLSession and full screen\n" >>Sources/Ciel/App/Updater.swift'
 expect 'a version bump' 0 '' 'edit "s/exact: \"2\.[0-9.]*\"/exact: \"9.9.9\"/" Package.swift && ! grep -q "exact: \"2\." Package.swift'
 expect 'a lost quote' 1 'README.md no longer contains' \
-    'grep -vF "It makes two kinds" README.md >"$scratch/readme" && mv "$scratch/readme" README.md'
+    'grep -vF "It makes three kinds" README.md >"$scratch/readme" && mv "$scratch/readme" README.md'
 expect 'a new Sparkle key' 1 'network site/public/privacy.html:' \
     'edit "s#<key>SUEnableAutomaticChecks</key><true/>#&<key>SUSendProfileInfo</key><true/>#" Resources/Info.plist'
 expect 'a changed Sparkle setting' 1 'network README.md:' \
@@ -48,7 +48,7 @@ expect 'a changed Sparkle setting' 1 'network README.md:' \
 expect 'a system profile turned on' 1 'network site/public/privacy.html:' \
     'edit "s/controller.updater.automaticallyChecksForUpdates = newValue/&; controller.updater.sendsSystemProfile = true/" Sources/Ciel/App/Updater.swift'
 expect 'a model download on a new path' 1 'network README.md:' \
-    'printf "func start(_ speech: SpeechModelStore) { speech.download() }\n" >>Sources/Ciel/Settings/SettingsController.swift'
+    'printf "func start(_ speech: ModelStore) { speech.download() }\n" >>Sources/Ciel/Settings/SettingsController.swift'
 expect 'a Spaces call' 1 'spaces README.md:' \
     'printf "let space = CGSGetActiveSpace(connection)\n" >>Sources/Ciel/Windows/WindowOperationEngine.swift'
 expect 'samples saved from a new file' 1 'audio site/public/index.html:' \
