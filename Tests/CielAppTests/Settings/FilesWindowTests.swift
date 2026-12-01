@@ -223,6 +223,18 @@ struct FilesWindowTests {
             let short = NSRect(x: 0, y: 0, width: 1024, height: 400)
             #expect(settings.fittedSize(in: short) == NSSize(width: full.width, height: 400))
             #expect(settings.fittedSize(in: NSRect(x: 0, y: 0, width: 1024, height: 4000)) == full)
+            guard let window = settings.window, let scroll = window.contentView as? NSScrollView else {
+                Issue.record("Settings has no scroll view")
+                return
+            }
+            window.setFrame(settings.fitted(window.frame, in: short), display: false)
+            #expect(window.frame.height == 400 && window.frame.minY >= 0 && window.frame.maxY <= 400)
+            scroll.layoutSubtreeIfNeeded()
+            let about = settings.aboutButton.convert(settings.aboutButton.bounds, to: settings.content)
+            #expect(scroll.documentVisibleRect.minY == 0)
+            #expect(!scroll.documentVisibleRect.contains(about))
+            settings.aboutButton.scrollToVisible(settings.aboutButton.bounds)
+            #expect(scroll.documentVisibleRect.contains(about))
         }
     }
 
