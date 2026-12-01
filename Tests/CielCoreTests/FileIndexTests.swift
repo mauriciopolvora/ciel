@@ -186,6 +186,29 @@ struct FileIndexTests {
         #expect(Self.has(index, "a/x/y.txt"))
     }
 
+    @Test func chosenFolderAccessIsUncheckedAllowedPartlyOrDenied() {
+        let documents = Self.home + "/Documents"
+        let downloads = Self.home + "/Downloads"
+        func access(_ roots: [String], denied: Set<String>) -> FolderAccess {
+            var index = FileIndex(scope: FileScope(home: Self.home, roots: roots, protected: Self.everything))
+            let paths = ["Documents/a.txt", "Downloads/b.txt", "code/c.txt"]
+            _ = index.walk(lister: MemoryLister(home: Self.home, paths, denied: denied))
+            return FolderAccess(index: index, blocked: [])
+        }
+        #expect(FolderAccess(index: nil, blocked: []) == FolderAccess(state: .unchecked))
+        #expect(FolderAccess(index: nil, blocked: ["Desktop"]).state == .unchecked)
+        #expect(access([documents, downloads], denied: []) == FolderAccess(state: .allowed))
+        #expect(
+            access([documents, downloads], denied: [documents])
+                == FolderAccess(denied: ["Documents"], state: .partly))
+        #expect(
+            access([documents, downloads], denied: [documents, downloads])
+                == FolderAccess(denied: ["Documents", "Downloads"], state: .denied))
+        let home = access([Self.home], denied: [documents])
+        #expect(home == FolderAccess(denied: ["Documents"], state: .partly))
+        #expect(access([Self.home + "/code"], denied: [Self.home + "/code"]).state == .denied)
+    }
+
     @Test func aDeniedRootThatIsGoneIsNoLongerDenied() {
         let documents = Self.home + "/Documents"
         let scope = FileScope(home: Self.home, roots: [documents], protected: Self.everything)

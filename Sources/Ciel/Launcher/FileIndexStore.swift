@@ -8,7 +8,7 @@ struct FileIndexStatus: Equatable, Sendable {
     var count = 0
     var updated: Date?
     var fullDiskAllowed = false
-    var access = FolderAccess()
+    var access = FolderAccess(state: .unchecked)
 
     func changesResults(since previous: FileIndexStatus) -> Bool {
         (phase == .ready && previous.phase != .ready) || updated != previous.updated
@@ -274,19 +274,14 @@ actor FileIndexStore {
     }
 
     private func publish(_ index: FileIndex?, phase: FileIndexStatus.Phase, dirty: Bool) {
-        let home = scope?.home ?? NSHomeDirectory()
-        let names = (index?.deniedFolders ?? []).map { path in
-            FileMatch.protectedFolders.first { FileMatch.path(of: $0, home: home) == path }
-                ?? (path as NSString).lastPathComponent
-        }
-        let denied = Set(blocked + names)
+        let access = FolderAccess(index: index, blocked: blocked)
         publish { state in
             state.index = index
             state.dirty = state.dirty || dirty
             state.status.phase = phase
             state.status.count = index?.count ?? 0
             state.status.updated = index?.updated
-            state.status.access = FolderAccess(denied: denied.sorted())
+            state.status.access = access
         }
     }
 
