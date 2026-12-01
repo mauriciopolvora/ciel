@@ -173,7 +173,7 @@ struct FilesWindowTests {
                 content.layoutSubtreeIfNeeded()
                 let label = settings.fileStatus
                 #expect(label.intrinsicContentSize.width <= label.frame.width + 0.5, "\(label.stringValue)")
-                #expect(label.convert(label.bounds, to: content).minX == SettingsController.controlEdge)
+                #expect(Self.leading(of: label, in: content) == SettingsController.controlEdge)
                 #expect(label.alignment == .left)
                 let button = settings.filesButton
                 fileEdges.insert(button.convert(button.bounds, to: content).minX)
@@ -188,7 +188,7 @@ struct FilesWindowTests {
                 settings.refresh()
                 content.layoutSubtreeIfNeeded()
                 let label = settings.modelStatus
-                #expect(label.convert(label.bounds, to: content).minX == SettingsController.controlEdge)
+                #expect(Self.leading(of: label, in: content) == SettingsController.controlEdge)
                 #expect(label.alignment == .left)
                 let button = settings.modelButton
                 modelEdges.insert(button.convert(button.bounds, to: content).minX)
@@ -196,6 +196,11 @@ struct FilesWindowTests {
             #expect(modelEdges.count == 1, "\(modelEdges)")
             #expect(modelEdges == fileEdges)
         }
+    }
+
+    private static func leading(of view: NSView, in content: NSView) -> CGFloat? {
+        let rect = view.alignmentRect(forFrame: view.frame)
+        return view.superview.map { $0.convert(rect, to: content).minX }
     }
 
     private static func alpha(of button: NSButton) -> CGFloat? {
