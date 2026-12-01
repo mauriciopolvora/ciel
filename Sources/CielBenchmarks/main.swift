@@ -202,6 +202,19 @@ func run(_ configuration: Configuration) throws -> Report {
                     withinBudget: p95 <= budget, correctResults: correct))
         }
     }
+    return Report(
+        schemaVersion: 1, kind: "search-engine", measuredAt: ISO8601DateFormatter().string(from: Date()),
+        runtime: runtime(),
+        parameters: .init(
+            applicationCounts: configuration.applicationCounts, iterations: configuration.iterations,
+            warmupIterations: configuration.warmupIterations,
+            budgetMillisecondsPerThousand: configuration.budgetMillisecondsPerThousand,
+            maximumRegressionFactor: configuration.maximumRegressionFactor,
+            baselinePath: configuration.baselinePath),
+        cases: measurements, passed: measurements.allSatisfy { $0.withinBudget && $0.correctResults })
+}
+
+func runtime() -> Report.Runtime {
     #if arch(arm64)
         let architecture = "arm64"
     #elseif arch(x86_64)
@@ -214,23 +227,28 @@ func run(_ configuration: Configuration) throws -> Report {
     #else
         let buildConfiguration = "release"
     #endif
-    return Report(
-        schemaVersion: 1, kind: "search-engine", measuredAt: ISO8601DateFormatter().string(from: Date()),
-        runtime: .init(
-            operatingSystem: ProcessInfo.processInfo.operatingSystemVersionString,
-            architecture: architecture, processorCount: ProcessInfo.processInfo.processorCount,
-            buildConfiguration: buildConfiguration),
-        parameters: .init(
-            applicationCounts: configuration.applicationCounts, iterations: configuration.iterations,
-            warmupIterations: configuration.warmupIterations,
-            budgetMillisecondsPerThousand: configuration.budgetMillisecondsPerThousand,
-            maximumRegressionFactor: configuration.maximumRegressionFactor,
-            baselinePath: configuration.baselinePath),
-        cases: measurements, passed: measurements.allSatisfy { $0.withinBudget && $0.correctResults })
+    return Report.Runtime(
+        operatingSystem: ProcessInfo.processInfo.operatingSystemVersionString,
+        architecture: architecture, processorCount: ProcessInfo.processInfo.processorCount,
+        buildConfiguration: buildConfiguration)
+}
+
+if let command = CommandLine.arguments.dropFirst().first, let tool = FileBenchmarks.commands[command] {
+    let arguments = Array(CommandLine.arguments.dropFirst(2))
+    if arguments.contains("--help") {
+        print(FileBenchmarks.usage)
+        exit(0)
+    }
+    do {
+        exit(try tool(arguments) ? 0 : 1)
+    } catch {
+        FileHandle.standardError.write(Data("\(error)\n\(FileBenchmarks.usage)\n".utf8))
+        exit(2)
+    }
 }
 
 if CommandLine.arguments.dropFirst().contains("--help") {
-    print(Configuration.usage)
+    print(Configuration.usage + "\n\n" + FileBenchmarks.usage)
     exit(0)
 }
 
