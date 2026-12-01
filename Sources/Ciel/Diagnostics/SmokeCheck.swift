@@ -110,7 +110,7 @@ import UniformTypeIdentifiers
         let blocked = FolderAccess(denied: ["Documents", "Downloads"])
         let states: [(String, Bool, FileIndexStatus, String)] = [
             ("off", false, FileIndexStatus(), "Off"),
-            ("indexing", true, FileIndexStatus(phase: .indexing, count: 12_480), "Indexing… 12,480 files"),
+            ("indexing", true, FileIndexStatus(phase: .indexing, count: 482_915), "Indexing… 482,915"),
             (
                 "ready", true,
                 FileIndexStatus(phase: .ready, count: 48_210, updated: updated, fullDiskAllowed: true),
@@ -126,7 +126,10 @@ import UniformTypeIdentifiers
             preferences.fileSearchEnabled = enabled
             store.showForCheck(status)
             settings.refresh()
-            guard settings.fileStatus.stringValue == text, (settings.fileSwitch.state == .on) == enabled
+            settings.content.layoutSubtreeIfNeeded()
+            let status = settings.fileStatus
+            guard status.stringValue == text, (settings.fileSwitch.state == .on) == enabled,
+                status.intrinsicContentSize.width <= status.frame.width + 0.5
             else {
                 print("FAIL file search settings: \(name) shows \(settings.fileStatus.stringValue)")
                 exit(1)
