@@ -65,10 +65,21 @@ mutants=(
     "M50|Hide the note that a folder has no access"
     "M51|Forget the version after showing What's New, so it shows on every launch"
     "M52|Open a protected folder with a folder check that turning Search files off replaced"
-    "M53|Keep node_modules, hidden and Library files in the Spotlight answer, so they fill the cap"
+    "M53|Index node_modules and the other build folders, so their files fill the rows"
     "M54|Say only apps and window commands under No matches after a file search ran"
-    "M55|Keep only the most recent files over the cap, so an exact name or a learned pick can drop"
+    "M55|Rank a learned pick below the matcher score, so the file the user picked drops"
     "M56|Let a canceled file search run on until a newer search starts"
+    "M57|Index the inside of a folder that holds CACHEDIR.TAG"
+    "M58|Index the contents of a package instead of the package as one entry"
+    "M59|Replay saved events after the device UUID changed"
+    "M60|Replay a gap of the maximum number of events or more"
+    "M61|Remove the entries of a folder that the lister denied"
+    "M62|Walk only one subtree when a must-scan event names a folder at or above a root"
+    "M63|Save the event id of a batch that needs a full walk, so its gap is never replayed"
+    "M64|Measure the length bonus of a stem prefix with the extension, so tsconfigs beats tsconfig.json"
+    "M65|Put a folder before a file at equal score"
+    "M66|Give a folder named like the query the exact-name bonus of a file"
+    "M67|Score a typo at the first letter like a scattered subsequence"
 )
 
 mutate() {
@@ -179,10 +190,27 @@ mutate() {
         M50) swap Sources/Ciel/Launcher/LauncherView.swift 's/where files\.isEmpty: folderAccess\(\)\.note/where files.isEmpty: nil/' ;;
         M51) swap Sources/CielCore/WhatsNew.swift 's/remember = running/remember = lastSeen/' ;;
         M52) swap Sources/Ciel/Launcher/FolderAccessStore.swift 's/isCurrent\(round\) && opens/opens/' ;;
-        M53) swap Sources/CielCore/FileMatch.swift 's/isListed\(candidate\.path, home: home\) && seen/seen/' ;;
+        M53) swap Sources/CielCore/FileScope.swift 's/\n\s+if Self\.skippedFolders\.contains\(item\.name\) \{ return \.skip \}//' ;;
         M54) swap Sources/Ciel/Launcher/LauncherView.swift 's/let kinds = state\.fileSearch == \.off \?/let kinds = true ?/' ;;
-        M55) swap Sources/CielCore/FileMatch.swift 's/guard tier\(one\) == tier\(other\) else \{ return tier\(one\) < tier\(other\) \}\n//' ;;
+        M55)
+            swap Sources/CielCore/FileIndex.swift \
+                's/(\n\s+if one\.learned != other\.learned \{[^\n]*\})(\n\s+if one\.score != other\.score \{[^\n]*\})/$2$1/'
+            ;;
         M56) swap Sources/Ciel/Launcher/FileSearch.swift 's/if latest == ticket \{ latest \+= 1 \}/_ = latest/' ;;
+        M57) swap Sources/CielCore/FileIndex.swift 's/items\.contains\(where: \{ \$0\.name == FileRules\.cacheTag \}\)/false/' ;;
+        M58) swap Sources/CielCore/FileScope.swift 's/return Self\.isPackage\(item\.name\) \? \.package : \.folder/return .folder/' ;;
+        M59) swap Sources/CielCore/FileEvents.swift 's/guard savedUUID == currentUUID else/guard !savedUUID.isEmpty else/' ;;
+        M60) swap Sources/CielCore/FileEvents.swift 's/currentEventID - saved\.lastEventID < maximumGap/currentEventID - saved.lastEventID <= maximumGap/' ;;
+        M61) swap Sources/CielCore/FileIndex.swift 's/case \.failure\(\.missing\):/case .failure(.missing), .failure(.denied):/' ;;
+        M62) swap Sources/CielCore/FileIndex.swift 's/if covers \{ return \.fullWalk/if false, covers { return .fullWalk/' ;;
+        M63)
+            swap Sources/CielCore/FileIndex.swift \
+                's/(\n(\s+)return \.fullWalk\(reason: Self\.reason\(event\.flags\)\))/\n$2lastEventID = events.map(\\.id).max() ?? lastEventID$1/'
+            ;;
+        M64) swap Sources/CielCore/NameMatch.swift 's/\(end <= stem \? stem : name\) - count/name - count/' ;;
+        M65) swap Sources/CielCore/FileIndex.swift 's/if one\.file != other\.file \{ return one\.file \}/if one.file != other.file { return other.file }/' ;;
+        M66) swap Sources/CielCore/NameMatch.swift 's/Tier\.exact \+ \(file \? Tier\.fileName : 0\)/Tier.exact + Tier.fileName/' ;;
+        M67) swap Sources/CielCore/NameMatch.swift 's/return Tier\.anchoredTypo \+/return Tier.subsequence +/' ;;
     esac
 }
 
