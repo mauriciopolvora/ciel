@@ -392,7 +392,7 @@ struct FileIndexStoreTests {
         let store = FileIndexStore(file: home.appendingPathComponent("files.index"), lister: POSIXLister())
         await store.configure(FileSettings.standard(home: home.path), fullDiskAllowed: true, home: home.path)
         try await ready(store)
-        let found = store.search("readme", usage: Usage()).map(\.id)
+        let found = store.search("readme", usage: Usage()).map(\.path)
         #expect(found == [home.path + "/Code/app/README.md"])
         #expect(store.search("notes", usage: Usage()).count == 1)
         await store.configure(nil, fullDiskAllowed: true, home: home.path)
