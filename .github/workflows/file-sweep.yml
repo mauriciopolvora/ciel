@@ -1,5 +1,7 @@
 name: File index sweep
 on:
+  push:
+    branches: ["sweep/**"]
   workflow_dispatch:
     inputs:
       scale:
@@ -19,7 +21,7 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 60
     env:
-      SCALE: ${{ inputs.scale }}
+      SCALE: ${{ inputs.scale || '1' }}
       SWEEP_OUT: ${{ github.workspace }}/.build/sweep
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
