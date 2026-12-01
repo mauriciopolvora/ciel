@@ -5,6 +5,7 @@ Ciel Settings is one black window with the launcher shortcut, window shortcuts, 
 ## Sub-features
 
 - `settings-open` opens Ciel Settings with Command-Comma from the launcher.
+- `settings-version` shows the running version, its build and the short git commit it was built from, such as `Version 0.7.0 (14) · bd381b3`.
 - `settings-close` closes it with the close button.
 - `settings-command` opens it with the Ciel Settings command in the launcher.
 - `settings-guide` and `settings-about` open Ciel Keyboard Guide and About Ciel from their buttons.
@@ -22,6 +23,7 @@ Preconditions:
 - The launcher is open after `launch`.
 
 - **Open.** Press Command-Comma. Run `ciel-verify.sh press cmd+comma`, then `ciel-verify.sh wait-for 'Ciel Settings' 5`. The tree shows the `Ciel Settings` window, and inside it the recorder `AXButton title="⌃⌥Space" description="Launcher shortcut"`.
+- **Version.** The `Ciel Settings` window shows `value="Version <CFBundleShortVersionString> (<CFBundleVersion>) · <git rev-parse --short=7 HEAD>"`. `scripts/build.sh` writes the commit into the app as `CielGitCommit`, only when the repo root is the root of its git checkout, so a build from a source archive shows no commit.
 - **Close.** Click the close button. Run `ciel-verify.sh close 'Ciel Settings'`, then `ciel-verify.sh wait-gone 'Ciel Settings' 5`. The window is gone.
 - **Command.** Run `ciel-verify.sh press ctrl+opt+space`, `ciel-verify.sh type "ciel settings"` and `ciel-verify.sh press return`. `Ciel Settings` opens and the launcher closes.
 - **Guide and About.** Run `ciel-verify.sh click 'Ciel Settings' 'Keyboard Guide…'`. `Ciel Keyboard Guide` opens and lists `Change search category`. Close it, then `ciel-verify.sh click 'Ciel Settings' 'About Ciel…'` opens `About Ciel`.

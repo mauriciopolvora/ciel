@@ -447,6 +447,8 @@ run_window_command() {
     grep -q "$expected" <<<"$frame" || fail "window-commands: $title did not give the expected frame: $frame"
 }
 
+plist_value() { /usr/libexec/PlistBuddy -c "Print $1" "$repo/Resources/Info.plist"; }
+
 journey_settings() {
     local recorder='AXButton title="⌃⌥Space" description="Launcher shortcut"'
     press cmd+comma
@@ -457,6 +459,15 @@ journey_settings() {
         fail "settings: the Launcher shortcut recorder is not in the Ciel Settings window."
     shot settings >/dev/null
     step "settings: Command-Comma opens Ciel Settings with the Launcher shortcut recorder set to Control-Option-Space"
+    local version commit
+    version="Version $(plist_value CFBundleShortVersionString) ($(plist_value CFBundleVersion))"
+    if [[ "$(git -C "$repo" rev-parse --show-toplevel 2>/dev/null)" == "$(cd "$repo" && pwd -P)" ]] &&
+        commit="$(git -C "$repo" rev-parse -q --verify --short=7 'HEAD^{commit}')"; then
+        version+=" · $commit"
+    fi
+    awk '/^AXWindow/ { inside = /title="Ciel Settings"/ } inside' "$(evidence_dir)/settings.ax.txt" | grep -qF "value=\"$version\"" ||
+        fail "settings: Ciel Settings does not show $version."
+    step "settings: Ciel Settings shows $version"
     close_window 'Ciel Settings'
     wait_gone 'AXWindow title="Ciel Settings"' 5 || fail "settings: the close button did not close Ciel Settings."
     step "settings: the close button closes Ciel Settings"
