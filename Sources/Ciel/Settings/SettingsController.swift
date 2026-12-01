@@ -258,6 +258,14 @@ final class SettingsController: PreferencesController {
         column("Speech model", [modelStatus, modelButton], at: &y)
         place(guideButton, x: 20, top: y + 20)
         place(aboutButton, right: 460, top: y + 20)
+        let version = Theme.label(AppIdentity.version(), size: 11, color: Theme.secondary)
+        version.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
+        version.alignment = .center
+        place(version)
+        NSLayoutConstraint.activate([
+            version.centerXAnchor.constraint(equalTo: content.centerXAnchor),
+            version.centerYAnchor.constraint(equalTo: aboutButton.centerYAnchor),
+        ])
         return y + 61
     }
 

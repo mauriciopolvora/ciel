@@ -34,17 +34,12 @@ final class AboutController: NSWindowController {
         }
 
         label("Ciel", y: 104, height: 30, size: 23, centered: true, weight: .semibold)
-        let info = Bundle.main.infoDictionary ?? [:]
-        let version = info["CFBundleShortVersionString"] as? String ?? ""
-        let build = info["CFBundleVersion"] as? String ?? ""
-        label(
-            "Version \(version) (\(build))", y: 140, height: 20,
-            color: Theme.secondary, centered: true)
+        label(AppIdentity.version(), y: 140, height: 20, color: Theme.secondary, centered: true)
         label("App launcher, window controls and dictation for macOS.", y: 188, height: 38)
         label(
             "Made by Mauricio Polvora.\nOriginal generated cloud artwork, inspired by Monet.\nSearch uses FuzzyMatch 1.4.0 (Apache 2.0).\nSpeech uses Parakeet Ultra by Moondream (CC BY 4.0) and transcribe.cpp 0.4.1 (MIT).",
             y: 244, height: 114, color: Theme.secondary)
-        let copyright = info["NSHumanReadableCopyright"] as? String ?? ""
+        let copyright = Bundle.main.infoDictionary?["NSHumanReadableCopyright"] as? String ?? ""
         label(copyright, y: 378, height: 20, size: 11, centered: true)
         window.center()
     }
