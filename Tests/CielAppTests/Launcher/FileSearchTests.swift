@@ -315,7 +315,8 @@ struct LauncherFileSearchTests {
     }
 
     @Test(arguments: [
-        (true, "Try another app, file or window command."), (false, "Try another app name or window command."),
+        (true, "Try another app, file or window command."),
+        (false, "Try another app name or window command."),
     ])
     func noMatchesNamesFilesOnlyWhenAFileSearchRan(enabled: Bool, detail: String) async throws {
         let source = CheckFileSource(held: false)
