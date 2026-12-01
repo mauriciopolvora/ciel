@@ -5,6 +5,7 @@ repo="$(cd "$here/../../../.." && pwd)"
 run_dir="${CIEL_VERIFY_DIR:-$repo/.build/verify}"
 evidence_root="$run_dir/evidence"
 readme_decoys=1500
+readme_root=""
 bundle_id="$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$repo/Resources/Info.plist").verify"
 app="$run_dir/CielVerify.app"
 binary="$app/Contents/MacOS/Ciel"
@@ -308,6 +309,7 @@ cleanup() {
     stop_started_apps
     close_finder_window
     rm -rf "$app" "$pid_file" "$started_file" "$finder_file"
+    if [[ -n "$readme_root" ]]; then rm -rf "$readme_root" && printf 'removed %s\n' "$readme_root"; fi
     defaults delete "$bundle_id" >/dev/null 2>&1 || true
 
     if [[ -L "$evidence_root/latest" ]]; then printf 'evidence kept in %s\n' "$(evidence_dir)"; fi
@@ -415,7 +417,8 @@ file_fixture() {
 
 readme_fixture() {
     local id="$1" start=$SECONDS count=0 package
-    readme_dir="$HOME/Developer/ciel-verify-$id/app"
+    readme_root="$HOME/Developer/ciel-verify-$id"
+    readme_dir="$readme_root/app"
     readme_file="$readme_dir/README.md"
     for package in $(seq 1 "$readme_decoys"); do
         mkdir -p "$readme_dir/node_modules/pkg$package"
@@ -440,7 +443,7 @@ now_ms() {
 }
 
 journey_file_search_readme() {
-    local id begin found home_count tree
+    local id begin found home_count tree complete=""
     id="$(basename "$(evidence_dir)")"
     readme_fixture "$id"
     begin="$(now_ms)"
@@ -454,12 +457,22 @@ journey_file_search_readme() {
             "file-search: typing \"readme\" showed no README.md row for ~/Developer/ciel-verify-$id/app."
     found="$(now_ms)"
     tree="$(evidence_dir)/file-search-readme.ax.txt"
-    snapshot file-search-readme >/dev/null
+    for _ in {1..10}; do
+        snapshot file-search-readme >/dev/null
+        if ! grep -q 'AXReadError' "$tree" && grep -qF "ciel-verify-$id/app" "$tree"; then
+            complete=1
+            break
+        fi
+        sleep 0.3
+    done
+    [[ -n "$complete" ]] ||
+        fail "file-search: no complete snapshot after typing \"readme\" lists the README, so it cannot prove that no node_modules README shows."
     ! grep -qF node_modules "$tree" || fail "file-search: typing \"readme\" listed a README under node_modules."
     shot_window file-search-readme Ciel >/dev/null
     step "file-search: typing \"readme\" lists README.md in ~/Developer/ciel-verify-$id/app $((found - begin)) ms after the last key, and no node_modules README"
-    rm -rf "$HOME/Developer/ciel-verify-$id"
-    step "file-search: removed $HOME/Developer/ciel-verify-$id"
+    rm -rf "$readme_root"
+    step "file-search: removed $readme_root"
+    readme_root=""
 }
 
 textedit_document() {

@@ -63,6 +63,8 @@ mutants=(
     "M48|Open a protected folder with a folder check that turning Search files off replaced"
     "M49|Keep node_modules, hidden and Library files in the Spotlight answer, so they fill the cap"
     "M50|Say only apps and window commands under No matches after a file search ran"
+    "M51|Keep only the most recent files over the cap, so an exact name or a learned pick can drop"
+    "M52|Let a canceled file search run on until a newer search starts"
 )
 
 mutate() {
@@ -170,6 +172,8 @@ mutate() {
         M47) swap Sources/CielCore/WhatsNew.swift 's/remember = running/remember = lastSeen/' ;;
         M48) swap Sources/Ciel/Launcher/FolderAccessStore.swift 's/isCurrent\(round\) && opens/opens/' ;;
         M49) swap Sources/CielCore/FileMatch.swift 's/isListed\(candidate\.path, home: home\) && seen/seen/' ;;
+        M51) swap Sources/CielCore/FileMatch.swift 's/guard first\(one\) == first\(other\) else \{ return first\(one\) \}\n//' ;;
+        M52) swap Sources/Ciel/Launcher/FileSearch.swift 's/if latest == ticket \{ latest \+= 1 \}/_ = latest/' ;;
         M50) swap Sources/Ciel/Launcher/LauncherView.swift 's/let kinds = state\.fileSearch == \.off \?/let kinds = true ?/' ;;
     esac
 }

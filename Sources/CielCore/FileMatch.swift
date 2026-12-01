@@ -13,7 +13,7 @@ public enum FileMatch {
 
     public static let rowLimit = 5
     public static let candidateLimit = 2000
-    public static let gatherTime = DispatchTimeInterval.seconds(2)
+    public static let gatherTime = DispatchTimeInterval.seconds(10)
     public static let minimumKeyLength = 2
     public static let iCloudDriveName = "iCloud Drive"
     public static let protectedFolders = ["Desktop", "Documents", "Downloads", iCloudDriveName]
@@ -69,15 +69,11 @@ public enum FileMatch {
         }
     }
 
-    public static func listed(
-        _ candidates: some Sequence<Candidate>, home: String, limit: Int = candidateLimit
-    ) -> [Candidate] {
+    public static func listed(_ candidates: some Sequence<Candidate>, home: String) -> [Candidate] {
         var seen: Set<String> = []
-        let kept = candidates.filter { candidate in
+        return candidates.filter { candidate in
             isListed(candidate.path, home: home) && seen.insert(candidate.path).inserted
         }
-        guard kept.count > limit else { return kept }
-        return Array(kept.sorted { $0.lastUsed > $1.lastUsed }.prefix(limit))
     }
 
     public static func entry(path: String, home: String) -> SearchEntry {
@@ -97,13 +93,25 @@ public enum FileMatch {
     }
 
     public static func rank(
-        _ candidates: [Candidate], query: String, home: String, usage: Usage, limit: Int = rowLimit
+        _ candidates: [Candidate], query: String, home: String, usage: Usage, limit: Int = rowLimit,
+        keep: Int = candidateLimit
     ) -> [SearchEntry] {
         var usage = usage
-        let entries = listed(candidates, home: home, limit: .max).map { candidate in
+        var entries = listed(candidates, home: home).map { candidate in
             let entry = entry(path: candidate.path, home: home)
             usage.lastUsed[entry.id] = max(usage.lastUsed[entry.id, default: 0], candidate.lastUsed)
             return entry
+        }
+        if entries.count > keep {
+            let key = SearchEngine.queryKey(query)
+            let picked = Set(usage.picks.filter { $0.query.hasPrefix(key) }.map(\.id))
+            let lastUsed = usage.lastUsed
+            let first = { (entry: SearchEntry) in entry.normalizedTitle == key || picked.contains(entry.id) }
+            entries = Array(
+                entries.sorted { one, other in
+                    guard first(one) == first(other) else { return first(one) }
+                    return lastUsed[one.id, default: 0] > lastUsed[other.id, default: 0]
+                }.prefix(keep))
         }
         return SearchEngine.search(query, entries: entries, kind: .file, usage: usage, limit: limit)
     }

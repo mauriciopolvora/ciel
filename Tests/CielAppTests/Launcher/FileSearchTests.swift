@@ -385,6 +385,30 @@ struct SpotlightFileSourceTests {
         #expect(slowWasCurrent.withLock { $0 } == [true, false])
     }
 
+    @Test func cancelingAStartedRequestStopsItsQuery() async throws {
+        let started = DispatchSemaphore(value: 0)
+        let gate = DispatchSemaphore(value: 0)
+        let wasCurrent = OSAllocatedUnfairLock(initialState: [Bool]())
+        let source = SpotlightFileSource { _, home, isCurrent in
+            wasCurrent.withLock { $0.append(isCurrent()) }
+            started.signal()
+            _ = gate.wait(timeout: .now() + 5)
+            wasCurrent.withLock { $0.append(isCurrent()) }
+            return [FileMatch.Candidate(path: home + "/Documents/notes.txt", lastUsed: 0)]
+        }
+        let request = Task { await source.files(for: "notes", usage: Usage()) }
+        let didStart = await withCheckedContinuation { continuation in
+            DispatchQueue.global().async {
+                continuation.resume(returning: started.wait(timeout: .now() + 5) == .success)
+            }
+        }
+        try #require(didStart)
+        request.cancel()
+        gate.signal()
+        #expect(await request.value.isEmpty)
+        #expect(wasCurrent.withLock { $0 } == [true, false])
+    }
+
     @Test func aCanceledRequestRunsNoQuery() async {
         let runs = OSAllocatedUnfairLock(initialState: 0)
         let source = SpotlightFileSource { _, home, _ in
