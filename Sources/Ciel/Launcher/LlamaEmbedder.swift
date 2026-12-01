@@ -35,6 +35,7 @@ actor LlamaEmbedder: Embedder {
     }
 
     func embed(_ texts: [String]) async throws -> [[Float]] {
+        try Task.checkCancellation()
         let engine = try loaded()
         var vectors: [[Float]] = []
         var group: [[llama_token]] = []
@@ -65,6 +66,10 @@ actor LlamaEmbedder: Embedder {
 }
 
 private final class Engine {
+    private static let backend: Void = {
+        llama_log_set({ _, _, _ in }, nil)
+        llama_backend_init()
+    }()
     private let model: OpaquePointer
     private let context: OpaquePointer
     private let batch: OpaquePointer
@@ -72,8 +77,7 @@ private final class Engine {
     private let width: Int
 
     init(modelURL: URL, gpuLayers: Int32) throws {
-        llama_log_set({ _, _, _ in }, nil)
-        llama_backend_init()
+        _ = Self.backend
         var modelParameters = llama_model_default_params()
         modelParameters.n_gpu_layers = gpuLayers
         guard let model = llama_model_load_from_file(modelURL.path, modelParameters) else {
@@ -90,10 +94,18 @@ private final class Engine {
         let threads = Int32(max(1, ProcessInfo.processInfo.activeProcessorCount - 2))
         parameters.n_threads = threads
         parameters.n_threads_batch = threads
-        guard let context = llama_init_from_model(model, parameters),
-            let batch = llama_batch_ext_init(context),
-            let vocab = llama_model_get_vocab(model)
-        else {
+        guard let context = llama_init_from_model(model, parameters) else {
+            llama_model_free(model)
+            throw EmbedderError.load
+        }
+        guard let batch = llama_batch_ext_init(context) else {
+            llama_free(context)
+            llama_model_free(model)
+            throw EmbedderError.load
+        }
+        guard let vocab = llama_model_get_vocab(model) else {
+            llama_batch_ext_free(batch)
+            llama_free(context)
             llama_model_free(model)
             throw EmbedderError.load
         }
