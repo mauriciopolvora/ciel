@@ -106,10 +106,12 @@ public enum FileMatch {
             let key = SearchEngine.queryKey(query)
             let picked = Set(usage.picks.filter { $0.query.hasPrefix(key) }.map(\.id))
             let lastUsed = usage.lastUsed
-            let first = { (entry: SearchEntry) in entry.normalizedTitle == key || picked.contains(entry.id) }
+            let tier = { (entry: SearchEntry) in
+                entry.normalizedTitle == key ? 0 : picked.contains(entry.id) ? 1 : 2
+            }
             entries = Array(
                 entries.sorted { one, other in
-                    guard first(one) == first(other) else { return first(one) }
+                    guard tier(one) == tier(other) else { return tier(one) < tier(other) }
                     return lastUsed[one.id, default: 0] > lastUsed[other.id, default: 0]
                 }.prefix(keep))
         }

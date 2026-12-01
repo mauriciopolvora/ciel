@@ -130,6 +130,9 @@ struct FileMatchTests {
         let ranked = FileMatch.rank(
             recent + [exact, picked], query: "readme", home: home, usage: usage, limit: 4, keep: 4)
         #expect(ranked.map(\.id) == [exact, picked, recent[5], recent[4]].map { "file:" + $0.path })
+        let one = FileMatch.rank(
+            recent + [exact, picked], query: "readme", home: home, usage: usage, limit: 1, keep: 1)
+        #expect(one.map(\.id) == ["file:" + exact.path])
     }
 
     @Test func rankKeepsFiveListedFilesAndBreaksTiesByRecentUse() {

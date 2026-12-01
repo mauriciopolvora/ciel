@@ -181,7 +181,7 @@ mutate() {
         M52) swap Sources/Ciel/Launcher/FolderAccessStore.swift 's/isCurrent\(round\) && opens/opens/' ;;
         M53) swap Sources/CielCore/FileMatch.swift 's/isListed\(candidate\.path, home: home\) && seen/seen/' ;;
         M54) swap Sources/Ciel/Launcher/LauncherView.swift 's/let kinds = state\.fileSearch == \.off \?/let kinds = true ?/' ;;
-        M55) swap Sources/CielCore/FileMatch.swift 's/guard first\(one\) == first\(other\) else \{ return first\(one\) \}\n//' ;;
+        M55) swap Sources/CielCore/FileMatch.swift 's/guard tier\(one\) == tier\(other\) else \{ return tier\(one\) < tier\(other\) \}\n//' ;;
         M56) swap Sources/Ciel/Launcher/FileSearch.swift 's/if latest == ticket \{ latest \+= 1 \}/_ = latest/' ;;
     esac
 }

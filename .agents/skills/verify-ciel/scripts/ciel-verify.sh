@@ -458,8 +458,9 @@ journey_file_search_readme() {
     found="$(now_ms)"
     tree="$(evidence_dir)/file-search-readme.ax.txt"
     for _ in {1..10}; do
-        snapshot file-search-readme >/dev/null
-        if ! grep -q 'AXReadError' "$tree" && grep -qF "ciel-verify-$id/app" "$tree"; then
+        if snapshot file-search-readme >/dev/null 2>&1 && ! grep -q 'AXReadError' "$tree" &&
+            ! grep -E '^ *AXCell( |$)' "$tree" | grep -vq 'description="' &&
+            grep -qF "ciel-verify-$id/app" "$tree"; then
             complete=1
             break
         fi
