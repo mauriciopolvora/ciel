@@ -178,7 +178,7 @@ mutate() {
         M38) swap Sources/Ciel/Windows/WindowOperationEngine.swift 's/try budget\.pause\(Self\.lookupRetryInterval\)/throw WindowError.timedOut/' ;;
         M39) swap Sources/Ciel/Windows/WindowOperationEngine.swift 's/\n\s+if try window\.isMinimized\(timeout: budget\.timeout\(\)\) \{ return nil \}//' ;;
         M40) swap Sources/Ciel/Launcher/LauncherState.swift 's/\n\s+guard fileSearch\.key == key else \{ return Change\(\) \}//' ;;
-        M41) swap Sources/Ciel/Launcher/LauncherState.swift 's/var change = commit\(preserveSelection: true\) \{ fileSearch = \.done/var change = commit(preserveSelection: false) { fileSearch = .done/' ;;
+        M41) swap Sources/Ciel/Launcher/LauncherState.swift 's/var change = commit\(preserveSelection: true, update: update\)/var change = commit(preserveSelection: false, update: update)/' ;;
         M42) swap Sources/Ciel/Launcher/LauncherState.swift 's/results = apps \+ fileSearch\.rows/results = fileSearch.isSearching ? [] : apps + fileSearch.rows/' ;;
         M43) swap Sources/Ciel/Launcher/LauncherView.swift 's/ \|\| !results\.isEmpty \|\| state\.fileSearch\.isSearching/ || !results.isEmpty/' ;;
         M44) swap Sources/Ciel/Windows/WindowOperationEngine.swift 's/for owner in accessibility\.windowOwners\(\) \{/for owner in accessibility.windowOwners().prefix(0) {/' ;;
@@ -187,7 +187,7 @@ mutate() {
         M47) swap Sources/Ciel/Windows/WindowOperationEngine.swift 's/\n\s+if roleBusy \{ throw LookupBusy\(\) \}//' ;;
         M48) swap Sources/CielCore/FileMatch.swift 's/enabled && filter == nil/filter == nil/' ;;
         M49) swap Sources/CielCore/FileSettings.swift 's/return fullDiskAllowed \? Set\(protected\) : \[\]/return Set(protected)/' ;;
-        M50) swap Sources/Ciel/Launcher/LauncherView.swift 's/where files\.isEmpty: folderAccess\(\)\.note/where files.isEmpty: nil/' ;;
+        M50) swap Sources/Ciel/Launcher/LauncherView.swift 's/where files\.isEmpty && state\.meaning\.isEmpty: folderAccess\(\)\.note/where files.isEmpty && state.meaning.isEmpty: nil/' ;;
         M51) swap Sources/CielCore/WhatsNew.swift 's/remember = running/remember = lastSeen/' ;;
         M52) swap Sources/Ciel/Launcher/FileIndexStore.swift 's/\n\s+walking\?\.cancel\(\)//' ;;
         M53) swap Sources/CielCore/FileScope.swift 's/\n\s+if Self\.skippedFolders\.contains\(item\.name\) \{ return \.skip \}//' ;;
