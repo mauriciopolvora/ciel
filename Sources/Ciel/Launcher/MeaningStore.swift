@@ -10,14 +10,16 @@ actor MeaningStore {
     private struct Shared {
         var index: MeaningIndex?
         var embedder: (any Embedder)?
+        var files: FileIndex?
+        var generation = 0
         var dirty = false
     }
     private nonisolated let shared = OSAllocatedUnfairLock(initialState: Shared())
     private nonisolated let file: URL?
     private let model: String
-    private var source: FileIndex?
     private var version = 0
-    private var allowed = false
+    private var pruned = -1
+    private var onAC = false
     private var runs = 0
     private var worker: Task<Void, Never>?
     private var saving: Task<Void, Never>?
@@ -34,16 +36,24 @@ actor MeaningStore {
     nonisolated func search(_ query: String, names: [SearchEntry], home: String = NSHomeDirectory()) async
         -> [SearchEntry]
     {
-        guard MeaningSearch.wanted(query: query, names: names.count) else { return names }
-        let (index, embedder) = shared.withLock { ($0.index, $0.embedder) }
-        guard let index, let embedder, index.count > 0,
+        guard MeaningSearch.wanted(query: query, names: names.count), !Task.isCancelled else { return names }
+        let (generation, index, embedder, files) = shared.withLock {
+            ($0.generation, $0.index, $0.embedder, $0.files)
+        }
+        guard let index, let embedder, let files, index.count > 0,
             let vector = try? await embedder.embed([MeaningSearch.query(query)]).first,
-            !Task.isCancelled
+            current(generation)
         else { return names }
-        let found = await index.nearest(to: vector, limit: FileMatch.rowLimit * 2).filter {
+        let found = await index.nearest(to: vector, limit: FileMatch.rowLimit * 2) { files.lists(path: $0) }
+        guard current(generation) else { return names }
+        let shown = found.filter {
             $0.score >= MeaningSearch.threshold && FileManager.default.fileExists(atPath: $0.path)
         }
-        return MeaningSearch.blend(names: names, meaning: found, home: home)
+        return MeaningSearch.blend(names: names, meaning: shown, home: home)
+    }
+
+    private nonisolated func current(_ generation: Int) -> Bool {
+        !Task.isCancelled && shared.withLock { $0.generation == generation }
     }
 
     func start(_ embedder: any Embedder) {
@@ -61,18 +71,24 @@ actor MeaningStore {
         stop()
         saving?.cancel()
         saving = nil
-        source = nil
-        shared.withLock { $0 = Shared() }
+        pruned = -1
+        shared.withLock { $0 = Shared(generation: $0.generation + 1) }
         if let file { try? FileManager.default.removeItem(at: file) }
     }
 
-    func sync(_ index: FileIndex, allowed: Bool) {
-        if index.updated != source?.updated || index.count != source?.count {
-            source = index
-            version += 1
+    func sync(_ files: FileIndex?, onAC: Bool) {
+        let changed = shared.withLock { state -> Bool in
+            guard files?.updated != state.files?.updated || files?.count != state.files?.count else {
+                return false
+            }
+            state.files = files
+            state.generation += 1
+            return true
         }
-        self.allowed = allowed
-        guard allowed else { return stop() }
+        if changed { version += 1 }
+        let lost = files == nil || (self.onAC && !onAC)
+        self.onAC = onAC
+        if lost { stop() }
         run()
     }
 
@@ -91,7 +107,9 @@ actor MeaningStore {
     }
 
     private func run() {
-        guard worker == nil, allowed, let embedder = shared.withLock({ $0.embedder }) else { return }
+        guard worker == nil, onAC || pruned != version,
+            let embedder = shared.withLock({ $0.files == nil ? nil : $0.embedder })
+        else { return }
         runs += 1
         let run = runs
         worker = Task(priority: .utility) { await self.work(embedder, run: run) }
@@ -100,16 +118,16 @@ actor MeaningStore {
     private func work(_ embedder: any Embedder, run: Int) async {
         let begin = ContinuousClock.now
         var seen = -1
-        var pruned = begin
+        var prunedAt = begin
         var pending: [String] = []
         var added = 0
         while !Task.isCancelled {
-            if seen != version, pending.isEmpty || ContinuousClock.now - pruned > .seconds(60) {
+            if seen != version, pending.isEmpty || ContinuousClock.now - prunedAt > .seconds(60) {
                 seen = version
-                pruned = .now
+                prunedAt = .now
                 pending = prune()
             }
-            guard !pending.isEmpty else { break }
+            guard onAC, !pending.isEmpty else { break }
             let batch = Array(pending.suffix(Self.chunk).reversed())
             pending.removeLast(batch.count)
             let vectors: [[Float]]
@@ -140,14 +158,16 @@ actor MeaningStore {
     }
 
     private func prune() -> [String] {
-        guard var index = shared.withLock({ $0.index }), let paths = source?.paths else { return [] }
+        pruned = version
+        guard var index = shared.withLock({ $0.index }), let paths = shared.withLock({ $0.files?.paths })
+        else { return [] }
         let kept = Set(paths)
         if index.paths.contains(where: { !kept.contains($0) }) {
-            index.keep(only: kept)
-            let pruned = index
+            index.keep { kept.contains($0) }
+            let compacted = index
             shared.withLock { state in
                 guard state.index != nil else { return }
-                state.index = pruned
+                state.index = compacted
                 state.dirty = true
             }
         }

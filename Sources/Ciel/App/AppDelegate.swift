@@ -47,6 +47,7 @@ import CielCore
     private var configuring: Task<Void, Never>?
     private var meaningConfiguring: Task<Void, Never>?
     private var meaningLive = false
+    private var meaningOn = false
 
     init(check: (@MainActor (CheckHandles) -> Void)?) {
         pendingCheck = check
@@ -74,14 +75,20 @@ import CielCore
             preferences.fileSearchEnabled && preferences.meaningSearchEnabled && meaningModel.state == .ready
         let index = FileIndexStore.shared.readyIndex
         let model = meaningModel.fileURL
-        let allowed = PowerSource.onAC
+        let onAC = PowerSource.onAC
+        let wasOn = meaningOn
+        meaningOn = on
         let previous = meaningConfiguring
-        meaningConfiguring = Task {
+        meaningConfiguring = Task { [weak self] in
             await previous?.value
             let store = MeaningStore.shared
-            guard on else { return await store.turnOff() }
+            guard on else {
+                await store.turnOff()
+                if wasOn { self?.panel.launcher.searchFilesAgain() }
+                return
+            }
             await store.start(LlamaEmbedder(modelURL: model))
-            if let index { await store.sync(index, allowed: allowed) }
+            await store.sync(index, onAC: onAC)
         }
     }
 
