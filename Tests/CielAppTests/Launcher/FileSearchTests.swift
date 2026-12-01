@@ -173,6 +173,42 @@ struct LauncherFileStateTests {
         #expect(state.selectedIndex == nil)
         #expect(state.receiveMeaning([file("journal.md")], for: "no").isEmpty)
     }
+
+    private func meaningOnly() -> LauncherState {
+        let state = LauncherState()
+        state.setFilesEnabled(true)
+        state.updateEntries(applications)
+        state.setQuery("plan")
+        state.receiveFiles([], for: "plan")
+        state.receiveMeaning([file("budget.xlsx"), file("roadmap.md")], for: "plan")
+        state.moveSelection(1)
+        state.searchFilesAgain()
+        state.receiveFiles([], for: "plan")
+        #expect(state.selectedIndex == nil)
+        return state
+    }
+
+    @Test func aPickedMeaningRowStaysSelectedAcrossARefresh() {
+        let state = meaningOnly()
+        let change = state.receiveMeaning([file("budget.xlsx"), file("roadmap.md")], for: "plan")
+        #expect(change.selectionChanged)
+        #expect(state.selectedEntry == file("roadmap.md"))
+    }
+
+    @Test func aPickedMeaningRowThatTheRefreshDropsLeavesNoSelection() {
+        let state = meaningOnly()
+        state.receiveMeaning([file("budget.xlsx")], for: "plan")
+        #expect(state.results == [file("budget.xlsx")])
+        #expect(state.selectedIndex == nil)
+    }
+
+    @Test func aNewQuerySelectsTheFirstRowWhenItsMeaningLands() {
+        let state = meaningOnly()
+        state.setQuery("plans")
+        state.receiveFiles([], for: "plans")
+        state.receiveMeaning([file("budget.xlsx"), file("roadmap.md")], for: "plans")
+        #expect(state.selectedIndex == 0)
+    }
 }
 
 @MainActor @Suite("Launcher file search", .timeLimit(.minutes(1)))

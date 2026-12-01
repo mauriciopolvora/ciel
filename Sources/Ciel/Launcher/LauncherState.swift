@@ -52,6 +52,7 @@ import Foundation
     private(set) var filesEnabled = false
     private var apps: [SearchEntry] = []
     private var entries: [SearchEntry] = []
+    private var lostMeaning: String?
 
     var hasQuery: Bool { !SearchEngine.tokens(in: query).isEmpty }
     var selectedEntry: SearchEntry? { selectedIndex.map { results[$0] } }
@@ -130,7 +131,9 @@ import Foundation
     @discardableResult
     func receiveFiles(_ files: [SearchEntry], for key: String) -> Change {
         guard fileSearch.key == key else { return Change() }
+        let selected = selectedEntry?.id
         return keepingLostFileUnselected(files) {
+            lostMeaning = meaning.contains { $0.id == selected } ? selected : nil
             fileSearch = .done(key: key, files: files)
             meaning = []
         }
@@ -140,7 +143,14 @@ import Foundation
     func receiveMeaning(_ blended: [SearchEntry], for key: String) -> Change {
         guard case .done(let current, let files) = fileSearch, current == key else { return Change() }
         let names = Set(files.map(\.id))
-        return commit(preserveSelection: true) { meaning = blended.filter { !names.contains($0.id) } }
+        let lost = selectedIndex == nil ? lostMeaning : nil
+        lostMeaning = nil
+        var change = commit(preserveSelection: true) { meaning = blended.filter { !names.contains($0.id) } }
+        if let lost {
+            selectedIndex = results.firstIndex { $0.id == lost }
+            change.selectionChanged = selectedIndex != nil
+        }
+        return change
     }
 
     @discardableResult
