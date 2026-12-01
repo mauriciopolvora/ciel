@@ -30,9 +30,9 @@ struct FilesWindowTests {
             files.content.layoutSubtreeIfNeeded()
             #expect(window.frame.height <= screen.visibleFrame.height)
             #expect(files.rebuildButton.enclosingScrollView === files.scroll)
-            #expect(files.document.frame.height > files.scroll.frame.height)
-            let rebuild = files.rebuildButton.convert(files.rebuildButton.bounds, to: files.document)
-            #expect(files.document.bounds.contains(rebuild))
+            #expect(files.form.frame.height > files.scroll.frame.height)
+            let rebuild = files.rebuildButton.convert(files.rebuildButton.bounds, to: files.form)
+            #expect(files.form.bounds.contains(rebuild))
             #expect(!files.scroll.documentVisibleRect.contains(rebuild))
             files.rebuildButton.scrollToVisible(files.rebuildButton.bounds)
             #expect(files.scroll.documentVisibleRect.contains(rebuild))
@@ -73,16 +73,20 @@ struct FilesWindowTests {
     }
 
     @Test func chosenFoldersReadUncheckedAllowedPartlyOrNotAllowed() {
-        func line(_ access: FolderAccess) -> (String, FolderAccess.State) {
-            let line = FilesController.accessLine(.folders, status: FileIndexStatus(access: access))
-            return (line.text, line.state)
+        let lines: [(FileIndexStatus, String, FolderAccess.State)] = [
+            (FileIndexStatus(), "Not checked", .unchecked),
+            (FileIndexStatus(access: FolderAccess(state: .allowed)), "Allowed", .allowed),
+            (FileIndexStatus(access: FolderAccess(denied: ["Downloads"])), "Partly allowed", .partly),
+            (
+                FileIndexStatus(access: FolderAccess(denied: ["Documents", "Downloads"], state: .denied)),
+                "Not allowed", .denied
+            ),
+        ]
+        for (status, text, state) in lines {
+            let line = FilesController.accessLine(.folders, status: status)
+            #expect(line.text == text)
+            #expect(line.state == state)
         }
-        #expect(line(FolderAccess(state: .unchecked)) == ("Not checked", .unchecked))
-        #expect(FilesController.accessLine(.folders, status: FileIndexStatus()).state == .unchecked)
-        #expect(line(FolderAccess(state: .allowed)) == ("Allowed", .allowed))
-        #expect(line(FolderAccess(denied: ["Downloads"])) == ("Partly allowed", .partly))
-        let none = FolderAccess(denied: ["Documents", "Downloads"], state: .denied)
-        #expect(line(none) == ("Not allowed", .denied))
     }
 
     @Test func theAccessStatusNamesTheDeniedFolders() {

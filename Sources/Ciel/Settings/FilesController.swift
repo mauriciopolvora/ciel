@@ -16,7 +16,7 @@ final class FilesController: PreferencesController {
     let updatedStatus = SettingsController.status()
     let rebuildButton = NSButton(title: "Rebuild", target: nil, action: nil)
     let scroll = NSScrollView()
-    let document = FlippedView()
+    let form = FlippedView()
     private(set) var folderRemoves: [NSButton] = []
     private(set) var exclusionRemoves: [NSButton] = []
     var onChange: (() -> Void)?
@@ -60,32 +60,32 @@ final class FilesController: PreferencesController {
         scroll.autohidesScrollers = true
         scroll.drawsBackground = false
         scroll.scrollerStyle = .overlay
-        scroll.documentView = document
+        scroll.documentView = form
         content.addSubview(scroll)
         build()
     }
     required init?(coder: NSCoder) { fatalError() }
 
     private func build() {
-        for view in document.subviews { view.removeFromSuperview() }
+        for view in form.subviews { view.removeFromSuperview() }
         let settings = preferences.fileSettings
         var y: CGFloat = 20
-        column("Access", [accessPopup], at: &y, in: document)
-        column("", [accessStatus, accessButton], at: &y, in: document)
-        rule(at: &y, in: document)
+        column("Access", [accessPopup], at: &y, in: form)
+        column("", [accessStatus, accessButton], at: &y, in: form)
+        rule(at: &y, in: form)
         let several = settings.folders.count > 1
         folderRemoves = paths(
             "Folders", settings.folders, removable: several, #selector(removeFolder), at: &y)
-        column("", [addFolderButton], at: &y, in: document)
-        rule(at: &y, in: document)
+        column("", [addFolderButton], at: &y, in: form)
+        rule(at: &y, in: form)
         exclusionRemoves = paths(
             "Excluded", settings.exclusions, removable: true, #selector(removeExclusion), at: &y)
-        column(settings.exclusions.isEmpty ? "Excluded" : "", [addExclusionButton], at: &y, in: document)
-        rule(at: &y, in: document)
-        column("Index", [indexStatus], at: &y, in: document)
-        column("Updated", [updatedStatus], at: &y, in: document)
-        column("", [rebuildButton], at: &y, in: document)
-        document.frame = NSRect(x: 0, y: 0, width: content.bounds.width, height: y + 20)
+        column(settings.exclusions.isEmpty ? "Excluded" : "", [addExclusionButton], at: &y, in: form)
+        rule(at: &y, in: form)
+        column("Index", [indexStatus], at: &y, in: form)
+        column("Updated", [updatedStatus], at: &y, in: form)
+        column("", [rebuildButton], at: &y, in: form)
+        form.frame = NSRect(x: 0, y: 0, width: content.bounds.width, height: y + 20)
         fit(on: window?.screen ?? NSScreen.main)
         refresh()
     }
@@ -107,7 +107,7 @@ final class FilesController: PreferencesController {
             remove.setAccessibilityLabel("Remove \(shown)")
             remove.isHidden = !removable
             if removable { removes.append(remove) }
-            column(index == 0 ? name : "", [label, remove], at: &y, height: 28, in: document)
+            column(index == 0 ? name : "", [label, remove], at: &y, height: 28, in: form)
         }
         return removes
     }
@@ -115,7 +115,7 @@ final class FilesController: PreferencesController {
     private func fit(on screen: NSScreen?) {
         guard let window else { return }
         let most = screen.map { window.contentRect(forFrameRect: $0.visibleFrame).height }
-        let height = min(document.frame.height, most ?? .greatestFiniteMagnitude)
+        let height = min(form.frame.height, most ?? .greatestFiniteMagnitude)
         resize(toHeight: height)
         scroll.frame = NSRect(x: 0, y: 0, width: content.bounds.width, height: height)
         guard let area = screen?.visibleFrame else { return }

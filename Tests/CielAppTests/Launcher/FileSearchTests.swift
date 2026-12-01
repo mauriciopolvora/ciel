@@ -301,8 +301,10 @@ struct LauncherFileSearchTests {
 
     @Test func fullDiskAccessReadsAllowedOrNotAllowed() {
         let allowed = FileIndexStatus(fullDiskAllowed: true)
-        #expect(FilesController.accessLine(.fullDisk, status: allowed) == ("Allowed", .allowed))
-        #expect(FilesController.accessLine(.fullDisk, status: FileIndexStatus()) == ("Not allowed", .denied))
+        let open = FilesController.accessLine(.fullDisk, status: allowed)
+        #expect(open.text == "Allowed" && open.state == .allowed)
+        let closed = FilesController.accessLine(.fullDisk, status: FileIndexStatus())
+        #expect(closed.text == "Not allowed" && closed.state == .denied)
         #expect(FilesController.display("/Users/ana/Code", home: "/Users/ana") == "~/Code")
         #expect(FilesController.display("/Volumes/Work", home: "/Users/ana") == "/Volumes/Work")
     }
