@@ -22,6 +22,7 @@ protocol WindowAccess: AnyObject {
     func setSize(_ size: CGSize, timeout: TimeInterval) throws
     func setPosition(_ point: CGPoint, timeout: TimeInterval) throws
     func isMinimized(timeout: TimeInterval) throws -> Bool
+    func isWindow(timeout: TimeInterval) throws -> Bool
     func minimize(timeout: TimeInterval) throws
     func enhancedUI(timeout: TimeInterval) throws -> Bool?
     func setEnhancedUI(_ enabled: Bool, timeout: TimeInterval) throws
@@ -36,6 +37,18 @@ protocol ApplicationWindows {
 protocol WindowAccessibility {
     var isTrusted: Bool { get }
     func application(pid: pid_t) -> any ApplicationWindows
+    func windowOwners() -> [pid_t]
+}
+
+struct ScreenWindow: Equatable, Sendable {
+    let pid: pid_t
+    let layer: Int
+    let alpha: Double
+    let bounds: CGRect
+
+    static func owners(_ windows: [ScreenWindow]) -> [pid_t] {
+        windows.filter { $0.layer == 0 && $0.alpha > 0 && !$0.bounds.isEmpty }.map(\.pid)
+    }
 }
 
 struct SystemWindowAccessibility: WindowAccessibility {
@@ -43,6 +56,22 @@ struct SystemWindowAccessibility: WindowAccessibility {
 
     func application(pid: pid_t) -> any ApplicationWindows {
         SystemApplicationWindows(application: AXUIElementCreateApplication(pid))
+    }
+
+    func windowOwners() -> [pid_t] {
+        let list =
+            CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+            as? [[String: Any]] ?? []
+        return ScreenWindow.owners(
+            list.compactMap { info in
+                guard let pid = info[kCGWindowOwnerPID as String] as? pid_t,
+                    let layer = info[kCGWindowLayer as String] as? Int,
+                    let alpha = info[kCGWindowAlpha as String] as? Double,
+                    let bounds = info[kCGWindowBounds as String] as? NSDictionary,
+                    let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary)
+                else { return nil }
+                return ScreenWindow(pid: pid, layer: layer, alpha: alpha, bounds: rect)
+            })
     }
 }
 
@@ -169,6 +198,11 @@ private final class SystemWindowAccess: WindowAccess {
 
     func isMinimized(timeout: TimeInterval) throws -> Bool {
         return try value(window, kAXMinimizedAttribute, timeout: timeout) as? Bool == true
+    }
+
+    func isWindow(timeout: TimeInterval) throws -> Bool {
+        guard let role = try value(window, kAXRoleAttribute, timeout: timeout) as? String else { return true }
+        return role == kAXWindowRole
     }
 
     func minimize(timeout: TimeInterval) throws {
