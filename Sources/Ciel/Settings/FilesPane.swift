@@ -355,7 +355,7 @@ final class InfoButton: NSButton {
             guard width > 0 else { return }
             let line = FillView(
                 frame: NSRect(
-                    x: label.frame.maxX + 8, y: CGFloat(row) * height + height / 2 - 2, width: width,
+                    x: label.frame.maxX + 8, y: CGFloat(row) * height + height / 2 - 2, width: CGFloat(width),
                     height: 4))
             line.fill = Theme.secondary
             line.radius = 2
