@@ -80,8 +80,7 @@ fullscreen|Sources/CielCore/FrameSettle.swift: public mutating func observe(full
 fullscreen|Sources/CielCore/FrameSettle.swift: public struct FullScreenExit {
 network|Package.swift: "https://github.com/ggml-org/llama.cpp/releases/download/b12897/llama-b12897-xcframework.zip",
 network|Package.swift: "https://github.com/handy-computer/transcribe.cpp/releases/download/v*/TranscribeCpp.xcframework.zip",
-network|Package.swift: .package(url: "https://github.com/ordo-one/FuzzyMatch.git", exact: "*"),
-network|Package.swift: .package(url: "https://github.com/sparkle-project/Sparkle", exact: "*"),
+network|Package.swift: .package(url: "https://github.com/sparkle-project/Sparkle", exact: "*")
 network|Resources/Info.plist: <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST *//EN" "http://www.apple.com/DTDs/PropertyList-*.dtd">
 network|Resources/Info.plist: <key>SUEnableAutomaticChecks</key><true/>
 network|Resources/Info.plist: <key>SUFeedURL</key><string>https://github.com/mauriciopolvora/ciel/releases/latest/download/appcast.xml</string>

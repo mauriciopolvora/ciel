@@ -11,8 +11,6 @@ final class FilesController: PreferencesController {
     let meaningSwitch = MonochromeSwitch(frame: .zero)
     let meaningStatus = SettingsController.status()
     let meaningButton = NSButton(title: "", target: nil, action: nil)
-    private(set) var folderRows: [String: NSButton] = [:]
-    private(set) var exclusionRows: [String: NSButton] = [:]
     var onChange: (() -> Void)?
     var onMeaningChange: (() -> Void)?
     var choose: @MainActor (_ title: String) -> String? = FilesController.chooseFolder
@@ -67,10 +65,10 @@ final class FilesController: PreferencesController {
         column("Access", [accessPopup], at: &y)
         column("", [accessStatus, accessButton], at: &y)
         rule(at: &y)
-        folderRows = list("Folders", settings.folders, removable: settings.folders.count > 1, at: &y)
+        list("Folders", settings.folders, removable: settings.folders.count > 1, at: &y)
         column("", [button("Add Folder…", #selector(addFolder))], at: &y)
         rule(at: &y)
-        exclusionRows = list("Excluded", settings.exclusions, removable: true, at: &y)
+        list("Excluded", settings.exclusions, removable: true, at: &y)
         let exclude = button("Add Exclusion…", #selector(addExclusion))
         column(settings.exclusions.isEmpty ? "Excluded" : "", [exclude], at: &y)
         rule(at: &y)
@@ -86,8 +84,7 @@ final class FilesController: PreferencesController {
 
     private func list(
         _ name: String, _ paths: [String], removable: Bool, at y: inout CGFloat
-    ) -> [String: NSButton] {
-        var removes: [String: NSButton] = [:]
+    ) {
         for (index, path) in paths.enumerated() {
             let shown = FilesController.display(path, home: home)
             let label = Theme.label(shown, size: 13)
@@ -100,10 +97,8 @@ final class FilesController: PreferencesController {
             remove.identifier = NSUserInterfaceItemIdentifier(path)
             remove.setAccessibilityLabel("Remove \(shown)")
             remove.isHidden = !removable
-            removes[path] = remove
             column(index == 0 ? name : "", [label, remove], at: &y, height: 28)
         }
-        return removes
     }
 
     private func button(_ title: String, _ action: Selector) -> NSButton {

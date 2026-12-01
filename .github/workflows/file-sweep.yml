@@ -88,19 +88,19 @@ jobs:
         timeout-minutes: 8
         run: |
           sudo purge
-          "$SWEEP_BIN" index "$SWEEP_HOME" --lister bulk --queries scripts/sweep/queries.txt --output "$SWEEP_OUT/index-cold.json"
+          "$SWEEP_BIN" index "$SWEEP_HOME" --lister bulk --protected --queries scripts/sweep/queries.txt --output "$SWEEP_OUT/index-cold.json"
       - name: Index, warm, bulk lister
         timeout-minutes: 8
         run: |
-          "$SWEEP_BIN" index "$SWEEP_HOME" --lister bulk --queries scripts/sweep/queries.txt --output "$SWEEP_OUT/index-warm.json"
+          "$SWEEP_BIN" index "$SWEEP_HOME" --lister bulk --protected --queries scripts/sweep/queries.txt --output "$SWEEP_OUT/index-warm.json"
       - name: Index, warm, POSIX lister
         timeout-minutes: 8
         run: |
-          "$SWEEP_BIN" index "$SWEEP_HOME" --lister posix --queries scripts/sweep/queries.txt --output "$SWEEP_OUT/index-posix.json"
+          "$SWEEP_BIN" index "$SWEEP_HOME" --lister posix --protected --queries scripts/sweep/queries.txt --output "$SWEEP_OUT/index-posix.json"
       - name: Watch for changes
         timeout-minutes: 10
         run: |
-          "$SWEEP_BIN" watch "$SWEEP_HOME" --samples 50 --output "$SWEEP_OUT/watch.json"
+          "$SWEEP_BIN" watch "$SWEEP_HOME" --samples 50 --protected --output "$SWEEP_OUT/watch.json"
       - name: Synthetic matcher and index budgets
         timeout-minutes: 10
         run: |

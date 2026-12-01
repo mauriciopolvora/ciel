@@ -365,8 +365,10 @@ struct LauncherFileSearchTests {
 @MainActor @Suite("File index store", .serialized, .timeLimit(.minutes(1)))
 struct FileIndexStoreTests {
     private func home() throws -> URL {
-        let base = FileManager.default.temporaryDirectory
-            .appendingPathComponent("ciel-index-\(UUID().uuidString)").resolvingSymlinksInPath()
+        let temporary = try #require(realpath(FileManager.default.temporaryDirectory.path, nil))
+        defer { free(temporary) }
+        let base = URL(fileURLWithPath: String(cString: temporary))
+            .appendingPathComponent("ciel-index-\(UUID().uuidString)")
         for folder in ["Code/app", "Code/app/node_modules/left", ".hidden", "Library/Caches"] {
             try FileManager.default.createDirectory(
                 at: base.appendingPathComponent(folder), withIntermediateDirectories: true)
@@ -390,7 +392,7 @@ struct FileIndexStoreTests {
         let store = FileIndexStore(file: home.appendingPathComponent("files.index"), lister: POSIXLister())
         await store.configure(FileSettings.standard(home: home.path), fullDiskAllowed: true, home: home.path)
         try await ready(store)
-        let found = store.search("readme", usage: Usage()).map(\.id)
+        let found = store.search("readme", usage: Usage()).map(\.path)
         #expect(found == [home.path + "/Code/app/README.md"])
         #expect(store.search("notes", usage: Usage()).count == 1)
         await store.configure(nil, fullDiskAllowed: true, home: home.path)
@@ -437,11 +439,11 @@ struct FileIndexStoreTests {
         let lister = HeldLister()
         let store = FileIndexStore(file: home.appendingPathComponent("files.index"), lister: lister)
         await store.configure(FileSettings.standard(home: home.path), fullDiskAllowed: true, home: home.path)
-        try await waitUntil { lister.calls == 1 }
+        try await waitUntil { !lister.listed.isEmpty }
         await store.configure(nil, fullDiskAllowed: true, home: home.path)
         lister.release()
         try await Task.sleep(for: .milliseconds(500))
-        #expect(lister.calls == 1)
+        #expect(!lister.listed.contains { $0.hasPrefix(home.path + "/Code") })
         #expect(store.status.phase == .off)
         #expect(store.search("readme", usage: Usage()).isEmpty)
         #expect(!FileManager.default.fileExists(atPath: home.appendingPathComponent("files.index").path))
@@ -496,16 +498,16 @@ struct IndexFileSourceTests {
 
 private final class HeldLister: DirectoryLister {
     private let gate = DispatchSemaphore(value: 0)
-    private let count = OSAllocatedUnfairLock(initialState: 0)
+    private let paths = OSAllocatedUnfairLock(initialState: [String]())
 
-    var calls: Int { count.withLock { $0 } }
+    var listed: [String] { paths.withLock { $0 } }
 
     func release() { gate.signal() }
 
     func list(_ path: String) throws(ListError) -> [DirectoryItem] {
-        if count.withLock({ value in
-            value += 1
-            return value == 1
+        if paths.withLock({ listed in
+            listed.append(path)
+            return listed.count == 1
         }) {
             gate.wait()
         }

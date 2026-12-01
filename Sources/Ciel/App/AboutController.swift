@@ -38,7 +38,6 @@ final class AboutController: NSWindowController {
         label("App launcher, window controls and dictation for macOS.", y: 188, height: 38)
         label(
             "Made by Mauricio Polvora.\nOriginal generated cloud artwork, inspired by Monet.\n"
-                + "Search uses FuzzyMatch 1.4.0 (Apache 2.0).\n"
                 + "Speech uses Parakeet Ultra by Moondream (CC BY 4.0) and transcribe.cpp 0.4.1 (MIT).\n"
                 + "Meaning search uses EmbeddingGemma 2 by Google DeepMind (Apache 2.0) and llama.cpp (MIT).",
             y: 244, height: 148, color: Theme.secondary)

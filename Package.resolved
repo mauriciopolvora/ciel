@@ -1,15 +1,6 @@
 {
-  "originHash" : "bc64296890d84ad45ae88ddd497b9378ddee3d1523b18fb505155e9b520e1968",
+  "originHash" : "b8e4fc3fe6e542357589e103c1d3c7dd1be05eb854a1b3d4d8375e5a076f4e7f",
   "pins" : [
-    {
-      "identity" : "fuzzymatch",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/ordo-one/FuzzyMatch.git",
-      "state" : {
-        "revision" : "ea09aa7faa3c1832716d1ccdb81dcb83bea89774",
-        "version" : "1.4.0"
-      }
-    },
     {
       "identity" : "sparkle",
       "kind" : "remoteSourceControl",

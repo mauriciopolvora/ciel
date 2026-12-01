@@ -78,13 +78,14 @@ public struct NameIndex: Sendable {
         }
     }
 
-    static func bag(_ bytes: [UInt8]) -> UInt64 { bytes.reduce(0) { $0 | bit($1) } }
+    static func bag(_ bytes: some Sequence<UInt8>) -> UInt64 { bytes.reduce(0) { $0 | bit($1) } }
 
     @inline(__always) static func isAlphanumeric(_ byte: UInt8) -> Bool {
         (byte | 0x20) &- 97 < 26 || byte &- 48 < 10 || byte >= 0x80
     }
 
-    static func wordStarts(_ original: [UInt8]) -> UInt64 {
+    static func wordStarts<Bytes: RandomAccessCollection<UInt8>>(_ original: Bytes) -> UInt64
+    where Bytes.Index == Int {
         var mask: UInt64 = 0
         for index in 0..<min(original.count, 64) {
             let byte = original[index]
