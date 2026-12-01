@@ -95,8 +95,10 @@ jobs:
       - name: Summarize the meaning benchmark
         if: always()
         run: |
-          [[ -f .build/performance/meaning-bench.json ]] || exit 0
-          { echo '```json'; cat .build/performance/meaning-bench.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          for report in meaning-bench meaning-recall; do
+            [[ -f ".build/performance/$report.json" ]] || continue
+            { echo "### $report"; echo '```json'; cat ".build/performance/$report.json"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          done
       - name: Archive native check reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -105,6 +107,7 @@ jobs:
           path: |
             .build/performance/native-ui.json
             .build/performance/meaning-bench.json
+            .build/performance/meaning-recall.json
             .build/smoke
           if-no-files-found: warn
           retention-days: 14
