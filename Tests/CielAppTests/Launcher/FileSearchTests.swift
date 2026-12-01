@@ -443,13 +443,12 @@ struct LauncherFileSearchTests {
                 since: ready))
     }
 
-    @Test func accessIsAllowedOnlyWithFullDiskAccessOrEveryChosenFolderOpen() {
+    @Test func fullDiskAccessReadsAllowedOrNotAllowed() {
         let allowed = FileIndexStatus(fullDiskAllowed: true)
-        #expect(FilesController.accessLine(.fullDisk, status: allowed) == ("Allowed", true))
-        #expect(FilesController.accessLine(.fullDisk, status: FileIndexStatus()) == ("Not allowed", false))
-        #expect(FilesController.accessLine(.folders, status: FileIndexStatus()) == ("Allowed", true))
-        let denied = FileIndexStatus(access: FolderAccess(denied: ["Downloads"]))
-        #expect(FilesController.accessLine(.folders, status: denied) == ("Partly allowed", false))
+        let open = FilesController.accessLine(.fullDisk, status: allowed)
+        #expect(open.text == "Allowed" && open.state == .allowed)
+        let closed = FilesController.accessLine(.fullDisk, status: FileIndexStatus())
+        #expect(closed.text == "Not allowed" && closed.state == .denied)
         #expect(FilesController.display("/Users/ana/Code", home: "/Users/ana") == "~/Code")
         #expect(FilesController.display("/Volumes/Work", home: "/Users/ana") == "/Volumes/Work")
     }

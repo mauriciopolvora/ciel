@@ -128,7 +128,8 @@ final class ResultCell: NSTableCellView {
         appIcon.frame = NSRect(x: 12, y: 9, width: 26, height: 26)
         commandIcon.frame = NSRect(x: 11, y: 8, width: 28, height: 28)
         let room = max(0, bounds.width - 104)
-        let most = max(0, room - Self.folderWidth - 8)
+        let folder = min(Self.folderWidth, ceil(folderLabel.intrinsicContentSize.width))
+        let most = max(0, room - folder - 8)
         let measured = titleLabel.attributedStringValue.size().width + 6
         let text = max(titleLabel.intrinsicContentSize.width, measured)
         let title = folderLabel.isHidden ? room : min(ceil(text), most)

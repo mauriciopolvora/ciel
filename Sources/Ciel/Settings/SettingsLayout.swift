@@ -30,6 +30,8 @@ extension PreferencesController {
     func switchLine(_ toggle: MonochromeSwitch, _ name: String) -> NSView {
         let label = TextButton(size: 13, target: toggle, action: #selector(NSButton.performClick(_:)))
         label.text = name
+        label.refusesFirstResponder = true
+        label.setAccessibilityElement(false)
         return stack([toggle, label])
     }
 
