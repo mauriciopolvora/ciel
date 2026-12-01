@@ -33,19 +33,18 @@ actor MeaningStore {
         FileIndexStore.defaultFile.deletingLastPathComponent().appendingPathComponent("meaning.index")
     }
 
-    nonisolated func search(_ query: String, names: [SearchEntry], home: String = NSHomeDirectory()) async
-        -> [SearchEntry]
-    {
+    nonisolated func search(
+        _ query: String, names: [SearchEntry], files: @Sendable () -> FileIndex?,
+        home: String = NSHomeDirectory()
+    ) async -> [SearchEntry] {
         guard MeaningSearch.wanted(query: query, names: names.count), !Task.isCancelled else { return names }
-        let (generation, index, embedder, files) = shared.withLock {
-            ($0.generation, $0.index, $0.embedder, $0.files)
-        }
-        guard let index, let embedder, let files, index.count > 0,
+        let (generation, index, embedder) = shared.withLock { ($0.generation, $0.index, $0.embedder) }
+        guard let index, let embedder, let listed = files(), index.count > 0,
             let vector = try? await embedder.embed([MeaningSearch.query(query)]).first,
             current(generation)
         else { return names }
-        let found = await index.nearest(to: vector, limit: FileMatch.rowLimit * 2) { files.lists(path: $0) }
-        guard current(generation) else { return names }
+        let found = await index.nearest(to: vector, limit: FileMatch.rowLimit * 2) { listed.lists(path: $0) }
+        guard current(generation), Self.same(listed, files()) else { return names }
         let shown = found.filter {
             $0.score >= MeaningSearch.threshold && FileManager.default.fileExists(atPath: $0.path)
         }
@@ -54,6 +53,10 @@ actor MeaningStore {
 
     private nonisolated func current(_ generation: Int) -> Bool {
         !Task.isCancelled && shared.withLock { $0.generation == generation }
+    }
+
+    private static func same(_ files: FileIndex?, _ other: FileIndex?) -> Bool {
+        files?.updated == other?.updated && files?.count == other?.count && files?.scope == other?.scope
     }
 
     func start(_ embedder: any Embedder) {
@@ -78,11 +81,8 @@ actor MeaningStore {
 
     func sync(_ files: FileIndex?, onAC: Bool) {
         let changed = shared.withLock { state -> Bool in
-            guard files?.updated != state.files?.updated || files?.count != state.files?.count else {
-                return false
-            }
+            guard !Self.same(files, state.files) else { return false }
             state.files = files
-            state.generation += 1
             return true
         }
         if changed { version += 1 }

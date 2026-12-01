@@ -320,7 +320,7 @@ struct IndexFileSource: FileSearching {
     }
 
     func meaning(for query: String, names: [SearchEntry]) async -> [SearchEntry] {
-        await meaning.search(query, names: names)
+        await meaning.search(query, names: names, files: { [store] in store.readyIndex })
     }
 
     func files(for query: String, usage: Usage) async -> [SearchEntry] {
