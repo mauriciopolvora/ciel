@@ -41,8 +41,8 @@ fi
 cp Resources/ThirdPartyNotices.txt "$staged_app/Contents/Resources/ThirdPartyNotices.txt"
 cp LICENSE "$staged_app/Contents/Resources/LICENSE.txt"
 cp Resources/Info.plist "$staged_app/Contents/Info.plist"
-if commit="$(git rev-parse --short=7 HEAD 2>/dev/null)"; then
-    /usr/libexec/PlistBuddy -c "Add :CielGitCommit string $commit" "$staged_app/Contents/Info.plist"
+if [[ "$(git rev-parse --show-toplevel 2>/dev/null)" == "$(pwd -P)" ]]; then
+    /usr/libexec/PlistBuddy -c "Add :CielGitCommit string $(git rev-parse --short=7 HEAD)" "$staged_app/Contents/Info.plist"
 fi
 if [[ ! -f .build/AppIcon.icns || scripts/GenerateIcon.swift -nt .build/AppIcon.icns || Resources/CloudPainting.png -nt .build/AppIcon.icns ]]; then
     swift scripts/GenerateIcon.swift Resources/CloudPainting.png .build

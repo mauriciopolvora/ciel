@@ -460,7 +460,10 @@ journey_settings() {
     shot settings >/dev/null
     step "settings: Command-Comma opens Ciel Settings with the Launcher shortcut recorder set to Control-Option-Space"
     local version
-    version="Version $(plist_value CFBundleShortVersionString) ($(plist_value CFBundleVersion)) · $(git -C "$repo" rev-parse --short=7 HEAD)"
+    version="Version $(plist_value CFBundleShortVersionString) ($(plist_value CFBundleVersion))"
+    if [[ "$(git -C "$repo" rev-parse --show-toplevel 2>/dev/null)" == "$(cd "$repo" && pwd -P)" ]]; then
+        version+=" · $(git -C "$repo" rev-parse --short=7 HEAD)"
+    fi
     awk '/^AXWindow/ { inside = /title="Ciel Settings"/ } inside' "$(evidence_dir)/settings.ax.txt" | grep -qF "value=\"$version\"" ||
         fail "settings: Ciel Settings does not show $version."
     step "settings: Ciel Settings shows $version"
