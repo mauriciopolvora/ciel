@@ -76,6 +76,16 @@ struct FilesTextTests {
         #expect(FilesText.display(home + "ia/Code", home: home) == home + "ia/Code")
     }
 
+    @Test func theModelLineSaysWhatTheMeaningModelNeedsOrDoes() {
+        #expect(
+            FilesText.model(.notDownloaded, size: "295.5 MB") == "Needs a 295.5 MB model, on this Mac only.")
+        #expect(FilesText.model(.downloading(fraction: 0.37), size: "") == "Downloading… 37%")
+        #expect(FilesText.model(.downloading(fraction: 1), size: "") == "Checking…")
+        #expect(FilesText.model(.verifying, size: "") == "Checking…")
+        #expect(FilesText.model(.ready, size: "") == "Model ready")
+        #expect(FilesText.model(.failed("The download stopped."), size: "") == "The download stopped.")
+    }
+
     @Test func theBannerNamesEachBlockedFolder() {
         let access = FolderAccess(denied: ["Desktop", "Documents", "Downloads", "iCloud Drive"])
         #expect(access.banner == "Ciel can't search Desktop, Documents, Downloads and iCloud Drive.")

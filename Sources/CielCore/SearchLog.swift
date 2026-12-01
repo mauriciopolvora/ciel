@@ -123,6 +123,16 @@ public enum FilesText {
     public static func display(_ path: String, home: String) -> String {
         FileSettings.isWithin(path, home) ? "~" + path.dropFirst(home.count) : path
     }
+
+    public static func model(_ state: ModelState, size: String) -> String {
+        switch state {
+        case .notDownloaded: "Needs a \(size) model, on this Mac only."
+        case .downloading(let fraction) where fraction < 1: "Downloading… \(Int(fraction * 100))%"
+        case .downloading, .verifying: "Checking…"
+        case .ready: "Model ready"
+        case .failed(let message): message
+        }
+    }
 }
 
 extension FolderAccess {
