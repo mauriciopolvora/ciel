@@ -4,6 +4,21 @@ import Foundation
 import os
 
 protocol FileSearching: Sendable {
+    func files(for query: String, usage: Usage) async -> [SearchEntry]
+}
+
+struct SpotlightFileSource: FileSearching {
+    typealias Run =
+        @Sendable (_ text: String, _ home: String, _ isCurrent: @Sendable () -> Bool) -> [FileMatch.Candidate]
+    private static let queue = DispatchQueue(
+        label: "Ciel.FileSearch", qos: .userInitiated, attributes: .concurrent)
+    private let latest = OSAllocatedUnfairLock(initialState: 0)
+    private let run: Run
+
+    init(run: @escaping Run = { SpotlightFileSource.candidates(matching: $0, home: $1, isCurrent: $2) }) {
+        self.run = run
+    }
+
     func files(for query: String, usage: Usage) async -> [SearchEntry] {
         guard let text = FileMatch.spotlightQuery(for: query) else { return [] }
         let home = NSHomeDirectory()
