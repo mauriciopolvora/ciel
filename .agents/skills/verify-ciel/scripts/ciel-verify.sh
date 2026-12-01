@@ -459,10 +459,11 @@ journey_settings() {
         fail "settings: the Launcher shortcut recorder is not in the Ciel Settings window."
     shot settings >/dev/null
     step "settings: Command-Comma opens Ciel Settings with the Launcher shortcut recorder set to Control-Option-Space"
-    local version
+    local version commit
     version="Version $(plist_value CFBundleShortVersionString) ($(plist_value CFBundleVersion))"
-    if [[ "$(git -C "$repo" rev-parse --show-toplevel 2>/dev/null)" == "$(cd "$repo" && pwd -P)" ]]; then
-        version+=" · $(git -C "$repo" rev-parse --short=7 HEAD)"
+    if [[ "$(git -C "$repo" rev-parse --show-toplevel 2>/dev/null)" == "$(cd "$repo" && pwd -P)" ]] &&
+        commit="$(git -C "$repo" rev-parse -q --verify --short=7 'HEAD^{commit}')"; then
+        version+=" · $commit"
     fi
     awk '/^AXWindow/ { inside = /title="Ciel Settings"/ } inside' "$(evidence_dir)/settings.ax.txt" | grep -qF "value=\"$version\"" ||
         fail "settings: Ciel Settings does not show $version."
