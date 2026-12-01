@@ -59,6 +59,12 @@ public struct SearchLog: Equatable, Sendable {
         guard !query.isEmpty else { return }
         var entry = entry
         entry.query = query
+        if let newest = entries.first?.query.lowercased(),
+            query.lowercased().hasPrefix(newest) || newest.hasPrefix(query.lowercased())
+        {
+            entries[0] = entry
+            return
+        }
         entries.insert(entry, at: 0)
         if entries.count > Self.capacity { entries.removeLast(entries.count - Self.capacity) }
     }

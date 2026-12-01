@@ -10,10 +10,17 @@ struct SearchLogTests {
 
     @Test func itKeepsTheNewestEightSearchesNewestFirst() {
         var log = SearchLog()
-        for index in 1...10 { log.record(entry("query \(index)")) }
+        for index in 1...10 { log.record(entry("\(index) query")) }
         #expect(log.entries.count == SearchLog.capacity)
-        #expect(log.entries.first?.query == "query 10")
-        #expect(log.entries.last?.query == "query 3")
+        #expect(log.entries.first?.query == "10 query")
+        #expect(log.entries.last?.query == "3 query")
+    }
+
+    @Test func typingOnOrBackOverTheNewestQueryReplacesIt() {
+        var log = SearchLog()
+        for query in ["me", "men", "mentoria", "Mentori"] { log.record(entry(query)) }
+        log.record(entry("tax"))
+        #expect(log.entries.map(\.query) == ["tax", "Mentori"])
     }
 
     @Test func aBlankQueryIsNotRecordedAndAQueryIsTrimmed() {

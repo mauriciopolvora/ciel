@@ -26,6 +26,9 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
         "Try another name, or switch to All.", size: 13, color: Theme.secondary)
     let fileLine = Theme.label("", size: 13, color: Theme.secondary)
     var folderAccess: () -> FolderAccess = { FileIndexStore.shared.status.access }
+    let allowAccessButton = TextButton(size: 13, color: Theme.text, target: nil, action: nil)
+    var onAllowAccess: (() -> Void)?
+    var history = SearchHistory.shared
     private var fileTask: Task<Void, Never>?
     private var fileTaskKey: String?
     private(set) var meaningEnabled = false
@@ -91,6 +94,12 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
         addSubview(emptyDetail)
         fileLine.isHidden = true
         addSubview(fileLine)
+        allowAccessButton.text = "Allow Access…"
+        allowAccessButton.target = self
+        allowAccessButton.action = #selector(allowAccess)
+        allowAccessButton.setAccessibilityLabel("Allow access to the blocked folders")
+        allowAccessButton.isHidden = true
+        addSubview(allowAccessButton)
         updateSurface()
         displayObserver = NSWorkspace.shared.notificationCenter.observe(
             NSWorkspace.accessibilityDisplayOptionsDidChangeNotification
@@ -125,7 +134,11 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
         fileLine.frame = NSRect(x: 58, y: below + 13, width: bounds.width - 116, height: 18)
         emptyTitle.frame = NSRect(x: 24, y: 83, width: bounds.width - 48, height: 20)
         emptyDetail.frame = NSRect(x: 24, y: 108, width: bounds.width - 48, height: 18)
+        let allow = allowAccessButton.fittingSize.width + 24
+        allowAccessButton.frame = NSRect(
+            x: ((bounds.width - allow) / 2).rounded(), y: 132, width: allow, height: Theme.rowHeight)
     }
+    @objc private func allowAccess() { onAllowAccess?() }
     func reset() {
         searchField.stringValue = ""
         showKeys = false
@@ -279,12 +292,15 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
     private func resize() {
         let rows = CGFloat(min(results.count, 7)) * Theme.rowHeight + (results.count > 7 ? 20 : 0)
         let indicator = lineText == nil ? 0 : Theme.rowHeight
-        let height = !state.hasQuery ? Self.initialHeight : results.isEmpty ? 140 : 76 + rows + indicator
+        let allows = results.isEmpty && accessNote != nil && onAllowAccess != nil
+        let empty: CGFloat = allows ? 184 : 140
+        let height = !state.hasQuery ? Self.initialHeight : results.isEmpty ? empty : 76 + rows + indicator
         let waiting = state.fileSearch.isSearching || state.meaningPending
         let holdsNote = results.isEmpty && waiting && !showsIndicator && accessNote != nil
         let noMatches = !state.hasQuery || !results.isEmpty || waiting
         emptyTitle.isHidden = noMatches
         emptyDetail.isHidden = noMatches && !holdsNote
+        allowAccessButton.isHidden = !allows || emptyDetail.isHidden
         let kinds = state.fileSearch == .off ? "app name or window command" : "app, file or window command"
         let tryAgain = filter == nil ? "Try another \(kinds)." : "Try another name, or switch to All."
         emptyDetail.stringValue = accessNote ?? tryAgain
@@ -322,16 +338,34 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
         fileTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(40))
             guard !Task.isCancelled else { return }
+            let clock = ContinuousClock()
+            let began = clock.now
             let files = await source.files(for: key, usage: usage)
+            let name = SearchLog.Pass(
+                count: files.count, milliseconds: Self.milliseconds(began.duration(to: clock.now)))
             await self?.holdIndicator()
             guard !Task.isCancelled, let self else { return }
             render(state.receiveFiles(files, for: key, meaningFollows: meaningEnabled))
-            guard meaningEnabled else { return }
+            guard meaningEnabled else {
+                history.record(SearchLog.Entry(query: key, name: name, meaning: .off))
+                return
+            }
+            let wanted = MeaningSearch.wanted(query: key, names: files.count)
+            let meant = clock.now
             let blended = await source.meaning(for: key, names: files)
+            let spent = Self.milliseconds(meant.duration(to: clock.now))
             await holdIndicator()
             guard !Task.isCancelled, meaningEnabled else { return }
+            let added = Set(blended.map(\.id)).subtracting(files.map(\.id)).count
+            let meaning: SearchLog.Meaning =
+                wanted ? .ran(.init(count: added, milliseconds: spent)) : .skipped
+            history.record(SearchLog.Entry(query: key, name: name, meaning: meaning))
             render(state.receiveMeaning(blended, for: key))
         }
+    }
+
+    private static func milliseconds(_ duration: Duration) -> Int {
+        Int(duration.components.seconds * 1000 + duration.components.attoseconds / 1_000_000_000_000_000)
     }
 
     private func holdIndicator() async {

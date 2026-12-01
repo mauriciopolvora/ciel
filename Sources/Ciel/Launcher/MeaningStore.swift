@@ -13,6 +13,9 @@ actor MeaningStore {
         var files: FileIndex?
         var generation = 0
         var dirty = false
+        var listed: Int?
+        var onAC = false
+        var shown: MeaningStats?
     }
     private nonisolated let shared = OSAllocatedUnfairLock(initialState: Shared())
     private nonisolated let file: URL?
@@ -51,6 +54,22 @@ actor MeaningStore {
         return MeaningSearch.blend(names: names, meaning: shown, home: home)
     }
 
+    nonisolated var stats: MeaningStats {
+        let (state, file) = (shared.withLock { $0 }, file)
+        if let shown = state.shown { return shown }
+        guard state.embedder != nil, let index = state.index else { return MeaningStats() }
+        let bytes = file.flatMap {
+            try? FileManager.default.attributesOfItem(atPath: $0.path)[.size] as? Int64
+        }
+        return MeaningStats(
+            embedded: index.count, total: state.listed ?? state.files?.count ?? 0, bytes: bytes,
+            waitingForPower: !state.onAC)
+    }
+
+    nonisolated func showForCheck(_ stats: MeaningStats?) {
+        shared.withLock { $0.shown = stats }
+    }
+
     private nonisolated func current(_ generation: Int) -> Bool {
         !Task.isCancelled && shared.withLock { $0.generation == generation }
     }
@@ -75,14 +94,16 @@ actor MeaningStore {
         saving?.cancel()
         saving = nil
         pruned = -1
-        shared.withLock { $0 = Shared(generation: $0.generation + 1) }
+        shared.withLock { $0 = Shared(generation: $0.generation + 1, onAC: $0.onAC, shown: $0.shown) }
         if let file { try? FileManager.default.removeItem(at: file) }
     }
 
     func sync(_ files: FileIndex?, onAC: Bool) {
         let changed = shared.withLock { state -> Bool in
+            state.onAC = onAC
             guard !Self.same(files, state.files) else { return false }
             state.files = files
+            state.listed = nil
             return true
         }
         if changed { version += 1 }
@@ -162,6 +183,7 @@ actor MeaningStore {
         guard var index = shared.withLock({ $0.index }), let paths = shared.withLock({ $0.files?.paths })
         else { return [] }
         let kept = Set(paths)
+        shared.withLock { $0.listed = paths.count }
         if index.paths.contains(where: { !kept.contains($0) }) {
             index.keep { kept.contains($0) }
             let compacted = index
