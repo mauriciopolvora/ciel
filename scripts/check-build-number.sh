@@ -17,7 +17,8 @@ GIT_COMMITTER_DATE='2026-12-02T08:05:00Z' git -C "$work" -c user.name=check -c u
     fail 'a new commit at 2026-12-02 08:05 UTC did not give 2612020805.'
 mkdir "$work/plain"
 loose="$(cd "$work/plain" && bash "$root/scripts/build-number.sh")"
-fixed="$(sed -n 's/.*<key>CFBundleVersion<\/key><string>\([0-9]*\)<\/string>.*/\1/p' Resources/Info.plist)"
+fixed="$(tr -d '\n\r\t' <Resources/Info.plist |
+    sed -n 's/.*<key>CFBundleVersion<\/key> *<string> *\([0-9]*\) *<\/string>.*/\1/p')"
 [[ -n "$fixed" && "$loose" == "$fixed" ]] ||
     fail "a folder that is not the root of a git checkout gave $loose, not the fixed CFBundleVersion $fixed of Info.plist."
 (( fixed < number )) || fail "the fixed CFBundleVersion $fixed is not lower than the commit time $number."

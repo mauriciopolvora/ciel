@@ -146,10 +146,11 @@ class PreferencesController: NSWindowController, NSWindowDelegate {
         let height = baseSize.height + (message.isEmpty ? 0 : 48)
         content.setFrameSize(NSSize(width: baseSize.width, height: height))
         var frame = window.frame
-        let size = fittedSize(in: (window.screen ?? NSScreen.main)?.visibleFrame)
+        let size = fittedSize(in: nil)
         frame.origin.y = frame.maxY - size.height
         frame.size = size
-        window.setFrame(frame, display: true)
+        window.setFrame(fitted(frame, in: (window.screen ?? NSScreen.main)?.visibleFrame), display: true)
+        if !message.isEmpty { errorLabel.scrollToVisible(errorLabel.bounds) }
     }
     func resize(toHeight height: CGFloat) {
         baseSize.height = height
@@ -172,6 +173,13 @@ class PreferencesController: NSWindowController, NSWindowDelegate {
         let full = window?.frameRect(forContentRect: content.bounds).size ?? content.bounds.size
         return NSSize(width: full.width, height: min(full.height, area?.height ?? full.height))
     }
+    func fitted(_ frame: NSRect, in area: NSRect?) -> NSRect {
+        guard let area else { return frame }
+        var fitted = frame
+        fitted.size = fittedSize(in: area)
+        fitted.origin.y = min(max(frame.maxY - fitted.height, area.minY), area.maxY - fitted.height)
+        return fitted
+    }
     static func centered(_ size: NSSize, in area: NSRect) -> NSRect {
         NSRect(
             x: (area.midX - size.width / 2).rounded(), y: (area.midY - size.height / 2).rounded(),
@@ -179,6 +187,10 @@ class PreferencesController: NSWindowController, NSWindowDelegate {
     }
     func present() {
         refresh()
+        if let window {
+            let area = (window.screen ?? NSScreen.main)?.visibleFrame
+            window.setFrame(fitted(window.frame, in: area), display: false)
+        }
         showWindow(nil)
         NSApp.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)
