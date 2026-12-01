@@ -59,12 +59,14 @@ class PreferencesController: NSWindowController, NSWindowDelegate {
         return label
     }
     func rows(_ rows: [(String, [NSView])], at y: CGFloat, in parent: NSView? = nil) -> NSView {
+        self.rows(rows.map { (Theme.label($0, size: 14) as NSView, $1) }, at: y, in: parent)
+    }
+    func rows(_ rows: [(NSView, [NSView])], at y: CGFloat, in parent: NSView? = nil) -> NSView {
         let box = group(
             NSRect(x: 20, y: y, width: 440, height: CGFloat(rows.count) * Theme.rowHeight), in: parent)
-        for (index, (name, controls)) in rows.enumerated() {
+        for (index, (label, controls)) in rows.enumerated() {
             let top = CGFloat(index) * Theme.rowHeight
             if index > 0 { box.addSubview(Divider(frame: NSRect(x: 16, y: top, width: 408, height: 1))) }
-            let label = Theme.label(name, size: 14)
             let stack = NSStackView(views: controls)
             stack.spacing = 8
             stack.setHuggingPriority(.defaultHigh, for: .horizontal)
@@ -255,9 +257,15 @@ final class SettingsController: PreferencesController {
         }
         let widest = Self.status()
         widest.stringValue = FileIndexStatus(phase: .indexing, count: 99_999_999).summary
-        let slot = fileStatus.widthAnchor.constraint(equalToConstant: ceil(widest.intrinsicContentSize.width))
-        slot.priority = .init(999)
-        slot.isActive = true
+        let room = Self.lineEdge - Self.controlEdge - Self.controlWidth - 8
+        let fileWidth = max(room, ceil(widest.intrinsicContentSize.width))
+        for (status, width) in [(fileStatus, fileWidth), (modelStatus, room)] {
+            status.alignment = .left
+            status.lineBreakMode = .byTruncatingTail
+            let slot = status.widthAnchor.constraint(equalToConstant: width)
+            slot.priority = .init(999)
+            slot.isActive = true
+        }
         canCheckObservation = updater.observeCanCheck { [weak self] can in
             self?.updateButton.isEnabled = can
         }

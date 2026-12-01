@@ -10,11 +10,11 @@ final class FilesController: PreferencesController {
     let accessPopup = NSPopUpButton(frame: .zero, pullsDown: false)
     let accessStatus = SettingsController.status()
     let accessButton = NSButton(title: "Open Settings…", target: nil, action: nil)
-    let addFolderButton = NSButton(title: "Add Folder…", target: nil, action: nil)
-    let addExclusionButton = NSButton(title: "Add Exclusion…", target: nil, action: nil)
+    let addFolderButton = TextButton(size: 14, color: Theme.secondary, target: nil, action: nil)
+    let addExclusionButton = TextButton(size: 14, color: Theme.secondary, target: nil, action: nil)
     let indexStatus = SettingsController.status()
     let updatedStatus = SettingsController.status()
-    let rebuildButton = NSButton(title: "Rebuild", target: nil, action: nil)
+    let rebuildButton = TextButton(size: 14, color: Theme.secondary, target: nil, action: nil)
     let scroll = NSScrollView()
     let form = FlippedView()
     private(set) var folderRemoves: [NSButton] = []
@@ -42,18 +42,19 @@ final class FilesController: PreferencesController {
         accessPopup.action = #selector(chooseAccess)
         accessPopup.font = .systemFont(ofSize: 12)
         accessPopup.setAccessibilityLabel("Access")
+        accessButton.bezelStyle = .rounded
+        accessButton.font = .systemFont(ofSize: 12)
+        accessButton.target = self
+        accessButton.action = #selector(openAccessSettings)
         let actions = [
-            (accessButton, #selector(openAccessSettings)), (rebuildButton, #selector(rebuild)),
-            (addFolderButton, #selector(addFolder)), (addExclusionButton, #selector(addExclusion)),
+            (addFolderButton, "Add Folder…", #selector(addFolder)),
+            (addExclusionButton, "Add Exclusion…", #selector(addExclusion)),
+            (rebuildButton, "Rebuild Index", #selector(rebuild)),
         ]
-        for (button, action) in actions {
-            button.bezelStyle = .rounded
-            button.font = .systemFont(ofSize: 12)
+        for (button, title, action) in actions {
+            button.text = title
             button.target = self
             button.action = action
-        }
-        for control in [accessPopup, accessButton, rebuildButton] {
-            control.widthAnchor.constraint(equalToConstant: SettingsController.controlWidth).isActive = true
         }
         rebuildButton.setAccessibilityLabel("Rebuild index")
         scroll.hasVerticalScroller = true
@@ -71,33 +72,44 @@ final class FilesController: PreferencesController {
         for view in form.subviews { view.removeFromSuperview() }
         let settings = preferences.fileSettings
         var y: CGFloat = 20
-        column("Access", [accessPopup], at: &y, in: form)
-        column("", [accessStatus, accessButton], at: &y, in: form)
-        rule(at: &y, in: form)
-        let several = settings.folders.count > 1
+        let access: [(NSView, [NSView])] = [
+            (Self.name("Search in"), [accessPopup]), (Self.name("Access"), [accessStatus, accessButton]),
+        ]
+        section("Access", access, at: &y)
         folderRemoves = paths(
-            "Folders", settings.folders, removable: several, #selector(removeFolder), at: &y)
-        column("", [addFolderButton], at: &y, in: form)
-        rule(at: &y, in: form)
+            "Folders", settings.folders, removable: settings.folders.count > 1, #selector(removeFolder),
+            add: addFolderButton, at: &y)
         exclusionRemoves = paths(
-            "Excluded", settings.exclusions, removable: true, #selector(removeExclusion), at: &y)
-        column(settings.exclusions.isEmpty ? "Excluded" : "", [addExclusionButton], at: &y, in: form)
-        rule(at: &y, in: form)
-        column("Index", [indexStatus], at: &y, in: form)
-        column("Updated", [updatedStatus], at: &y, in: form)
-        column("", [rebuildButton], at: &y, in: form)
-        form.frame = NSRect(x: 0, y: 0, width: content.bounds.width, height: y + 20)
+            "Excluded", settings.exclusions, removable: true, #selector(removeExclusion),
+            add: addExclusionButton, at: &y)
+        let index: [(NSView, [NSView])] = [
+            (Self.name("Indexed"), [indexStatus]), (Self.name("Updated"), [updatedStatus]),
+            (rebuildButton, []),
+        ]
+        section("Index", index, at: &y)
+        form.frame = NSRect(x: 0, y: 0, width: content.bounds.width, height: y)
         fit(on: window?.screen ?? NSScreen.main)
         refresh()
     }
 
+    private func section(_ title: String, _ lines: [(NSView, [NSView])], at y: inout CGFloat) {
+        let header = Theme.label(title, size: 12, color: Theme.secondary)
+        header.frame = NSRect(x: 36, y: y, width: 408, height: 16)
+        form.addSubview(header)
+        y = rows(lines, at: y + 22, in: form).frame.maxY + 20
+    }
+
+    private static func name(_ text: String) -> NSView { Theme.label(text, size: 14) }
+
     private func paths(
-        _ name: String, _ paths: [String], removable: Bool, _ action: Selector, at y: inout CGFloat
+        _ title: String, _ paths: [String], removable: Bool, _ action: Selector, add: NSButton,
+        at y: inout CGFloat
     ) -> [NSButton] {
         var removes: [NSButton] = []
+        var lines: [(NSView, [NSView])] = []
         for (index, path) in paths.enumerated() {
             let shown = FilesController.display(path, home: home)
-            let label = Theme.label(shown, size: 13)
+            let label = Theme.label(shown, size: 14)
             label.lineBreakMode = .byTruncatingMiddle
             label.toolTip = path
             label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -105,11 +117,12 @@ final class FilesController: PreferencesController {
             remove.text = "Remove"
             remove.tag = index
             remove.identifier = NSUserInterfaceItemIdentifier(path)
-            remove.setAccessibilityLabel("Remove \(shown) from \(name)")
+            remove.setAccessibilityLabel("Remove \(shown) from \(title)")
             remove.isHidden = !removable
             if removable { removes.append(remove) }
-            column(index == 0 ? name : "", [label, remove], at: &y, height: 28, in: form)
+            lines.append((label as NSView, [remove as NSView]))
         }
+        section(title, lines + [(add as NSView, [])], at: &y)
         return removes
     }
 

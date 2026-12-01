@@ -93,10 +93,14 @@ final class TextButton: NSButton {
     var text: String {
         get { title }
         set {
+            let shown = isEnabled ? color : color.withAlphaComponent(0.5)
             attributedTitle = NSAttributedString(
                 string: newValue,
-                attributes: [.font: NSFont.systemFont(ofSize: size), .foregroundColor: color])
+                attributes: [.font: NSFont.systemFont(ofSize: size), .foregroundColor: shown])
         }
+    }
+    override var isEnabled: Bool {
+        didSet { if isEnabled != oldValue { text = title } }
     }
     override var alignmentRectInsets: NSEdgeInsets { NSEdgeInsets(top: 0, left: 2, bottom: 0, right: 2) }
     override func resetCursorRects() { addCursorRect(bounds, cursor: .pointingHand) }

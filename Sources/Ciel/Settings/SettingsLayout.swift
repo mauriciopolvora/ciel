@@ -3,6 +3,7 @@ import AppKit
 extension PreferencesController {
     static let nameEdge: CGFloat = 172
     static let controlEdge: CGFloat = 188
+    static let lineEdge: CGFloat = 444
 
     func column(
         _ name: String, _ controls: [NSView], at y: inout CGFloat, height: CGFloat = 36,
@@ -17,8 +18,8 @@ extension PreferencesController {
         let line = stack(controls)
         line.alignment = .firstBaseline
         place(line, x: Self.controlEdge, centerY: center, in: parent)
-        line.trailingAnchor.constraint(lessThanOrEqualTo: (parent ?? content).leadingAnchor, constant: 444)
-            .isActive = true
+        let edge = (parent ?? content).leadingAnchor
+        line.trailingAnchor.constraint(lessThanOrEqualTo: edge, constant: Self.lineEdge).isActive = true
         y += height
     }
 
