@@ -60,7 +60,7 @@ table() {
     printf '## Build\n\n'
     table build
 
-    printf '## Full index walk\n\nCold ran after `sudo purge`. Warm ran next, on the same caches. The POSIX lister ran last, also warm.\n\n'
+    printf '## Full index walk\n\nCold ran after `sudo purge`. Warm ran next, on the same caches. The POSIX lister ran last, also warm. Each walk ran as with Full Disk Access, so Desktop, Documents, Downloads and iCloud Drive are in scope.\n\n'
     if [[ -s "$dir/seed.json" && -s "$dir/index-cold.json" ]]; then
         jq -rn --slurpfile seed "$dir/seed.json" --slurpfile index "$dir/index-cold.json" '
             $seed[0] as $s | $index[0] as $i |

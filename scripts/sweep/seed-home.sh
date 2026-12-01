@@ -119,14 +119,14 @@ function tree(path, i) {
     if (path ~ /\.(app|bundle|framework|photoslibrary|xcodeproj|xcworkspace)\//) return "package_contents"
     if (path ~ /^Library\/Caches(\/|$)/) return "library_caches"
     if (path ~ /(^|\/)\./) return "hidden"
-    if (path ~ /^Library\/Mobile Documents(\/|$)/) return "icloud"
+    if (path ~ /^Library\/Mobile Documents\/com~apple~CloudDocs(\/|$)/) return "icloud"
     if (path ~ /^Library(\/|$)/) return "library"
     return "visible"
 }
 BEGIN {
     while ((getline line < cachedirs) > 0) tagged[++ntagged] = line "/"
     ntrees = split("visible icloud library hidden library_caches package_contents cachedir_contents node_modules", trees, " ")
-    split("0 0 0 1 1 1 1 1", skipped, " ")
+    split("0 0 1 1 1 1 1 1", skipped, " ")
 }
 {
     kind = substr($0, 1, 1)
