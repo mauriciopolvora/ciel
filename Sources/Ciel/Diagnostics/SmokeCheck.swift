@@ -271,13 +271,18 @@ import UniformTypeIdentifiers
             window.setFrame(saved.0, display: true)
         }
         settings.follow(.legacy)
-        for (name, height) in [("min", PreferencesController.minHeight), ("tall", 760)] {
+        let area = (window.screen ?? NSScreen.main)?.visibleFrame.height ?? 760
+        let title = window.frame.height - window.contentLayoutRect.height
+        for (name, height) in [("min", PreferencesController.minHeight), ("tall", min(760, area - title))] {
             window.setContentSize(NSSize(width: window.contentMinSize.width, height: height))
             window.contentView?.layoutSubtreeIfNeeded()
             settings.scroll.tile()
-            guard settings.content.frame.width <= settings.scroll.contentView.bounds.width + 0.5 else {
-                return "Settings scrolls sideways at the \(name) size"
+            guard window.contentLayoutRect.height == height else {
+                return "Settings is \(window.contentLayoutRect.height) pt tall, not \(height) pt"
             }
+            guard settings.content.frame.width <= settings.scroll.contentView.bounds.width + 0.5,
+                settings.scroll.horizontalScroller?.isHidden != false
+            else { return "Settings scrolls sideways at the \(name) size" }
             shot(settings, "settings-files-\(name)", output: output)
         }
         return nil

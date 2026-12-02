@@ -35,6 +35,7 @@ class PreferencesController: NSWindowController, NSWindowDelegate {
     private(set) var recorders: [HotKeyCommand: ShortcutRecorder] = [:]
     private var screenObserver: Cleanup?
     private var scrollerObserver: Cleanup?
+    private var fitting = false
     let resizable: Bool
     static let minHeight: CGFloat = 360
 
@@ -59,6 +60,7 @@ class PreferencesController: NSWindowController, NSWindowDelegate {
         content.refreshSurface()
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
+        scroll.hasHorizontalScroller = true
         scroll.autohidesScrollers = true
         scroll.verticalScrollElasticity = .none
         scroll.horizontalScrollElasticity = .none
@@ -199,17 +201,22 @@ class PreferencesController: NSWindowController, NSWindowDelegate {
         window.contentMaxSize = NSSize(width: width, height: .greatestFiniteMagnitude)
     }
     func fitWindow() {
-        guard let window else { return }
+        guard let window, !window.inLiveResize else { return }
         var frame = window.frame
         let size = fittedSize(in: nil)
         frame.origin.y = frame.maxY - size.height
         frame.size = size
-        window.setFrame(fitted(frame, in: (window.screen ?? NSScreen.main)?.visibleFrame), display: true)
+        place(fitted(frame, in: (window.screen ?? NSScreen.main)?.visibleFrame), display: true)
     }
     func refit() {
         guard let window, let area = (window.screen ?? NSScreen.main)?.visibleFrame else { return }
         let frame = fitted(window.frame, in: area)
-        if frame != window.frame { window.setFrame(frame, display: true) }
+        if frame != window.frame { place(frame, display: true) }
+    }
+    private func place(_ frame: NSRect, display: Bool) {
+        fitting = true
+        window?.setFrame(frame, display: display)
+        fitting = false
     }
     func resize(toHeight height: CGFloat) {
         baseSize.height = height
@@ -223,7 +230,7 @@ class PreferencesController: NSWindowController, NSWindowDelegate {
     func present(on screen: NSScreen) {
         if let window, !(window.isVisible && window.screen?.frame == screen.frame) {
             let area = screen.visibleFrame
-            window.setFrame(Self.centered(fittedSize(in: area), in: area), display: false)
+            place(Self.centered(fittedSize(in: area), in: area), display: false)
         }
         present()
     }
@@ -253,7 +260,7 @@ class PreferencesController: NSWindowController, NSWindowDelegate {
         refresh()
         if let window {
             let area = (window.screen ?? NSScreen.main)?.visibleFrame
-            window.setFrame(fitted(window.frame, in: area), display: false)
+            place(fitted(window.frame, in: area), display: false)
         }
         showWindow(nil)
         NSApp.activate(ignoringOtherApps: true)
@@ -261,8 +268,8 @@ class PreferencesController: NSWindowController, NSWindowDelegate {
     }
     func windowDidBecomeKey(_ notification: Notification) { refresh() }
     func windowDidChangeScreen(_ notification: Notification) { refit() }
-    func windowDidEndLiveResize(_ notification: Notification) {
-        guard resizable, let window else { return }
+    func windowDidResize(_ notification: Notification) {
+        guard resizable, !fitting, let window else { return }
         fixedHeight = window.contentRect(forFrameRect: window.frame).height
     }
     func windowDidResignKey(_ notification: Notification) { window?.makeFirstResponder(nil) }

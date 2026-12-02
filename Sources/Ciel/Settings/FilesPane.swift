@@ -591,7 +591,11 @@ final class TipView: SurfaceView {
     private func placeTip() {
         guard let card = infoButton.superview else { return }
         let button = card.convert(infoButton.frame, to: view)
-        tip.frame.origin = NSPoint(x: card.convert(card.bounds, to: view).minX, y: button.maxY + 8)
+        let shown = view.visibleRect
+        let above = button.minY - 8 - tip.frame.height
+        let roomBelow = button.maxY + 8 + tip.frame.height <= shown.maxY
+        let y = !roomBelow && above >= shown.minY ? above : button.maxY + 8
+        tip.frame.origin = NSPoint(x: card.convert(card.bounds, to: view).minX, y: y)
     }
 
     var watchesForClose: Bool { outsideClicks != nil && resignKey != nil }
