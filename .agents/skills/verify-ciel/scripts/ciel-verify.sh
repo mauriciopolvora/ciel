@@ -842,8 +842,15 @@ type_fixture() {
     step "type-pairings: wrote ${type_names[*]} and 1200 notes to $type_dir"
 }
 
+launcher_rows() {
+    local read='return count rows'
+    [[ "$1" == selected ]] && read='return description of UI element 1 of (first row whose selected is true)'
+    osa -e 'on run argv' -e 'tell application "System Events" to tell (first process whose unix id is (item 1 of argv as integer))' \
+        -e 'tell table 1 of scroll area 1 of window "Ciel"' -e "$read" -e 'end tell' -e 'end tell' -e 'end run' "$(ciel_pid)"
+}
+
 journey_type_pairing() {
-    local pairing="${CIEL_TYPE_PAIRING:?}" line name apps selected n
+    local pairing="${CIEL_TYPE_PAIRING:?}" line name rows selected n
     line="$(index_line 'walked|replayed' ciel.log 180)" ||
         fail "type-pairings: Ciel wrote no first index line within 180 s. See $(evidence_dir)/ciel.log."
     step "type-pairings ($pairing): at launch, $line"
@@ -853,16 +860,15 @@ journey_type_pairing() {
         wait_for "AXCell description=\"${name//./\\.}, ~/Ciel Verify type" 30 ||
             fail_with_evidence "type-$pairing-files" "type-pairings ($pairing): typing \"ao\" showed no $name row."
     done
-    apps="$(snapshot "type-$pairing-launcher" |
-        awk '/AXCell description=/ { if (index($0, ", ~/Ciel Verify type\"")) exit; n++ } END { print n + 0 }')"
+    snapshot "type-$pairing-launcher" >/dev/null
+    rows="$(launcher_rows count)" || fail_with_evidence "type-$pairing-files" "type-pairings ($pairing): cannot count the launcher rows."
     shot_window "type-$pairing-launcher-apps" Ciel >/dev/null
-    for ((n = 0; n < apps + 2; n++)); do press down; done
-    selected="$(snapshot "type-$pairing-launcher-files" |
-        awk -F'"' '/AXCell description=/ { cell = $2 } /value="↵"/ { print cell; exit }')"
+    for ((n = 1; n < rows; n++)); do press down; done
+    selected="$(launcher_rows selected)" || selected=""
     [[ "$selected" == *", ~/Ciel Verify type" ]] ||
-        fail_with_evidence "type-$pairing-files" "type-pairings ($pairing): Down $((apps + 2)) times past $apps app rows selected \"$selected\", not a file row."
+        fail_with_evidence "type-$pairing-files" "type-pairings ($pairing): Down to the last of $rows rows selected \"$selected\", not a file row."
     shot_window "type-$pairing-launcher-files" Ciel >/dev/null
-    step "type-pairings ($pairing): typing \"ao\" lists the apps first and then ${type_names[*]}, and Down past the $apps app rows selects a file row"
+    step "type-pairings ($pairing): typing \"ao\" lists $rows rows with ${type_names[*]}, and Down to the last row selects a file row"
     press cmd+comma
     wait_for 'Keyboard Guide…' 5 || fail "type-pairings ($pairing): Command-Comma did not open Ciel Settings on General."
     shot_window "type-$pairing-settings-general" 'Ciel Settings' >/dev/null
