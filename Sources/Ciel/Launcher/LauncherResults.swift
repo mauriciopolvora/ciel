@@ -69,7 +69,7 @@ final class ResultRow: NSTableRowView {
         addTrackingArea(tracking!)
     }
     private func hover(_ visible: Bool, animated: Bool) {
-        let animate = animated && !Theme.reduceMotion
+        let animate = animated && Theme.motion() != .still
         CATransaction.begin()
         CATransaction.setDisableActions(!animate)
         CATransaction.setAnimationDuration(Theme.hoverDuration)
@@ -103,10 +103,10 @@ final class ResultCell: NSTableCellView {
     let commandIcon = ActionIcon()
     let titleLabel = Theme.label("", size: 16)
     let hintLabel = Theme.label("", size: 14, color: Theme.secondary)
-    let folderLabel = Theme.label("", size: 11.5, color: Theme.faint)
+    let folderLabel = Theme.label("", size: 11.5, color: Theme.idle)
     private var representedID: String?
     private var currentIconPath: String?
-    private var showsPicture = false
+    private var isFile = false
     private let grayscale: [CIFilter] = {
         guard let filter = CIFilter(name: "CIColorControls") else { return [] }
         filter.setValue(0, forKey: kCIInputSaturationKey)
@@ -126,6 +126,7 @@ final class ResultCell: NSTableCellView {
         hintLabel.alignment = .right
         folderLabel.font = Theme.mono(11.5)
         folderLabel.lineBreakMode = .byTruncatingHead
+        folderLabel.alignment = .right
     }
     required init?(coder: NSCoder) { fatalError() }
     override func layout() {
@@ -133,14 +134,11 @@ final class ResultCell: NSTableCellView {
         appIcon.frame = NSRect(x: Self.margin, y: 11, width: 22, height: 22)
         commandIcon.frame = NSRect(x: Self.margin - 1, y: 10, width: 24, height: 24)
         let room = Self.room(in: bounds.width)
-        let folder = min(Self.folderWidth, ceil(folderLabel.intrinsicContentSize.width))
-        let most = max(0, room - folder - 8)
-        let measured = titleLabel.attributedStringValue.size().width + 6
-        let text = max(titleLabel.intrinsicContentSize.width, measured)
-        let title = folderLabel.isHidden ? room : min(ceil(text), most)
+        let folder =
+            folderLabel.isHidden ? 0 : min(Self.folderWidth, ceil(folderLabel.intrinsicContentSize.width))
+        let title = folderLabel.isHidden ? room : max(0, room - folder - 8)
         titleLabel.frame = NSRect(x: Self.textEdge, y: 11, width: title, height: 22)
-        folderLabel.frame = NSRect(
-            x: Self.textEdge + 8 + title, y: 14, width: max(0, room - title - 8), height: 16)
+        folderLabel.frame = NSRect(x: Self.textEdge + room - folder, y: 14, width: folder, height: 16)
         hintLabel.frame = NSRect(
             x: bounds.width - Self.margin - Self.hintWidth, y: 12, width: Self.hintWidth, height: 20)
     }
@@ -148,9 +146,9 @@ final class ResultCell: NSTableCellView {
         hintLabel.stringValue = showKeys && index < 9 ? "⌘\(index + 1)" : selected ? "↵" : ""
         titleLabel.textColor = selected ? Theme.text : Theme.idle
         hintLabel.textColor = Theme.secondary
-        folderLabel.textColor = selected ? Theme.secondary : Theme.faint
+        folderLabel.textColor = selected ? Theme.secondary : Theme.idle
         appIcon.contentTintColor = selected ? Theme.text : Theme.idle
-        let quiet = !selected && showsPicture
+        let quiet = !selected && isFile
         appIcon.alphaValue = quiet ? 0.55 : 1
         appIcon.contentFilters = quiet ? grayscale : []
         commandIcon.line = selected ? Theme.secondary : Theme.faint
@@ -159,7 +157,7 @@ final class ResultCell: NSTableCellView {
     func configure(_ entry: SearchEntry, index: Int, icons: IconCache, selected: Bool, showKeys: Bool) {
         representedID = entry.id
         currentIconPath = entry.path
-        showsPicture = entry.path != nil
+        isFile = entry.kind == .file
         titleLabel.stringValue = entry.title
         titleLabel.lineBreakMode = entry.kind == .file ? .byTruncatingMiddle : .byTruncatingTail
         folderLabel.stringValue = entry.kind == .file ? entry.subtitle : ""

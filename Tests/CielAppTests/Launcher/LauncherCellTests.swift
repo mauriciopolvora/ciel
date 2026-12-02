@@ -150,6 +150,27 @@ struct LauncherCellTests {
         cell.layoutSubtreeIfNeeded()
         #expect(cell.folderLabel.frame.width == ResultCell.folderWidth)
         #expect(cell.titleLabel.frame.width == room - ResultCell.folderWidth - 8)
+        #expect(cell.folderLabel.frame.maxX == ResultCell.textEdge + room)
+        #expect(cell.folderLabel.alignment == .right)
+    }
+
+    @Test func anIdleRowGraysOnlyAFileIconAndAnAppKeepsItsColors() {
+        let icons = IconCache(loader: { _ in nil })
+        let cell = ResultCell(frame: NSRect(x: 0, y: 0, width: 600, height: 44))
+        let app = SearchEntry(
+            id: "app", title: "Calculator", subtitle: "Applications", kind: .application,
+            path: "/System/Applications/Calculator.app")
+        cell.configure(app, index: 0, icons: icons, selected: false, showKeys: false)
+        #expect(cell.appIcon.contentFilters.isEmpty)
+        #expect(cell.appIcon.alphaValue == 1)
+        cell.configure(
+            FileMatch.entry(path: "/Users/ana/notes.txt", home: "/Users/ana"), index: 1, icons: icons,
+            selected: false, showKeys: false)
+        #expect(!cell.appIcon.contentFilters.isEmpty)
+        #expect(cell.appIcon.alphaValue < 1)
+        cell.mark(index: 1, selected: true, showKeys: false)
+        #expect(cell.appIcon.contentFilters.isEmpty)
+        #expect(cell.appIcon.alphaValue == 1)
     }
 }
 

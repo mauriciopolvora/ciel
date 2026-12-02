@@ -698,12 +698,24 @@ import UniformTypeIdentifiers
         capture(launcher, "file-search-files", output: output)
         launcher.fileSource = CheckFileSource(held: false)
         launcher.folderAccess = { FolderAccess(denied: ["Downloads"]) }
+        var allowed = false
+        launcher.onAllowAccess = { allowed = true }
         launcher.searchField.stringValue = "calcu"
         launcher.updateResults()
         await waitFor("the folder access note") { launcher.fileLine.stringValue == "No access to Downloads" }
+        await waitFor("Allow Access beside the note") {
+            !launcher.allowAccessButton.isHidden
+                && launcher.allowAccessButton.frame.minX >= launcher.fileLine.frame.maxX
+        }
         capture(launcher, "file-search-no-access", output: output)
-        var allowed = false
-        launcher.onAllowAccess = { allowed = true }
+        _ = launcher.control(
+            launcher.searchField, textView: NSTextView(),
+            doCommandBy: #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)))
+        guard allowed else {
+            print("FAIL file search: Option-Return beside a result did not allow access")
+            exit(1)
+        }
+        allowed = false
         launcher.searchField.stringValue = "qzxv"
         launcher.updateResults()
         await waitFor("the Allow Access button") { !launcher.allowAccessButton.isHidden }

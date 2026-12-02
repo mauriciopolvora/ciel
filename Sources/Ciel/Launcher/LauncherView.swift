@@ -26,8 +26,8 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
     let scopeButton = NSButton()
     let emptyTitle = Theme.title("No matches", size: 17, italic: true, color: Theme.secondary)
     let emptyDetail = Theme.label(
-        "Try another name, or switch to All.", size: 13, color: Theme.tertiary)
-    let fileLine = Theme.label("", size: 13, color: Theme.tertiary)
+        "Try another name, or switch to All.", size: 13, color: Theme.idle)
+    let fileLine = Theme.label("", size: 13, color: Theme.idle)
     private let listRule = Divider()
     private let noteRule = FillView()
     var folderAccess: () -> FolderAccess = { FileIndexStore.shared.status.access }
@@ -93,7 +93,7 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
         scroll.automaticallyAdjustsContentInsets = false
         addSubview(scroll)
         addSubview(listRule)
-        noteRule.fill = Theme.error
+        noteRule.fill = Theme.blocked
         noteRule.takesClicks = false
         noteRule.isHidden = true
         addSubview(noteRule)
@@ -105,6 +105,8 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
         allowAccessButton.target = self
         allowAccessButton.action = #selector(allowAccess)
         allowAccessButton.setAccessibilityLabel("Allow access to the blocked folders")
+        allowAccessButton.setAccessibilityHelp("Press Option-Return in the search field.")
+        allowAccessButton.toolTip = "⌥↩"
         allowAccessButton.isHidden = true
         addSubview(allowAccessButton)
         updateSurface()
@@ -145,13 +147,24 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
         let below = Self.listTop + CGFloat(min(results.count, 7)) * Theme.rowHeight
         let width = bounds.width - margin * 2
         let blocked = lineText != nil && lineText == accessNote
+        let inline = blocked && !allowAccessButton.isHidden
+        let allow = allowAccessButton.fittingSize.width
+        let note = ceil(fileLine.attributedStringValue.size().width) + 4
         fileLine.frame = NSRect(
-            x: margin, y: below + (blocked ? 11 : 13), width: width, height: blocked ? 22 : 18)
+            x: margin, y: below + (blocked ? 11 : 13), width: inline ? min(note, width - allow - 12) : width,
+            height: blocked ? 22 : 18)
         emptyTitle.frame = NSRect(x: margin, y: 82, width: width, height: 24)
         emptyDetail.frame = NSRect(x: margin, y: emptyTitle.isHidden ? 82 : 110, width: width, height: 22)
-        let allow = allowAccessButton.fittingSize.width
-        allowAccessButton.frame = NSRect(
-            x: margin - 2, y: emptyDetail.frame.maxY + 8, width: allow, height: 22)
+        if inline {
+            allowAccessButton.frame = NSRect(
+                x: fileLine.frame.maxX + 12, y: fileLine.frame.minY, width: allow, height: 22)
+            allowAccessButton.frame.origin.y +=
+                fileLine.firstBaselineOffsetFromTop
+                - allowAccessButton.firstBaselineOffsetFromTop
+        } else {
+            allowAccessButton.frame = NSRect(
+                x: margin - 2, y: emptyDetail.frame.maxY + 8, width: allow, height: 22)
+        }
         if blocked {
             noteRule.frame = NSRect(
                 x: 0, y: fileLine.frame.minY, width: Theme.rule, height: fileLine.frame.height)
@@ -243,6 +256,9 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
                 executeSelected()
             }
             return true
+        case #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)):
+            if !allowAccessButton.isHidden { allowAccess() }
+            return true
         case #selector(NSResponder.cancelOperation(_:)):
             onDismiss?()
             return true
@@ -274,7 +290,7 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
             title.append(
                 NSAttributedString(
                     string: " ⇥",
-                    attributes: [.font: Theme.body(12), .foregroundColor: Theme.tertiary]))
+                    attributes: [.font: Theme.body(12), .foregroundColor: Theme.idle]))
             scopeButton.attributedTitle = title
             scopeButton.setAccessibilityLabel("Search category: " + name)
         }
@@ -323,9 +339,11 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
     }
 
     private func resize() {
-        let rows = CGFloat(min(results.count, 7)) * Theme.rowHeight + (results.count > 7 ? 20 : 0)
+        let rows = CGFloat(min(results.count, 7)) * Theme.rowHeight
         let indicator = lineText == nil ? 0 : Theme.rowHeight
-        let allows = results.isEmpty && accessNote != nil && onAllowAccess != nil
+        let lineBlocked = lineText != nil && lineText == accessNote
+        let canAllow = accessNote != nil && onAllowAccess != nil
+        let allows = results.isEmpty && canAllow
         let empty: CGFloat = allows ? 184 : 144
         let height =
             !state.hasQuery
@@ -335,7 +353,7 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
         let noMatches = !state.hasQuery || !results.isEmpty || waiting
         emptyTitle.isHidden = noMatches
         emptyDetail.isHidden = noMatches && !holdsNote
-        allowAccessButton.isHidden = !allows || emptyDetail.isHidden
+        allowAccessButton.isHidden = !canAllow || (results.isEmpty ? emptyDetail.isHidden : !lineBlocked)
         let kinds = state.fileSearch == .off ? "app name or window command" : "app, file or window command"
         let tryAgain = filter == nil ? "Try another \(kinds)." : "Try another name, or switch to All."
         emptyDetail.stringValue = accessNote ?? tryAgain
@@ -343,7 +361,6 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
         if !showsIndicator { heldNote = accessNote }
         fileLine.stringValue = lineText ?? ""
         fileLine.isHidden = lineText == nil
-        let lineBlocked = lineText != nil && lineText == accessNote
         style(fileLine, blocked: lineBlocked)
         noteRule.isHidden = results.isEmpty ? emptyDetail.isHidden || accessNote == nil : !lineBlocked
         scroll.isHidden = results.isEmpty
@@ -354,7 +371,7 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
 
     private func style(_ label: NSTextField, blocked: Bool) {
         label.font = blocked ? Theme.serif(15, italic: true) : Theme.body(13)
-        label.textColor = blocked ? Theme.note : Theme.tertiary
+        label.textColor = blocked ? Theme.note : Theme.idle
     }
 
     private func followFileSearch() {

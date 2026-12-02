@@ -570,6 +570,37 @@ struct LauncherFileSearchTests {
         #expect(view.results.map(\.id) == ["notes", "notion"])
     }
 
+    @Test func anAccessNoteBesideResultsOffersAllowAccessWithReturnLeftToTheResult() async throws {
+        let source = CheckFileSource(held: false)
+        let view = launcher(source)
+        var asked = 0
+        var opened: [String] = []
+        view.onAllowAccess = { asked += 1 }
+        view.onExecute = { entry, _ in opened.append(entry.id) }
+        view.folderAccess = { FolderAccess(denied: ["Downloads"]) }
+        type("no", in: view)
+        try await waitUntil { view.fileLine.stringValue == "No access to Downloads" }
+        view.layoutSubtreeIfNeeded()
+        #expect(!view.allowAccessButton.isHidden)
+        #expect(view.allowAccessButton.frame.minX >= view.fileLine.frame.maxX)
+        let note = view.fileLine.frame.minY + view.fileLine.firstBaselineOffsetFromTop
+        let link = view.allowAccessButton.frame.minY + view.allowAccessButton.firstBaselineOffsetFromTop
+        #expect(abs(note - link) <= 1, "note \(note), link \(link)")
+        let field = NSTextView()
+        #expect(
+            view.control(
+                view.searchField, textView: field, doCommandBy: #selector(NSResponder.insertNewline(_:))))
+        #expect(opened == ["notes"])
+        #expect(asked == 0)
+        let option = #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:))
+        #expect(view.control(view.searchField, textView: field, doCommandBy: option))
+        #expect(asked == 1)
+        #expect(
+            view.control(view.searchField, textView: field, doCommandBy: #selector(NSResponder.insertTab(_:)))
+        )
+        #expect(view.filter == .application)
+    }
+
     @Test func anEmptyAnswerWithEveryFolderOpenShowsNoNote() async throws {
         let source = CheckFileSource(held: false)
         let view = launcher(source)
