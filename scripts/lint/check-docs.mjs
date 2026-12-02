@@ -324,7 +324,7 @@ if (stale.length) {
 
 
 try {
-  const lines = execFileSync("git", ["grep", "-nIF", "\u2014", "--", "."], { encoding: "utf8" });
+  const lines = execFileSync("git", ["grep", "-nIF", "\u2014", "--", ".", ":(exclude)Resources/Fonts"], { encoding: "utf8" });
   problems.push(
     `${lines}These lines have an em dash. Use a comma, a colon or parentheses instead.`,
   );
