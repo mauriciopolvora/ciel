@@ -566,8 +566,8 @@ final class TipView: SurfaceView {
         outsideClicks = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) {
             [weak self] event in
             MainActor.assumeIsolated {
-                if let self, event.window === view.window {
-                    closeTip(forClickAt: view.convert(event.locationInWindow, from: nil))
+                if let self, event.window === self.view.window {
+                    self.closeTip(forClickAt: self.view.convert(event.locationInWindow, from: nil))
                 }
             }
             return event
