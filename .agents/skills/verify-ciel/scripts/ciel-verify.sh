@@ -856,6 +856,10 @@ launcher_rows() {
 
 close_alerts() {
     local owners
+    if [[ "${CI:-}" != true ]]; then
+        step "type-pairings: clicked no alert, because only CI clicks one"
+        return
+    fi
     owners="$(osa_limit=40 osa -l JavaScript "$here/close-alerts.js" 2>/dev/null)" || owners=""
     if [[ -n "$owners" ]]; then
         step "type-pairings: clicked OK in the \"can't be found\" alert of $owners before the captures"

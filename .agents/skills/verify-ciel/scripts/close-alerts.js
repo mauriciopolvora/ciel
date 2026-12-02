@@ -1,3 +1,4 @@
+const owner = "CoreServicesUIAgent";
 const windowsOf = (process) => {
     try {
         return process.windows();
@@ -7,20 +8,20 @@ const windowsOf = (process) => {
 };
 const saysNotFound = (window) => {
     try {
-        return window.staticTexts.value().some((text) => String(text).includes("be found"));
+        return window.staticTexts.value().some((text) => /can[’']t be found/.test(String(text)));
     } catch {
         return false;
     }
 };
 function run() {
     const closed = [];
-    for (const process of Application("System Events").processes()) {
+    for (const process of Application("System Events").processes().filter((process) => process.name() === owner)) {
         for (const window of windowsOf(process).filter(saysNotFound)) {
             try {
                 window.buttons.byName("OK").click();
-                closed.push(process.name());
+                closed.push(owner);
             } catch {
-                closed.push(process.name() + " (no OK button)");
+                closed.push(owner + " (no OK button)");
             }
         }
     }

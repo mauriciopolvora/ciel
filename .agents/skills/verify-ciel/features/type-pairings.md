@@ -27,4 +27,4 @@ Preconditions:
 - A one-letter query lists up to 60 rows. In CI, no read of that tree ended within the 20 s limit of `osascript`, so keep the query at two letters. With two letters a full read can still take 20 s, so read the selected row with `launcher_rows`, not with a snapshot.
 - With the whole home folder, other files that contain `ao` (the CodeQL tools on a CI runner) push one of the three out of the 5 file rows.
 - The file names have accents and a cedilla on purpose: they show the kerning of each face on non-ASCII text.
-- On a CI runner a "The file can't be found." alert is on screen from an earlier step, on main too, and covers the titles. `close-alerts.js` clicks its OK before the captures and names the process that owns it.
+- On a CI runner a "The file can't be found." alert of CoreServicesUIAgent is on screen from an earlier step, on main too, and covers the titles. With `CI=true`, `close-alerts.js` clicks OK in that alert only (that process and that text) before the captures and names its owner. Outside CI the journey clicks nothing in other apps.
