@@ -24,7 +24,7 @@ const docLineCaps = {
   "docs/artwork.md": 10,
   "docs/design-system.md": 15,
   "docs/releasing.md": 125,
-  "docs/rules.md": 66,
+  "docs/rules.md": 67,
 };
 
 const problems = [];

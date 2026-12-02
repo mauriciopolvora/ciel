@@ -26,10 +26,11 @@ final class WhatsNewController: NSWindowController, NSWindowDelegate {
         let inset = Self.inset
         let column = Self.width - inset * 2
         content = SurfaceView(frame: NSRect(x: 0, y: 0, width: Self.width, height: 0))
-        let heading = Theme.label("What's New in Ciel", size: 20)
-        heading.frame = NSRect(x: inset, y: 24, width: column, height: 26)
+        let heading = Theme.title("What's New in Ciel", size: 28)
+        heading.frame = NSRect(x: inset, y: 18, width: column, height: 36)
         let version = Theme.label("Version \(entry.version)", size: 12, color: Theme.secondary)
-        version.frame = NSRect(x: inset, y: 56, width: column, height: 16)
+        version.font = Theme.mono(12)
+        version.frame = NSRect(x: inset, y: 58, width: column, height: 16)
         var views: [NSView] = [heading, version]
         var videos: [FeatureVideoView] = []
         var y: CGFloat = 92
@@ -55,13 +56,10 @@ final class WhatsNewController: NSWindowController, NSWindowDelegate {
             views += [title, detail]
             y += 22 + detailHeight + 24
         }
-        let button = NSButton(title: "Continue", target: nil, action: nil)
-        button.bezelStyle = .rounded
-        button.font = Theme.body(12)
+        let button = TextButton.link("Continue")
         button.keyEquivalent = "\r"
-        button.bezelColor = Theme.selection
         button.sizeToFit()
-        button.frame.origin = NSPoint(x: Self.width - 20 - button.frame.width, y: y - 8)
+        button.frame.origin = NSPoint(x: Self.width - inset - button.frame.width, y: y - 8)
         views.append(button)
         content.frame.size.height = button.frame.maxY + 20
         self.videos = videos

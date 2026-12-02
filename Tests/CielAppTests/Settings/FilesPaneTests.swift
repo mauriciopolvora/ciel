@@ -951,9 +951,12 @@ struct FilesPaneTests {
                 window.contentMinSize
                     == NSSize(width: PreferencesController.minWidth, height: PreferencesController.minHeight))
             #expect(window.contentMaxSize.width > 4000)
+            let screen = try #require(window.screen ?? NSScreen.main).visibleFrame.size
+            let title = window.frame.height - window.contentRect(forFrameRect: window.frame).height
             for (width, height) in [
                 (PreferencesController.minWidth, PreferencesController.minHeight), (620, 460), (621, 460),
-                (SettingsSidebar.wide + SettingsController.width, SettingsController.height), (1400, 900),
+                (SettingsSidebar.wide + SettingsController.width, SettingsController.height),
+                (min(1400, screen.width), min(900, screen.height - title)),
             ] {
                 window.setContentSize(NSSize(width: width, height: height))
                 settings.windowDidEndLiveResize(

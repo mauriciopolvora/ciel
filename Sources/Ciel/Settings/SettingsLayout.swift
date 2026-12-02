@@ -79,7 +79,7 @@ final class RowGroup: SurfaceView {
     init(_ lines: [(NSView, [NSView])], width: CGFloat) {
         super.init(frame: NSRect(x: 0, y: 0, width: width, height: 0))
         isGroup = true
-        for (index, (label, controls)) in lines.enumerated() {
+        for (label, controls) in lines {
             let row = FlippedView(frame: NSRect(x: 0, y: 0, width: width, height: Theme.rowHeight))
             let rule = Divider(frame: NSRect(x: 0, y: 0, width: width, height: 1))
             rule.autoresizingMask = [.width]

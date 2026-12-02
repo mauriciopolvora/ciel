@@ -28,8 +28,6 @@ import QuartzCore
     static let hoverDuration: CFTimeInterval = 0.12
     static let easeOut = CAMediaTimingFunction(controlPoints: 0.23, 1, 0.32, 1)
     static let spring = CAMediaTimingFunction(controlPoints: 0.34, 1.56, 0.64, 1)
-    static let bannerFill = error.withAlphaComponent(0.12)
-    static let bannerRing = error.withAlphaComponent(0.45)
     static var reduceMotion: Bool {
         NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
             || !Preferences().animations

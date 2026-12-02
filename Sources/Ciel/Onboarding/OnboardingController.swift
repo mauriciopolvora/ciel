@@ -12,7 +12,7 @@ final class OnboardingController: PreferencesController {
     private let open: @MainActor (URL) -> Void
     private var pages: [FlippedView] = []
     private let accessStatus = OnboardingController.status()
-    private let accessButton = NSButton(title: "Open Settings…", target: nil, action: nil)
+    private let accessButton = TextButton.link("Open Settings…")
     private var poll: Task<Void, Never>?
 
     init(
@@ -32,8 +32,7 @@ final class OnboardingController: PreferencesController {
         }
         let launcher = recorder(.launcher, label: "Launcher shortcut", style: MenuRecorder.self)
         launcher.onRecord = { [weak self] shortcut in self?.spotlightGuide.choose(shortcut) }
-        accessButton.bezelStyle = .rounded
-        accessButton.font = Theme.body(12)
+        accessButton.alignment = .right
         accessButton.target = self
         accessButton.action = #selector(allowAccess)
         for control in [launcher, accessButton] {
@@ -59,10 +58,10 @@ final class OnboardingController: PreferencesController {
     private func page(_ title: String, _ subtitle: String) -> FlippedView {
         let page = FlippedView(frame: content.bounds)
         page.autoresizingMask = [.width, .height]
-        let heading = Theme.label(title, size: 20)
-        heading.frame = NSRect(x: 36, y: 24, width: 408, height: 26)
-        let detail = Theme.label(subtitle, size: 12, color: Theme.secondary)
-        detail.frame = NSRect(x: 36, y: 56, width: 408, height: 16)
+        let heading = Theme.title(title, size: 28)
+        heading.frame = NSRect(x: 36, y: 18, width: 408, height: 36)
+        let detail = Theme.label(subtitle, size: 13, color: Theme.secondary)
+        detail.frame = NSRect(x: 36, y: 58, width: 408, height: 18)
         for label in [heading, detail] { page.addSubview(label) }
         content.addSubview(page)
         pages.append(page)

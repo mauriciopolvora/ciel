@@ -9,12 +9,12 @@ import AppKit
     let card = SpotlightCard(frame: NSRect(origin: .zero, size: SpotlightCard.size))
     let companion: SettingsCompanion
     private(set) var holding: Task<Void, Never>?
-    let heading = Theme.label("", size: 20)
+    let heading = Theme.title("", size: 22)
     let note = Theme.label("", size: 12, color: Theme.secondary)
     private let hotKeys: HotKeys
     private let spotlight: SpotlightShortcuts
     private let open: @MainActor (URL) -> Void
-    private var rows: [(status: NSTextField, button: NSButton)] = []
+    private var rows: [(status: NSTextField, button: TextButton)] = []
     let caption = Theme.label("", size: 12, color: Theme.secondary)
 
     var replacement: Replacement {
@@ -39,9 +39,8 @@ import AppKit
 
     func row() -> [NSView] {
         let status = PreferencesController.status()
-        let button = NSButton(title: "", target: self, action: #selector(act))
-        button.bezelStyle = .rounded
-        button.font = Theme.body(12)
+        let button = TextButton.link("", target: self, action: #selector(act))
+        button.alignment = .right
         button.widthAnchor.constraint(equalToConstant: 120).isActive = true
         rows.append((status, button))
         return [status, button]
@@ -120,7 +119,7 @@ import AppKit
         }
         for (status, button) in rows {
             button.isHidden = replaced
-            button.title = held == nil ? "Use " + SpotlightShortcuts.commandSpace.display : "Open Settings…"
+            button.text = held == nil ? "Use " + SpotlightShortcuts.commandSpace.display : "Open Settings…"
             status.stringValue = held != nil ? "Used by Spotlight" : replaced ? "Replaced" : ""
             status.textColor = held == nil ? Theme.success : Theme.secondary
         }

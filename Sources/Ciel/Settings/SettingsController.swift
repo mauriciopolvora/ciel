@@ -647,7 +647,7 @@ final class SettingsController: PreferencesController {
         let sheet = SurfaceView(frame: .zero)
         spotlightSheet.appearance = NSAppearance(named: .darkAqua)
         spotlightSheet.contentView = sheet
-        spotlightGuide.heading.frame = NSRect(x: 20, y: 24, width: 440, height: 26)
+        spotlightGuide.heading.frame = NSRect(x: 20, y: 20, width: 440, height: 30)
         sheet.addSubview(spotlightGuide.heading)
         let guideRows = Self.rows([("Replace Spotlight", spotlightGuide.row())], at: 66, in: sheet)
         spotlightGuide.note.frame = NSRect(x: 20, y: guideRows.frame.maxY + 12, width: 440, height: 32)
