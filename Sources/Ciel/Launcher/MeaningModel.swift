@@ -88,11 +88,13 @@ actor MeaningModel {
         idle = nil
         embedder = nil
         show { $0.phase = .asleep }
+        resumeTurns()
     }
 
     private func turn(_ pace: MeaningPace) async throws {
         while true {
             try Task.checkCancellation()
+            guard !retired else { throw Retired() }
             if queries > 0 || batching {
                 await withCheckedContinuation { waiting.append($0) }
                 continue
