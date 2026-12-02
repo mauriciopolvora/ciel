@@ -339,7 +339,7 @@ class ShortcutRecorder: NSButton {
         self.onRecord = onRecord
         super.init(frame: .zero)
         bezelStyle = .rounded
-        font = .systemFont(ofSize: 12, weight: .medium)
+        font = Theme.body(12, weight: .medium)
         target = self
         action = #selector(start)
         updateTitle()

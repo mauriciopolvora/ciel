@@ -52,7 +52,7 @@ final class SettingsRow: NSButton {
         let text = NSAttributedString(
             string: title,
             attributes: [
-                .font: NSFont.systemFont(ofSize: 13),
+                .font: Theme.body(13),
                 .foregroundColor: isChosen ? Theme.text : Theme.secondary,
             ])
         let height = ceil(text.size().height)

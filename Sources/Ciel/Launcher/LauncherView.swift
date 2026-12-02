@@ -54,7 +54,7 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
         appearance = NSAppearance(named: .darkAqua)
         tint.wantsLayer = true
         addSubview(tint)
-        searchField.font = .systemFont(ofSize: 27, weight: .light)
+        searchField.font = Theme.body(27, weight: .light)
         searchField.isBordered = false
         searchField.drawsBackground = false
         searchField.focusRingType = .none
@@ -270,11 +270,11 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
             let name = filter == .application ? "Apps" : filter == .window ? "Windows" : "All"
             let title = NSMutableAttributedString(
                 string: name,
-                attributes: [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: Theme.secondary])
+                attributes: [.font: Theme.body(12), .foregroundColor: Theme.secondary])
             title.append(
                 NSAttributedString(
                     string: " ⇥",
-                    attributes: [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: Theme.tertiary]))
+                    attributes: [.font: Theme.body(12), .foregroundColor: Theme.tertiary]))
             scopeButton.attributedTitle = title
             scopeButton.setAccessibilityLabel("Search category: " + name)
         }
@@ -353,7 +353,7 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
     }
 
     private func style(_ label: NSTextField, blocked: Bool) {
-        label.font = blocked ? Theme.serif(15, italic: true) : .systemFont(ofSize: 13)
+        label.font = blocked ? Theme.serif(15, italic: true) : Theme.body(13)
         label.textColor = blocked ? Theme.note : Theme.tertiary
     }
 

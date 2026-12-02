@@ -3,10 +3,11 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 
 tokens=Sources/Ciel/App/DesignSystem.swift
+type=Sources/Ciel/App/TypeSystem.swift
 files=()
-while IFS= read -r file; do files+=("$file"); done < <(find Sources -name '*.swift' ! -path "$tokens" | sort)
+while IFS= read -r file; do files+=("$file"); done < <(find Sources -name '*.swift' ! -path "$tokens" ! -path "$type" | sort)
 
-awk -v tokens="$tokens" -v today="$(date +%Y-%m-%d)" '
+awk -v tokens="$tokens" -v type="$type" -v today="$(date +%Y-%m-%d)" '
 BEGIN {
     use_token = "use a Theme token from " tokens ", and add one there if none fits."
     named = "white|black|gray|lightGray|darkGray|red|green|blue|cyan|yellow|magenta|orange|purple|brown"
@@ -32,6 +33,8 @@ BEGIN {
     fix[rules] = "use Theme.label from " tokens ", which sets a Theme text color."
     rule[++rules] = "NSSwitch\\(|NSButton\\(checkboxWithTitle:"
     fix[rules] = "use MonochromeSwitch from " tokens ", which draws without the system accent color."
+    rule[++rules] = "(systemFont|monospacedSystemFont|monospacedDigitSystemFont|boldSystemFont)\\(ofSize:|NSFont\\((name|descriptor):|withDesign\\("
+    fix[rules] = "use a Theme font from " tokens " or a Typography role from " type ", so a type pairing can replace it."
     rule[++rules] = "orderFrontStandardAboutPanel"
     fix[rules] = "use AboutController, which draws the About window with Theme colors."
 

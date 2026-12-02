@@ -150,7 +150,7 @@ final class TipView: SurfaceView {
         accessPopup.addItems(withTitles: FileAccessMode.allCases.map(\.title))
         accessPopup.target = self
         accessPopup.action = #selector(chooseAccess)
-        accessPopup.font = .systemFont(ofSize: 12)
+        accessPopup.font = Theme.body(12)
         accessPopup.setAccessibilityLabel("Access")
         buildTip()
         buildForm()
@@ -173,13 +173,13 @@ final class TipView: SurfaceView {
 
     private static func number() -> NSTextField {
         let label = Theme.label("0", size: 26)
-        label.font = .monospacedSystemFont(ofSize: 26, weight: .regular)
+        label.font = Theme.mono(26)
         return label
     }
 
     private static func mono(_ size: CGFloat) -> NSTextField {
         let label = Theme.label("", size: size, color: Theme.secondary)
-        label.font = .monospacedSystemFont(ofSize: size, weight: .regular)
+        label.font = Theme.mono(size)
         return label
     }
 
@@ -193,10 +193,10 @@ final class TipView: SurfaceView {
         dot.fill = Theme.error
         dot.radius = 4
         dot.autoresizingMask = [.minYMargin, .maxYMargin]
-        bannerText.font = .systemFont(ofSize: 13, weight: .medium)
+        bannerText.font = Theme.body(13, weight: .medium)
         bannerText.maximumNumberOfLines = 2
         allowButton.bezelStyle = .rounded
-        allowButton.font = .systemFont(ofSize: 12)
+        allowButton.font = Theme.body(12)
         allowButton.target = self
         allowButton.action = #selector(allowAccess)
         allowButton.setAccessibilityLabel("Allow access to the blocked folders")
@@ -261,7 +261,7 @@ final class TipView: SurfaceView {
             right.alignment = .right
         }
         modelButton.bezelStyle = .rounded
-        modelButton.font = .systemFont(ofSize: 12)
+        modelButton.font = Theme.body(12)
         modelButton.frame = NSRect(x: Self.cardWidth - 16 - 90, y: 286, width: 90, height: 24)
         modelText.maximumNumberOfLines = 2
         modelText.frame = NSRect(x: 16, y: 282, width: inner - 98, height: 32)
@@ -294,13 +294,13 @@ final class TipView: SurfaceView {
         let about = NSMutableAttributedString(
             string: "Meaning search",
             attributes: [
-                .font: NSFont.systemFont(ofSize: 12, weight: .semibold), .foregroundColor: Theme.text,
+                .font: Theme.body(12, weight: .semibold), .foregroundColor: Theme.text,
             ])
         about.append(
             NSAttributedString(
                 string: " finds a file by what its name means, not only by its letters."
                     + " It reads names and folders, not what is inside files.",
-                attributes: [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: Theme.text]))
+                attributes: [.font: Theme.body(12), .foregroundColor: Theme.text]))
         lead.attributedStringValue = about
         let example = FillView()
         example.fill = Theme.group
@@ -309,11 +309,11 @@ final class TipView: SurfaceView {
             let line = Theme.label("", size: 12)
             let text = NSMutableAttributedString(
                 string: said,
-                attributes: [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: Theme.secondary])
+                attributes: [.font: Theme.body(12), .foregroundColor: Theme.secondary])
             text.append(
                 NSAttributedString(
                     string: shown,
-                    attributes: [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: Theme.text]))
+                    attributes: [.font: Theme.body(12), .foregroundColor: Theme.text]))
             line.attributedStringValue = text
             return line
         }
@@ -529,7 +529,7 @@ final class TipView: SurfaceView {
     }
 
     private static func life(_ life: ModelLife) -> NSAttributedString {
-        let font = NSFont.systemFont(ofSize: 12)
+        let font = Theme.body(12)
         let text = NSMutableAttributedString(
             string: life.text, attributes: [.font: font, .foregroundColor: Theme.text])
         if let detail = life.detail {

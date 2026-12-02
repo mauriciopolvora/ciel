@@ -104,7 +104,7 @@ class PreferencesController: NSWindowController, NSWindowDelegate {
     }
     static func status() -> NSTextField {
         let label = Theme.label("", size: 12, color: Theme.secondary)
-        label.font = .monospacedDigitSystemFont(ofSize: 12, weight: .regular)
+        label.font = Theme.mono(12)
         label.alignment = .right
         label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         return label
@@ -124,7 +124,7 @@ class PreferencesController: NSWindowController, NSWindowDelegate {
     func footer(_ title: String, _ action: Selector, top: CGFloat, in parent: NSView) -> NSButton {
         let button = NSButton(title: title, target: self, action: action)
         button.bezelStyle = .rounded
-        button.font = .systemFont(ofSize: 12)
+        button.font = Theme.body(12)
         button.translatesAutoresizingMaskIntoConstraints = false
         parent.addSubview(button)
         NSLayoutConstraint.activate([
@@ -363,7 +363,7 @@ final class SettingsController: PreferencesController {
             (guideButton, #selector(openGuide)), (aboutButton, #selector(openAbout)),
         ] {
             button.bezelStyle = .rounded
-            button.font = .systemFont(ofSize: 12)
+            button.font = Theme.body(12)
             button.target = self
             button.action = action
         }
@@ -451,7 +451,7 @@ final class SettingsController: PreferencesController {
         place(guideButton, x: 0, centerY: 16, in: footer)
         place(aboutButton, right: Self.groupWidth, centerY: 16, in: footer)
         let version = Theme.label(AppIdentity.version(), size: 11, color: Theme.secondary)
-        version.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
+        version.font = Theme.mono(11)
         version.alignment = .center
         place(version, centerY: 16, in: footer)
         version.setContentCompressionResistancePriority(.init(700), for: .horizontal)

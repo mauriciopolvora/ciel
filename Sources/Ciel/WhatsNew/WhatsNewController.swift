@@ -57,7 +57,7 @@ final class WhatsNewController: NSWindowController, NSWindowDelegate {
         }
         let button = NSButton(title: "Continue", target: nil, action: nil)
         button.bezelStyle = .rounded
-        button.font = .systemFont(ofSize: 12)
+        button.font = Theme.body(12)
         button.keyEquivalent = "\r"
         button.bezelColor = Theme.selection
         button.sizeToFit()

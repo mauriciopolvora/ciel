@@ -33,7 +33,7 @@ final class OnboardingController: PreferencesController {
         let launcher = recorder(.launcher, label: "Launcher shortcut", style: MenuRecorder.self)
         launcher.onRecord = { [weak self] shortcut in self?.spotlightGuide.choose(shortcut) }
         accessButton.bezelStyle = .rounded
-        accessButton.font = .systemFont(ofSize: 12)
+        accessButton.font = Theme.body(12)
         accessButton.target = self
         accessButton.action = #selector(allowAccess)
         for control in [launcher, accessButton] {

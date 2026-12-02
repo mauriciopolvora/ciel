@@ -43,19 +43,19 @@ import QuartzCore
         return result
     }
     static func serif(_ size: CGFloat, weight: NSFont.Weight = .regular, italic: Bool = false) -> NSFont {
-        let base = NSFont.systemFont(ofSize: size, weight: weight).fontDescriptor
-        var descriptor = base.withDesign(.serif) ?? base
-        if italic { descriptor = descriptor.withSymbolicTraits(.italic) }
-        return NSFont(descriptor: descriptor, size: size) ?? .systemFont(ofSize: size, weight: weight)
+        Typography.font(.voice, size: size, weight: weight, italic: italic)
     }
     static func mono(_ size: CGFloat, weight: NSFont.Weight = .regular) -> NSFont {
-        .monospacedSystemFont(ofSize: size, weight: weight)
+        Typography.font(.mono, size: size, weight: weight)
+    }
+    static func body(_ size: CGFloat, weight: NSFont.Weight = .regular) -> NSFont {
+        Typography.font(.body, size: size, weight: weight)
     }
     static func label(
         _ text: String, size: CGFloat, weight: NSFont.Weight = .regular, color: NSColor = Theme.text
     ) -> NSTextField {
         let label = NSTextField(labelWithString: text)
-        label.font = .systemFont(ofSize: size, weight: weight)
+        label.font = body(size, weight: weight)
         label.textColor = color
         label.lineBreakMode = .byTruncatingTail
         return label
@@ -69,7 +69,7 @@ import QuartzCore
     }
     static func wrapping(_ text: String, size: CGFloat, color: NSColor = Theme.text) -> NSTextField {
         let label = NSTextField(wrappingLabelWithString: text)
-        label.font = .systemFont(ofSize: size)
+        label.font = body(size)
         label.textColor = color
         return label
     }
@@ -141,7 +141,7 @@ final class MonochromeSwitch: NSButton {
 }
 
 final class TextButton: NSButton {
-    private let font: NSFont
+    private let face: NSFont
     private let color: NSColor
     private let underline: Bool
 
@@ -149,7 +149,7 @@ final class TextButton: NSButton {
         size: CGFloat = 12, color: NSColor = Theme.text, underline: Bool = false, font: NSFont? = nil,
         target: AnyObject?, action: Selector?
     ) {
-        self.font = font ?? .systemFont(ofSize: size)
+        self.face = font ?? Theme.body(size)
         self.color = color
         self.underline = underline
         super.init(frame: .zero)
@@ -163,7 +163,7 @@ final class TextButton: NSButton {
         get { title }
         set {
             let shown = isEnabled ? color : color.withAlphaComponent(0.5)
-            var attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: shown]
+            var attributes: [NSAttributedString.Key: Any] = [.font: face, .foregroundColor: shown]
             if underline {
                 attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue
                 attributes[.underlineColor] = shown.withAlphaComponent(0.45)

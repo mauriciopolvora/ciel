@@ -41,7 +41,7 @@ import AppKit
         let status = PreferencesController.status()
         let button = NSButton(title: "", target: self, action: #selector(act))
         button.bezelStyle = .rounded
-        button.font = .systemFont(ofSize: 12)
+        button.font = Theme.body(12)
         button.widthAnchor.constraint(equalToConstant: 120).isActive = true
         rows.append((status, button))
         return [status, button]

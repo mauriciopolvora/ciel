@@ -31,7 +31,7 @@ import Sparkle
             title: "Check for Updates…", target: controller,
             action: #selector(SPUStandardUpdaterController.checkForUpdates(_:)))
         button.bezelStyle = .rounded
-        button.font = .systemFont(ofSize: 12)
+        button.font = Theme.body(12)
         button.isEnabled = controller.updater.canCheckForUpdates
         return button
     }

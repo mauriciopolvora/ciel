@@ -23,6 +23,7 @@ public enum CielApplication {
     @MainActor private static func run(
         _ application: NSApplication, check: (@MainActor (CheckHandles) -> Void)?
     ) {
+        Typography.load()
         let delegate = AppDelegate(check: check)
         application.delegate = delegate
         // NSApplication does not retain its delegate.
