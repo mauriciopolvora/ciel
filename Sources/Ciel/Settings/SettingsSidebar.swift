@@ -23,7 +23,9 @@ final class SettingsRow: NSButton {
             needsDisplay = true
         }
     }
+    var alwaysFocusable = false
     var fillRect: NSRect { bounds.insetBy(dx: Self.inset, dy: 0) }
+    override var acceptsFirstResponder: Bool { alwaysFocusable || super.acceptsFirstResponder }
 
     init(_ section: SettingsSection) {
         self.section = section
@@ -42,7 +44,7 @@ final class SettingsRow: NSButton {
 
     override func draw(_ dirtyRect: NSRect) {
         if isHighlighted {
-            Theme.selection.setFill()
+            (isChosen ? Theme.border : Theme.selection).setFill()
             NSBezierPath(
                 roundedRect: fillRect, xRadius: SettingsSidebar.radius, yRadius: SettingsSidebar.radius
             )

@@ -33,6 +33,7 @@ class PreferencesController: NSWindowController, NSWindowDelegate {
     private let sidebarWidth: CGFloat
     private(set) var baseSize: NSSize
     private(set) var recorders: [HotKeyCommand: ShortcutRecorder] = [:]
+    private var screenObserver: Cleanup?
 
     init(title: String, size: NSSize, hotKeys: HotKeys, sidebar: NSView? = nil) {
         self.hotKeys = hotKeys
@@ -75,6 +76,11 @@ class PreferencesController: NSWindowController, NSWindowDelegate {
         errorLabel.isHidden = true
         content.addSubview(errorLabel)
         window.center()
+        screenObserver = NotificationCenter.default.observe(
+            NSApplication.didChangeScreenParametersNotification
+        ) {
+            [weak self] in self?.refit()
+        }
     }
     required init?(coder: NSCoder) { fatalError() }
 
@@ -92,34 +98,15 @@ class PreferencesController: NSWindowController, NSWindowDelegate {
         label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         return label
     }
-    static func rows(_ rows: [(String, [NSView])], at y: CGFloat, in parent: NSView) -> NSView {
+    static func rows(_ rows: [(String, [NSView])], at y: CGFloat, in parent: NSView) -> RowGroup {
         self.rows(rows.map { (Theme.label($0, size: 14) as NSView, $1) }, at: y, in: parent)
     }
     static func rows(
         _ rows: [(NSView, [NSView])], at y: CGFloat, width: CGFloat = 440, in parent: NSView
-    ) -> NSView {
-        let box = group(
-            NSRect(x: 20, y: y, width: width, height: CGFloat(rows.count) * Theme.rowHeight), in: parent)
-        for (index, (label, controls)) in rows.enumerated() {
-            let top = CGFloat(index) * Theme.rowHeight
-            if index > 0 {
-                box.addSubview(Divider(frame: NSRect(x: 16, y: top, width: width - 32, height: 1)))
-            }
-            let stack = NSStackView(views: controls)
-            stack.spacing = 8
-            stack.setHuggingPriority(.defaultHigh, for: .horizontal)
-            for view in [label, stack] {
-                view.translatesAutoresizingMaskIntoConstraints = false
-                box.addSubview(view)
-                view.centerYAnchor.constraint(equalTo: box.topAnchor, constant: top + Theme.rowHeight / 2)
-                    .isActive = true
-            }
-            NSLayoutConstraint.activate([
-                label.leadingAnchor.constraint(equalTo: box.leadingAnchor, constant: 16),
-                stack.trailingAnchor.constraint(equalTo: box.trailingAnchor, constant: -16),
-                stack.leadingAnchor.constraint(greaterThanOrEqualTo: label.trailingAnchor, constant: 12),
-            ])
-        }
+    ) -> RowGroup {
+        let box = RowGroup(rows, width: width)
+        box.frame.origin = NSPoint(x: 20, y: y)
+        parent.addSubview(box)
         return box
     }
     @discardableResult
@@ -178,6 +165,7 @@ class PreferencesController: NSWindowController, NSWindowDelegate {
     }
     func layoutMessage() {
         if errorLabel.superview !== content { content.addSubview(errorLabel) }
+        errorLabel.alignment = .natural
         errorLabel.frame = NSRect(x: 24, y: baseSize.height - 6, width: baseSize.width - 48, height: 40)
         let message = errorLabel.stringValue
         content.setFrameSize(
@@ -192,6 +180,12 @@ class PreferencesController: NSWindowController, NSWindowDelegate {
         frame.origin.y = frame.maxY - size.height
         frame.size = size
         window.setFrame(fitted(frame, in: (window.screen ?? NSScreen.main)?.visibleFrame), display: true)
+    }
+    func refit() {
+        guard let window, let area = (window.screen ?? NSScreen.main)?.visibleFrame,
+            window.frame.size != fittedSize(in: area)
+        else { return }
+        window.setFrame(fitted(window.frame, in: area), display: true)
     }
     func resize(toHeight height: CGFloat) {
         baseSize.height = height
@@ -242,6 +236,7 @@ class PreferencesController: NSWindowController, NSWindowDelegate {
         window?.makeKeyAndOrderFront(nil)
     }
     func windowDidBecomeKey(_ notification: Notification) { refresh() }
+    func windowDidChangeScreen(_ notification: Notification) { refit() }
     func windowDidResignKey(_ notification: Notification) { window?.makeFirstResponder(nil) }
     func windowWillClose(_ notification: Notification) { window?.makeFirstResponder(nil) }
 }
@@ -251,11 +246,12 @@ final class SettingsController: PreferencesController {
     static let width: CGFloat = 600
     static let sectionTop: CGFloat = 38
     static let height: CGFloat = 560
+    static let groupWidth: CGFloat = 560
     let sidebar: SettingsSidebar
     let sectionTitle = Theme.label("", size: 20, weight: .semibold)
-    let general = FlippedView(frame: NSRect(x: 60, y: 0, width: 480, height: 400))
-    let shortcuts = FlippedView(frame: NSRect(x: 60, y: 0, width: 480, height: 400))
-    let dictation = FlippedView(frame: NSRect(x: 60, y: 0, width: 480, height: 200))
+    let general = FlippedView(frame: NSRect(x: 0, y: 0, width: 600, height: 400))
+    let shortcuts = FlippedView(frame: NSRect(x: 0, y: 0, width: 600, height: 400))
+    let dictation = FlippedView(frame: NSRect(x: 0, y: 0, width: 600, height: 200))
     let files: FilesPane
     let permissionLabel = SettingsController.status()
     let permissionButton = NSButton(title: "Allow Access…", target: nil, action: nil)
@@ -283,7 +279,8 @@ final class SettingsController: PreferencesController {
     private var showsAccessMessage = false
     private var heights: [SettingsSection: CGFloat] = [:]
     private var shownSection: SettingsSection?
-    private var shifted: (pane: NSView, from: CGFloat, by: CGFloat)?
+    private var blocks: [SettingsSection: [NSView]] = [:]
+    var isKey: (@MainActor () -> Bool)?
     var onGuide: (() -> Void)?
     var onAbout: (() -> Void)?
     var onMenuBarIconChange: (() -> Void)?
@@ -349,26 +346,23 @@ final class SettingsController: PreferencesController {
         for control in [launcher, dictationRecorder, permissionButton, modelButton] {
             control.widthAnchor.constraint(equalToConstant: Self.controlWidth).isActive = true
         }
-        let room = Self.lineEdge - Self.controlEdge - Self.controlWidth - 8
-        modelStatus.alignment = .left
         modelStatus.lineBreakMode = .byTruncatingTail
-        let slot = modelStatus.widthAnchor.constraint(equalToConstant: room)
+        let slot = modelStatus.widthAnchor.constraint(equalToConstant: 260)
         slot.priority = .init(999)
         slot.isActive = true
         canCheckObservation = updater.observeCanCheck { [weak self] can in
             self?.updateButton.isEnabled = can
         }
-        sectionTitle.frame = NSRect(x: 24, y: 20, width: Self.width - 48, height: 24)
+        sectionTitle.frame = NSRect(x: 18, y: 20, width: Self.width - 36, height: 24)
         content.addSubview(sectionTitle)
         for section in SettingsSection.allCases {
             pane(section).frame.origin.y = Self.sectionTop
             content.addSubview(pane(section))
         }
-        let shortcutsHeight = layoutShortcuts(launcher)
-        let generalHeight = layoutGeneral()
-        let dictationHeight = layoutDictation()
-        heights = [.general: generalHeight, .shortcuts: shortcutsHeight, .dictation: dictationHeight]
-        for (section, height) in heights { pane(section).setFrameSize(NSSize(width: 480, height: height)) }
+        layoutShortcuts(launcher)
+        layoutGeneral()
+        layoutDictation()
+        for section in blocks.keys { heights[section] = arrange(section) }
         fixedHeight = Self.height
         buildSpotlightSheet()
         sidebar.onSelect = { [weak self] section, fades in self?.show(section, fades: fades) }
@@ -378,7 +372,7 @@ final class SettingsController: PreferencesController {
         }
         hotKeys.claim = { [weak self] shortcut in
             guard let self else { return false }
-            return claims(shortcut, whileKey: window?.isKeyWindow == true)
+            return claims(shortcut, whileKey: isKey?() ?? (window?.isKeyWindow == true))
         }
         show(.general, fades: false)
         refresh()
@@ -388,51 +382,73 @@ final class SettingsController: PreferencesController {
     @objc private func openGuide() { onGuide?() }
     @objc private func openAbout() { onAbout?() }
 
-    private func layoutShortcuts(_ launcher: ShortcutRecorder) -> CGFloat {
-        var y: CGFloat = 20
-        column("Launcher shortcut", [launcher, spotlightGuide.caption], at: &y, in: shortcuts)
-        rule(at: &y, in: shortcuts)
-        for action in WindowAction.allCases {
+    private func layoutShortcuts(_ launcher: ShortcutRecorder) {
+        let actions = WindowAction.allCases.map { action in
             let recorder = self.recorder(.window(action), label: action.title + " shortcut")
             recorder.widthAnchor.constraint(equalToConstant: Self.controlWidth).isActive = true
-            column(action.title, [recorder], at: &y, in: shortcuts)
+            return (Theme.label(action.title, size: 14) as NSView, [recorder as NSView])
         }
-        return y + 20
+        let launcherRow: (NSView, [NSView]) = (
+            Theme.label("Launcher shortcut", size: 14), [spotlightGuide.caption, launcher]
+        )
+        blocks[.shortcuts] = [
+            Self.rows([launcherRow], at: 0, width: Self.groupWidth, in: shortcuts),
+            Self.rows(actions, at: 0, width: Self.groupWidth, in: shortcuts),
+        ]
     }
 
-    private func layoutGeneral() -> CGFloat {
-        var y: CGFloat = 20
-        column("", [switchLine(login, "Launch at login")], at: &y, in: general)
-        column("", [switchLine(animations, "Animations")], at: &y, in: general)
-        column("", [switchLine(menuBarIcon, "Show menu bar icon")], at: &y, in: general)
-        column("", [switchLine(updateChecks, "Automatically check for updates")], at: &y, in: general)
-        column("", [updateButton], at: &y, in: general)
-        rule(at: &y, in: general)
-        column("Accessibility", [permissionLabel, permissionButton], at: &y, in: general)
-        place(guideButton, x: 20, top: y + 20, in: general)
-        place(aboutButton, right: 460, top: y + 20, in: general)
+    private func layoutGeneral() {
+        let switches = [
+            (login, "Launch at login"), (animations, "Animations"), (menuBarIcon, "Show menu bar icon"),
+            (updateChecks, "Automatically check for updates"),
+        ].map { toggle, name in (Self.switchLabel(toggle, name) as NSView, [toggle as NSView]) }
+        let updates: (NSView, [NSView]) = (Theme.label("", size: 14), [updateButton])
+        let access: (NSView, [NSView]) = (
+            Theme.label("Accessibility", size: 14), [permissionLabel, permissionButton]
+        )
+        let footer = FlippedView(frame: NSRect(x: 0, y: 0, width: Self.groupWidth, height: 32))
+        general.addSubview(footer)
+        place(guideButton, x: 0, centerY: 16, in: footer)
+        place(aboutButton, right: Self.groupWidth, centerY: 16, in: footer)
         let version = Theme.label(AppIdentity.version(), size: 11, color: Theme.secondary)
         version.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
         version.alignment = .center
-        place(version, in: general)
+        place(version, centerY: 16, in: footer)
         version.setContentCompressionResistancePriority(.init(700), for: .horizontal)
-        let centered = version.centerXAnchor.constraint(equalTo: general.centerXAnchor)
+        let centered = version.centerXAnchor.constraint(equalTo: footer.centerXAnchor)
         centered.priority = .defaultLow
         NSLayoutConstraint.activate([
             centered,
-            version.centerYAnchor.constraint(equalTo: aboutButton.centerYAnchor),
             version.leadingAnchor.constraint(greaterThanOrEqualTo: guideButton.trailingAnchor, constant: 8),
             version.trailingAnchor.constraint(lessThanOrEqualTo: aboutButton.leadingAnchor, constant: -8),
         ])
-        return y + 61
+        blocks[.general] = [
+            Self.rows(switches + [updates], at: 0, width: Self.groupWidth, in: general),
+            Self.rows([access], at: 0, width: Self.groupWidth, in: general), footer,
+        ]
     }
 
-    private func layoutDictation() -> CGFloat {
+    private func layoutDictation() {
+        let lines: [(NSView, [NSView])] = [
+            (Self.switchLabel(speechSwitch, "Speech to text"), [speechSwitch]),
+            (Theme.label("Shortcut", size: 14), [dictationRecorder]),
+            (Theme.label("Speech model", size: 14), [modelStatus, modelButton]),
+        ]
+        blocks[.dictation] = [Self.rows(lines, at: 0, width: Self.groupWidth, in: dictation)]
+    }
+
+    @discardableResult
+    private func arrange(_ section: SettingsSection, growing row: NSView? = nil, by extra: CGFloat = 0)
+        -> CGFloat
+    {
         var y: CGFloat = 20
-        column("", [switchLine(speechSwitch, "Speech to text")], at: &y, in: dictation)
-        column("Shortcut", [dictationRecorder], at: &y, in: dictation)
-        column("Speech model", [modelStatus, modelButton], at: &y, in: dictation)
-        return y + 20
+        for block in blocks[section, default: []] {
+            (block as? RowGroup)?.stack(growing: row, by: extra)
+            block.frame.origin = NSPoint(x: 20, y: y)
+            y = block.frame.maxY + 20
+        }
+        pane(section).setFrameSize(NSSize(width: Self.width, height: y))
+        return y
     }
 
     static func section(for shortcut: Shortcut) -> SettingsSection? {
@@ -456,9 +472,11 @@ final class SettingsController: PreferencesController {
     }
 
     private func navigate(to section: SettingsSection) {
-        let focused = window?.firstResponder as? NSView
         sidebar.select(section, animated: false)
-        guard let window, let focused, focused is SettingsRow || focused.isHiddenOrHasHiddenAncestor else {
+        guard let window else { return }
+        if let focused = window.firstResponder as? NSView, focused.isDescendant(of: pane(section)),
+            !focused.isHiddenOrHasHiddenAncestor
+        {
             return
         }
         if !window.makeFirstResponder(sidebar.row(section)) { window.makeFirstResponder(nil) }
@@ -490,9 +508,9 @@ final class SettingsController: PreferencesController {
                 files.refresh()
                 tick()
             }
-            fit()
             scroll.contentView.scroll(to: .zero)
             scroll.reflectScrolledClipView(scroll.contentView)
+            fit()
         } else if fades {
             return
         }
@@ -516,39 +534,31 @@ final class SettingsController: PreferencesController {
     }
 
     override func layoutMessage() {
-        if let shifted {
-            for view in shifted.pane.subviews where view.frame.minY >= shifted.from + shifted.by {
-                view.frame.origin.y -= shifted.by
-            }
-            shifted.pane.setFrameSize(
-                NSSize(width: shifted.pane.frame.width, height: shifted.pane.frame.height - shifted.by))
-            self.shifted = nil
-        }
+        for section in blocks.keys { arrange(section) }
         guard let anchor = messageAnchor else { return super.layoutMessage() }
-        let pane = pane(sidebar.selected)
-        guard sidebar.selected != .files,
-            let row = pane.subviews.first(where: { anchor.isDescendant(of: $0) })
+        let section = sidebar.selected
+        guard
+            let group = blocks[section]?.compactMap({ $0 as? RowGroup }).first(where: {
+                anchor.isDescendant(of: $0)
+            }),
+            let row = group.row(containing: anchor)
         else {
             errorLabel.isHidden = true
             content.setFrameSize(baseSize)
             return fitWindow()
         }
         errorLabel.isHidden = false
-        pane.layoutSubtreeIfNeeded()
-        let control = anchor.convert(anchor.bounds, to: pane)
-        let width = Self.lineEdge - Self.controlEdge
+        errorLabel.alignment = .right
+        row.addSubview(errorLabel)
+        row.layoutSubtreeIfNeeded()
+        let control = anchor.convert(anchor.bounds, to: row)
+        let width = row.bounds.width - 32
         let fits = errorLabel.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: width, height: 200)).height
-        errorLabel.frame = NSRect(
-            x: Self.controlEdge, y: control.maxY + 8, width: width, height: ceil(fits ?? 15))
-        let from = row.frame.maxY
-        let by = errorLabel.frame.maxY + 8 - from
-        for view in pane.subviews where view.frame.minY >= from { view.frame.origin.y += by }
-        shifted = (pane, from, by)
-        pane.addSubview(errorLabel)
-        pane.setFrameSize(NSSize(width: pane.frame.width, height: pane.frame.height + by))
-        content.setFrameSize(NSSize(width: baseSize.width, height: baseSize.height + by))
+        errorLabel.frame = NSRect(x: 16, y: control.maxY + 8, width: width, height: ceil(fits ?? 15))
+        let height = arrange(section, growing: row, by: errorLabel.frame.maxY + 12 - Theme.rowHeight)
+        content.setFrameSize(NSSize(width: baseSize.width, height: Self.sectionTop + height))
         fitWindow()
-        pane.scrollToVisible(row.frame.union(errorLabel.frame))
+        content.scrollToVisible(row.convert(control.union(errorLabel.frame), to: content))
     }
 
     private func tick() {

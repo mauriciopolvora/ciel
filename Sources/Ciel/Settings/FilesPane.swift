@@ -386,11 +386,12 @@ final class TipView: SurfaceView {
             return label
         }
         func bar(after label: NSView, width: Double, row: Int) {
+            let x = label.frame.maxX + 8
+            let end = Self.columns.first { $0 > label.frame.minX }.map { $0 - 8 } ?? box.frame.width - 16
+            let width = min(CGFloat(width), end - x)
             guard width > 0 else { return }
             let line = FillView(
-                frame: NSRect(
-                    x: label.frame.maxX + 8, y: CGFloat(row) * height + height / 2 - 2, width: CGFloat(width),
-                    height: 4))
+                frame: NSRect(x: x, y: CGFloat(row) * height + height / 2 - 2, width: width, height: 4))
             line.fill = Theme.secondary
             line.radius = 2
             box.addSubview(line)

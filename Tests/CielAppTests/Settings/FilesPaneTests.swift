@@ -375,8 +375,8 @@ struct FilesPaneTests {
             #expect(sidebar.selected == .files)
             #expect(Self.shown(settings) == [.files])
             #expect(settings.sectionTitle.alphaValue == 1 && settings.files.view.alphaValue == 1)
-            let focused = sidebar.row(.general)
-            guard focused.acceptsFirstResponder, window.makeFirstResponder(focused) else { return }
+            for row in sidebar.rows { row.alwaysFocusable = true }
+            try #require(window.makeFirstResponder(sidebar.row(.general)))
             window.firstResponder?.keyDown(with: up)
             #expect(sidebar.selected == .dictation)
             #expect(window.firstResponder === sidebar.row(.dictation))
@@ -384,7 +384,13 @@ struct FilesPaneTests {
             #expect(sidebar.selected == .general)
             #expect(window.firstResponder === sidebar.row(.general))
             #expect(window.performKeyEquivalent(with: four))
+            #expect(sidebar.selected == .dictation)
             #expect(window.firstResponder === sidebar.row(.dictation))
+            window.makeFirstResponder(nil)
+            #expect(window.firstResponder === window)
+            #expect(window.performKeyEquivalent(with: try Self.command(3, in: window)))
+            #expect(sidebar.selected == .files)
+            #expect(window.firstResponder === sidebar.row(.files))
         }
     }
 
@@ -411,16 +417,25 @@ struct FilesPaneTests {
         try withEmptyDefaults { defaults in
             let registrar = FakeHotKeyRegistrar()
             var pressed: [HotKeyCommand] = []
+            var released: [HotKeyCommand] = []
             let hotKeys = HotKeys(
-                defaults: defaults, registrar: registrar, onPress: { pressed.append($0) }, onChange: {})
+                defaults: defaults, registrar: registrar, onPress: { pressed.append($0) },
+                onRelease: { released.append($0) }, onChange: {})
             let four = Shortcut(keyCode: UInt32(kVK_ANSI_4), modifiers: UInt32(cmdKey))
             try hotKeys.update(.window(.leftHalf), to: four)
             let settings = Self.settings(
                 defaults, preferences: Preferences(defaults: defaults), hotKeys: hotKeys)
-            #expect(settings.window?.isKeyWindow != true)
+            var key = true
+            settings.isKey = { key }
+            registrar.press(four)
+            #expect(settings.sidebar.selected == .dictation)
+            registrar.release(four)
+            #expect(pressed.isEmpty && released.isEmpty)
+            settings.sidebar.select(.general, animated: false)
+            key = false
             registrar.press(four)
             registrar.release(four)
-            #expect(pressed == [.window(.leftHalf)])
+            #expect(pressed == [.window(.leftHalf)] && released == [.window(.leftHalf)])
             #expect(settings.sidebar.selected == .general)
             #expect(!settings.claims(four, whileKey: false))
             #expect(settings.sidebar.selected == .general)
@@ -453,28 +468,58 @@ struct FilesPaneTests {
             let message = HotKeyError.duplicate.localizedDescription
             #expect(label.stringValue == message && !label.isHidden)
             #expect(announced == [message])
-            #expect(label.superview === pane)
+            #expect(label.isDescendant(of: pane))
             #expect(label.font?.pointSize == 12)
             let control = left.convert(left.bounds, to: pane)
-            #expect(label.frame.minY == control.maxY + 8)
-            #expect(label.frame.minX == SettingsController.controlEdge)
+            let shown = label.convert(label.bounds, to: pane)
+            #expect(shown.minY == control.maxY + 8)
+            #expect(shown.maxX == control.maxX)
             let moved = right.convert(right.bounds, to: pane)
-            #expect(moved.minY >= label.frame.maxY)
+            #expect(moved.minY >= shown.maxY)
             #expect(pane.frame.height == height + moved.minY - before.minY)
             let visible = settings.scroll.documentVisibleRect
             #expect(visible.contains(left.convert(left.bounds, to: settings.content)))
             #expect(visible.contains(label.convert(label.bounds, to: settings.content)))
+            left.accept(Shortcut.launcher)
+            pane.layoutSubtreeIfNeeded()
+            #expect(announced == [message, message])
+            #expect(label.convert(label.bounds, to: pane) == shown)
+            #expect(right.convert(right.bounds, to: pane) == moved)
             click(settings.sidebar.row(.general))
             #expect(label.isHidden)
             click(settings.sidebar.row(.shortcuts))
-            #expect(!label.isHidden && label.superview === pane)
+            pane.layoutSubtreeIfNeeded()
+            #expect(!label.isHidden && label.isDescendant(of: pane))
+            #expect(label.convert(label.bounds, to: pane) == shown)
+            #expect(right.convert(right.bounds, to: pane) == moved)
             let free = Shortcut(keyCode: UInt32(kVK_F13), modifiers: UInt32(controlKey))
             left.accept(free)
             pane.layoutSubtreeIfNeeded()
             #expect(label.isHidden)
             #expect(right.convert(right.bounds, to: pane) == before)
             #expect(pane.frame.height == height)
-            #expect(announced == [message])
+            #expect(announced == [message, message])
+        }
+    }
+
+    @Test func aConflictBelowTheFoldIsInViewAfterLeavingAndComingBack() throws {
+        try withEmptyDefaults { defaults in
+            let settings = Self.settings(defaults, preferences: Preferences(defaults: defaults))
+            let window = try #require(settings.window)
+            click(settings.sidebar.row(.shortcuts))
+            let last = try #require(settings.recorders[.window(.minimize)])
+            last.scrollToVisible(last.bounds)
+            last.accept(Shortcut.launcher)
+            let label = settings.errorLabel
+            #expect(!label.isHidden)
+            click(settings.sidebar.row(.general))
+            #expect(settings.scroll.documentVisibleRect.minY == 0)
+            click(settings.sidebar.row(.shortcuts))
+            window.contentView?.layoutSubtreeIfNeeded()
+            let visible = settings.scroll.documentVisibleRect
+            #expect(visible.minY > 0)
+            #expect(visible.contains(last.convert(last.bounds, to: settings.content)))
+            #expect(visible.contains(label.convert(label.bounds, to: settings.content)))
         }
     }
 
@@ -601,12 +646,9 @@ struct FilesPaneTests {
     }
 
     @Test func aSwitchNameClicksTheSwitchButIsNotASecondControl() throws {
-        try withEmptyDefaults { defaults in
-            let controller = PreferencesController(
-                title: "Test", size: NSSize(width: 480, height: 200), hotKeys: hotKeys(defaults))
+        do {
             let toggle = MonochromeSwitch(frame: .zero)
-            let line = try #require(controller.switchLine(toggle, "Search files") as? NSStackView)
-            let name = try #require(line.views.last as? TextButton)
+            let name = try #require(PreferencesController.switchLabel(toggle, "Search files") as? TextButton)
             #expect(!name.isAccessibilityElement())
             #expect(name.cell?.isAccessibilityElement() == false)
             #expect(!name.acceptsFirstResponder)
@@ -647,7 +689,7 @@ struct FilesPaneTests {
         }
     }
 
-    @Test func theSpeechStatusStartsAtTheControlEdgeAndItsButtonStaysPut() {
+    @Test func theSpeechStatusEndsAtItsButtonAndTheButtonStaysPut() {
         withEmptyDefaults { defaults in
             let settings = Self.settings(defaults, preferences: Preferences(defaults: defaults))
             settings.sidebar.select(.dictation, animated: false)
@@ -664,9 +706,10 @@ struct FilesPaneTests {
                 pane.layoutSubtreeIfNeeded()
                 let label = settings.modelStatus
                 #expect(label.intrinsicContentSize.width <= label.frame.width + 0.5, "\(label.stringValue)")
-                #expect(Self.leading(of: label, in: pane) == SettingsController.controlEdge)
-                #expect(label.alignment == .left)
-                edges.insert(settings.modelButton.convert(settings.modelButton.bounds, to: pane).minX)
+                let button = Self.aligned(settings.modelButton, in: pane)?.minX ?? 0
+                #expect(Self.aligned(label, in: pane)?.maxX == button - 8)
+                #expect(label.alignment == .right)
+                edges.insert(button)
             }
             #expect(edges.count == 1, "\(edges)")
         }
@@ -742,9 +785,9 @@ struct FilesPaneTests {
         }
     }
 
-    private static func leading(of view: NSView, in content: NSView) -> CGFloat? {
+    private static func aligned(_ view: NSView, in content: NSView) -> NSRect? {
         let rect = view.alignmentRect(forFrame: view.frame)
-        return view.superview.map { $0.convert(rect, to: content).minX }
+        return view.superview.map { $0.convert(rect, to: content) }
     }
 
     private static func alpha(of button: NSButton) -> CGFloat? {

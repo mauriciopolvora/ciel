@@ -29,20 +29,11 @@ extension PreferencesController {
         y += height
     }
 
-    func rule(at y: inout CGFloat, in parent: NSView? = nil) {
-        (parent ?? content).addSubview(Divider(frame: NSRect(x: 36, y: y + 12, width: 408, height: 1)))
-        y += 25
-    }
-
-    func switchLine(_ toggle: MonochromeSwitch, _ name: String) -> NSView {
-        stack([toggle, Self.switchLabel(toggle, name)])
-    }
-
     static func switchLabel(
         _ toggle: MonochromeSwitch, _ name: String, color: NSColor = Theme.text
     ) -> NSButton {
         let label = TextButton(
-            size: 13, color: color, target: toggle, action: #selector(NSButton.performClick(_:)))
+            size: 14, color: color, target: toggle, action: #selector(NSButton.performClick(_:)))
         label.text = name
         label.refusesFirstResponder = true
         label.setAccessibilityElement(false)
@@ -78,6 +69,50 @@ extension PreferencesController {
             constraints.append(view.centerYAnchor.constraint(equalTo: parent.topAnchor, constant: centerY))
         }
         NSLayoutConstraint.activate(constraints)
+    }
+}
+
+final class RowGroup: SurfaceView {
+    private(set) var rows: [FlippedView] = []
+
+    init(_ lines: [(NSView, [NSView])], width: CGFloat) {
+        super.init(frame: NSRect(x: 0, y: 0, width: width, height: 0))
+        isGroup = true
+        for (index, (label, controls)) in lines.enumerated() {
+            let row = FlippedView(frame: NSRect(x: 0, y: 0, width: width, height: Theme.rowHeight))
+            if index > 0 { row.addSubview(Divider(frame: NSRect(x: 16, y: 0, width: width - 32, height: 1))) }
+            let stack = NSStackView(views: controls)
+            stack.spacing = 8
+            stack.setHuggingPriority(.defaultHigh, for: .horizontal)
+            for view in [label, stack] {
+                view.translatesAutoresizingMaskIntoConstraints = false
+                row.addSubview(view)
+                view.centerYAnchor.constraint(equalTo: row.topAnchor, constant: Theme.rowHeight / 2)
+                    .isActive = true
+            }
+            NSLayoutConstraint.activate([
+                label.leadingAnchor.constraint(equalTo: row.leadingAnchor, constant: 16),
+                stack.trailingAnchor.constraint(equalTo: row.trailingAnchor, constant: -16),
+                stack.leadingAnchor.constraint(greaterThanOrEqualTo: label.trailingAnchor, constant: 12),
+            ])
+            addSubview(row)
+            rows.append(row)
+        }
+        stack()
+        refreshSurface()
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    func row(containing view: NSView) -> FlippedView? { rows.first { view.isDescendant(of: $0) } }
+
+    func stack(growing grown: NSView? = nil, by extra: CGFloat = 0) {
+        var y: CGFloat = 0
+        for row in rows {
+            let height = Theme.rowHeight + (row === grown ? extra : 0)
+            row.frame = NSRect(x: 0, y: y, width: frame.width, height: height)
+            y += height
+        }
+        setFrameSize(NSSize(width: frame.width, height: y))
     }
 }
 

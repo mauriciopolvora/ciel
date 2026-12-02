@@ -82,7 +82,6 @@ enum HotKeyCommand: Hashable, Sendable {
 @MainActor final class HotKeys {
     var recordingHandler: ((Shortcut) -> Void)?
     var claim: ((Shortcut) -> Bool)?
-    private var claimed: Set<HotKeyCommand> = []
     private(set) var registrationErrors: [String] = []
     private var shortcuts: [String: Shortcut] = [:]
     private var registrations: [HotKeyCommand: Cleanup] = [:]
@@ -162,9 +161,10 @@ enum HotKeyCommand: Hashable, Sendable {
     }
 
     private func register(_ command: HotKeyCommand, _ shortcut: Shortcut) throws {
+        let press = RegistrationPress()
         do {
             registrations[command] = try registrar.register(shortcut) { [weak self] event in
-                self?.handle(command, event)
+                self?.handle(command, event, press)
             }
             logger.log(
                 "Registered \(command.storageKey, privacy: .public) as \(shortcut.display, privacy: .public)")
@@ -176,22 +176,31 @@ enum HotKeyCommand: Hashable, Sendable {
         }
     }
 
-    private func handle(_ command: HotKeyCommand, _ event: HotKeyEvent) {
+    private func handle(_ command: HotKeyCommand, _ event: HotKeyEvent, _ press: RegistrationPress) {
         logger.log("\(command.storageKey, privacy: .public) \(String(describing: event), privacy: .public)")
         let shortcut = shortcuts[command.storageKey]
         switch event {
-        case .released: if claimed.remove(command) == nil { onRelease(command) }
+        case .released:
+            if press.claimed {
+                press.claimed = false
+            } else {
+                onRelease(command)
+            }
         case .cancelled: onCancel(command)
         case .pressed:
             if let recordingHandler {
                 if let shortcut, shortcut.modifierKey == nil { recordingHandler(shortcut) }
             } else if let shortcut, claim?(shortcut) == true {
-                claimed.insert(command)
+                press.claimed = true
             } else {
                 onPress(command)
             }
         }
     }
+}
+
+@MainActor private final class RegistrationPress {
+    var claimed = false
 }
 
 @MainActor final class SystemHotKeyRegistrar: HotKeyRegistrar {
