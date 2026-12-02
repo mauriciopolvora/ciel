@@ -476,6 +476,10 @@ final class TipView: SurfaceView {
     private func refreshMeaning(filesOn: Bool) {
         let ready = meaning.state == .ready
         let on = filesOn && preferences.meaningSearchEnabled && ready
+        if !filesOn {
+            bounce?.cancel()
+            bounce = nil
+        }
         if bounce == nil { meaningSwitch.state = on ? .on : .off }
         meaningSwitch.isEnabled = filesOn
         let stats = meaningStats()
@@ -571,6 +575,7 @@ final class TipView: SurfaceView {
         }
         tipPinned = true
         showTip()
+        tip.scrollToVisible(tip.bounds)
         guard NSApp.currentEvent?.type != .leftMouseUp else { return }
         view.window?.makeFirstResponder(tip)
     }

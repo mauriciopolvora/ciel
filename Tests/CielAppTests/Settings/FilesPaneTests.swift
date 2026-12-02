@@ -245,11 +245,13 @@ struct FilesPaneTests {
             preferences.meaningSearchEnabled = true
             files.refresh()
             #expect(files.meaningSwitch.state == .on && files.meaningSwitch.isEnabled)
+            files.fileSwitch.state = .off
             click(files.fileSwitch)
             #expect(!preferences.fileSearchEnabled)
             #expect(files.meaningSwitch.state == .off && !files.meaningSwitch.isEnabled)
             #expect(files.meaningCount.textColor == Theme.selectedSecondary)
             #expect(preferences.meaningSearchEnabled)
+            files.fileSwitch.state = .on
             click(files.fileSwitch)
             #expect(files.meaningSwitch.state == .on && files.meaningSwitch.isEnabled)
         }
