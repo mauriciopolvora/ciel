@@ -45,3 +45,14 @@ audio|docs/architecture.html|Dictated audio stays in memory on your Mac and is n
 network|docs/architecture.html|about once a day it fetches the release feed on GitHub, and it sends only the Ciel and Sparkle versions.
 network|docs/architecture.html|Nothing runs on a server.
 network|docs/architecture.html|File contents are never read.
+network|docs/architecture.html|From <code>huggingface.co/<wbr>ggml-org/<wbr>embeddinggemma-2-GGUF</code>, pinned to one commit.
+network|docs/architecture.html|If a download stops, the next Download goes on from the partial file when the server allows it.
+network|docs/architecture.html|from <code>huggingface.co/<wbr>handy-computer/<wbr>parakeet-ultra-gguf</code> at a pinned commit, checked by size and SHA-256.
+network|docs/architecture.html|It runs on your Mac through transcribe.cpp with Metal.
+network|docs/architecture.html|Ciel turns speech into text on your Mac and hands the text only to the clipboard or the front app.
+audio|docs/architecture.html|Ciel turns speech into text on your Mac and hands the text only to the clipboard or the front app.
+network|docs/architecture.html|The app list, usage history, the file name index, the meaning index, the Last searches table and dictated audio.
+audio|docs/architecture.html|The app list, usage history, the file name index, the meaning index, the Last searches table and dictated audio.
+network|docs/architecture.html|Ciel sends dictated text nowhere: it hands it to the clipboard or the front app.
+network|docs/architecture.html|Each download starts only when you choose Download.
+network|docs/architecture.html|Automatic checks can be turned off in Settings.

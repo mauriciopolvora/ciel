@@ -158,7 +158,7 @@
 
 <section id="picture">
   <h2><span class="num">1</span>The big picture</h2>
-  <p>Ciel is one resident process with no Dock icon. It starts as an accessory app with a cloud icon in the menu bar. Nothing runs on a server.</p>
+  <p>Ciel is one resident process. It runs as an accessory app: a cloud icon in the menu bar and no Dock icon, except while Sparkle shows an update. Nothing runs on a server.</p>
   <svg class="diagram diagram-wide" viewBox="0 0 840 400" role="img" aria-label="Diagram: inputs go to the app delegate, which drives the launcher panel, Settings, dictation and window commands. The app code sits on CielCore.">
     <rect x="1" y="1" width="838" height="398" rx="12" fill="#090909" stroke="#242424"/>
     <text x="20" y="28" fill="#9e9e9e" font-size="12" letter-spacing="0.8">ONE PROCESS: Ciel.app (Sources/CielMain starts it)</text>
@@ -176,7 +176,7 @@
       <rect x="286" y="48" width="236" height="192" rx="8" fill="#131313" stroke="#ebebeb"/>
       <text x="304" y="74" fill="#f0f0f0" font-weight="600">AppDelegate</text>
       <text x="304" y="96" fill="#9e9e9e" font-size="12">wires every part together</text>
-      <text x="304" y="124" fill="#9e9e9e" font-size="12">HotKeys (Carbon hot keys)</text>
+      <text x="304" y="124" fill="#9e9e9e" font-size="12">HotKeys (Carbon, key monitors)</text>
       <text x="304" y="144" fill="#9e9e9e" font-size="12">AppCatalog, UsageHistory</text>
       <text x="304" y="164" fill="#9e9e9e" font-size="12">FileIndexStore, MeaningStore</text>
       <text x="304" y="184" fill="#9e9e9e" font-size="12">2 ModelStores (speech, meaning)</text>
@@ -205,38 +205,41 @@
       <text x="184" y="359" fill="#9e9e9e" font-size="13">no AppKit: ranking, file index, meaning index, usage, speech state, window math</text>
     </g>
   </svg>
-  <svg class="diagram diagram-tall" viewBox="0 0 360 620" role="img" aria-label="Diagram: inputs go to the app delegate, which drives the launcher panel, Settings, dictation and window commands. The app code sits on CielCore.">
-    <rect x="1" y="1" width="358" height="618" rx="12" fill="#090909" stroke="#242424"/>
+  <svg class="diagram diagram-tall" viewBox="0 0 360 600" role="img" aria-label="Diagram: the two inputs go to the app delegate, which drives the launcher panel, Settings, dictation and window commands. The app code sits on CielCore.">
+    <rect x="1" y="1" width="358" height="598" rx="12" fill="#090909" stroke="#242424"/>
     <text x="16" y="28" fill="#9e9e9e" font-size="12" letter-spacing="0.6">ONE PROCESS: Ciel.app</text>
     <g font-size="15">
-      <rect x="16" y="44" width="328" height="44" rx="8" fill="#131313" stroke="#4d4d4d"/>
-      <text x="30" y="71" fill="#f0f0f0">Launcher shortcut, ⌃ ⌥ Space</text>
-      <rect x="16" y="96" width="328" height="44" rx="8" fill="#131313" stroke="#4d4d4d"/>
-      <text x="30" y="123" fill="#f0f0f0">Dictation shortcut, menu bar cloud</text>
-      <rect x="16" y="168" width="328" height="132" rx="8" fill="#131313" stroke="#ebebeb"/>
-      <text x="30" y="194" fill="#f0f0f0" font-weight="600">AppDelegate</text>
-      <text x="30" y="218" fill="#9e9e9e" font-size="13">HotKeys, AppCatalog, UsageHistory</text>
-      <text x="30" y="240" fill="#9e9e9e" font-size="13">FileIndexStore, MeaningStore</text>
-      <text x="30" y="262" fill="#9e9e9e" font-size="13">ModelStores, PowerSource, Updater</text>
-      <text x="30" y="284" fill="#9e9e9e" font-size="13">WindowController</text>
-      <rect x="16" y="328" width="160" height="44" rx="8" fill="#131313" stroke="#4d4d4d"/>
-      <text x="30" y="355" fill="#f0f0f0">Launcher panel</text>
-      <rect x="184" y="328" width="160" height="44" rx="8" fill="#131313" stroke="#4d4d4d"/>
-      <text x="198" y="355" fill="#f0f0f0">Settings</text>
-      <rect x="16" y="380" width="160" height="44" rx="8" fill="#131313" stroke="#4d4d4d"/>
-      <text x="30" y="407" fill="#f0f0f0">Dictation pills</text>
-      <rect x="184" y="380" width="160" height="44" rx="8" fill="#131313" stroke="#4d4d4d"/>
-      <text x="198" y="407" fill="#f0f0f0">Window commands</text>
-      <rect x="16" y="452" width="328" height="68" rx="8" fill="#131313" stroke="#4d4d4d"/>
-      <text x="30" y="478" fill="#f0f0f0" font-weight="600">Sources/Ciel</text>
-      <text x="30" y="502" fill="#9e9e9e" font-size="13">the app library, one folder per feature</text>
-      <rect x="16" y="528" width="328" height="76" rx="8" fill="#131313" stroke="#ebebeb"/>
-      <text x="30" y="554" fill="#f0f0f0" font-weight="600">Sources/CielCore</text>
-      <text x="30" y="578" fill="#9e9e9e" font-size="13">no AppKit: ranking, indexes, usage,</text>
-      <text x="30" y="596" fill="#9e9e9e" font-size="13">speech state, window math</text>
+      <rect x="16" y="44" width="160" height="58" rx="8" fill="#131313" stroke="#4d4d4d"/>
+      <text x="30" y="68" fill="#f0f0f0">Launcher shortcut</text>
+      <text x="30" y="89" fill="#9e9e9e" font-size="13">⌃ ⌥ Space</text>
+      <rect x="184" y="44" width="160" height="58" rx="8" fill="#131313" stroke="#4d4d4d"/>
+      <text x="198" y="68" fill="#f0f0f0">Dictation shortcut</text>
+      <text x="198" y="89" fill="#9e9e9e" font-size="13">menu bar cloud</text>
+      <rect x="16" y="130" width="328" height="132" rx="8" fill="#131313" stroke="#ebebeb"/>
+      <text x="30" y="156" fill="#f0f0f0" font-weight="600">AppDelegate</text>
+      <text x="30" y="180" fill="#9e9e9e" font-size="13">HotKeys, AppCatalog, UsageHistory</text>
+      <text x="30" y="202" fill="#9e9e9e" font-size="13">FileIndexStore, MeaningStore</text>
+      <text x="30" y="224" fill="#9e9e9e" font-size="13">ModelStores, PowerSource, Updater</text>
+      <text x="30" y="246" fill="#9e9e9e" font-size="13">WindowController</text>
+      <rect x="10" y="290" width="340" height="116" rx="10" fill="none" stroke="#4d4d4d" stroke-dasharray="4 4"/>
+      <rect x="20" y="300" width="156" height="44" rx="8" fill="#131313" stroke="#4d4d4d"/>
+      <text x="34" y="327" fill="#f0f0f0">Launcher panel</text>
+      <rect x="184" y="300" width="156" height="44" rx="8" fill="#131313" stroke="#4d4d4d"/>
+      <text x="198" y="327" fill="#f0f0f0">Settings</text>
+      <rect x="20" y="352" width="156" height="44" rx="8" fill="#131313" stroke="#4d4d4d"/>
+      <text x="34" y="379" fill="#f0f0f0">Dictation pills</text>
+      <rect x="184" y="352" width="156" height="44" rx="8" fill="#131313" stroke="#4d4d4d"/>
+      <text x="198" y="379" fill="#f0f0f0">Window commands</text>
+      <rect x="16" y="432" width="328" height="68" rx="8" fill="#131313" stroke="#4d4d4d"/>
+      <text x="30" y="458" fill="#f0f0f0" font-weight="600">Sources/Ciel</text>
+      <text x="30" y="482" fill="#9e9e9e" font-size="13">the app library, one folder per feature</text>
+      <rect x="16" y="508" width="328" height="76" rx="8" fill="#131313" stroke="#ebebeb"/>
+      <text x="30" y="534" fill="#f0f0f0" font-weight="600">Sources/CielCore</text>
+      <text x="30" y="558" fill="#9e9e9e" font-size="13">no AppKit: ranking, indexes, usage,</text>
+      <text x="30" y="576" fill="#9e9e9e" font-size="13">speech state, window math</text>
     </g>
     <g stroke="#9e9e9e" stroke-width="1.5" fill="none" marker-end="url(#tip)">
-      <path d="M180 142V164"/><path d="M180 302V324"/><path d="M180 426V448"/>
+      <path d="M96 104V126"/><path d="M264 104V126"/><path d="M180 264V286"/>
     </g>
   </svg>
   <div class="grid3">
@@ -249,8 +252,9 @@
     <li>Ciel sets a dark appearance, adds the menu bar cloud and loads the app list from its cache, then scans again.</li>
     <li>It watches disk mounts and wake. Each one refreshes the app list and checks file access again. Each time Ciel becomes active, it checks file access again and retries any shortcut that failed to register.</li>
     <li>It starts the power watcher, sets up file search from your settings, and starts the update checker.</li>
-    <li>The first run shows onboarding. After that, the launcher opens, unless macOS started Ciel at login.</li>
+    <li>The first run shows onboarding. After an update, a What's New window can open instead. Otherwise the launcher opens, unless macOS started Ciel at login.</li>
   </ul>
+  <p>A shortcut with a normal key, such as ⌃ ⌥ Space, is a Carbon hot key. A shortcut that is one modifier key, such as Right Command, uses key monitors, which need Accessibility access.</p>
   <p>The launcher is a floating panel. When it opens, Ciel remembers the window that was in front, so a window command acts on that window and not on Ciel.</p>
   <p class="src">Sources/CielMain/main.swift · Sources/Ciel/App/AppDelegate.swift · Sources/Ciel/Launcher/LauncherPanel.swift · Sources/Ciel/Shortcuts/HotKeys.swift · Sources/Ciel/Windows/WindowController.swift</p>
 </section>
@@ -271,16 +275,17 @@
       <tr><td>the whole title</td><td><code>notes</code> for Notes</td><td class="n">300</td></tr>
       <tr><td>the start of the title</td><td><code>saf</code> for Safari</td><td class="n">200</td></tr>
       <tr><td>inside the title</td><td><code>shop</code> for Photoshop</td><td class="n">130</td></tr>
-      <tr><td>in the keywords (the bundle file name, command words)</td><td><code>half</code> for Left Half</td><td class="n">60</td></tr>
+      <tr><td>in the keywords (the bundle file name, command words)</td><td><code>hotkey</code> for Ciel Settings</td><td class="n">60</td></tr>
       <tr><td>an abbreviation of word starts</td><td><code>vsc</code> for Visual Studio Code</td><td class="n">up to 55</td></tr>
       <tr><td>a typo: 1 edit for 4 to 12 letters, 2 edits from 13</td><td><code>safrai</code> for Safari</td><td class="n">up to 55</td></tr>
+      <tr><td>its letters in order inside the title</td><td><code>sfr</code> for Safari</td><td class="n">up to 45</td></tr>
     </tbody>
   </table>
   </div>
   <p>A query that equals the whole title gets 500 more. Words under 4 letters get no typo help.</p>
 
   <h3>How usage changes the order</h3>
-  <p>Each app you launch, command you run or file you open is recorded on your Mac: a count, a last-used time, and the newest 500 picks (the query you typed and what you chose). Results sort in this order:</p>
+  <p>Each app you launch, command you run or file you open is recorded on your Mac: a count and a last-used time. A pick from a query also adds the query, in its folded form, and what you chose to a list of the newest 500 picks. A window command from its own shortcut updates only the count and the time. Results sort in this order:</p>
   <ol>
     <li>An exact title match always comes first.</li>
     <li>Then how often you picked this result after a query that starts with what you typed now. Type <code>s</code> and pick Slack ten times, and <code>s</code> brings Slack up.</li>
@@ -298,20 +303,21 @@
     <div class="box"><b>What it stores</b><span>Each file and folder name, its parent folder, a few flags and the change time. Names are stored folded, with a letter mask and the word starts, so a search can skip names fast. File contents are never read.</span></div>
     <div class="box"><b>Where it lives</b><span><code>~/Library/<wbr>Caches/<wbr>app.mauriciopolvora.ciel/<wbr>files.index</code>. Ciel saves it 5 seconds after the last change, and when it quits.</span></div>
   </div>
-  <div class="flow" role="img" aria-label="Flow: Settings set the scope, a walk builds the index, file system events keep it fresh, and the index is saved to disk.">
+  <div class="flow" role="img" aria-label="Flow: Settings set the scope, the file system event stream starts and holds changes, a walk builds the index, then the held changes apply and the index is saved to disk.">
     <div class="box"><b>Scope</b><span>folders, exclusions, access</span></div>
     <div class="arrow"><svg aria-hidden="true"><use href="#arrow"/></svg></div>
-    <div class="box"><b>Walk</b><span>4 workers, low priority, one folder level at a time</span></div>
+    <div class="box"><b>FSEvents</b><span>starts first and holds changes until the walk ends</span></div>
     <div class="arrow"><svg aria-hidden="true"><use href="#arrow"/></svg></div>
-    <div class="box"><b>FSEvents</b><span>batches every 0.5&nbsp;s update the changed folders</span></div>
+    <div class="box"><b>Walk</b><span>4 workers, low priority, one folder level at a time</span></div>
     <div class="arrow"><svg aria-hidden="true"><use href="#arrow"/></svg></div>
     <div class="box strong"><b>files.index</b><span>saved 5&nbsp;s after a change</span></div>
   </div>
 
   <h3>How it is built and kept fresh</h3>
   <ul>
-    <li>The first time, Ciel walks the chosen folders with <code>getattrlistbulk</code>. Results show as each level is done, so search works while the walk runs.</li>
-    <li>An FSEvents stream watches the same folders. When files change, Ciel lists only the changed folders again.</li>
+    <li>The first time, Ciel starts an FSEvents stream on the chosen folders, then walks them with <code>getattrlistbulk</code>. Changes that arrive during the walk wait, and apply when it ends.</li>
+    <li>A search that starts during the walk waits for it, for up to 10 seconds. After that, it searches the names listed so far.</li>
+    <li>After the walk, the stream sends changes in batches, with a 0.5&nbsp;s delay. Ciel lists the changed folders again, and walks a new or flagged folder in full.</li>
     <li>At the next launch, Ciel replays the events since the saved event id, if the scope, the disk and the event ids still match and fewer than 20 million events passed. If not, it walks again.</li>
     <li>If macOS says it dropped events, Ciel walks again. Rebuild Index in Settings deletes the file and walks again.</li>
   </ul>
@@ -326,25 +332,25 @@
 
   <h3>Full Disk Access or chosen folders</h3>
   <div class="grid2">
-    <div class="box"><b>Full Disk Access</b><span>With access, Ciel also lists Desktop, Documents, Downloads, iCloud Drive and CloudStorage. Without it, it lists none of them. Ciel checks access by reading <code>~/Library/Safari</code> or the Stocks container.</span></div>
-    <div class="box"><b>Chosen folders</b><span>Ciel lists only the folders you add. A protected folder counts only when you chose it or a folder inside it, and macOS asks for each one.</span></div>
+    <div class="box"><b>Full Disk Access</b><span>With access, Ciel also lists Desktop, Documents, Downloads, iCloud Drive and CloudStorage, when they are inside the folders you search. Without it, it lists none of them. Ciel checks access by reading <code>~/Library/Safari</code> or the Stocks container.</span></div>
+    <div class="box"><b>Chosen folders</b><span>Ciel lists only the folders you add. A protected folder counts only when you chose it or a folder inside it. macOS can ask before Ciel reads it.</span></div>
   </div>
-  <p>When a folder is blocked, Settings shows a red banner, for example <em>Ciel can't search Desktop and Documents.</em> or <em>Ciel doesn't have Full Disk Access.</em> Its Allow Access button opens the right Privacy pane. The launcher shows the same note when no file matches. Ciel checks again each time it becomes active and after wake, so the banner goes away once access is on.</p>
+  <p>When a folder is blocked or access is missing, Settings shows a red banner, for example <em>Ciel can't search Desktop and Documents.</em> or <em>Ciel doesn't have Full Disk Access.</em> Its Allow Access button opens the right Privacy pane. The launcher shows a shorter note, such as <em>No access to Desktop</em>, only when no file matches and it shows fewer than 7 other results. Ciel checks again each time it becomes active and after wake, so the banner goes away once access is on.</p>
   <p class="src">Sources/CielCore/FileIndex.swift · Sources/CielCore/NameMatch.swift (NameIndex) · Sources/CielCore/FileScope.swift (FileRules) · Sources/CielCore/FileSettings.swift · Sources/CielCore/FileEvents.swift (CatchUp, FileEventStream) · Sources/CielCore/DirectoryLister.swift · Sources/CielCore/FolderAccess.swift · Sources/Ciel/Launcher/FileIndexStore.swift (FullDiskAccess) · Sources/Ciel/Settings/FilesPane.swift (banner)</p>
 </section>
 
 <section id="model">
   <h2><span class="num">4</span>The embedding model for meaning search</h2>
-  <p>Meaning search finds a file by what its name means, so <code>tax papers</code> can find <code>IRS 1040 2024.pdf</code>. It is off until you choose Download under By meaning and turn it on.</p>
+  <p>Meaning search finds a file by what its name means, so <code>salary</code> can find <code>Payslip November.pdf</code>. It is off until you choose Download under By meaning and turn it on.</p>
   <div class="grid2">
-    <div class="box"><b>The model</b><span>EmbeddingGemma 2 by Google DeepMind, file <code>embeddinggemma-2-Q8_0.gguf</code>, 309,855,456 bytes (295.5 MB). It runs in the app through llama.cpp.</span></div>
-    <div class="box"><b>Download and storage</b><span>From <code>huggingface.co/<wbr>ggml-org/<wbr>embeddinggemma-2-GGUF</code>, pinned to one commit. Ciel checks the size and SHA-256 and resumes a broken download. Stored in <code>~/Library/<wbr>Application Support/<wbr>app.mauriciopolvora.ciel/<wbr>Models</code>. Remove deletes it.</span></div>
+    <div class="box"><b>The model</b><span>EmbeddingGemma 2 by Google DeepMind, file <code>embeddinggemma-2-Q8_0.gguf</code>, 309,855,456 bytes. Settings calls it 295.5 MB, counting 1,048,576 bytes to a MB. It runs in the app through llama.cpp.</span></div>
+    <div class="box"><b>Download and storage</b><span>From <code>huggingface.co/<wbr>ggml-org/<wbr>embeddinggemma-2-GGUF</code>, pinned to one commit. Ciel checks the size and SHA-256. If a download stops, the next Download goes on from the partial file when the server allows it. Stored in <code>~/Library/<wbr>Application Support/<wbr>app.mauriciopolvora.ciel/<wbr>Models</code>. Remove deletes it.</span></div>
   </div>
 
   <h3>What text it embeds for each file</h3>
-  <p>Only the name and its last 2 folders. For <code>~/Documents/Taxes/IRS 1040 2024.pdf</code> the model reads:</p>
-  <div class="card mono" style="font-size:14px">title: IRS 1040 2024.pdf | text: Documents / Taxes</div>
-  <p>A query reads <code>task: search result | query: tax papers</code>. Each text is cut at 128 tokens.</p>
+  <p>Only the name and its last 2 folders. For <code>~/Documents/Work/Payslip November.pdf</code> the model reads:</p>
+  <div class="card mono" style="font-size:14px">title: Payslip November.pdf | text: Documents / Work</div>
+  <p>A query reads <code>task: search result | query: salary</code>. Each text is cut at 128 tokens.</p>
   <div class="flow" role="img" aria-label="Flow: file path, then the document text, then the model, then the first 256 numbers normalized, then one byte per number in meaning.index.">
     <div class="box"><b>Path</b><span>from the name index</span></div>
     <div class="arrow"><svg aria-hidden="true"><use href="#arrow"/></svg></div>
@@ -358,11 +364,11 @@
   </div>
 
   <h3>The meaning index on disk</h3>
-  <p><code>~/Library/<wbr>Caches/<wbr>app.mauriciopolvora.ciel/<wbr>meaning.index</code>. One row per file: the path, a 4 byte scale and 256 one-byte numbers. The header holds the model's SHA-256, so a different model starts a new index. Ciel saves it 5 minutes after new rows, when an embedding run ends, and when it quits.</p>
+  <p><code>~/Library/<wbr>Caches/<wbr>app.mauriciopolvora.ciel/<wbr>meaning.index</code>. One row per listed file, folder or package: a 4 byte path length, the path, a 4 byte scale and 256 one-byte numbers. The header holds the model's SHA-256, so a different model starts a new index. Ciel saves it 5 minutes after the first new rows since the last save, when an embedding run ends, and when it quits.</p>
 
   <h3>When embedding runs</h3>
   <ul>
-    <li>It reads only names that the name index lists and that have no row yet, 16 names at a time, at low priority.</li>
+    <li>It reads only the files, folders and packages that the name index lists and that have no row yet, 16 names at a time, at low priority.</li>
     <li>It runs only while the Mac is on its power adapter. Section 8 has the full rules.</li>
     <li>It uses the GPU through Metal on Apple GPU family 7 and later. On other GPUs, such as the CI Macs, it uses the CPU. It uses all CPU cores but 2.</li>
     <li>When a file leaves the name index, its row is removed too.</li>
@@ -378,24 +384,24 @@
 
 <section id="search">
   <h2><span class="num">5</span>One search, step by step</h2>
-  <p>You type <code>tax papers</code> in the launcher, with Search files and By meaning on.</p>
+  <p>You type <code>salary</code> in the launcher, with Search files and By meaning on.</p>
   <ol class="steps">
     <li><b>Apps and commands, at once</b><p>Each keystroke runs app search on the spot, as in section 2. These rows always come first.</p></li>
     <li><b>Is file search on for this query?</b><p>Only under All, only with Search files on, and only for 2 or more characters. File rows from the last query that still match stay up while the new search runs.</p></li>
     <li><b>Wait 40 ms</b><p>A new keystroke in that time cancels the search. If the index is still being built, Ciel waits up to 10 seconds for it.</p></li>
-    <li><b>Name matching</b><p>The name index scores every name: exact name, name without its extension, start, word start, inside, typo, letters in order. The whole query in the name adds a large bonus. An exact name comes first, then names you picked before after a query like this one, then the score. Files come before folders, then the newest change or open. Up to 5 rows show. In the CI bench this takes 3.7 ms at the median over 100,000 names.</p></li>
+    <li><b>Name matching</b><p>The name index scores every name: exact name, name without its extension, start, word start, inside, typo. Letters in order, which app search allows, do not count here. A query equal to the whole name, or to the name without its extension, adds a large bonus. An exact name comes first, then names you picked before after a query like this one, then the score. Files come before folders, then the newest open, or the newest change for a file you never opened from Ciel. Up to 5 rows show. In the CI bench this takes 3.7 ms at the median over 100,000 names.</p></li>
     <li><b>Should the meaning pass run?</b><p>It is skipped when the query has fewer than 3 characters, or when name matching already found 5 files. It reports indexing when the meaning index is still empty.</p></li>
-    <li><b>Meaning pass</b><p>The model embeds the query. Ciel compares it with every row in the meaning index and keeps the best 10. It drops a match under 0.7, a file that no longer exists, and a file the name index no longer lists.</p></li>
+    <li><b>Meaning pass</b><p>The model embeds the query. Ciel compares it with every row in the meaning index and keeps the best 10 rows that the name index still lists. From those, it drops a match under 0.7 and a file that no longer exists.</p></li>
     <li><b>Merge</b><p>Name rows stay first and keep their order. Meaning rows fill the free rows, best first, up to 5 file rows in total, with no file shown twice.</p></li>
   </ol>
-  <div class="grid2 merge" role="img" aria-label="Example: name search found 2 files, so meaning search fills the 3 free rows. With 5 name matches, meaning search is skipped.">
-    <div><p class="label">2 name matches: meaning fills 3 rows</p><div class="slot n">name</div><div class="slot n">name</div><div class="slot m">meaning, score 0.7 or more</div><div class="slot m">meaning</div><div class="slot m">meaning</div></div>
+  <div class="grid2 merge" role="img" aria-label="Example: name search found 2 files, so meaning search can fill up to 3 free rows. With 5 name matches, meaning search is skipped.">
+    <div><p class="label">2 name matches: meaning fills up to 3 rows</p><div class="slot n">name</div><div class="slot n">name</div><div class="slot m">meaning, score 0.7 or more</div><div class="slot m">meaning</div><div class="slot m">meaning</div></div>
     <div><p class="label">5 name matches: meaning is skipped</p><div class="slot n">name</div><div class="slot n">name</div><div class="slot n">name</div><div class="slot n">name</div><div class="slot n">name</div></div>
   </div>
-  <p>If a pass is slow, the launcher shows <em>Searching files…</em> after 150 ms and keeps it up for at least 300 ms, so it does not flicker.</p>
+  <p>If a pass is slow and fewer than 7 results show, the launcher shows <em>Searching files…</em> after 150 ms. Once it shows, it stays up for at least 300 ms, so it does not flicker.</p>
 
   <h3>What the Last searches table shows</h3>
-  <p>Settings, Files has a Last searches table with three columns: Query, Found by name and Added by meaning. Each cell shows a count and the time, such as <em>2 files · 4 ms</em>, with a bar for the time. Added by meaning can also read off, skipped, indexing, searching…, stopped or unavailable. Hover a skipped cell to see why. The table keeps the 8 newest queries. When you keep typing the same query, its row updates instead of adding a new one. It lives only in memory and clears when Ciel quits.</p>
+  <p>Settings, Files has a Last searches table with three columns: Query, Found by name and Added by meaning. The two result cells show a count and the time, such as <em>2 files · 4 ms</em>, with a bar for the time. Added by meaning can also read off, skipped, indexing, searching…, stopped or unavailable. Hover a skipped cell to see why. The table keeps the 8 newest queries. When the new query and the newest row's query start the same way (one is the start of the other, ignoring case), that row updates instead of adding a new one. It lives only in memory and clears when Ciel quits.</p>
   <p class="src">Sources/Ciel/Launcher/LauncherState.swift · Sources/Ciel/Launcher/LauncherView.swift (followFileSearch) · Sources/Ciel/Launcher/FileIndexStore.swift (IndexFileSource) · Sources/CielCore/FileIndex.swift (search, Ranked) · Sources/CielCore/MeaningIndex.swift (MeaningSearch.skip, blend, threshold) · Sources/Ciel/Launcher/MeaningStore.swift (search) · Sources/CielCore/SearchLog.swift · Sources/Ciel/Launcher/SearchHistory.swift · Sources/Ciel/Settings/FilesPane.swift</p>
 </section>
 
@@ -405,22 +411,20 @@
     <div class="box"><b>The model</b><span>Parakeet Ultra, file <code>parakeet-ultra-Q5_K_M.gguf</code>, 549,800,864 bytes, from <code>huggingface.co/<wbr>handy-computer/<wbr>parakeet-ultra-gguf</code> at a pinned commit, checked by size and SHA-256. It runs on your Mac through transcribe.cpp with Metal.</span></div>
     <div class="box"><b>When it loads</b><span>When Speech to text is on and the model is ready, Ciel loads it once and keeps it for the next dictation. Turning Speech to text off drops it.</span></div>
   </div>
-  <div class="flow" role="img" aria-label="Flow: microphone, then 16 kHz audio in memory, then a pass every half second, then the live text pills, then paste.">
-    <div class="box"><b>Microphone</b><span>AVAudioEngine tap</span></div>
+  <div class="flow" role="img" aria-label="Flow: microphone, then 16 kHz audio in memory, then a final pass when you stop, then paste or copy. Live passes and the waveform only feed the pills.">
+    <div class="box"><b>Microphone</b><span>AVAudioEngine tap. Its levels draw the waveform.</span></div>
     <div class="arrow"><svg aria-hidden="true"><use href="#arrow"/></svg></div>
-    <div class="box"><b>16 kHz mono</b><span>samples in memory</span></div>
+    <div class="box"><b>16 kHz mono</b><span>samples in memory. Live passes show words in the pills.</span></div>
     <div class="arrow"><svg aria-hidden="true"><use href="#arrow"/></svg></div>
-    <div class="box"><b>Live passes</b><span>at most every 0.5&nbsp;s, on the newest audio</span></div>
-    <div class="arrow"><svg aria-hidden="true"><use href="#arrow"/></svg></div>
-    <div class="box"><b>Pills</b><span>waveform and live words</span></div>
+    <div class="box"><b>Final pass</b><span>when you stop, on the rest of the audio</span></div>
     <div class="arrow"><svg aria-hidden="true"><use href="#arrow"/></svg></div>
     <div class="box strong"><b>Paste</b><span>or copy without access</span></div>
   </div>
   <ul>
     <li>Hold the shortcut and talk, or tap it (under 300 ms) to start and tap again to stop.</li>
-    <li>While you talk, a pass runs over the audio since the last settled word. A word that two passes agree on, and that ends at least half a second before the newest audio, stops changing.</li>
-    <li>When you stop, one last pass reads the rest and replaces the words it heard again. Then Ciel pastes the text into the front app. Without window access, it copies the text instead.</li>
-    <li>What is kept: the model file. Dictated audio stays in memory on your Mac and is never saved or sent anywhere. The text goes only to the paste or the clipboard.</li>
+    <li>While you talk, a live pass runs at most every 0.5&nbsp;s and shows its words in the pills. A word that two passes agree on, and that ends at least half a second before the newest audio, stops changing. Passes can hear the same audio again. Once the audio a pass reads grows past 10 seconds, its start moves up to a quiet point.</li>
+    <li>When you stop, one last pass reads the audio from that start and replaces the words it heard again. Then Ciel pastes the text into the front app. Without window access, it copies the text instead.</li>
+    <li>What is kept: the model file. Dictated audio stays in memory on your Mac and is never saved or sent anywhere. Ciel turns speech into text on your Mac and hands the text only to the clipboard or the front app.</li>
   </ul>
   <p class="src">Sources/Ciel/Dictation/Dictation.swift (Dictation, Microphone, TextPaster) · Sources/Ciel/Dictation/TranscribeCppTranscriber.swift · Sources/CielCore/LiveTranscript.swift · Sources/CielCore/Speech.swift (ModelFile.parakeetUltra) · Sources/Ciel/Dictation/DictationPill.swift</p>
 </section>
@@ -431,14 +435,14 @@
   <table>
     <thead><tr><th>Permission</th><th>What needs it</th><th>Without it</th></tr></thead>
     <tbody>
-      <tr><td>Accessibility</td><td>Window commands, pasting dictated text, a single key dictation shortcut</td><td>App and file search still work. Dictation copies the text.</td></tr>
-      <tr><td>Full Disk Access, or Files and Folders</td><td>Listing Desktop, Documents, Downloads, iCloud Drive and CloudStorage</td><td>Those folders stay out of the index, and Settings shows the red banner.</td></tr>
+      <tr><td>Accessibility</td><td>Window commands, pasting dictated text, a shortcut that is one modifier key (such as the default dictation key, Right Command)</td><td>App and file search still work. A one-key shortcut does not register. A dictation shortcut with a normal key still works, and dictation copies the text.</td></tr>
+      <tr><td>Full Disk Access, or Files and Folders</td><td>Listing Desktop, Documents, Downloads, iCloud Drive and CloudStorage, when they are inside the folders you search</td><td>Those folders stay out of the index, and Settings shows the red banner.</td></tr>
       <tr><td>Microphone</td><td>Dictation. macOS asks the first time you dictate.</td><td>No dictation.</td></tr>
     </tbody>
   </table>
   </div>
   <div class="grid2">
-    <div class="box"><b>Stays on the Mac</b><span>The app list, usage history, the file name index, the meaning index, the Last searches table, audio and transcripts. File contents are never read.</span></div>
+    <div class="box"><b>Stays on the Mac</b><span>The app list, usage history, the file name index, the meaning index, the Last searches table and dictated audio. Ciel sends dictated text nowhere: it hands it to the clipboard or the front app. File contents are never read.</span></div>
     <div class="box strong"><b>Uses the network</b><span>Ciel makes three kinds of network request: the speech model download, the meaning search model download and app updates.</span></div>
   </div>
   <p>Each download starts only when you choose Download. App updates use Sparkle: about once a day it fetches the release feed on GitHub, and it sends only the Ciel and Sparkle versions. Automatic checks can be turned off in Settings.</p>
@@ -454,12 +458,12 @@
     <ul>
       <li><b>Power source.</b> Ciel asks IOKit which source powers the Mac. If that is the power adapter, embedding may run. If the answer is missing, Ciel counts it as battery.</li>
       <li><b>On the adapter.</b> The worker reads new file names into the meaning index until every listed name has a row.</li>
-      <li><b>Unplugged.</b> IOKit sends a change, and Ciel stops the worker after the batch of 16 names it is on. It saves the rows it has. Settings shows <em>Paused on battery</em> under By meaning while names are still missing.</li>
+      <li><b>Unplugged.</b> IOKit sends a change, and Ciel cancels the worker. It drops the batch of 16 names it is on and saves the rows it already has. Settings shows <em>Paused on battery</em> under By meaning while names are still missing.</li>
       <li><b>On battery.</b> The worker can still run once after the name index changes, to drop the rows of files that left. It embeds no new names.</li>
       <li><b>Plugged in again.</b> The worker starts again and goes on from the names that have no row yet.</li>
       <li><b>Searching on battery.</b> A query that reaches the meaning pass (section 5) still embeds the query text, on battery too. The first such query loads the model, if it is not loaded yet.</li>
       <li><b>Wake.</b> The code has no wake rule for the model. A wake refreshes the app list and checks file access again. If that changes the name index, the meaning store syncs with the current power source.</li>
-      <li><b>Priority.</b> Embedding and the file walk run at utility priority. The query search runs at user-initiated priority.</li>
+      <li><b>Priority.</b> Embedding and the file walk run at utility priority. The name search of a query runs at user-initiated priority. The meaning pass of a query runs in the launcher's task, with no priority of its own.</li>
     </ul>
     <p class="src">Sources/Ciel/App/PowerSource.swift · Sources/Ciel/Launcher/MeaningStore.swift (sync, run, work, prune) · Sources/Ciel/Launcher/MeaningSetup.swift · Sources/Ciel/App/AppDelegate.swift (PowerSource.changed, didWakeNotification) · Sources/CielCore/SearchLog.swift (MeaningStats.waitingForPower) · Sources/Ciel/Settings/FilesPane.swift (powerNote)</p>
   </div>
@@ -468,22 +472,22 @@
 <section id="numbers">
   <h2><span class="num">9</span>The numbers</h2>
   <div class="stat">
-    <div class="box"><b>11,166</b><span>files in the name index on Maurício's Mac</span></div>
+    <div class="box"><b>11,166</b><span>files and folders in the name index on Maurício's Mac</span></div>
     <div class="box"><b>3.7 MB</b><span>meaning index on disk on that Mac</span></div>
     <div class="box"><b>~370 ms</b><span>one meaning search on the CI CPU</span></div>
     <div class="box"><b>3.7 ms</b><span>one name search over 100,000 names on CI</span></div>
   </div>
   <h3>Where each number comes from</h3>
   <ul>
-    <li><b>11,166 files and 3.7 MB</b> were read off Settings on Maurício's Mac. The only size Settings shows is the meaning index size under By meaning, so 3.7 MB is <code>meaning.index</code>, not <code>files.index</code>. The format agrees: 11,166 rows of 256 bytes, a 4 byte scale and a path of about 80 bytes come to about 3.7 MB.</li>
-    <li><b>Meaning search time</b> is the median query time (embed the query, then compare) in the MeaningEmbedderTests bench on CI: 368 ms in run 46907505429, 389 ms and 368 ms in the two runs before it, with 95th percentiles from 482 to 528 ms. The CI Macs have no GPU the code trusts, so this is the CPU path. Comparing against 50,000 stored rows takes about 1 ms of that. On a Mac with an Apple GPU, the model runs on Metal.</li>
+    <li><b>11,166 and 3.7 MB</b> were read off Settings on Maurício's Mac. The 11,166 is the name index count, files and folders, not a count of meaning rows. The only size Settings shows is the meaning index size under By meaning: it reads the size of <code>meaning.index</code> and counts 1,048,576 bytes to a MB. The format agrees: if each of the 11,166 names has a row of 256 bytes, a 4 byte scale, a 4 byte length and a path of about 80 bytes, that comes to about 3.7 MB.</li>
+    <li><b>Meaning search time</b> is the median query time (embed the query, then compare) in the MeaningEmbedderTests bench on CI: 368 ms in run 46907505429, 389 ms and 368 ms in the two runs before it, with 95th percentiles from 482 to 528 ms. The code uses Metal only on Apple GPU family 7 or later. The CI Macs report an older family, so this is the CPU path. Comparing against 50,000 stored rows takes about 1 ms of that. On a Mac with an Apple GPU, the model runs on Metal.</li>
     <li><b>Name search time</b> is the median keystroke search in the file index bench on CI, on a made-up tree of folders and files: 3.7 ms over 100,000 names (95th percentile 7.2 ms) and 8.4 ms over 300,000 (16.0 ms). The bench fails above 30 ms at the 95th percentile. On your Mac, the Last searches table and the <em>last search N ms</em> line show the real time.</li>
-    <li><b>Name index size.</b> In the same bench, 100,000 names make a 7.25 MB <code>files.index</code>, about 73 bytes each. So 11,166 names come to under 1 MB, which also shows that the 3.7 MB on that Mac is the meaning index.</li>
+    <li><b>Name index size.</b> In the same bench, the made-up tree of 100,000 names makes a 7.25 MB <code>files.index</code>, about 73 bytes a name. That is only an estimate for a real index: at that rate, 11,166 names come to about 0.8 MB, well under 3.7 MB, which also points to the 3.7 MB being the meaning index.</li>
   </ul>
 
   <h3>The recall test</h3>
-  <p>MeaningRecallTests builds a test home folder with 20 target files and 200 decoy paths. The decoys under <code>Library</code> are left out, so the index lists 200 files and 34 folders, 234 entries. It runs 30 labeled queries. A query counts as a hit when a wanted file is in the top 5.</p>
-  <div class="key"><span><i class="tone-1"></i>Name only</span><span><i class="tone-2"></i>Meaning only</span><span><i class="tone-3"></i>Both, as the launcher merges them</span></div>
+  <p>MeaningRecallTests builds a test home folder with 20 target files and 200 decoy paths. The decoys under <code>Library</code> are left out, so the index lists 200 files and 34 folders, 234 entries. It runs 30 labeled queries. A query counts as a hit when a wanted file is in the top 5. "Meaning only" counts the top 5 by meaning before the 0.7 cutoff. With the cutoff, meaning alone found 16 of 30.</p>
+  <div class="key"><span><i class="tone-1"></i>Name only</span><span><i class="tone-2"></i>Meaning only, before the 0.7 cutoff</span><span><i class="tone-3"></i>Both, as the launcher merges them</span></div>
   <div class="bars" aria-label="All 30 queries">
     <div class="bar-row"><span>Name only</span><div class="track"><div class="fill tone-1" style="width:43.3%"></div></div><span class="v">13 / 30</span></div>
     <div class="bar-row"><span>Meaning only</span><div class="track"><div class="fill tone-2" style="width:56.7%"></div></div><span class="v">17 / 30</span></div>
@@ -496,8 +500,8 @@
       <svg viewBox="0 0 120 70" role="img" aria-label="Typo: name 5, meaning 3, both 5"><rect x="4" y="10" width="28" height="50" fill="#4d4d4d" rx="3"/><rect x="46" y="30" width="28" height="30" fill="#9e9e9e" rx="3"/><rect x="88" y="10" width="28" height="50" fill="#ebebeb" rx="3"/><text x="18" y="8" fill="#9e9e9e" font-size="11" text-anchor="middle">5</text><text x="60" y="27" fill="#9e9e9e" font-size="11" text-anchor="middle">3</text><text x="102" y="8" fill="#9e9e9e" font-size="11" text-anchor="middle">5</text><line x1="0" y1="60.5" x2="120" y2="60.5" stroke="#242424"/></svg></div>
     <div class="kind"><b>Concept</b><small>11 queries</small>
       <svg viewBox="0 0 120 70" role="img" aria-label="Concept: name 0, meaning 6, both 4"><rect x="4" y="59" width="28" height="1" fill="#4d4d4d"/><rect x="46" y="32.7" width="28" height="27.3" fill="#9e9e9e" rx="3"/><rect x="88" y="41.8" width="28" height="18.2" fill="#ebebeb" rx="3"/><text x="18" y="56" fill="#9e9e9e" font-size="11" text-anchor="middle">0</text><text x="60" y="30" fill="#9e9e9e" font-size="11" text-anchor="middle">6</text><text x="102" y="39" fill="#9e9e9e" font-size="11" text-anchor="middle">4</text><line x1="0" y1="60.5" x2="120" y2="60.5" stroke="#242424"/></svg></div>
-    <div class="kind"><b>Portuguese</b><small>9 queries</small>
-      <svg viewBox="0 0 120 70" role="img" aria-label="Portuguese: name 3, meaning 5, both 5"><rect x="4" y="43.3" width="28" height="16.7" fill="#4d4d4d" rx="3"/><rect x="46" y="32.2" width="28" height="27.8" fill="#9e9e9e" rx="3"/><rect x="88" y="32.2" width="28" height="27.8" fill="#ebebeb" rx="3"/><text x="18" y="40" fill="#9e9e9e" font-size="11" text-anchor="middle">3</text><text x="60" y="29" fill="#9e9e9e" font-size="11" text-anchor="middle">5</text><text x="102" y="29" fill="#9e9e9e" font-size="11" text-anchor="middle">5</text><line x1="0" y1="60.5" x2="120" y2="60.5" stroke="#242424"/></svg></div>
+    <div class="kind"><b>Cross-language</b><small>9 queries</small>
+      <svg viewBox="0 0 120 70" role="img" aria-label="Cross-language: name 3, meaning 5, both 5"><rect x="4" y="43.3" width="28" height="16.7" fill="#4d4d4d" rx="3"/><rect x="46" y="32.2" width="28" height="27.8" fill="#9e9e9e" rx="3"/><rect x="88" y="32.2" width="28" height="27.8" fill="#ebebeb" rx="3"/><text x="18" y="40" fill="#9e9e9e" font-size="11" text-anchor="middle">3</text><text x="60" y="29" fill="#9e9e9e" font-size="11" text-anchor="middle">5</text><text x="102" y="29" fill="#9e9e9e" font-size="11" text-anchor="middle">5</text><line x1="0" y1="60.5" x2="120" y2="60.5" stroke="#242424"/></svg></div>
     <div class="kind"><b>All</b><small>30 queries</small>
       <svg viewBox="0 0 120 70" role="img" aria-label="All: name 13, meaning 17, both 19"><rect x="4" y="38.3" width="28" height="21.7" fill="#4d4d4d" rx="3"/><rect x="46" y="31.7" width="28" height="28.3" fill="#9e9e9e" rx="3"/><rect x="88" y="28.3" width="28" height="31.7" fill="#ebebeb" rx="3"/><text x="18" y="35" fill="#9e9e9e" font-size="11" text-anchor="middle">13</text><text x="60" y="29" fill="#9e9e9e" font-size="11" text-anchor="middle">17</text><text x="102" y="25" fill="#9e9e9e" font-size="11" text-anchor="middle">19</text><line x1="0" y1="60.5" x2="120" y2="60.5" stroke="#242424"/></svg></div>
   </div>
@@ -509,7 +513,7 @@
       <tr><td>Exact name</td><td class="n">5</td><td class="n">5</td><td class="n">3</td><td class="n">5</td></tr>
       <tr><td>Typo</td><td class="n">5</td><td class="n">5</td><td class="n">3</td><td class="n">5</td></tr>
       <tr><td>Concept</td><td class="n">11</td><td class="n">0</td><td class="n">6</td><td class="n">4</td></tr>
-      <tr><td>Portuguese</td><td class="n">9</td><td class="n">3</td><td class="n">5</td><td class="n">5</td></tr>
+      <tr><td>Cross-language</td><td class="n">9</td><td class="n">3</td><td class="n">5</td><td class="n">5</td></tr>
       <tr><td>All</td><td class="n">30</td><td class="n">13</td><td class="n">17</td><td class="n">19</td></tr>
     </tbody>
   </table>
@@ -517,7 +521,7 @@
   <ul>
     <li>Name matching wins exact names and typos. Meaning wins concepts, such as <code>salary</code> for <code>Payslip November.pdf</code>, where name matching finds nothing.</li>
     <li>Both can be lower than meaning alone, because the merge hides meaning results under 0.7 and fills only the rows that names left free.</li>
-    <li>The figures above are from CI run 46907505429 at commit 6c68672. The two runs before it gave 18 for Both, with Portuguese at 4: a match near the 0.7 line can move by one between CPU runs.</li>
+    <li>The figures above are from CI run 46907505429 at commit 6c68672. The two runs before it gave 18 for Both, with Cross-language at 4: a match near the 0.7 line can move by one between CPU runs.</li>
   </ul>
   <p class="src">Tests/CielAppTests/Launcher/MeaningRecallTests.swift · Tests/CielAppTests/Launcher/MeaningEmbedderTests.swift (MeaningBench) · Sources/CielCore/MeaningIndex.swift (encoded) · Sources/CielCore/SearchLog.swift (MeaningStats.sizeText) · Sources/CielBenchmarks/FileBenchmarks.swift · GitHub Actions, Check Ciel runs 46907505429, 46904083776, 46880833106</p>
 </section>
