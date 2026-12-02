@@ -8,10 +8,6 @@ protocol Embedder: Sendable {
     func embed(_ texts: [String]) async throws -> [[Float]]
 }
 
-extension Embedder {
-    func prepare() async throws {}
-}
-
 // WARNING: a llama.cpp context allows one thread at a time, so an actor owns it.
 actor LlamaEmbedder: Embedder {
     private let modelURL: URL

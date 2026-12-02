@@ -356,6 +356,8 @@ actor HeldEmbedder: Embedder {
         self.holdsDocuments = holdsDocuments
     }
 
+    func prepare() {}
+
     func embed(_ texts: [String]) async throws -> [[Float]] {
         let document = texts.first?.hasPrefix("title:") == true
         if document { documents += texts.count } else { queries += texts.count }
@@ -376,6 +378,8 @@ actor BlankQueryEmbedder: Embedder {
 
     init(fails: Bool) { self.fails = fails }
 
+    func prepare() {}
+
     func embed(_ texts: [String]) async throws -> [[Float]] {
         guard texts.first?.hasPrefix("title:") != true else { return try await AxisEmbedder().embed(texts) }
         if fails { throw Refused() }
@@ -386,6 +390,8 @@ actor BlankQueryEmbedder: Embedder {
 actor AxisEmbedder: Embedder {
     private(set) var documents = 0
     private(set) var queries = 0
+
+    func prepare() {}
 
     func embed(_ texts: [String]) async throws -> [[Float]] {
         for text in texts {
