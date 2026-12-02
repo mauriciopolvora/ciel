@@ -6,6 +6,7 @@ run_dir="${CIEL_VERIFY_DIR:-$repo/.build/verify}"
 evidence_root="$run_dir/evidence"
 readme_decoys=1500
 readme_root=""
+type_dir="$HOME/Ciel Verify type"
 bundle_id="$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$repo/Resources/Info.plist").verify"
 app="$run_dir/CielVerify.app"
 binary="$app/Contents/MacOS/Ciel"
@@ -113,7 +114,10 @@ launch() {
     if [[ $fresh -eq 0 ]]; then
         defaults write "$bundle_id" onboarded -bool true
         defaults write "$bundle_id" fileSearchEnabled -bool true
-        if [[ -n "${CIEL_TYPE_PAIRING:-}" ]]; then defaults write "$bundle_id" CielTypePairing -string "$CIEL_TYPE_PAIRING"; fi
+        if [[ -n "${CIEL_TYPE_PAIRING:-}" ]]; then
+            defaults write "$bundle_id" CielTypePairing -string "$CIEL_TYPE_PAIRING"
+            defaults write "$bundle_id" fileFolders -array "$type_dir"
+        fi
         defaults write "$bundle_id" lastSeenVersion -string \
             "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist")"
     fi
@@ -831,10 +835,17 @@ journey_onboarding() {
 type_names=("Relatório de reunião ação.md" "mentoria-coração.pdf" "Orçamento São João 2027.xlsx")
 
 type_fixture() {
-    local dir="$HOME/Ciel Verify type" name
-    mkdir -p "$dir"
-    for name in "${type_names[@]}"; do printf '%s\n' "$name" >"$dir/$name"; done
-    step "type-pairings: wrote ${type_names[*]} to $dir"
+    local name n
+    mkdir -p "$type_dir"
+    for name in "${type_names[@]}"; do printf '%s\n' "$name" >"$type_dir/$name"; done
+    for n in $(seq -w 1 1200); do : >"$type_dir/Nota $n.txt"; done
+    step "type-pairings: wrote ${type_names[*]} and 1200 notes to $type_dir"
+}
+
+dismiss_finder_alerts() {
+    osa -e 'tell application "System Events"' -e 'tell process "Finder"' -e 'repeat with w in windows' \
+        -e 'if exists button "OK" of w then click button "OK" of w' -e 'end repeat' -e 'end tell' -e 'end tell' \
+        >/dev/null 2>&1 || true
 }
 
 journey_type_pairing() {
@@ -842,6 +853,7 @@ journey_type_pairing() {
     line="$(index_line 'walked|replayed' ciel.log 180)" ||
         fail "type-pairings: Ciel wrote no first index line within 180 s. See $(evidence_dir)/ciel.log."
     step "type-pairings ($pairing): at launch, $line"
+    dismiss_finder_alerts
     reopen_launcher type-pairings
     type_text "ao"
     for name in "${type_names[@]}"; do

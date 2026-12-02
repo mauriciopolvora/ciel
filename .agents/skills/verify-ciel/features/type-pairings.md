@@ -15,7 +15,7 @@ Ciel draws its text in one of four type pairings. `system` (New York, SF Pro and
 
 Preconditions:
 
-- No other Ciel runs. `journey type-pairings` writes `~/Ciel Verify type/` with `Relatório de reunião ação.md`, `mentoria-coração.pdf` and `Orçamento São João 2027.xlsx`, then starts one copy for each pairing with `CIEL_TYPE_PAIRING` set.
+- No other Ciel runs. `journey type-pairings` writes `~/Ciel Verify type/` with `Relatório de reunião ação.md`, `mentoria-coração.pdf`, `Orçamento São João 2027.xlsx` and 1200 notes, then starts one copy for each pairing with `CIEL_TYPE_PAIRING` set. Each copy searches only that folder, so the three files are the only file rows and the count has four digits.
 
 - **Apps.** The journey types `ao`, waits for the three file rows, and saves `type-<pairing>-launcher.ax.txt` and `type-<pairing>-launcher-apps.png`, which shows the app rows at the top.
 - **Files.** It presses Down 16 times, so the list scrolls to the file rows below the apps, and saves `type-<pairing>-launcher-files.png`.
@@ -24,5 +24,6 @@ Preconditions:
 ## Gotchas
 
 - A one-letter query lists up to 60 rows. In CI, no read of that tree ended within the 20 s limit of `osascript`, so keep the query at two letters.
+- With the whole home folder, other files that contain `ao` (the CodeQL tools on a CI runner) push one of the three out of the 5 file rows.
 - A pairing that does not load draws `system`, so compare the screenshots, not only the PASS lines.
 - The file names have accents and a cedilla on purpose: they show the kerning of each face on non-ASCII text.
