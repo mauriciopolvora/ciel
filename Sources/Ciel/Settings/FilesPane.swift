@@ -64,6 +64,7 @@ final class InfoButton: NSButton {
     var onMeaningChange: (() -> Void)?
     var onHeightChange: (() -> Void)?
     var choose: @MainActor (_ title: String) -> String? = FilesPane.chooseFolder
+    var announce: @MainActor (String) -> Void = FilesPane.announce
     let preferences: Preferences
     private let store: FileIndexStore
     private let home: String
@@ -432,7 +433,7 @@ final class InfoButton: NSButton {
 
     private func refreshMeaning(filesOn: Bool) {
         let ready = meaning.state == .ready
-        if bounce == nil { meaningSwitch.state = preferences.meaningSearchEnabled ? .on : .off }
+        if bounce == nil { meaningSwitch.state = preferences.meaningSearchEnabled && ready ? .on : .off }
         meaningSwitch.isEnabled = filesOn
         let stats = meaningStats()
         meaningCount.stringValue = FilesText.count(stats.embedded)
@@ -551,23 +552,35 @@ final class InfoButton: NSButton {
     }
 
     @objc private func toggleMeaning() {
-        guard meaningSwitch.state == .off || meaning.state == .ready else {
-            bounce?.cancel()
-            bounce = Task { [weak self] in
-                try? await Task.sleep(for: .milliseconds(200))
-                guard let self, !Task.isCancelled else { return }
-                bounce = nil
-                meaningSwitch.springBack()
-                if !Theme.reduceMotion { Motion.nudge(modelButton) }
-                Motion.ring(around: modelButton)
-            }
-            return
-        }
         bounce?.cancel()
         bounce = nil
+        guard meaningSwitch.state == .off || meaning.state == .ready else { return refuseMeaning() }
         preferences.meaningSearchEnabled = meaningSwitch.state == .on
         onMeaningChange?()
         refresh()
+    }
+
+    private func refuseMeaning() {
+        announce("Download the meaning model first")
+        guard NSApp.currentEvent?.type == .leftMouseUp, !Theme.reduceMotion else {
+            meaningSwitch.state = .off
+            Motion.ring(around: modelButton)
+            return
+        }
+        bounce = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(200))
+            guard let self, !Task.isCancelled else { return }
+            bounce = nil
+            meaningSwitch.springBack()
+            Motion.nudge(modelButton)
+            Motion.ring(around: modelButton)
+        }
+    }
+
+    private static func announce(_ text: String) {
+        NSAccessibility.post(
+            element: NSApp as Any, notification: .announcementRequested,
+            userInfo: [.announcement: text, .priority: NSAccessibilityPriorityLevel.high.rawValue])
     }
 
     @objc private func allowAccess() { open(FullDiskAccess.settings(for: preferences.fileSettings.access)) }

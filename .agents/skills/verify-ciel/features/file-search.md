@@ -11,7 +11,7 @@ Under All, a query of 2 or more characters also searches file names in Ciel's ow
 ## How to get to it (user POV)
 - Open the launcher under All and type the start of a word in a file name, then press Return.
 - The Files tab of Settings shows a red banner with Allow Access… while Desktop, Documents, Downloads or iCloud Drive is blocked, and a red dot on the tab. Below it, the By name card has the Search files switch, the file count, the scope, a meter and Rebuild Index. The access mode, the folders and the exclusions follow as groups of rows, then Last searches, which lists each recent query with its By name and By meaning time and counts.
-- The By meaning card in the Files tab has the Meaning search switch, an ⓘ tip, the names understood, a meter, the size on disk, the power note and the model line: Download, Cancel or Remove. The switch turns on only when the model is ready. Before that it springs back and the Download button nudges. Remove turns meaning search off. The smoke check takes `settings-files-missing`, `settings-files-nudge` and `settings-files-ready`.
+- The By meaning card in the Files tab has the Meaning search switch, an ⓘ tip, the names understood, a meter, the size on disk, the power note and the model line: Download, Cancel or Remove. The switch turns on only when the model is ready. Before that a click springs it back and the Download button nudges. From the keyboard, or with motion off, it stays off and only the ring around Download shows. Remove turns meaning search off. The smoke check takes `settings-files-missing`, `settings-files-nudge` and `settings-files-ready`.
 
 ## Driving it with ciel-verify.sh
 

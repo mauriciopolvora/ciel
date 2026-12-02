@@ -183,7 +183,7 @@ import UniformTypeIdentifiers
         else { return "missing access shows \(files.bannerText.stringValue), \(files.fileScope.stringValue)" }
         shot(settings, "settings-files-missing", output: output)
         files.meaningSwitch.performClick(nil)
-        guard files.meaningSwitch.state == .on, !preferences.meaningSearchEnabled else {
+        guard !preferences.meaningSearchEnabled else {
             return "a click on the meaning switch without the model turned meaning search on"
         }
         await waitFor("the meaning switch to spring back") { files.meaningSwitch.state == .off }

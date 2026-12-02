@@ -139,20 +139,36 @@ struct FilesPaneTests {
         }
     }
 
-    @Test func meaningSearchTurnsOnOnlyWithTheModelReady() {
-        withFiles(FileSettings(folders: [Self.home])) { files, preferences in
+    @Test func meaningSearchTurnsOnOnlyWithTheModelReady() throws {
+        try withFiles(FileSettings(folders: [Self.home])) { files, preferences in
+            var said: [String] = []
+            files.announce = { said.append($0) }
             preferences.fileSearchEnabled = true
             files.refresh()
             files.meaningSwitch.state = .on
             click(files.meaningSwitch)
             #expect(!preferences.meaningSearchEnabled)
-            #expect(files.meaningSwitch.state == .on)
+            #expect(files.meaningSwitch.state == .off)
+            #expect(said == ["Download the meaning model first"])
+            let card = try #require(files.modelButton.superview)
+            let ring = try #require(card.subviews.last as? FillView)
+            #expect(ring.ring != nil && ring.frame.contains(files.modelButton.frame))
+            let middle = NSPoint(x: files.modelButton.frame.midX, y: files.modelButton.frame.midY)
+            #expect(card.hitTest(card.convert(middle, to: card.superview)) === files.modelButton)
             files.meaning.showForCheck(.ready)
             files.refresh()
             #expect(files.modelText.stringValue == "Model ready")
             #expect(files.modelButton.title == "Remove")
+            #expect(files.meaningSwitch.state == .off)
             files.meaningSwitch.state = .on
             click(files.meaningSwitch)
+            #expect(preferences.meaningSearchEnabled)
+            #expect(files.meaningSwitch.state == .on)
+            for state in [ModelState.notDownloaded, .downloading(fraction: 0.4), .failed("Download failed")] {
+                files.meaning.showForCheck(state)
+                files.refresh()
+                #expect(files.meaningSwitch.state == .off, "\(state)")
+            }
             #expect(preferences.meaningSearchEnabled)
         }
     }

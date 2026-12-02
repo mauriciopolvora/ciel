@@ -224,6 +224,8 @@ final class FillView: SurfaceView {
     var ring: NSColor? { didSet { refreshSurface() } }
     var ringWidth: CGFloat = 1 { didSet { refreshSurface() } }
     var radius: CGFloat = 0 { didSet { refreshSurface() } }
+    var takesClicks = true
+    override func hitTest(_ point: NSPoint) -> NSView? { takesClicks ? super.hitTest(point) : nil }
     override func refreshSurface() {
         layer?.backgroundColor = Theme.cg(fill, in: self)
         layer?.cornerRadius = radius
@@ -291,15 +293,17 @@ final class Meter: FlippedView {
             return NSValue(caTransform3D: transform)
         }
         let nudge = CAKeyframeAnimation(keyPath: "transform")
-        nudge.values = [step(1, 0), step(1.1, -3), step(1.04, 3), step(1.07, -1), step(0.99, 0), step(1, 0)]
-        nudge.keyTimes = [0, 0.18, 0.38, 0.58, 0.78, 1]
-        nudge.duration = 0.52
+        nudge.values = [step(1, 0), step(1.06, -2), step(1, 0)]
+        nudge.keyTimes = [0, 0.35, 1]
+        nudge.timingFunctions = [Theme.easeOut, Theme.easeOut]
+        nudge.duration = 0.36
         layer.add(nudge, forKey: "nudge")
     }
 
     static func ring(around view: NSView) {
         guard let parent = view.superview else { return }
         let ring = FillView(frame: view.alignmentRect(forFrame: view.frame).insetBy(dx: -3, dy: -3))
+        ring.takesClicks = false
         ring.fill = NSColor.clear
         ring.ring = Theme.text
         ring.ringWidth = 1.5
