@@ -245,6 +245,7 @@ extension FileIndex {
     }
 
     public mutating func recheckAccess(lister: some DirectoryLister) {
+        let before = changes
         let paths = roots.map { path(of: $0) } + FileScope.protectedFolders(home: scope.home)
         for path in Set(paths).sorted() {
             guard let found = nearest(path), found.exact, flags[Int(found.node)].contains(.directory),
@@ -261,6 +262,7 @@ extension FileIndex {
             }
         }
         compactIfSparse()
+        if changes != before { updated = Date() }
     }
 
     public mutating func reconcile(directory: String, lister: some DirectoryLister) -> WalkStats {

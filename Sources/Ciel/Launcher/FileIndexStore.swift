@@ -152,9 +152,14 @@ actor FileIndexStore {
         let saved = fresh ? nil : load(scope)
         switch CatchUp.decide(saved: saved, scope: scope, currentUUID: device, currentEventID: current) {
         case .replay(let since):
-            index = saved
-            NSLog("Ciel: file index replayed events since %llu over %d saved files", since, saved?.count ?? 0)
-            publish(saved, phase: .ready, dirty: false)
+            var checked = saved
+            checked?.recheckAccess(lister: lister)
+            let changed = checked?.changes != saved?.changes
+            index = checked
+            NSLog(
+                "Ciel: file index replayed events since %llu over %d saved files", since, checked?.count ?? 0)
+            publish(checked, phase: .ready, dirty: changed)
+            if changed { scheduleSave() }
             listen(scope, since: since, generation: generation)
         case .walk:
             index = nil

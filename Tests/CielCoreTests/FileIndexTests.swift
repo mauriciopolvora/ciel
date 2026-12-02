@@ -247,6 +247,19 @@ struct FileIndexTests {
         #expect(index.search("c.txt", usage: Usage()).map(\.title).contains("c.txt"))
     }
 
+    @Test func aRecheckThatLosesAccessDropsTheNamesAndAdvancesTheUpdateTime() {
+        let documents = Self.home + "/Documents"
+        let paths = ["Documents/plan.txt", "code/x.txt"]
+        var index = Self.indexed(paths)
+        index.updated = Date(timeIntervalSince1970: 0)
+        index.recheckAccess(lister: MemoryLister(home: Self.home, paths))
+        #expect(index.updated == Date(timeIntervalSince1970: 0))
+        index.recheckAccess(lister: MemoryLister(home: Self.home, paths, denied: [documents]))
+        #expect(index.deniedFolders == [documents])
+        #expect(!Self.has(index, "Documents/plan.txt") && Self.has(index, "code/x.txt"))
+        #expect(index.updated > Date(timeIntervalSince1970: 0))
+    }
+
     @Test func aDeniedFolderThatARecheckFindsGoneIsNoLongerDenied() {
         let documents = Self.home + "/Documents"
         var index = Self.indexed(["Documents/plan.txt", "code/x.txt"], denied: [documents])

@@ -704,6 +704,29 @@ struct FileIndexStoreTests {
         await second.configure(nil, fullDiskAllowed: true, home: home.path)
     }
 
+    @Test func aRelaunchChecksAccessBeforeItShowsTheSavedNames() async throws {
+        let home = try home()
+        defer { try? FileManager.default.removeItem(at: home) }
+        try FileManager.default.createDirectory(
+            at: home.appendingPathComponent("Documents"), withIntermediateDirectories: true)
+        try Data("x".utf8).write(to: home.appendingPathComponent("Documents/plan.txt"))
+        let file = home.appendingPathComponent(".ciel/files.index")
+        let settings = FileSettings.standard(home: home.path)
+        let first = FileIndexStore(file: file, lister: POSIXLister())
+        await first.configure(settings, fullDiskAllowed: true, home: home.path)
+        try await ready(first)
+        #expect(first.search("plan", usage: Usage()).count == 1)
+        first.saveForQuit()
+        let second = FileIndexStore(file: file, lister: DenyingLister(denied: [home.path + "/Documents"]))
+        await second.configure(settings, fullDiskAllowed: true, home: home.path)
+        #expect(second.status.phase == .ready)
+        #expect(second.status.access.denied == ["Documents"])
+        #expect(second.search("plan", usage: Usage()).isEmpty)
+        #expect(second.search("readme", usage: Usage()).count == 1)
+        await first.configure(nil, fullDiskAllowed: true, home: home.path)
+        await second.configure(nil, fullDiskAllowed: true, home: home.path)
+    }
+
     @Test func fullDiskAccessIsRecordedWhileFileSearchIsOff() async throws {
         let home = try home()
         defer { try? FileManager.default.removeItem(at: home) }
