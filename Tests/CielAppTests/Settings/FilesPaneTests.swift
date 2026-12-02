@@ -277,6 +277,27 @@ struct FilesPaneTests {
         }
     }
 
+    @Test func aRecorderThatIsRecordingGetsCommandAndANumber() throws {
+        try withEmptyDefaults { defaults in
+            let settings = Self.settings(defaults, preferences: Preferences(defaults: defaults))
+            let window = try #require(settings.window)
+            click(settings.tabs.tabs[2])
+            let recorder = try #require(settings.recorders[.dictation])
+            recorder.start()
+            #expect(recorder.recording)
+            let event = try #require(
+                NSEvent.keyEvent(
+                    with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0,
+                    windowNumber: window.windowNumber, context: nil, characters: "1",
+                    charactersIgnoringModifiers: "1", isARepeat: false, keyCode: 18))
+            #expect(window.performKeyEquivalent(with: event))
+            #expect(settings.tabs.selected == 2)
+            #expect(!recorder.recording)
+            #expect(window.performKeyEquivalent(with: event))
+            #expect(settings.tabs.selected == 0)
+        }
+    }
+
     @Test func theFilesTabIsMarkedWhileAFolderIsDenied() {
         withEmptyDefaults { defaults in
             let store = FileIndexStore(file: nil)

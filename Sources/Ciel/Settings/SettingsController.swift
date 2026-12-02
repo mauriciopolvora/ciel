@@ -14,7 +14,10 @@ final class PreferencesWindow: NSWindow {
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        onKey?(event) == true || super.performKeyEquivalent(with: event)
+        if let recorder = firstResponder as? ShortcutRecorder, recorder.recording {
+            return recorder.performKeyEquivalent(with: event)
+        }
+        return onKey?(event) == true || super.performKeyEquivalent(with: event)
     }
 }
 
