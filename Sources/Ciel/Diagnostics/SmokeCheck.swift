@@ -650,6 +650,18 @@ import UniformTypeIdentifiers
         launcher.updateResults()
         await waitFor("the folder access note") { launcher.fileLine.stringValue == "No access to Downloads" }
         capture(launcher, "file-search-no-access", output: output)
+        var allowed = false
+        launcher.onAllowAccess = { allowed = true }
+        launcher.searchField.stringValue = "qzxv"
+        launcher.updateResults()
+        await waitFor("the Allow Access button") { !launcher.allowAccessButton.isHidden }
+        capture(launcher, "file-search-no-matches-access", output: output)
+        launcher.allowAccessButton.performClick(nil)
+        guard allowed else {
+            print("FAIL file search: Allow Access… in the launcher did nothing")
+            exit(1)
+        }
+        launcher.onAllowAccess = nil
         launcher.folderAccess = { FileIndexStore.shared.status.access }
         launcher.setFileSearch(enabled: false)
         print("PASS file search: off makes no query, apps at once, indicator, files below, access note")
