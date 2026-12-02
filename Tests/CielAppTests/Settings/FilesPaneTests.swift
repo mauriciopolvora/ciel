@@ -217,6 +217,31 @@ struct FilesPaneTests {
         }
     }
 
+    @Test func theMeaningHelpOpensBesideItsButtonWhenNeitherSideHasRoom() throws {
+        let store = FileIndexStore(file: nil)
+        store.showForCheck(FileIndexStatus(phase: .ready, fullDiskAllowed: true))
+        try withFiles(FileSettings(folders: [Self.home]), store: store) { files, _ in
+            let viewport = files.tip.frame.height + 40
+            let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: FilesPane.width, height: viewport))
+            scroll.documentView = files.view
+            let window = NSWindow(
+                contentRect: scroll.frame, styleMask: [.titled], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView = scroll
+            let card = try #require(files.infoButton.superview)
+            let button = card.convert(files.infoButton.frame, to: files.view)
+            scroll.contentView.scroll(to: NSPoint(x: 0, y: button.midY - viewport / 2))
+            scroll.reflectScrolledClipView(scroll.contentView)
+            let shown = files.view.visibleRect
+            #expect(button.maxY + 8 + files.tip.frame.height > shown.maxY)
+            #expect(button.minY - 8 - files.tip.frame.height < shown.minY)
+            click(files.infoButton)
+            #expect(!files.tip.isHidden)
+            #expect(files.tip.frame.minX >= button.maxX + 8, "\(files.tip.frame) \(button)")
+            #expect(shown.contains(files.tip.frame), "\(files.tip.frame) \(shown)")
+        }
+    }
+
     @Test func meaningSearchTurnsOnOnlyWithTheModelReady() throws {
         try withFiles(FileSettings(folders: [Self.home])) { files, preferences in
             var said: [String] = []
@@ -801,10 +826,13 @@ struct FilesPaneTests {
             settings.aboutButton.scrollToVisible(settings.aboutButton.bounds)
             #expect(scroll.documentVisibleRect.contains(about))
             let narrow = NSRect(x: 0, y: 0, width: 500, height: 800)
+            settings.follow(.legacy)
             #expect(settings.fittedSize(in: narrow).width == 500)
             window.setFrame(settings.fitted(window.frame, in: narrow), display: false)
             window.contentView?.layoutSubtreeIfNeeded()
+            scroll.tile()
             #expect(window.frame.width == 500 && window.frame.minX >= 0 && window.frame.maxX <= 500)
+            #expect(scroll.horizontalScroller?.isHidden == false)
             scroll.contentView.scroll(to: .zero)
             scroll.reflectScrolledClipView(scroll.contentView)
             #expect(!scroll.documentVisibleRect.contains(about))
@@ -833,7 +861,7 @@ struct FilesPaneTests {
             let width = SettingsSidebar.width + SettingsController.width + scroller
             #expect(window.contentMinSize == NSSize(width: width, height: PreferencesController.minHeight))
             #expect(window.contentMaxSize.width == width)
-            for height in [PreferencesController.minHeight, SettingsController.height, 700] {
+            for height in [PreferencesController.minHeight, 460, SettingsController.height] {
                 window.setContentSize(NSSize(width: width, height: height))
                 for section in SettingsSection.allCases {
                     settings.sidebar.select(section, animated: false)
@@ -859,18 +887,25 @@ struct FilesPaneTests {
         try withEmptyDefaults { defaults in
             let settings = Self.settings(defaults, preferences: Preferences(defaults: defaults))
             let window = try #require(settings.window)
-            for height: CGFloat in [420, 640] {
-                window.setContentSize(NSSize(width: window.contentLayoutRect.width, height: height))
+            let width = window.contentLayoutRect.width
+            for height: CGFloat in [420, 600] {
+                window.setContentSize(NSSize(width: width, height: height))
+                settings.windowDidEndLiveResize(
+                    Notification(name: NSWindow.didEndLiveResizeNotification, object: window))
                 #expect(settings.fixedHeight == height)
                 for section in SettingsSection.allCases {
                     settings.sidebar.select(section, animated: false)
                     #expect(window.contentRect(forFrameRect: window.frame).height == height, "\(section)")
                 }
             }
-            let short = NSRect(x: 0, y: 0, width: 1024, height: 400)
-            window.setFrame(settings.fitted(window.frame, in: short), display: false)
-            settings.refit()
-            #expect(settings.fixedHeight == 640)
+            settings.refit(in: NSRect(x: 0, y: 0, width: 1024, height: 400))
+            #expect(window.frame.height == 400)
+            #expect(settings.fixedHeight == 600)
+            settings.refit(in: NSRect(x: 0, y: 0, width: 1024, height: 1000))
+            #expect(window.contentRect(forFrameRect: window.frame).height == 600)
+            let zoomed = window.frameRect(forContentRect: NSRect(x: 0, y: 0, width: width, height: 900))
+            #expect(settings.windowShouldZoom(window, toFrame: zoomed))
+            #expect(settings.fixedHeight == 900)
         }
     }
 

@@ -543,7 +543,7 @@ final class TipView: SurfaceView {
                 context.timingFunction = Theme.easeOut
                 banner.animator().frame.size.height = 0
                 body.animator().frame.origin.y = top - bannerHeight - 16
-                if !tip.isHidden { tip.animator().frame.origin.y -= bannerHeight + 16 }
+                if !tip.isHidden { tip.animator().frame.origin = tipOrigin(shift: -bannerHeight - 16) }
             },
             completion: { [weak self] in
                 Task { @MainActor in self?.collapsed() }
@@ -559,6 +559,7 @@ final class TipView: SurfaceView {
         showsBanner = false
         banner.isHidden = true
         arrange()
+        if !tip.isHidden { placeTip() }
     }
 
     private func hovered(_ inside: Bool) {
@@ -589,13 +590,19 @@ final class TipView: SurfaceView {
     }
 
     private func placeTip() {
-        guard let card = infoButton.superview else { return }
-        let button = card.convert(infoButton.frame, to: view)
+        tip.frame.origin = tipOrigin()
+    }
+
+    private func tipOrigin(shift: CGFloat = 0) -> NSPoint {
+        guard let card = infoButton.superview else { return tip.frame.origin }
+        let button = card.convert(infoButton.frame, to: view).offsetBy(dx: 0, dy: shift)
         let shown = view.visibleRect
-        let above = button.minY - 8 - tip.frame.height
-        let roomBelow = button.maxY + 8 + tip.frame.height <= shown.maxY
-        let y = !roomBelow && above >= shown.minY ? above : button.maxY + 8
-        tip.frame.origin = NSPoint(x: card.convert(card.bounds, to: view).minX, y: y)
+        let height = tip.frame.height
+        let left = card.convert(card.bounds, to: view).minX
+        if button.maxY + 8 + height <= shown.maxY { return NSPoint(x: left, y: button.maxY + 8) }
+        if button.minY - 8 - height >= shown.minY { return NSPoint(x: left, y: button.minY - 8 - height) }
+        let y = min(max(button.midY - height / 2, shown.minY), shown.maxY - height)
+        return NSPoint(x: button.maxX + 8, y: y)
     }
 
     var watchesForClose: Bool { outsideClicks != nil && resignKey != nil }
