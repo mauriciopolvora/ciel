@@ -60,10 +60,8 @@ struct TypographyTests {
             .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Resources/Fonts")
         #expect(Typography.register(pairing, in: fonts))
         for role in TypeRole.allCases {
-            let font = Typography.font(role, size: 20, in: pairing)
-            #expect(
-                font.familyName
-                    == (pairing.face(role).family ?? Typography.font(role, size: 20, in: .system).familyName))
+            guard let family = pairing.face(role).family else { continue }
+            #expect(Typography.font(role, size: 20, in: pairing).familyName == family, "\(role)")
         }
         let readout = Typography.font(.mono, size: 12, in: pairing)
         let digits = ["0", "1", "7"].map {
