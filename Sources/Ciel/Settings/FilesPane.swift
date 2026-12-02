@@ -495,6 +495,12 @@ final class TipView: SurfaceView {
         powerNote.stringValue = stats.waitingForPower ? "Paused on battery" : ""
         Self.split(meaningSize, powerNote)
         modelText.stringValue = FilesText.model(meaning.state, size: meaning.model.size)
+        let fits = modelText.cell?.cellSize(
+            forBounds: NSRect(x: 0, y: 0, width: modelText.frame.width, height: 200))
+        let lines = min(ceil(fits?.height ?? 16), 32)
+        modelText.frame = NSRect(
+            x: 16, y: (modelButton.frame.midY - lines / 2).rounded(), width: modelText.frame.width,
+            height: lines)
         modelText.textColor =
             switch meaning.state {
             case .failed: Theme.error

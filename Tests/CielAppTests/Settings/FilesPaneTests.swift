@@ -223,6 +223,7 @@ struct FilesPaneTests {
             files.meaning.showForCheck(.ready)
             files.refresh()
             #expect(files.modelText.stringValue == "Model ready")
+            #expect(abs(files.modelText.frame.midY - files.modelButton.frame.midY) <= 1)
             #expect(files.modelButton.title == "Remove")
             #expect(files.meaningSwitch.state == .off)
             files.meaningSwitch.state = .on
