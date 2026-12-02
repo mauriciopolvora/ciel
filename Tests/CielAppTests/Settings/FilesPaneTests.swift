@@ -365,12 +365,13 @@ struct FilesPaneTests {
         withExtendedLifetime(probe) {}
     }
 
-    @Test func settingsFollowsTheModelOnlyWhileTheFilesSectionIsOpen() throws {
-        try withEmptyDefaults { defaults in
+    @Test func settingsFollowsTheModelOnlyWhileTheFilesSectionIsOpen() {
+        withEmptyDefaults { defaults in
             let settings = Self.settings(defaults, preferences: Preferences(defaults: defaults))
             #expect(!settings.files.observesModel)
             settings.open(.files, on: nil)
             defer { settings.close() }
+            settings.windowDidBecomeKey(Notification(name: NSWindow.didBecomeKeyNotification))
             #expect(settings.files.observesModel)
             settings.open(.shortcuts, on: nil)
             #expect(!settings.files.observesModel)
