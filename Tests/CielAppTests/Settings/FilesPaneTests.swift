@@ -153,6 +153,7 @@ struct FilesPaneTests {
             window.makeFirstResponder(files.infoButton)
             click(files.infoButton)
             #expect(!files.tip.isHidden)
+            #expect(files.watchesForClose)
             #expect(window.firstResponder === files.tip)
             for control in [files.modelButton, files.meaningSwitch, files.fileSwitch, files.rebuildButton] {
                 let shown = try #require(control.superview).convert(control.frame, to: files.view)
@@ -163,10 +164,40 @@ struct FilesPaneTests {
             files.closeTip(forClickAt: NSPoint(x: trigger.midX, y: trigger.midY))
             #expect(!files.tip.isHidden)
             #expect(files.hideTip())
+            #expect(!files.watchesForClose)
             expectFocus(files.infoButton, in: window)
             click(files.infoButton)
             files.closeTip(forClickAt: NSPoint(x: 30, y: 30))
             #expect(files.tip.isHidden)
+            #expect(!files.watchesForClose)
+            click(files.infoButton)
+            NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: window)
+            #expect(files.tip.isHidden)
+            #expect(!files.watchesForClose)
+        }
+    }
+
+    @Test func theMeaningHelpStaysBelowItsCardWhenTheBannerPushesTheCardDown() throws {
+        let store = FileIndexStore(file: nil)
+        store.showForCheck(FileIndexStatus(phase: .ready, fullDiskAllowed: true))
+        try withFiles(FileSettings(folders: [Self.home]), store: store) { files, _ in
+            _ = Self.window(files)
+            #expect(!files.showsBanner)
+            click(files.infoButton)
+            #expect(!files.tip.isHidden)
+            store.showForCheck(
+                FileIndexStatus(
+                    phase: .ready, access: FolderAccess(denied: ["Desktop", "Documents"], state: .denied)))
+            files.refresh()
+            #expect(files.showsBanner)
+            #expect(!files.tip.isHidden)
+            let card = try #require(files.infoButton.superview)
+            let below = card.convert(card.bounds, to: files.view)
+            #expect(abs(files.tip.frame.minY - (below.maxY + 8)) < 0.5, "\(files.tip.frame) \(below)")
+            for control in [files.modelButton, files.meaningSwitch, files.fileSwitch, files.rebuildButton] {
+                let shown = try #require(control.superview).convert(control.frame, to: files.view)
+                #expect(!files.tip.frame.intersects(shown))
+            }
         }
     }
 
@@ -504,12 +535,12 @@ struct FilesPaneTests {
     private func withFiles(
         _ settings: FileSettings, status: FileIndexStatus? = nil, history: SearchHistory = SearchHistory(),
         meaningStats: MeaningStats = MeaningStats(), open: @escaping @MainActor (URL) -> Void = { _ in },
-        _ body: (FilesPane, Preferences) throws -> Void
+        store: FileIndexStore? = nil, _ body: (FilesPane, Preferences) throws -> Void
     ) rethrows {
         try withEmptyDefaults { defaults in
             let preferences = Preferences(defaults: defaults)
             preferences.fileSettings = settings
-            let store = FileIndexStore(file: nil)
+            let store = store ?? FileIndexStore(file: nil)
             if let status { store.showForCheck(status) }
             let folder = FileManager.default.temporaryDirectory.appending(
                 path: "ciel-files-" + UUID().uuidString)

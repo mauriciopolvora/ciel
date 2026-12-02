@@ -101,6 +101,7 @@ final class TipView: SurfaceView {
     private var bannerHeight: CGFloat = 64
     private var tipPinned = false
     private var outsideClicks: Any?
+    private var resignKey: Cleanup?
     private var hover: Task<Void, Never>?
     private var bounce: Task<Void, Never>?
     private var collapsing = false
@@ -422,6 +423,7 @@ final class TipView: SurfaceView {
         banner.frame = NSRect(x: 20, y: 20, width: 560, height: showsBanner ? bannerHeight : 0)
         form.frame.origin = NSPoint(x: 0, y: logBox.frame.maxY + 24)
         body.frame = NSRect(x: 0, y: top, width: Self.width, height: form.frame.maxY)
+        placeTip()
         let height = body.frame.maxY + 20
         guard view.frame.height != height else { return }
         view.setFrameSize(NSSize(width: Self.width, height: height))
@@ -519,6 +521,7 @@ final class TipView: SurfaceView {
                 context.timingFunction = Theme.easeOut
                 banner.animator().frame.size.height = 0
                 body.animator().frame.origin.y = top - bannerHeight - 16
+                if !tip.isHidden { tip.animator().frame.origin.y -= bannerHeight + 16 }
             },
             completion: { [weak self] in
                 Task { @MainActor in self?.collapsed() }
@@ -561,12 +564,23 @@ final class TipView: SurfaceView {
         view.window?.makeFirstResponder(tip)
     }
 
-    private func showTip() {
-        guard tip.isHidden, let card = infoButton.superview else { return }
+    private func placeTip() {
+        guard let card = infoButton.superview else { return }
         let below = card.convert(card.bounds, to: view)
         tip.frame.origin = NSPoint(x: below.maxX - tip.frame.width, y: below.maxY + 8)
+    }
+
+    var watchesForClose: Bool { outsideClicks != nil && resignKey != nil }
+
+    private func showTip() {
+        guard tip.isHidden, infoButton.superview != nil else { return }
+        placeTip()
         view.addSubview(tip, positioned: .above, relativeTo: nil)
         Motion.appear(tip)
+        resignKey = NotificationCenter.default.observe(NSWindow.didResignKeyNotification) { [weak self] in
+            guard let self, self.view.window?.isKeyWindow != true else { return }
+            self.hideTip()
+        }
         outsideClicks = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) {
             [weak self] event in
             MainActor.assumeIsolated {
@@ -590,6 +604,7 @@ final class TipView: SurfaceView {
         tipPinned = false
         if let outsideClicks { NSEvent.removeMonitor(outsideClicks) }
         outsideClicks = nil
+        resignKey = nil
         guard !tip.isHidden else { return false }
         let focused = view.window?.firstResponder === tip
         tip.isHidden = true
@@ -624,7 +639,7 @@ final class TipView: SurfaceView {
             guard let self, !Task.isCancelled else { return }
             bounce = nil
             meaningSwitch.springBack()
-            Motion.nudge(modelButton)
+            if !Theme.reduceMotion { Motion.nudge(modelButton) }
             Motion.ring(around: modelButton)
         }
     }
