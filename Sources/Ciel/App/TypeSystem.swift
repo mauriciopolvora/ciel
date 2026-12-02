@@ -17,6 +17,9 @@ struct TypeFace {
     var weight: NSFont.Weight?
     var tracking: CGFloat = 0
     var scale: CGFloat = 1
+    var variable = false
+    var width: CGFloat = 100
+    var features: [String] = []
 }
 
 struct TypePairing {
@@ -35,12 +38,46 @@ struct TypePairing {
             .mono: TypeFace(design: .monospaced),
         ])
 
+    static let didone = TypePairing(
+        name: "didone", files: ["BodoniModa[opsz,wght].ttf", "BodoniModa-Italic[opsz,wght].ttf"],
+        faces: [
+            .voice: TypeFace(family: "Bodoni Moda", variable: true),
+            .number: TypeFace(family: "Bodoni Moda", weight: .regular, variable: true, features: ["lnum"]),
+            .mono: TypeFace(features: ["tnum"]),
+        ])
+
+    static let grotesk = TypePairing(
+        name: "grotesk", files: ["MonaSansVF[wdth,opsz,wght].ttf", "MonaSansMonoVF[wght].ttf"],
+        faces: [
+            .voice: TypeFace(family: "Mona Sans VF", weight: .light, variable: true, width: 125),
+            .number: TypeFace(family: "Mona Sans VF", weight: .light, variable: true, width: 125),
+            .body: TypeFace(family: "Mona Sans VF", variable: true),
+            .key: TypeFace(family: "Mona Sans VF", tracking: 0.02, variable: true),
+            .heading: TypeFace(family: "Mona Sans VF", weight: .medium, tracking: 0.07, variable: true),
+            .mono: TypeFace(family: "Mona Sans Mono VF", variable: true, features: ["ss08"]),
+        ])
+
+    static let plex = TypePairing(
+        name: "plex",
+        files: [
+            "IBMPlexSans[wdth,wght].ttf", "IBMPlexMono-ExtraLight.ttf", "IBMPlexMono-Light.ttf",
+            "IBMPlexMono-Regular.ttf", "IBMPlexMono-Italic.ttf",
+        ],
+        faces: [
+            .voice: TypeFace(family: "IBM Plex Mono", weight: .light, scale: 0.86),
+            .number: TypeFace(family: "IBM Plex Mono", weight: .thin, scale: 0.86),
+            .body: TypeFace(family: "IBM Plex Sans", variable: true),
+            .key: TypeFace(family: "IBM Plex Sans", tracking: 0.02, variable: true),
+            .heading: TypeFace(family: "IBM Plex Sans", weight: .medium, tracking: 0.07, variable: true),
+            .mono: TypeFace(family: "IBM Plex Mono"),
+        ])
+
     func face(_ role: TypeRole) -> TypeFace { faces[role] ?? Self.system.faces[role] ?? TypeFace() }
 }
 
 @MainActor enum Typography {
     static let key = "CielTypePairing"
-    static let pairings = [TypePairing.system]
+    static let pairings = [TypePairing.system, .didone, .grotesk, .plex]
     private(set) static var current = TypePairing.system
 
     @discardableResult
@@ -79,25 +116,70 @@ struct TypePairing {
         let face = pairing.face(role)
         let points = size * face.scale
         let weight = face.weight ?? weight
-        if let family = face.family {
-            var descriptor = NSFontDescriptor(fontAttributes: [
-                .family: family, .traits: [NSFontDescriptor.TraitKey.weight: weight.rawValue],
-            ])
-            if italic { descriptor = descriptor.withSymbolicTraits(.italic) }
-            if let font = NSFont(descriptor: descriptor, size: points), font.familyName == family {
-                return font
+        guard let family = face.family else {
+            return tuned(system(face.design, points: points, weight: weight, italic: italic), face, weight)
+        }
+        let found = [italic, false].lazy.compactMap { slanted -> NSFont? in
+            let traits: [NSFontDescriptor.TraitKey: Any] = [
+                .weight: weight.rawValue,
+                .symbolic: slanted ? NSFontDescriptor.SymbolicTraits.italic.rawValue : 0,
+            ]
+            let descriptor = NSFontDescriptor(fontAttributes: [.family: family, .traits: traits])
+            guard let font = NSFont(descriptor: descriptor, size: points), font.familyName == family else {
+                return nil
             }
+            return font
+        }.first
+        guard let found else {
             return Self.font(role, size: size, weight: weight, italic: italic, in: .system)
         }
+        return tuned(found, face, weight)
+    }
+
+    private static func system(
+        _ design: TypeFace.Design, points: CGFloat, weight: NSFont.Weight, italic: Bool
+    ) -> NSFont {
         let base = NSFont.systemFont(ofSize: points, weight: weight).fontDescriptor
         var descriptor =
-            switch face.design {
+            switch design {
             case .standard: base
             case .serif: base.withDesign(.serif) ?? base
             case .monospaced: base.withDesign(.monospaced) ?? base
             }
         if italic { descriptor = descriptor.withSymbolicTraits(.italic) }
         return NSFont(descriptor: descriptor, size: points) ?? .systemFont(ofSize: points, weight: weight)
+    }
+
+    private static func tuned(_ font: NSFont, _ face: TypeFace, _ weight: NSFont.Weight) -> NSFont {
+        var attributes: [String: Any] = [:]
+        if face.variable {
+            attributes[kCTFontVariationAttribute as String] = [
+                axis("wght"): wght(weight), axis("opsz"): font.pointSize, axis("wdth"): face.width,
+            ]
+        }
+        if !face.features.isEmpty {
+            attributes[kCTFontFeatureSettingsAttribute as String] = face.features.map {
+                [kCTFontOpenTypeFeatureTag as String: $0, kCTFontOpenTypeFeatureValue as String: 1]
+            }
+        }
+        guard !attributes.isEmpty else { return font }
+        let descriptor = CTFontDescriptorCreateWithAttributes(attributes as CFDictionary)
+        return CTFontCreateCopyWithAttributes(font as CTFont, font.pointSize, nil, descriptor) as NSFont
+    }
+
+    private static func axis(_ tag: String) -> NSNumber {
+        NSNumber(value: tag.utf8.reduce(UInt32(0)) { $0 << 8 | UInt32($1) })
+    }
+
+    private static func wght(_ weight: NSFont.Weight) -> CGFloat {
+        let stops: [(NSFont.Weight, CGFloat)] = [
+            (.ultraLight, 100), (.thin, 200), (.light, 300), (.regular, 400), (.medium, 500),
+            (.semibold, 600), (.bold, 700), (.heavy, 800), (.black, 900),
+        ]
+        let nearest = stops.min {
+            abs($0.0.rawValue - weight.rawValue) < abs($1.0.rawValue - weight.rawValue)
+        }
+        return nearest?.1 ?? 400
     }
 
     static func kern(_ role: TypeRole, size: CGFloat, in pairing: TypePairing = current) -> CGFloat {

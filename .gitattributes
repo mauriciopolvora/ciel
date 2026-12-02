@@ -2,3 +2,5 @@
 *.png binary
 *.DS_Store binary
 *.mp4 binary
+Resources/Fonts/** -text
+*.ttf binary

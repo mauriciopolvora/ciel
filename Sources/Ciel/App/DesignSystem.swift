@@ -141,15 +141,17 @@ final class MonochromeSwitch: NSButton {
 }
 
 final class TextButton: NSButton {
-    private let face: NSFont
+    private let role: TypeRole
+    private let size: CGFloat
     private let color: NSColor
     private let underline: Bool
 
     init(
-        size: CGFloat = 12, color: NSColor = Theme.text, underline: Bool = false, font: NSFont? = nil,
+        size: CGFloat = 12, color: NSColor = Theme.text, underline: Bool = false, role: TypeRole = .body,
         target: AnyObject?, action: Selector?
     ) {
-        self.face = font ?? Theme.body(size)
+        self.role = role
+        self.size = size
         self.color = color
         self.underline = underline
         super.init(frame: .zero)
@@ -163,7 +165,7 @@ final class TextButton: NSButton {
         get { title }
         set {
             let shown = isEnabled ? color : color.withAlphaComponent(0.5)
-            var attributes: [NSAttributedString.Key: Any] = [.font: face, .foregroundColor: shown]
+            var attributes = Typography.attributes(role, size: size, color: shown)
             if underline {
                 attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue
                 attributes[.underlineColor] = shown.withAlphaComponent(0.45)

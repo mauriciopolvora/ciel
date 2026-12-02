@@ -53,4 +53,39 @@ struct TypographyTests {
         #expect(
             Typography.font(.body, size: 14, in: georgia) == Typography.font(.body, size: 14, in: .system))
     }
+
+    @Test(arguments: [TypePairing.didone, .grotesk, .plex])
+    func eachBundledPairingRegistersItsFilesAndSetsItsAxes(_ pairing: TypePairing) throws {
+        let fonts = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Resources/Fonts")
+        #expect(Typography.register(pairing, in: fonts))
+        for role in TypeRole.allCases {
+            let font = Typography.font(role, size: 20, in: pairing)
+            #expect(
+                font.familyName
+                    == (pairing.face(role).family ?? Typography.font(role, size: 20, in: .system).familyName))
+        }
+        let readout = Typography.font(.mono, size: 12, in: pairing)
+        let digits = ["0", "1", "7"].map {
+            NSAttributedString(string: $0, attributes: [.font: readout]).size().width
+        }
+        #expect(Set(digits.map { ($0 * 100).rounded() }).count == 1)
+        let licence = try FileManager.default.contentsOfDirectory(
+            atPath: fonts.appendingPathComponent(pairing.name).path)
+        #expect(licence.contains { $0 == "OFL.txt" || $0 == "LICENSE.txt" })
+    }
+
+    @Test func aVariableFaceSetsItsWidthWeightAndOpticalSize() throws {
+        let fonts = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Resources/Fonts")
+        try #require(Typography.register(.grotesk, in: fonts))
+        let voice = Typography.font(.voice, size: 36, in: .grotesk)
+        let axes = try #require(CTFontCopyVariation(voice as CTFont) as? [NSNumber: NSNumber])
+        let value = { (tag: String) in
+            axes[NSNumber(value: tag.utf8.reduce(UInt32(0)) { $0 << 8 | UInt32($1) })]
+        }
+        #expect(value("wdth")?.doubleValue == 125)
+        #expect(value("wght")?.doubleValue == 300)
+        #expect(value("opsz")?.doubleValue == 36)
+    }
 }
