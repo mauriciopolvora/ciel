@@ -195,7 +195,21 @@ final class TextButton: NSButton {
         button.text = text
         return button
     }
-    override var alignmentRectInsets: NSEdgeInsets { NSEdgeInsets(top: 0, left: 2, bottom: 0, right: 2) }
+    override var alignmentRectInsets: NSEdgeInsets {
+        NSEdgeInsets(top: 0, left: 2, bottom: 0, right: alignment == .right ? 0 : 2)
+    }
+    var titleFrame: NSRect {
+        let area = cell?.titleRect(forBounds: bounds) ?? bounds
+        let width = min(area.width, attributedTitle.size().width.rounded(.up))
+        let x =
+            switch alignment {
+            case .right: area.maxX - width
+            case .center: area.midX - width / 2
+            default: area.minX
+            }
+        let line = alignmentRect(forFrame: frame)
+        return NSRect(x: frame.minX + x, y: line.minY, width: width, height: line.height)
+    }
     override func resetCursorRects() {
         if isEnabled { addCursorRect(bounds, cursor: .pointingHand) }
     }
@@ -347,7 +361,8 @@ final class Meter: FlippedView {
     static func nudge(_ view: NSView) {
         view.wantsLayer = true
         guard let layer = view.layer else { return }
-        let middle = NSPoint(x: view.bounds.midX, y: view.bounds.midY)
+        let area = drawn(view)
+        let middle = NSPoint(x: area.midX - view.frame.minX, y: view.bounds.midY)
         func step(_ scale: CGFloat, _ shift: CGFloat) -> NSValue {
             var transform = CATransform3DMakeTranslation(-middle.x, -middle.y, 0)
             transform = CATransform3DConcat(transform, CATransform3DMakeScale(scale, scale, 1))
@@ -365,7 +380,7 @@ final class Meter: FlippedView {
 
     static func ring(around view: NSView) {
         guard let parent = view.superview else { return }
-        let ring = FillView(frame: view.alignmentRect(forFrame: view.frame).insetBy(dx: -3, dy: -3))
+        let ring = FillView(frame: drawn(view).insetBy(dx: -3, dy: -3))
         ring.takesClicks = false
         ring.fill = NSColor.clear
         ring.ring = Theme.text
@@ -382,6 +397,10 @@ final class Meter: FlippedView {
             try? await Task.sleep(for: .milliseconds(900))
             ring.removeFromSuperview()
         }
+    }
+
+    private static func drawn(_ view: NSView) -> NSRect {
+        (view as? TextButton)?.titleFrame ?? view.alignmentRect(forFrame: view.frame)
     }
 
     static func appear(_ view: NSView, still: Bool = Theme.reduceMotion) {

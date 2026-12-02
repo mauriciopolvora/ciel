@@ -273,7 +273,7 @@ final class TipView: SurfaceView {
         y = fileMeter.frame.maxY
         line(updated, lastSearch, gap: 10)
         rebuildButton.sizeToFit()
-        rebuildButton.frame.origin = NSPoint(x: -2, y: y + 10)
+        rebuildButton.frame.origin = NSPoint(x: 0, y: y + 10)
         divider.frame = NSRect(x: 0, y: rebuildButton.frame.maxY + 20, width: inner, height: 1)
         y = divider.frame.maxY + 20
         let top = y
@@ -289,7 +289,7 @@ final class TipView: SurfaceView {
         let baseline = modelText.frame.minY + modelText.firstBaselineOffsetFromTop
         modelButton.sizeToFit()
         modelButton.frame = NSRect(
-            x: inner - 90 + 2, y: (baseline - modelButton.firstBaselineOffsetFromTop).rounded(), width: 90,
+            x: inner - 90, y: (baseline - modelButton.firstBaselineOffsetFromTop).rounded(), width: 90,
             height: modelButton.frame.height)
         card.frame = NSRect(x: margin, y: 0, width: inner, height: modelText.frame.maxY)
     }
