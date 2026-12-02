@@ -33,10 +33,32 @@ public enum ListError: Error, Equatable, Sendable {
 
 public protocol DirectoryLister: Sendable {
     func list(_ path: String) throws(ListError) -> [DirectoryItem]
+    func probe(_ path: String) throws(ListError)
+}
+
+extension DirectoryLister {
+    public func probe(_ path: String) throws(ListError) { _ = try list(path) }
+}
+
+func readFirstEntry(_ path: String) throws(ListError) {
+    try withoutDownloads { () throws(ListError) in
+        let descriptor = open(path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        guard descriptor >= 0 else { throw ListError(errno: errno) }
+        guard let directory = fdopendir(descriptor) else {
+            let code = errno
+            close(descriptor)
+            throw ListError(errno: code)
+        }
+        defer { closedir(directory) }
+        errno = 0
+        if readdir(directory) == nil, errno != 0 { throw ListError(errno: errno) }
+    }
 }
 
 public struct POSIXLister: DirectoryLister {
     public init() {}
+
+    public func probe(_ path: String) throws(ListError) { try readFirstEntry(path) }
 
     public func list(_ path: String) throws(ListError) -> [DirectoryItem] {
         try withoutDownloads { () throws(ListError) -> [DirectoryItem] in
@@ -90,6 +112,8 @@ func withoutDownloads<T>(_ body: () throws(ListError) -> T) throws(ListError) ->
         static let directoryType: UInt32 = 2
 
         public init() {}
+
+        public func probe(_ path: String) throws(ListError) { try readFirstEntry(path) }
 
         public func list(_ path: String) throws(ListError) -> [DirectoryItem] {
             try withoutDownloads { () throws(ListError) -> [DirectoryItem] in

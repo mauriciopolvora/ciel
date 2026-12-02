@@ -37,6 +37,17 @@ struct DirectoryListerTests {
         }
         chmod(path + "/sub", 0)
         #expect(throws: ListError.denied) { try POSIXLister().list(path + "/sub") }
+        #expect(throws: ListError.denied) { try POSIXLister().probe(path + "/sub") }
+    }
+
+    @Test func aProbeOpensAFolderAndFailsLikeAListing() throws {
+        let path = try Self.folder()
+        defer { try? FileManager.default.removeItem(atPath: path) }
+        try POSIXLister().probe(path)
+        try POSIXLister().probe(path + "/sub/deep")
+        #expect(throws: ListError.missing) { try POSIXLister().probe(path + "/link") }
+        #expect(throws: ListError.missing) { try POSIXLister().probe(path + "/nothing") }
+        #expect(throws: ListError.missing) { try POSIXLister().probe(path + "/note.txt") }
     }
 
     @Test func aWalkOverTheRealFolderFindsItsFiles() throws {

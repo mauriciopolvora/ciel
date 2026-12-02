@@ -251,12 +251,16 @@ extension FileIndex {
                 !flags[Int(found.node)].contains(.removed)
             else { continue }
             do throws(ListError) {
-                _ = try lister.list(path)
+                try lister.probe(path)
                 if flags[Int(found.node)].contains(.denied) { _ = walk(lister: lister, under: path) }
             } catch {
-                if error == .denied { set(.denied, true, on: found.node) }
+                let pending = Pending(
+                    node: found.node, path: path, depth: depth(of: found.node), mtime: nil, descend: false)
+                var stats = WalkStats()
+                _ = merge(pending, .failure(error), stats: &stats)
             }
         }
+        compactIfSparse()
     }
 
     public mutating func reconcile(directory: String, lister: some DirectoryLister) -> WalkStats {
@@ -294,8 +298,12 @@ extension FileIndex {
             onLevel(self)
         }
         if changes != before { updated = Date() }
-        if removed > max(Self.compactFloor, live / 4) { self = compacted() }
+        compactIfSparse()
         return stats
+    }
+
+    mutating func compactIfSparse() {
+        if removed > max(Self.compactFloor, live / 4) { self = compacted() }
     }
 
     mutating func merge(
@@ -310,7 +318,10 @@ extension FileIndex {
             if flags[Int(node)].contains(.root) { tombstoneChildren(of: node) } else { tombstone(node) }
             return []
         case .failure(let error):
-            if error == .denied { set(.denied, true, on: node) }
+            if error == .denied {
+                set(.denied, true, on: node)
+                tombstoneChildren(of: node)
+            }
             stats.denied += 1
             return []
         }
