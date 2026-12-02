@@ -18,7 +18,7 @@ network|site/public/index.html|When it sits idle, its only repeating timer is th
 network|site/public/privacy.html|Once a day, it checks its release feed on GitHub for an update
 network|site/public/privacy.html|Ciel sends no system profile.
 network|site/public/privacy.html|Nothing in either place is sent anywhere.
-network|README.md|The only recurring timer is Sparkle's daily update check, which stops when automatic checks are off.
+network|README.md|While Ciel is idle with Settings closed, its only recurring timer is Sparkle's daily update check, which stops when automatic checks are off.
 network|README.md|Ciel turns each file name and its two parent folders into numbers on your Mac
 network|README.md|File contents are never read.
 network|site/public/privacy.html|Ciel downloads the speech model and the meaning search model from Hugging Face only when you choose Download in Settings.
