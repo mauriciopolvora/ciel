@@ -120,10 +120,10 @@ actor MeaningModel {
             do {
                 try await embedder.prepare()
             } catch {
-                await self.loaded(nil, since: began)
+                self.loaded(nil, since: began)
                 throw error
             }
-            await self.loaded(embedder, since: began)
+            self.loaded(embedder, since: began)
             return embedder
         }
         loading = task
@@ -153,7 +153,7 @@ actor MeaningModel {
         let round = idleRound
         idle = Task { [ticker, idleLimit] in
             guard (try? await ticker.sleep(idleLimit)) != nil else { return }
-            await self.sleepIfIdle(round)
+            self.sleepIfIdle(round)
         }
     }
 
