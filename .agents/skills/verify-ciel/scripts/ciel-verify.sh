@@ -6,7 +6,8 @@ run_dir="${CIEL_VERIFY_DIR:-$repo/.build/verify}"
 evidence_root="$run_dir/evidence"
 readme_decoys=1500
 readme_root=""
-type_dir="$HOME/Ciel Verify type"
+type_dir="${CIEL_TYPE_DIR:-}"
+type_root=""
 bundle_id="$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$repo/Resources/Info.plist").verify"
 app="$run_dir/CielVerify.app"
 binary="$app/Contents/MacOS/Ciel"
@@ -48,6 +49,7 @@ fail() {
 
 on_exit() {
     if [[ $owned -eq 1 ]]; then cleanup; fi
+    if [[ -n "$type_root" ]]; then rm -rf "$type_root" && printf 'removed %s\n' "$type_root"; fi
 }
 trap on_exit EXIT
 
@@ -88,7 +90,8 @@ other_ciel() {
 
 take_lock() {
     mkdir -p "$run_dir"
-    exec 9>>"$lock"
+    perl -e 'open(my $fh, ">&=", 9) or exit 1; my @a = stat($fh); my @b = stat($ARGV[0]); exit !(@b && "@a[0,1]" eq "@b[0,1]")' \
+        "$lock" 2>/dev/null || exec 9>>"$lock"
     perl -e 'use Fcntl ":flock"; open(my $fh, ">&=", 9) or exit 2; flock($fh, LOCK_EX | LOCK_NB) or exit 1' ||
         fail "$1: another run of this script is driving Ciel. Wait for it to end."
 }
@@ -116,7 +119,7 @@ launch() {
         defaults write "$bundle_id" fileSearchEnabled -bool true
         if [[ -n "${CIEL_TYPE_PAIRING:-}" ]]; then
             defaults write "$bundle_id" CielTypePairing -string "$CIEL_TYPE_PAIRING"
-            defaults write "$bundle_id" fileFolders -array "$type_dir"
+            if [[ -n "$type_dir" ]]; then defaults write "$bundle_id" fileFolders -array "$type_dir"; fi
         fi
         defaults write "$bundle_id" lastSeenVersion -string \
             "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist")"
@@ -836,7 +839,9 @@ type_names=("Relatório de reunião ação.md" "mentoria-coração.pdf" "Orçame
 
 type_fixture() {
     local name n
-    mkdir -p "$type_dir"
+    type_dir="$HOME/Ciel Verify type $1"
+    mkdir "$type_dir" || fail "type-pairings: cannot make a new $type_dir."
+    type_root="$type_dir"
     for name in "${type_names[@]}"; do printf '%s\n' "$name" >"$type_dir/$name"; done
     for n in $(seq -w 1 1200); do : >"$type_dir/Nota $n.txt"; done
     step "type-pairings: wrote ${type_names[*]} and 1200 notes to $type_dir"
@@ -891,7 +896,7 @@ check_type_line() {
 }
 
 journey_type_pairing() {
-    local pairing="${CIEL_TYPE_PAIRING:?}" line name rows selected n
+    local pairing="${CIEL_TYPE_PAIRING:?}" shown="~/${type_dir#"$HOME"/}" line name rows selected n
     check_type_line "$pairing"
     line="$(index_line 'walked|replayed' ciel.log 180)" ||
         fail "type-pairings: Ciel wrote no first index line within 180 s. See $(evidence_dir)/ciel.log."
@@ -899,7 +904,7 @@ journey_type_pairing() {
     reopen_launcher type-pairings
     type_text "ao"
     for name in "${type_names[@]}"; do
-        wait_for "AXCell description=\"${name//./\\.}, ~/Ciel Verify type" 30 ||
+        wait_for "AXCell description=\"${name//./\\.}, $shown\"" 30 ||
             fail_with_evidence "type-$pairing-files" "type-pairings ($pairing): typing \"ao\" showed no $name row."
     done
     snapshot "type-$pairing-launcher" >/dev/null
@@ -907,7 +912,7 @@ journey_type_pairing() {
     shot_window "type-$pairing-launcher-apps" Ciel >/dev/null
     for ((n = 1; n < rows; n++)); do press down; done
     selected="$(launcher_rows selected)" || selected=""
-    [[ "$selected" == *", ~/Ciel Verify type" ]] ||
+    [[ "$selected" == *", $shown" ]] ||
         fail_with_evidence "type-$pairing-files" "type-pairings ($pairing): Down to the last of $rows rows selected \"$selected\", not a file row."
     shot_window "type-$pairing-launcher-files" Ciel >/dev/null
     step "type-pairings ($pairing): typing \"ao\" lists $rows rows with ${type_names[*]}, and Down to the last row selects a file row"
@@ -925,15 +930,21 @@ journey_type_pairing() {
 }
 
 journey() {
-    local feature="$1"
+    local feature="$1" others
     case "$feature" in
     launcher-search | open-app | file-search | window-commands | settings | onboarding) ;;
-    type-pairing) [[ -n "${CIEL_TYPE_PAIRING:-}" ]] || fail "journey: type-pairing needs CIEL_TYPE_PAIRING" ;;
+    type-pairing)
+        [[ -n "${CIEL_TYPE_PAIRING:-}" && -d "$type_dir" ]] ||
+            fail "journey: type-pairing needs CIEL_TYPE_PAIRING and the CIEL_TYPE_DIR that journey type-pairings writes"
+        ;;
     type-pairings)
-        type_fixture
+        take_lock type-pairings
+        others="$(other_ciel)"
+        [[ -z "$others" ]] || fail "journey: another Ciel is running and holds the launcher shortcut. Quit it first: $others"
+        type_fixture "$(date -u +%Y%m%dT%H%M%SZ)-$$"
         close_alerts
         for name in system didone grotesk plex; do
-            CIEL_TYPE_PAIRING="$name" "$0" journey type-pairing
+            CIEL_TYPE_PAIRING="$name" CIEL_TYPE_DIR="$type_dir" "$0" journey type-pairing
         done
         return
         ;;

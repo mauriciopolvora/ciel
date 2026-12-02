@@ -15,7 +15,7 @@ Ciel draws its text in one of four type pairings. `system` (New York, SF Pro and
 
 Preconditions:
 
-- No other Ciel runs. `journey type-pairings` writes `~/Ciel Verify type/` with `Relatório de reunião ação.md`, `mentoria-coração.pdf`, `Orçamento São João 2027.xlsx` and 1200 notes, then starts one copy for each pairing with `CIEL_TYPE_PAIRING` set. Each copy searches only that folder, so the three files are the only file rows and the count has four digits.
+- No other Ciel runs. `journey type-pairings` takes the run lock and checks that no other Ciel runs before it writes anything. Then it makes a new `~/Ciel Verify type <run id>/` with `Relatório de reunião ação.md`, `mentoria-coração.pdf`, `Orçamento São João 2027.xlsx` and 1200 notes, and starts one copy for each pairing with `CIEL_TYPE_PAIRING` and `CIEL_TYPE_DIR` set. The copies run under the same lock. Each copy searches only that folder, so the three files are the only file rows and the count has four digits. The journey deletes that folder when it ends, also after a failure, and no other folder.
 
 - **Fonts.** At launch Ciel writes `type pairing <name> (asked <name>): voice <family>, number <family>, ...` to `ciel.log`. Before any capture, the journey fails unless the pairing is the one it asked for (a pairing that does not load names `system`) and each role draws its bundled family: `didone` draws Bodoni Moda for voice and number, `grotesk` draws Mona Sans VF and Mona Sans Mono VF, and `plex` draws IBM Plex Mono and IBM Plex Sans.
 - **Apps.** The journey types `ao`, waits for the three file rows, and saves `type-<pairing>-launcher.ax.txt` and `type-<pairing>-launcher-apps.png`, which shows the app rows at the top.
