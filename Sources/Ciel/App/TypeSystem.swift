@@ -42,7 +42,8 @@ struct TypePairing {
         name: "didone", files: ["BodoniModa[opsz,wght].ttf", "BodoniModa-Italic[opsz,wght].ttf"],
         faces: [
             .voice: TypeFace(family: "Bodoni Moda", variable: true),
-            .number: TypeFace(family: "Bodoni Moda", weight: .regular, variable: true, features: ["lnum"]),
+            .number: TypeFace(
+                family: "Bodoni Moda", weight: .regular, variable: true, features: ["tnum", "lnum"]),
             .mono: TypeFace(features: ["tnum"]),
         ])
 

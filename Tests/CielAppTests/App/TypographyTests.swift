@@ -73,6 +73,19 @@ struct TypographyTests {
         #expect(licence.contains { $0 == "OFL.txt" || $0 == "LICENSE.txt" })
     }
 
+    @Test func theDidoneHeroCountUsesTabularFigures() throws {
+        let fonts = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Resources/Fonts")
+        try #require(Typography.register(.didone, in: fonts))
+        let count = Typography.font(.number, size: 84, in: .didone)
+        #expect(count.familyName == "Bodoni Moda")
+        let digits = ["0", "1", "4", "7"].map {
+            NSAttributedString(string: $0, attributes: [.font: count]).size().width
+        }
+        #expect(Set(digits.map { ($0 * 100).rounded() }).count == 1)
+        #expect(TypePairing.didone.face(.number).features == ["tnum", "lnum"])
+    }
+
     @Test func aVariableFaceSetsItsWidthWeightAndOpticalSize() throws {
         let fonts = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Resources/Fonts")
