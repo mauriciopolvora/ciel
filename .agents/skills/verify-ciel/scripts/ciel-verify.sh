@@ -842,29 +842,27 @@ type_fixture() {
     step "type-pairings: wrote ${type_names[*]} and 1200 notes to $type_dir"
 }
 
-dismiss_finder_alerts() {
-    osa -e 'tell application "System Events"' -e 'tell process "Finder"' -e 'repeat with w in windows' \
-        -e 'if exists button "OK" of w then click button "OK" of w' -e 'end repeat' -e 'end tell' -e 'end tell' \
-        >/dev/null 2>&1 || true
-}
-
 journey_type_pairing() {
-    local pairing="${CIEL_TYPE_PAIRING:?}" line name
+    local pairing="${CIEL_TYPE_PAIRING:?}" line name apps selected n
     line="$(index_line 'walked|replayed' ciel.log 180)" ||
         fail "type-pairings: Ciel wrote no first index line within 180 s. See $(evidence_dir)/ciel.log."
     step "type-pairings ($pairing): at launch, $line"
-    dismiss_finder_alerts
     reopen_launcher type-pairings
     type_text "ao"
     for name in "${type_names[@]}"; do
         wait_for "AXCell description=\"${name//./\\.}, ~/Ciel Verify type" 30 ||
             fail_with_evidence "type-$pairing-files" "type-pairings ($pairing): typing \"ao\" showed no $name row."
     done
-    snapshot "type-$pairing-launcher" >/dev/null
+    apps="$(snapshot "type-$pairing-launcher" |
+        awk '/AXCell description=/ { if (index($0, ", ~/Ciel Verify type\"")) exit; n++ } END { print n + 0 }')"
     shot_window "type-$pairing-launcher-apps" Ciel >/dev/null
-    for _ in {1..16}; do press down; done
+    for ((n = 0; n < apps + 2; n++)); do press down; done
+    selected="$(snapshot "type-$pairing-launcher-files" |
+        awk -F'"' '/AXCell description=/ { cell = $2 } /value="↵"/ { print cell; exit }')"
+    [[ "$selected" == *", ~/Ciel Verify type" ]] ||
+        fail_with_evidence "type-$pairing-files" "type-pairings ($pairing): Down $((apps + 2)) times past $apps app rows selected \"$selected\", not a file row."
     shot_window "type-$pairing-launcher-files" Ciel >/dev/null
-    step "type-pairings ($pairing): typing \"ao\" lists the apps first and then ${type_names[*]}, and Down reaches the file rows"
+    step "type-pairings ($pairing): typing \"ao\" lists the apps first and then ${type_names[*]}, and Down past the $apps app rows selects a file row"
     press cmd+comma
     wait_for 'Keyboard Guide…' 5 || fail "type-pairings ($pairing): Command-Comma did not open Ciel Settings on General."
     shot_window "type-$pairing-settings-general" 'Ciel Settings' >/dev/null

@@ -18,7 +18,7 @@ Preconditions:
 - No other Ciel runs. `journey type-pairings` writes `~/Ciel Verify type/` with `Relatório de reunião ação.md`, `mentoria-coração.pdf`, `Orçamento São João 2027.xlsx` and 1200 notes, then starts one copy for each pairing with `CIEL_TYPE_PAIRING` set. Each copy searches only that folder, so the three files are the only file rows and the count has four digits.
 
 - **Apps.** The journey types `ao`, waits for the three file rows, and saves `type-<pairing>-launcher.ax.txt` and `type-<pairing>-launcher-apps.png`, which shows the app rows at the top.
-- **Files.** It presses Down 16 times, so the list scrolls to the file rows below the apps, and saves `type-<pairing>-launcher-files.png`.
+- **Files.** It counts the app rows, presses Down past them to the last file row, checks that a file row is selected, and saves `type-<pairing>-launcher-files.png`.
 - **Settings.** Command-Comma opens Settings on General, then the journey clicks Files. It saves `type-<pairing>-settings-general.png` and `type-<pairing>-settings-files.png`.
 
 ## Gotchas
