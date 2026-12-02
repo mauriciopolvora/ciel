@@ -609,7 +609,8 @@ final class InfoButton: NSButton {
     private static func split(_ left: NSTextField, _ right: NSTextField) {
         let start = left.frame.minX
         let end = right.frame.maxX
-        let width = min(ceil(right.intrinsicContentSize.width), end - start)
+        let text = right.stringValue.isEmpty ? 0 : ceil(right.attributedStringValue.size().width) + 6
+        let width = min(text, end - start)
         right.frame = NSRect(x: end - width, y: right.frame.minY, width: width, height: right.frame.height)
         left.frame.size.width = max(0, end - width - 8 - start)
     }

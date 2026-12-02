@@ -161,7 +161,10 @@ struct FilesPaneTests {
             }
             #expect(!texts.contains("No searches yet"))
             #expect(files.lastSearch.stringValue == "last search 2 ms")
-            #expect(files.lastSearch.frame.width >= files.lastSearch.intrinsicContentSize.width)
+            let mono = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
+            let needed = NSAttributedString(string: "last search 2 ms", attributes: [.font: mono]).size()
+                .width
+            #expect(files.lastSearch.frame.width >= needed + 4)
             #expect(files.updated.frame.maxX <= files.lastSearch.frame.minX)
         }
     }
