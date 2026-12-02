@@ -268,6 +268,22 @@ struct FilesPaneTests {
         }
     }
 
+    @Test func aSkippedMeaningPassSaysWhyOnlyInItsTooltipAndLabel() {
+        let history = SearchHistory()
+        history.record(
+            SearchLog.Entry(
+                query: "ta", name: .init(count: 2, milliseconds: 1), meaning: .skipped(.shortQuery)))
+        withFiles(FileSettings(folders: [Self.home]), history: history) { files, _ in
+            let cell = Self.fields(in: files.logBox).first { $0.stringValue == "skipped" }
+            #expect(cell?.toolTip == "skipped, the query is shorter than 3 characters")
+            #expect(cell?.accessibilityLabel() == cell?.toolTip)
+        }
+    }
+
+    private static func fields(in view: NSView) -> [NSTextField] {
+        view.subviews.compactMap { $0 as? NSTextField } + view.subviews.flatMap { fields(in: $0) }
+    }
+
     private static func bars(in view: NSView) -> [FillView] {
         view.subviews.compactMap { $0 as? FillView } + view.subviews.flatMap { bars(in: $0) }
     }

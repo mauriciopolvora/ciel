@@ -14,19 +14,37 @@ public struct SearchLog: Equatable, Sendable {
     }
 
     public enum Meaning: Equatable, Sendable {
+        public enum Skip: Equatable, Sendable {
+            case shortQuery
+            case namesFilled
+        }
+
         case off
-        case skipped
+        case unavailable
+        case skipped(Skip)
         case indexing
+        case searching
         case stopped
         case ran(Pass)
 
         public var text: String {
             switch self {
             case .off: "off"
+            case .unavailable: "unavailable"
             case .skipped: "skipped"
             case .indexing: "indexing"
+            case .searching: "searching…"
             case .stopped: "stopped"
             case .ran(let pass): pass.text
+            }
+        }
+
+        public var detail: String {
+            switch self {
+            case .skipped(.shortQuery):
+                "skipped, the query is shorter than \(MeaningSearch.minimumQueryLength) characters"
+            case .skipped(.namesFilled): "skipped, name search already filled the list"
+            default: text
             }
         }
 
@@ -51,24 +69,42 @@ public struct SearchLog: Equatable, Sendable {
     public static let capacity = 8
     public static let longestBar = 80.0
     public private(set) var entries: [Entry] = []
+    private var tickets: [Int] = []
+    private var issued = 0
 
     public init(entries: [Entry] = []) {
         self.entries = Array(entries.prefix(Self.capacity))
+        tickets = Array(0..<self.entries.count)
+        issued = self.entries.count
     }
 
-    public mutating func record(_ entry: Entry) {
+    @discardableResult
+    public mutating func record(_ entry: Entry) -> Int? {
         let query = entry.query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !query.isEmpty else { return }
+        guard !query.isEmpty else { return nil }
         var entry = entry
         entry.query = query
+        issued += 1
         if let newest = entries.first?.query.lowercased(),
             query.lowercased().hasPrefix(newest) || newest.hasPrefix(query.lowercased())
         {
             entries[0] = entry
-            return
+            tickets[0] = issued
+            return issued
         }
         entries.insert(entry, at: 0)
-        if entries.count > Self.capacity { entries.removeLast(entries.count - Self.capacity) }
+        tickets.insert(issued, at: 0)
+        if entries.count > Self.capacity {
+            entries.removeLast(entries.count - Self.capacity)
+            tickets.removeLast(tickets.count - Self.capacity)
+        }
+        return issued
+    }
+
+    public mutating func finish(_ ticket: Int?, meaning: Meaning) {
+        guard let ticket, let index = tickets.firstIndex(of: ticket), entries[index].meaning == .searching
+        else { return }
+        entries[index].meaning = meaning
     }
 
     public var lastNameMilliseconds: Int? { entries.first?.name.milliseconds }

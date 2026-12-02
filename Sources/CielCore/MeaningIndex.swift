@@ -33,9 +33,11 @@ public enum MeaningSearch {
         return head.map { $0 / norm }
     }
 
-    public static func wanted(query: String, names: Int) -> Bool {
-        names < FileMatch.rowLimit
-            && query.trimmingCharacters(in: .whitespacesAndNewlines).count >= minimumQueryLength
+    public static func skip(query: String, names: Int) -> SearchLog.Meaning.Skip? {
+        if query.trimmingCharacters(in: .whitespacesAndNewlines).count < minimumQueryLength {
+            return .shortQuery
+        }
+        return names < FileMatch.rowLimit ? nil : .namesFilled
     }
 
     public static func blend(names: [SearchEntry], meaning: [MeaningMatch], home: String) -> [SearchEntry] {

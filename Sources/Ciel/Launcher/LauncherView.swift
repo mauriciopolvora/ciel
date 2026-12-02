@@ -348,15 +348,16 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
             let name = SearchLog.Pass(
                 count: files.count, milliseconds: SearchLog.milliseconds(began.duration(to: clock.now)))
             guard !Task.isCancelled, let self else { return }
-            history.record(SearchLog.Entry(query: key, name: name, meaning: meaningEnabled ? .stopped : .off))
+            let pending = SearchLog.Entry(query: key, name: name, meaning: meaningEnabled ? .searching : .off)
+            let ticket = history.record(pending)
             await holdIndicator()
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled else { return history.finish(ticket, meaning: .stopped) }
             render(state.receiveFiles(files, for: key, meaningFollows: meaningEnabled))
-            guard meaningEnabled else { return }
+            guard meaningEnabled else { return history.finish(ticket, meaning: .off) }
             let result = await source.meaning(for: key, names: files)
+            history.finish(ticket, meaning: result.meaning)
             await holdIndicator()
             guard !Task.isCancelled, meaningEnabled else { return }
-            history.record(SearchLog.Entry(query: key, name: name, meaning: result.meaning))
             render(state.receiveMeaning(result.entries, for: key))
         }
     }

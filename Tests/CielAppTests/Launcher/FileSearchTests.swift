@@ -26,6 +26,7 @@ private final class HeldMeaningSource: FileSearching {
     func meaning(for query: String, names: [SearchEntry]) async -> MeaningResult {
         asked.withLock { $0 = true }
         await gate.wait()
+        guard !Task.isCancelled else { return MeaningResult(names, meaning: .stopped) }
         return MeaningResult(names: names, blended: names + meaning, milliseconds: 7)
     }
 
@@ -321,9 +322,9 @@ struct LauncherFileSearchTests {
         type("no", in: view)
         try await waitUntil { source.asked.withLock { $0 } }
         let named = try #require(view.history.log.entries.first)
-        #expect(named.query == "no" && named.name.count == 1 && named.meaning == .stopped)
+        #expect(named.query == "no" && named.name.count == 1 && named.meaning == .searching)
         await source.release()
-        try await waitUntil { view.history.log.entries.first?.meaning != .stopped }
+        try await waitUntil { view.history.log.entries.first?.meaning != .searching }
         #expect(view.history.log.entries.map(\.meaning) == [.ran(.init(count: 1, milliseconds: 7))])
         let held = HeldMeaningSource(files: [file("notes.txt")], meaning: [file("journal.md")])
         view.fileSource = held
@@ -334,6 +335,29 @@ struct LauncherFileSearchTests {
         try await Task.sleep(for: .milliseconds(100))
         #expect(view.history.log.entries.map(\.query) == ["tax", "no"])
         #expect(view.history.log.entries.first?.meaning == .stopped)
+    }
+
+    @Test func aMeaningPassThatEndsDuringTheIndicatorHoldKeepsItsOutcomeAfterANewQuery() async throws {
+        let source = HeldMeaningSource(files: [file("notes.txt")], meaning: [file("journal.md")])
+        let view = launcher(CheckFileSource())
+        view.history = SearchHistory()
+        view.fileSource = source
+        view.setMeaning(enabled: true)
+        type("tax", in: view)
+        try await waitUntil {
+            source.asked.withLock { $0 } && view.fileLine.stringValue == "Searching files…"
+        }
+        await source.release()
+        try await waitUntil { view.history.log.entries.first?.meaning != .searching }
+        #expect(view.fileLine.stringValue == "Searching files…")
+        let next = HeldMeaningSource(files: [], meaning: [])
+        view.fileSource = next
+        type("zz", in: view)
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(view.history.log.entries.map(\.query) == ["zz", "tax"])
+        #expect(view.history.log.entries.last?.meaning == .ran(.init(count: 1, milliseconds: 7)))
+        #expect(view.history.log.entries.first?.meaning == .searching)
+        await next.release()
     }
 
     @Test func turningMeaningOffClearsItsRowsKeepsTheFileRowsAndDropsALateAnswer() async throws {

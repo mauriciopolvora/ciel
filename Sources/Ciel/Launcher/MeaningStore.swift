@@ -42,14 +42,15 @@ actor MeaningStore {
     ) async -> MeaningResult {
         let began = ContinuousClock.now
         guard !Task.isCancelled else { return MeaningResult(names, meaning: .stopped) }
-        guard MeaningSearch.wanted(query: query, names: names.count) else {
-            return MeaningResult(names, meaning: .skipped)
+        if let skip = MeaningSearch.skip(query: query, names: names.count) {
+            return MeaningResult(names, meaning: .skipped(skip))
         }
         let (generation, index, embedder) = shared.withLock { ($0.generation, $0.index, $0.embedder) }
         guard let index, let embedder else { return MeaningResult(names, meaning: .off) }
         guard let listed = files(), index.count > 0 else { return MeaningResult(names, meaning: .indexing) }
-        guard let vector = try? await embedder.embed([MeaningSearch.query(query)]).first else {
-            return MeaningResult(names, meaning: Task.isCancelled ? .stopped : .off)
+        let answer = try? await embedder.embed([MeaningSearch.query(query)]).first
+        guard let vector = answer, vector.count == MeaningSearch.dimensions else {
+            return MeaningResult(names, meaning: Task.isCancelled ? .stopped : .unavailable)
         }
         if let lost = lost(generation) { return MeaningResult(names, meaning: lost) }
         let found = await index.nearest(to: vector, limit: FileMatch.rowLimit * 2) { listed.lists(path: $0) }

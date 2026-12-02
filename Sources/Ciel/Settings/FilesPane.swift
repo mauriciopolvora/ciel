@@ -406,6 +406,10 @@ final class TipView: SurfaceView {
             let meaningCell = cell(
                 entry.meaning.text, x: Self.columns[2], row: row, mono: true,
                 color: entry.meaning.milliseconds == nil ? Theme.secondary : Theme.text)
+            if entry.meaning.detail != entry.meaning.text {
+                meaningCell.toolTip = entry.meaning.detail
+                meaningCell.setAccessibilityLabel(entry.meaning.detail)
+            }
             bar(after: meaningCell, width: log.barWidth(entry.meaning.milliseconds), row: row)
         }
         box.addSubview(Divider(frame: NSRect(x: 16, y: height, width: 528, height: 1)))

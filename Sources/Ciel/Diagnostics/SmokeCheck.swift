@@ -157,7 +157,9 @@ import UniformTypeIdentifiers
                 .init(
                     query: "tax papers", name: .init(count: 0, milliseconds: 4),
                     meaning: .ran(.init(count: 3, milliseconds: 38))),
-                .init(query: "invoice", name: .init(count: 12, milliseconds: 3), meaning: .skipped),
+                .init(
+                    query: "invoice", name: .init(count: 12, milliseconds: 3), meaning: .skipped(.namesFilled)
+                ),
                 .init(
                     query: "mentoria", name: .init(count: 2, milliseconds: 5),
                     meaning: .ran(.init(count: 4, milliseconds: 41))),

@@ -66,7 +66,7 @@ struct MeaningStoreTests {
         }
         #expect(
             await store.search("ta", names: names, files: { listed }, home: folder.path)
-                == MeaningResult(names, meaning: .skipped))
+                == MeaningResult(names, meaning: .skipped(.shortQuery)))
         let index = try MeaningIndex(
             decoding: Data(contentsOf: file), model: ModelFile.embeddingGemma2.sha256)
         #expect(index.count == 3)
@@ -110,6 +110,20 @@ struct MeaningStoreTests {
         #expect(
             await store.search("taxes", names: [], files: { listed }, home: folder.path)
                 == MeaningResult([], meaning: .off))
+    }
+
+    @Test(arguments: [false, true])
+    func aQueryTheModelCannotEmbedIsUnavailable(modelFails: Bool) async throws {
+        _ = try paths(["2024 taxes.pdf"])
+        let store = MeaningStore(file: file)
+        let listed = walked()
+        await store.start(BlankQueryEmbedder(fails: modelFails))
+        await store.sync(listed, onAC: true)
+        try await waitUntil { FileManager.default.fileExists(atPath: file.path) }
+        #expect(
+            await store.search("taxes", names: [], files: { listed }, home: folder.path)
+                == MeaningResult([], meaning: .unavailable))
+        await store.turnOff()
     }
 
     @Test func aSavedIndexComesBackWithoutEmbeddingAgain() async throws {
@@ -295,6 +309,19 @@ actor HeldEmbedder: Embedder {
         released = true
         for continuation in waiting { continuation.resume() }
         waiting = []
+    }
+}
+
+actor BlankQueryEmbedder: Embedder {
+    struct Refused: Error {}
+    let fails: Bool
+
+    init(fails: Bool) { self.fails = fails }
+
+    func embed(_ texts: [String]) async throws -> [[Float]] {
+        guard texts.first?.hasPrefix("title:") != true else { return try await AxisEmbedder().embed(texts) }
+        if fails { throw Refused() }
+        return texts.map { _ in MeaningSearch.reduce([Float](repeating: 0, count: MeaningSearch.dimensions)) }
     }
 }
 

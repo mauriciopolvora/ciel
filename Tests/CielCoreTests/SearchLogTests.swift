@@ -16,6 +16,32 @@ struct SearchLogTests {
         #expect(log.entries.last?.query == "3 query")
     }
 
+    @Test func aSkippedPassSaysWhyInItsDetailAndOtherOutcomesRepeatTheirText() {
+        #expect(
+            SearchLog.Meaning.skipped(.shortQuery).detail
+                == "skipped, the query is shorter than 3 characters")
+        #expect(
+            SearchLog.Meaning.skipped(.namesFilled).detail == "skipped, name search already filled the list")
+        #expect(SearchLog.Meaning.unavailable.detail == "unavailable")
+    }
+
+    @Test func aFinishedPassLandsOnItsOwnQueryAndOnlyWhileItIsSearching() {
+        var log = SearchLog()
+        let tax = log.record(entry("tax", meaning: .searching))
+        let notes = log.record(entry("notes", meaning: .searching))
+        log.finish(tax, meaning: .ran(.init(count: 2, milliseconds: 9)))
+        #expect(log.entries.map(\.meaning) == [.searching, .ran(.init(count: 2, milliseconds: 9))])
+        log.finish(notes, meaning: .stopped)
+        log.finish(notes, meaning: .off)
+        #expect(log.entries.map(\.meaning) == [.stopped, .ran(.init(count: 2, milliseconds: 9))])
+        let typed = log.record(entry("me", meaning: .searching))
+        log.record(entry("men", meaning: .searching))
+        log.finish(typed, meaning: .ran(.init(count: 1, milliseconds: 3)))
+        #expect(log.entries.first?.query == "men" && log.entries.first?.meaning == .searching)
+        log.finish(nil, meaning: .off)
+        #expect(log.entries.first?.meaning == .searching)
+    }
+
     @Test func typingOnOrBackOverTheNewestQueryReplacesIt() {
         var log = SearchLog()
         for query in ["me", "men", "mentoria", "Mentori"] { log.record(entry(query)) }
@@ -37,8 +63,11 @@ struct SearchLogTests {
         #expect(SearchLog.Pass(count: 5, milliseconds: 14).text == "5 files · 14 ms")
         #expect(SearchLog.Pass(count: 0, milliseconds: -2).milliseconds == 0)
         #expect(SearchLog.Meaning.off.text == "off")
-        #expect(SearchLog.Meaning.skipped.text == "skipped")
+        #expect(SearchLog.Meaning.unavailable.text == "unavailable")
+        #expect(SearchLog.Meaning.skipped(.shortQuery).text == "skipped")
+        #expect(SearchLog.Meaning.skipped(.namesFilled).text == "skipped")
         #expect(SearchLog.Meaning.indexing.text == "indexing")
+        #expect(SearchLog.Meaning.searching.text == "searching…")
         #expect(SearchLog.Meaning.stopped.text == "stopped")
         #expect(SearchLog.Meaning.ran(.init(count: 3, milliseconds: 41)).text == "3 files · 41 ms")
     }
@@ -54,10 +83,12 @@ struct SearchLogTests {
     }
 
     @Test func bothColumnsShareOneScaleThatFitsTheLongestPass() {
-        let quick = SearchLog(entries: [entry("a", ms: 14), entry("b", ms: 4, meaning: .skipped)])
+        let quick = SearchLog(entries: [
+            entry("a", ms: 14), entry("b", ms: 4, meaning: .skipped(.namesFilled)),
+        ])
         #expect(quick.barWidth(14) == 28)
         #expect(quick.barWidth(4) == 8)
-        #expect(quick.barWidth(SearchLog.Meaning.skipped.milliseconds) == 0)
+        #expect(quick.barWidth(SearchLog.Meaning.skipped(.namesFilled).milliseconds) == 0)
         let slow = SearchLog(entries: [
             entry("tax", ms: 20, meaning: .ran(.init(count: 3, milliseconds: 160))),
             entry("trip", ms: 40, meaning: .indexing),

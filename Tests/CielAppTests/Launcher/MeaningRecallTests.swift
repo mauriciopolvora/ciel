@@ -92,7 +92,7 @@ struct MeaningRecallTests {
             }
             latency.append(spent)
             let blended =
-                MeaningSearch.wanted(query: test.query, names: names.count)
+                MeaningSearch.skip(query: test.query, names: names.count) == nil
                 ? MeaningSearch.blend(names: names, meaning: found, home: home.path) : names
             let top = Array(found.prefix(FileMatch.rowLimit))
             let wanted = Set(test.wanted)
