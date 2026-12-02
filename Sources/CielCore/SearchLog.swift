@@ -116,7 +116,7 @@ public struct MeaningStats: Equatable, Sendable {
     public var fraction: Double { total == 0 ? 0 : Double(embedded) / Double(total) }
 
     public var caption: String {
-        total == 0 ? "names understood" : "names understood of \(FilesText.count(total))"
+        total == 0 ? "file names ready" : "of \(FilesText.count(total)) file names ready"
     }
 
     public var sizeText: String? {

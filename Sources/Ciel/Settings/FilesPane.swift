@@ -225,7 +225,7 @@ final class TipView: SurfaceView {
             for view in [count, caption, meter] { card.addSubview(view) }
         }
         fileMeter.setAccessibilityLabel("File index")
-        meaningMeter.setAccessibilityLabel("Names understood")
+        meaningMeter.setAccessibilityLabel("File names ready for meaning search")
         for (left, right, card) in [(updated, lastSearch, name), (meaningSize, powerNote, meaningCard)] {
             left.frame = NSRect(x: 16, y: 116, width: inner / 2, height: 16)
             right.frame = NSRect(x: 16 + inner / 2, y: 116, width: inner / 2, height: 16)
@@ -279,7 +279,7 @@ final class TipView: SurfaceView {
         let example = FillView()
         example.fill = Theme.group
         example.radius = Theme.rowRadius
-        let lines = [("You type ", "tax papers"), ("It finds ", "IRS 1040 2024.pdf")].map { said, shown in
+        let lines = [("You type ", "tax papers"), ("It can find ", "IRS 1040 2024.pdf")].map { said, shown in
             let line = Theme.label("", size: 12)
             let text = NSMutableAttributedString(
                 string: said,

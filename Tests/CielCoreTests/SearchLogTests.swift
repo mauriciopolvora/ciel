@@ -120,12 +120,12 @@ struct FilesTextTests {
         #expect(stats.fraction == 1)
         #expect(!stats.waitingForPower)
         #expect(stats.sizeText == "3.0 MB on disk")
-        #expect(stats.caption == "names understood of 10")
+        #expect(stats.caption == "of 10 file names ready")
         let waiting = MeaningStats(embedded: 2, total: 8, waitingForPower: true)
         #expect(waiting.waitingForPower)
         #expect(waiting.fraction == 0.25)
         #expect(waiting.sizeText == nil)
-        #expect(MeaningStats().caption == "names understood")
+        #expect(MeaningStats().caption == "file names ready")
         #expect(MeaningStats().fraction == 0)
     }
 }

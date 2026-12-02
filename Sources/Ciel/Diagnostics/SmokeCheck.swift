@@ -209,7 +209,7 @@ import UniformTypeIdentifiers
         guard preferences.meaningSearchEnabled else { return "with the model ready, the switch stays off" }
         await waitFor("the banner to collapse") { !files.showsBanner && files.banner.isHidden }
         guard files.meaningCount.stringValue == "31,420",
-            files.meaningCaption.stringValue == "names understood of 48,210",
+            files.meaningCaption.stringValue == "of 48,210 file names ready",
             files.meaningSize.stringValue == "90.0 MB on disk", files.modelText.stringValue == "Model ready",
             files.modelButton.title == "Remove", settings.tabs.tabs[1].accessibilityLabel() == "Files",
             files.accessStatus.stringValue == "Allowed", files.fileScope.stringValue == "files in ~"

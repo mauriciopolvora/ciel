@@ -220,6 +220,21 @@ struct FilesPaneTests {
         }
     }
 
+    @Test func theMeaningCaptionFitsItsCardAndTheHelpSaysWhatItCanFind() {
+        let stats = MeaningStats(embedded: 9_999_998, total: 9_999_999)
+        withFiles(FileSettings(folders: [Self.home]), meaningStats: stats) { files, _ in
+            files.refresh()
+            #expect(files.meaningCaption.stringValue == "of 9,999,999 file names ready")
+            let needed = NSAttributedString(
+                string: files.meaningCaption.stringValue, attributes: [.font: NSFont.systemFont(ofSize: 12)]
+            ).size().width
+            #expect(needed <= files.meaningCaption.frame.width)
+            #expect(files.meaningCaption.frame.maxX <= FilesPane.cardWidth - 16)
+            let tip = Self.texts(in: files.tip)
+            #expect(tip.contains("It can find IRS 1040 2024.pdf"), "\(tip)")
+        }
+    }
+
     @Test func theLogShowsEachSearchOrSaysThereIsNone() {
         withFiles(FileSettings(folders: [Self.home])) { files, _ in
             #expect(Self.texts(in: files.logBox).contains("No searches yet"))
@@ -470,7 +485,8 @@ struct FilesPaneTests {
 
     private func withFiles(
         _ settings: FileSettings, status: FileIndexStatus? = nil, history: SearchHistory = SearchHistory(),
-        open: @escaping @MainActor (URL) -> Void = { _ in }, _ body: (FilesPane, Preferences) throws -> Void
+        meaningStats: MeaningStats = MeaningStats(), open: @escaping @MainActor (URL) -> Void = { _ in },
+        _ body: (FilesPane, Preferences) throws -> Void
     ) rethrows {
         try withEmptyDefaults { defaults in
             let preferences = Preferences(defaults: defaults)
@@ -481,7 +497,7 @@ struct FilesPaneTests {
                 path: "ciel-files-" + UUID().uuidString)
             let files = FilesPane(
                 store: store, meaning: ModelStore(model: .embeddingGemma2, folder: folder),
-                preferences: preferences, home: Self.home, history: history, meaningStats: { MeaningStats() },
+                preferences: preferences, home: Self.home, history: history, meaningStats: { meaningStats },
                 open: open)
             try body(files, preferences)
         }
