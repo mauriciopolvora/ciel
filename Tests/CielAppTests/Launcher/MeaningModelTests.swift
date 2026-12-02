@@ -1,4 +1,5 @@
 import CielCore
+import Foundation
 import Testing
 import os
 
@@ -107,6 +108,60 @@ struct MeaningModelTests {
         #expect(await embedder.documents == 2)
     }
 
+    @Test func aBatchStoppedByAPaceChangeStillCountsTowardTheBatteryRest() async throws {
+        let clock = ManualTicker()
+        let embedder = CountingEmbedder(holdsDocuments: true)
+        let model = MeaningModel(embedder, ticker: clock.ticker)
+        let stopped = Task { try await model.documents(["title: a"], pace: .full) }
+        try await waitFor { await embedder.documents == 1 }
+        clock.advance(by: .seconds(1))
+        stopped.cancel()
+        await embedder.documenting.release()
+        await #expect(throws: CancellationError.self) { try await stopped.value }
+        let next = Task { try await model.documents(["title: b"], pace: .gentle) }
+        try await waitUntil { clock.deadlines.contains(.seconds(4)) }
+        clock.advance(by: .seconds(3))
+        _ = try await next.value
+        #expect(await embedder.documents == 2)
+    }
+
+    @Test func aCancelledBatchLeavesItsTurnAtOnceAndTurningOffWakesARestingBatch() async throws {
+        let clock = ManualTicker()
+        let embedder = CountingEmbedder(holdsDocuments: true)
+        let model = MeaningModel(embedder, ticker: clock.ticker)
+        let held = Task { try await model.documents(["title: a"], pace: .full) }
+        try await waitFor { await embedder.documents == 1 }
+        let queued = Task { try await model.documents(["title: b"], pace: .full) }
+        try await waitFor { await model.waitingBatches == 1 }
+        queued.cancel()
+        await #expect(throws: CancellationError.self) { try await queued.value }
+        #expect(await model.waitingBatches == 0)
+        await embedder.documenting.release()
+        _ = try await held.value
+        _ = try await model.query("tax")
+        let resting = Task { try await model.documents(["title: c"], pace: .full) }
+        try await waitUntil { clock.deadlines.contains(MeaningModel.quiet) }
+        await model.unload()
+        await #expect(throws: MeaningModel.Retired.self) { try await resting.value }
+        #expect(clock.deadlines.isEmpty)
+        #expect(await embedder.documents == 1)
+    }
+
+    @Test func turningMeaningOffRevokesALoadingEmbedderSoItLoadsAndEmbedsNothing() async throws {
+        let embedder = CountingEmbedder(holdsPrepare: true)
+        let model = MeaningModel(embedder, ticker: ManualTicker().ticker)
+        await model.wake(.settings)
+        try await waitFor { await embedder.prepares == 1 }
+        #expect(!embedder.revoked)
+        await model.unload()
+        #expect(embedder.revoked)
+        await embedder.preparing.release()
+        let native = LlamaEmbedder(modelURL: URL(fileURLWithPath: "/missing/model.gguf"), gpuLayers: 0)
+        native.revoke()
+        await #expect(throws: CancellationError.self) { try await native.prepare() }
+        await #expect(throws: CancellationError.self) { try await native.embed(["tax"]) }
+    }
+
     @Test func turningMeaningOffWhileTheModelWarmsLeavesItAsleepAndRunsNoMoreEmbedding() async throws {
         let clock = ManualTicker()
         let embedder = CountingEmbedder(holdsPrepare: true)
@@ -114,7 +169,7 @@ struct MeaningModelTests {
         await model.wake(.settings)
         try await waitFor { await embedder.prepares == 1 }
         let joined = Task { try await model.query("tax") }
-        for _ in 0..<100 { await Task.yield() }
+        try await waitFor { await model.users == 1 }
         await model.unload()
         await embedder.preparing.release()
         await #expect(throws: MeaningModel.Retired.self) { try await joined.value }
@@ -157,6 +212,7 @@ actor CountingEmbedder: Embedder {
     let preparing: Latch
     let querying: Latch
     let documenting: Latch
+    private nonisolated let revocation = OSAllocatedUnfairLock(initialState: false)
     private(set) var prepares = 0
     private(set) var queries = 0
     private(set) var documents = 0
@@ -176,6 +232,11 @@ actor CountingEmbedder: Embedder {
         let document = texts.first?.hasPrefix("title:") == true
         if document { documents += texts.count } else { queries += texts.count }
         await (document ? documenting : querying).pass()
+        try Task.checkCancellation()
         return try await AxisEmbedder().embed(texts)
     }
+
+    nonisolated var revoked: Bool { revocation.withLock { $0 } }
+
+    nonisolated func revoke() { revocation.withLock { $0 = true } }
 }

@@ -351,13 +351,14 @@ struct MeaningStoreTests {
         let store = MeaningStore(file: file)
         let listed = walked()
         let home = folder.path
-        await store.start(MeaningModel(embedder, ticker: clock.ticker))
+        let model = MeaningModel(embedder, ticker: clock.ticker)
+        await store.start(model)
         await store.sync(listed, pace: .gentle)
         try await waitUntil { clock.deadlines.contains(MeaningPace.gentleRest) }
         clock.advance(by: MeaningPace.gentleRest)
         try await waitFor { await embedder.ran == ["8 names", "8 names"] }
         await store.sync(listed, pace: .full)
-        try await Task.sleep(for: .milliseconds(200))
+        try await waitFor { await model.waitingBatches == 1 }
         let search = Task { await store.search("tax", names: [], files: { listed }, home: home) }
         try await waitFor { await embedder.arrived.contains("query") }
         await embedder.release()
@@ -384,6 +385,8 @@ actor SerialEmbedder: Embedder {
     }
 
     func prepare() {}
+
+    nonisolated func revoke() {}
 
     func embed(_ texts: [String]) async throws -> [[Float]] {
         let kind = texts.first?.hasPrefix("title:") == true ? "\(texts.count) names" : "query"
@@ -416,6 +419,8 @@ actor HeldEmbedder: Embedder {
 
     func prepare() {}
 
+    nonisolated func revoke() {}
+
     func embed(_ texts: [String]) async throws -> [[Float]] {
         let document = texts.first?.hasPrefix("title:") == true
         if document { documents += texts.count } else { queries += texts.count }
@@ -438,6 +443,8 @@ actor BlankQueryEmbedder: Embedder {
 
     func prepare() {}
 
+    nonisolated func revoke() {}
+
     func embed(_ texts: [String]) async throws -> [[Float]] {
         guard texts.first?.hasPrefix("title:") != true else { return try await AxisEmbedder().embed(texts) }
         if fails { throw Refused() }
@@ -450,6 +457,8 @@ actor AxisEmbedder: Embedder {
     private(set) var queries = 0
 
     func prepare() {}
+
+    nonisolated func revoke() {}
 
     func embed(_ texts: [String]) async throws -> [[Float]] {
         for text in texts {

@@ -2,10 +2,12 @@ import CielCore
 import Foundation
 import Metal
 import llama
+import os
 
 protocol Embedder: Sendable {
     func prepare() async throws
     func embed(_ texts: [String]) async throws -> [[Float]]
+    func revoke()
 }
 
 // WARNING: a llama.cpp context allows one thread at a time, so an actor owns it.
@@ -13,6 +15,7 @@ actor LlamaEmbedder: Embedder {
     private let modelURL: URL
     private let gpuLayers: Int32
     private var engine: Engine?
+    private nonisolated let revoked = OSAllocatedUnfairLock(initialState: false)
 
     static let tokenLimit = 128
     static let batchTokens = 1024
@@ -28,7 +31,12 @@ actor LlamaEmbedder: Embedder {
         MTLCreateSystemDefaultDevice()?.supportsFamily(.apple7) == true ? -1 : 0
     }
 
-    func prepare() throws { _ = try loaded() }
+    func prepare() throws {
+        try live()
+        _ = try loaded()
+    }
+
+    nonisolated func revoke() { revoked.withLock { $0 = true } }
 
     func tokenCount(_ texts: [String]) throws -> Int {
         let engine = try loaded()
@@ -36,14 +44,14 @@ actor LlamaEmbedder: Embedder {
     }
 
     func embed(_ texts: [String]) async throws -> [[Float]] {
-        try Task.checkCancellation()
+        try live()
         let engine = try loaded()
         var vectors: [[Float]] = []
         var group: [[llama_token]] = []
         var size = 0
         for tokens in texts.map(engine.tokens) {
             if !group.isEmpty, group.count == Self.sequences || size + tokens.count > Self.batchTokens {
-                try Task.checkCancellation()
+                try live()
                 vectors += try engine.run(group)
                 group = []
                 size = 0
@@ -52,10 +60,15 @@ actor LlamaEmbedder: Embedder {
             size += tokens.count
         }
         if !group.isEmpty {
-            try Task.checkCancellation()
+            try live()
             vectors += try engine.run(group)
         }
         return vectors
+    }
+
+    private func live() throws {
+        try Task.checkCancellation()
+        if revoked.withLock({ $0 }) { throw CancellationError() }
     }
 
     private func loaded() throws -> Engine {
