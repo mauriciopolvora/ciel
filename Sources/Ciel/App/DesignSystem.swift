@@ -5,13 +5,11 @@ import QuartzCore
     static let accent = NSColor(white: 0.92, alpha: 1)
     static let text = NSColor(white: 0.94, alpha: 1)
     static let secondary = NSColor(white: 0.62, alpha: 1)
-    static let tertiary = NSColor(white: 0.42, alpha: 1)
     static let idle = NSColor(white: 0.49, alpha: 1)
     static let faint = NSColor(white: 0.34, alpha: 1)
     static let track = NSColor(white: 0.15, alpha: 1)
     static let note = NSColor(white: 0.8, alpha: 1)
-    static let error = NSColor.systemRed
-    static let success = text
+    static let blocked = NSColor.systemRed
     static let surface = NSColor(white: 0.035, alpha: 1)
     static let group = NSColor(white: 0.075, alpha: 1)
     static let selection = NSColor(white: 0.14, alpha: 1)
@@ -31,6 +29,15 @@ import QuartzCore
     static var reduceMotion: Bool {
         NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
             || !Preferences().animations
+    }
+    static func motion(pointer: Bool = true) -> MotionStyle {
+        motion(
+            pointer: pointer, reduce: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
+            animations: Preferences().animations)
+    }
+    nonisolated static func motion(pointer: Bool, reduce: Bool, animations: Bool) -> MotionStyle {
+        guard pointer, animations else { return .still }
+        return reduce ? .fade : .full
     }
     static var increaseContrast: Bool { NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast }
     static var hairline: NSColor { border.withAlphaComponent(increaseContrast ? 1 : 0.35) }
@@ -66,9 +73,9 @@ import QuartzCore
         return label
     }
     static func heading(_ text: String) -> NSTextField {
-        let label = Self.label("", size: 11, color: tertiary)
+        let label = Self.label("", size: 11, color: idle)
         label.attributedStringValue = NSAttributedString(
-            string: text.uppercased(), attributes: Typography.attributes(.heading, size: 11, color: tertiary))
+            string: text.uppercased(), attributes: Typography.attributes(.heading, size: 11, color: idle))
         label.setAccessibilityLabel(text)
         return label
     }
@@ -150,6 +157,10 @@ final class TextButton: NSButton {
     private let size: CGFloat
     private let color: NSColor
     private let underline: Bool
+    private var tracking: NSTrackingArea?
+    private(set) var isHovered = false {
+        didSet { if isHovered != oldValue { text = title } }
+    }
 
     init(
         size: CGFloat = 12, color: NSColor = Theme.text, underline: Bool = false, role: TypeRole = .body,
@@ -173,7 +184,7 @@ final class TextButton: NSButton {
             var attributes = Typography.attributes(role, size: size, color: shown)
             if underline {
                 attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue
-                attributes[.underlineColor] = shown.withAlphaComponent(0.45)
+                attributes[.underlineColor] = isHovered ? shown : shown.withAlphaComponent(0.45)
             }
             let paragraph = NSMutableParagraphStyle()
             paragraph.alignment = alignment
@@ -182,9 +193,20 @@ final class TextButton: NSButton {
             attributedTitle = NSAttributedString(string: newValue, attributes: attributes)
         }
     }
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let tracking { removeTrackingArea(tracking) }
+        let area = NSTrackingArea(
+            rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self)
+        addTrackingArea(area)
+        tracking = area
+    }
+    override func mouseEntered(with event: NSEvent) { isHovered = isEnabled }
+    override func mouseExited(with event: NSEvent) { isHovered = false }
     override var isEnabled: Bool {
         didSet {
             guard isEnabled != oldValue else { return }
+            if !isEnabled { isHovered = false }
             text = title
             window?.invalidateCursorRects(for: self)
         }
@@ -219,7 +241,7 @@ final class MenuRecorder: ShortcutRecorder {
     required init(shortcut: Shortcut?, onRecord: @escaping (Shortcut?) -> Void) {
         super.init(shortcut: shortcut, onRecord: onRecord)
         image = NSImage(systemSymbolName: "chevron.up.chevron.down", accessibilityDescription: nil)
-        contentTintColor = Theme.tertiary
+        contentTintColor = Theme.idle
         imagePosition = .imageTrailing
         imageHugsTitle = true
     }
@@ -357,6 +379,10 @@ final class Meter: FlippedView {
     }
 }
 
+enum MotionStyle: Sendable {
+    case full, fade, still
+}
+
 @MainActor enum Motion {
     static func nudge(_ view: NSView) {
         view.wantsLayer = true
@@ -403,9 +429,9 @@ final class Meter: FlippedView {
         (view as? TextButton)?.titleFrame ?? view.alignmentRect(forFrame: view.frame)
     }
 
-    static func appear(_ view: NSView, still: Bool = Theme.reduceMotion) {
+    static func appear(_ view: NSView, style: MotionStyle = Theme.motion()) {
         view.isHidden = false
-        guard !still else {
+        guard style != .still else {
             view.alphaValue = 1
             return
         }
@@ -415,7 +441,7 @@ final class Meter: FlippedView {
             context.timingFunction = Theme.easeOut
             view.animator().alphaValue = 1
         }
-        guard let layer = view.layer else { return }
+        guard style == .full, let layer = view.layer else { return }
         let grow = CABasicAnimation(keyPath: "transform")
         let middle = NSPoint(x: view.bounds.midX, y: 0)
         var from = CATransform3DMakeTranslation(-middle.x, -middle.y, 0)

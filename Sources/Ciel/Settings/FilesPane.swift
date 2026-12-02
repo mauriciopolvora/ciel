@@ -13,8 +13,14 @@ final class InfoButton: NSButton {
         addTrackingArea(next)
         area = next
     }
-    override func mouseEntered(with event: NSEvent) { onHover?(true) }
-    override func mouseExited(with event: NSEvent) { onHover?(false) }
+    override func mouseEntered(with event: NSEvent) {
+        contentTintColor = Theme.text
+        onHover?(true)
+    }
+    override func mouseExited(with event: NSEvent) {
+        contentTintColor = Theme.idle
+        onHover?(false)
+    }
     override func resetCursorRects() { addCursorRect(bounds, cursor: .pointingHand) }
 }
 
@@ -86,8 +92,8 @@ final class TipView: SurfaceView {
     let form = FlippedView()
     let accessPopup = NSPopUpButton(frame: .zero, pullsDown: false)
     let accessStatus = SettingsController.status()
-    let addFolderButton = TextButton(size: 14, color: Theme.secondary, target: nil, action: nil)
-    let addExclusionButton = TextButton(size: 14, color: Theme.secondary, target: nil, action: nil)
+    let addFolderButton = TextButton.link("Add Folder…")
+    let addExclusionButton = TextButton.link("Add Exclusion…")
     private(set) var folderRemoves: [NSButton] = []
     private(set) var exclusionRemoves: [NSButton] = []
     private(set) var showsBanner = false
@@ -194,7 +200,7 @@ final class TipView: SurfaceView {
         banner.wantsLayer = true
         banner.layer?.masksToBounds = true
         banner.isHidden = true
-        bannerRule.fill = Theme.error
+        bannerRule.fill = Theme.blocked
         bannerText.font = Theme.serif(16, italic: true)
         bannerText.maximumNumberOfLines = 2
         allowButton.target = self
@@ -233,7 +239,7 @@ final class TipView: SurfaceView {
         infoButton.image = NSImage(systemSymbolName: "info.circle", accessibilityDescription: nil)
         infoButton.isBordered = false
         infoButton.imagePosition = .imageOnly
-        infoButton.contentTintColor = Theme.tertiary
+        infoButton.contentTintColor = Theme.idle
         infoButton.target = self
         infoButton.action = #selector(toggleTip)
         infoButton.setAccessibilityLabel("About meaning search")
@@ -397,8 +403,7 @@ final class TipView: SurfaceView {
             label.lineBreakMode = .byTruncatingMiddle
             label.toolTip = path
             label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-            let remove = TextButton(size: 12, color: Theme.secondary, target: self, action: action)
-            remove.text = "Remove"
+            let remove = TextButton.link("Remove", target: self, action: action)
             remove.tag = index
             remove.identifier = NSUserInterfaceItemIdentifier(path)
             remove.setAccessibilityLabel("Remove \(shown) from \(title)")
@@ -435,7 +440,7 @@ final class TipView: SurfaceView {
             return label
         }
         func quiet(_ text: String) -> NSTextField {
-            Theme.title(text, size: 13, italic: true, color: Theme.tertiary)
+            Theme.title(text, size: 13, italic: true, color: Theme.idle)
         }
         for (index, name) in ["Query", "Found by name", "Added by meaning"].enumerated() {
             _ = cell(Theme.heading(name), name, column: index, row: 0)
@@ -458,7 +463,7 @@ final class TipView: SurfaceView {
                 Divider(frame: NSRect(x: 0, y: top + CGFloat(row) * height - 1, width: inner, height: 1)))
         }
         let foot = Theme.title(
-            "Stays on this Mac. Clears when Ciel quits.", size: 15, italic: true, color: Theme.tertiary)
+            "Stays on this Mac. Clears when Ciel quits.", size: 15, italic: true, color: Theme.idle)
         foot.frame = NSRect(x: 0, y: top + CGFloat(rows + 1) * height + 12, width: inner, height: 20)
         logBox.addSubview(foot)
         logBox.frame = NSRect(
@@ -509,7 +514,7 @@ final class TipView: SurfaceView {
         let blocked = line.state == .partly || line.state == .denied
         let note = blocked ? status.access.note : nil
         accessStatus.stringValue = line.text
-        accessStatus.textColor = blocked ? Theme.error : Theme.secondary
+        accessStatus.textColor = blocked ? Theme.blocked : Theme.secondary
         accessStatus.toolTip = note
         accessStatus.setAccessibilityLabel([line.text, note].compactMap { $0 }.joined(separator: ". "))
         if history.log != shownLog { buildLog() }
@@ -544,7 +549,7 @@ final class TipView: SurfaceView {
             modelText.stringValue = FilesText.model(meaning.state, size: meaning.model.size)
             modelText.textColor =
                 switch meaning.state {
-                case .failed: Theme.error
+                case .failed: Theme.text
                 default: Theme.secondary
                 }
         }

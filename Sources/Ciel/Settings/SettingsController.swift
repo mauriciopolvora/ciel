@@ -33,7 +33,7 @@ final class ReflowView: SurfaceView {
 class PreferencesController: NSWindowController, NSWindowDelegate {
     let hotKeys: HotKeys
     let content: SurfaceView
-    let errorLabel = Theme.label("", size: 12, color: Theme.error)
+    let errorLabel = Theme.label("", size: 12, color: Theme.text)
     let scroll: NSScrollView
     var fixedHeight: CGFloat?
     var announce: @MainActor (String) -> Void = { NSAccessibility.announce($0) }
@@ -700,7 +700,7 @@ final class SettingsController: PreferencesController {
         }
         let trusted = WindowController.isTrusted
         permissionLabel.stringValue = trusted ? "Allowed" : "Not allowed"
-        permissionLabel.textColor = trusted ? Theme.secondary : Theme.error
+        permissionLabel.textColor = trusted ? Theme.secondary : Theme.blocked
         permissionButton.isHidden = trusted
         login.state = SMAppService.mainApp.status == .enabled ? .on : .off
         animations.state = Preferences().animations ? .on : .off
@@ -715,7 +715,7 @@ final class SettingsController: PreferencesController {
         modelStatus.textColor =
             switch status.tone {
             case .quiet, .ready: Theme.secondary
-            case .error: Theme.error
+            case .error: Theme.text
             }
         modelButton.text = status.action.rawValue
         modelButton.isEnabled = status.actionEnabled

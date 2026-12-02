@@ -121,7 +121,7 @@ import AppKit
             button.isHidden = replaced
             button.text = held == nil ? "Use " + SpotlightShortcuts.commandSpace.display : "Open Settings…"
             status.stringValue = held != nil ? "Used by Spotlight" : replaced ? "Replaced" : ""
-            status.textColor = held == nil ? Theme.success : Theme.secondary
+            status.textColor = held == nil ? Theme.text : Theme.secondary
         }
         caption.stringValue =
             switch replacement {

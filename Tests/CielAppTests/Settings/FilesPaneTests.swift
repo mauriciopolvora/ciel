@@ -277,6 +277,7 @@ struct FilesPaneTests {
                 files.meaning.showForCheck(state)
                 files.refresh()
                 #expect(files.meaningSwitch.state == .off, "\(state)")
+                #expect(files.modelText.textColor != Theme.blocked, "\(state)")
             }
             #expect(preferences.meaningSearchEnabled)
         }
@@ -642,6 +643,7 @@ struct FilesPaneTests {
             pane.layoutSubtreeIfNeeded()
             let message = HotKeyError.duplicate.localizedDescription
             #expect(label.stringValue == message && !label.isHidden)
+            #expect(label.textColor == Theme.text)
             #expect(announced == [message])
             #expect(label.isDescendant(of: pane))
             #expect(label.font?.pointSize == 12)
@@ -887,6 +889,7 @@ struct FilesPaneTests {
                 let button = Self.aligned(settings.modelButton, in: pane)?.minX ?? 0
                 #expect(Self.aligned(label, in: pane)?.maxX == button - 10)
                 #expect(label.alignment == .right)
+                #expect(label.textColor != Theme.blocked, "\(label.stringValue)")
                 edges.insert(button)
             }
             #expect(edges.count == 1, "\(edges)")

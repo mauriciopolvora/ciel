@@ -23,6 +23,20 @@ final class SettingsRow: NSButton {
             needsDisplay = true
         }
     }
+    private(set) var isHovered = false {
+        didSet {
+            guard isHovered != oldValue else { return }
+            if Theme.motion() != .still {
+                let fade = CATransition()
+                fade.type = .fade
+                fade.duration = Theme.hoverDuration
+                fade.timingFunction = Theme.easeOut
+                layer?.add(fade, forKey: "hover")
+            }
+            needsDisplay = true
+        }
+    }
+    private var tracking: NSTrackingArea?
     var fillRect: NSRect {
         NSRect(x: Self.textX - 6, y: 3, width: max(bounds.width - Self.textX, 0), height: bounds.height - 6)
     }
@@ -36,6 +50,7 @@ final class SettingsRow: NSButton {
         focusRingType = .exterior
         autoresizingMask = [.width]
         setButtonType(.momentaryChange)
+        wantsLayer = true
         setAccessibilityRole(.radioButton)
         setAccessibilityTitle(section.title)
         setAccessibilityLabel(section.title)
@@ -44,8 +59,19 @@ final class SettingsRow: NSButton {
     }
     required init?(coder: NSCoder) { fatalError() }
 
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let tracking { removeTrackingArea(tracking) }
+        let area = NSTrackingArea(
+            rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self)
+        addTrackingArea(area)
+        tracking = area
+    }
+    override func mouseEntered(with event: NSEvent) { isHovered = true }
+    override func mouseExited(with event: NSEvent) { isHovered = false }
+
     var text: NSAttributedString {
-        let color = isChosen ? Theme.text : isHighlighted ? Theme.secondary : Theme.tertiary
+        let color = isChosen ? Theme.text : isHighlighted || isHovered ? Theme.secondary : Theme.idle
         return NSAttributedString(
             string: title, attributes: Typography.attributes(.body, size: 13.5, color: color))
     }
@@ -91,7 +117,7 @@ final class SettingsSidebar: SurfaceView {
         super.init(frame: NSRect(x: 0, y: 0, width: Self.wide, height: height))
         rule.fill = Theme.text
         rule.takesClicks = false
-        dot.fill = Theme.error
+        dot.fill = Theme.blocked
         dot.radius = 2.5
         dot.takesClicks = false
         dot.isHidden = true
@@ -136,8 +162,8 @@ final class SettingsSidebar: SurfaceView {
         selected = section
         for row in rows { row.isChosen = row.section == section }
         let target = Self.ruleFrame(for: row(section).frame)
-        let moves = animated && !Theme.reduceMotion
-        if moves {
+        let motion = Theme.motion(pointer: animated)
+        if motion == .full {
             OffMainCallbacks.animate { context in
                 context.duration = 0.2
                 context.timingFunction = Theme.easeOut
@@ -147,7 +173,7 @@ final class SettingsSidebar: SurfaceView {
             rule.layer?.removeAllAnimations()
             rule.frame = target
         }
-        onSelect?(section, moves)
+        onSelect?(section, motion != .still)
     }
 
     func mark(_ section: SettingsSection, needsAccess: Bool) {

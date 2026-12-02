@@ -24,9 +24,24 @@ struct MotionTests {
     @Test func aViewAppearsWithoutAnyFadeWhenMotionIsOff() {
         let view = SurfaceView(frame: NSRect(x: 0, y: 0, width: 100, height: 40))
         view.isHidden = true
-        Motion.appear(view, still: true)
+        Motion.appear(view, style: .still)
         #expect(!view.isHidden)
         #expect(view.alphaValue == 1)
         #expect(view.layer?.animationKeys() == nil)
+    }
+
+    @Test func reduceMotionFadesWithoutScaleAndTheKeyboardOrTheSwitchStopsMotion() {
+        #expect(Theme.motion(pointer: true, reduce: false, animations: true) == .full)
+        #expect(Theme.motion(pointer: true, reduce: true, animations: true) == .fade)
+        #expect(Theme.motion(pointer: false, reduce: false, animations: true) == .still)
+        #expect(Theme.motion(pointer: true, reduce: false, animations: false) == .still)
+        let faded = SurfaceView(frame: NSRect(x: 0, y: 0, width: 100, height: 40))
+        faded.isHidden = true
+        Motion.appear(faded, style: .fade)
+        #expect(!faded.isHidden)
+        #expect(faded.layer?.animation(forKey: "appear") == nil)
+        let grown = SurfaceView(frame: NSRect(x: 0, y: 0, width: 100, height: 40))
+        Motion.appear(grown, style: .full)
+        #expect(grown.layer?.animation(forKey: "appear") != nil)
     }
 }
