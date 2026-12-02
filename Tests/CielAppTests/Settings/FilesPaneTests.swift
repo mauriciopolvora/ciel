@@ -329,19 +329,56 @@ struct FilesPaneTests {
         let files = FilesPane(
             store: FileIndexStore(file: nil), meaning: ModelStore(model: .embeddingGemma2, folder: folder),
             preferences: Preferences(defaults: defaults), home: Self.home, history: SearchHistory(),
-            meaningStats: { MeaningStats(model: model.status) }, open: { _ in })
+            meaningStats: { MeaningStats(model: model.status) }, meaningModel: { model }, open: { _ in })
+        let window = Self.window(files)
+        defer { window.close() }
+        files.observeModel(true)
+        files.meaning.showForCheck(.notDownloaded)
+        files.refresh()
+        #expect(files.modelText.stringValue.hasPrefix("Needs a "))
+        let top = try Self.firstLineTop(of: files.modelText)
+        files.meaning.showForCheck(.downloading(fraction: 0.42))
+        files.refresh()
+        #expect(files.modelText.stringValue == "Downloading… 42%")
+        #expect(abs(try Self.firstLineTop(of: files.modelText) - top) <= 1)
         files.meaning.showForCheck(.ready)
         files.refresh()
         #expect(files.modelText.stringValue == "Model asleep")
-        let line = files.modelText.frame
+        #expect(abs(try Self.firstLineTop(of: files.modelText) - top) <= 1)
         await model.wake(.settings)
         try await waitUntil { files.modelText.stringValue == "Model warming up…\nWoke for Settings" }
-        #expect(files.modelText.frame == line)
+        #expect(abs(try Self.firstLineTop(of: files.modelText) - top) <= 1)
         await embedder.preparing.release()
         try await waitUntil { files.modelText.stringValue == "Model ready\nWoke for Settings, ready in 0 ms" }
-        #expect(files.modelText.frame == line)
+        #expect(abs(try Self.firstLineTop(of: files.modelText) - top) <= 1)
+        files.observeModel(false)
+        await model.unload()
+        files.observeModel(true)
+        let other = MeaningModel(CountingEmbedder(), ticker: ManualTicker().ticker)
+        let heard = Heard()
+        let probe = NotificationCenter.default.observe(MeaningModel.changed) { _ in heard.posts += 1 }
+        NotificationCenter.default.post(name: MeaningModel.changed, object: other)
+        try await waitUntil { heard.posts == 1 }
+        #expect(files.modelText.stringValue.hasPrefix("Model ready\n"))
         await model.unload()
         try await waitUntil { files.modelText.stringValue.hasPrefix("Model asleep\n") }
+        withExtendedLifetime(probe) {}
+    }
+
+    @Test func settingsFollowsTheModelOnlyWhileTheFilesSectionIsOpen() throws {
+        try withEmptyDefaults { defaults in
+            let settings = Self.settings(defaults, preferences: Preferences(defaults: defaults))
+            #expect(!settings.files.observesModel)
+            settings.open(.files, on: nil)
+            defer { settings.close() }
+            #expect(settings.files.observesModel)
+            settings.open(.shortcuts, on: nil)
+            #expect(!settings.files.observesModel)
+            settings.open(.files, on: nil)
+            #expect(settings.files.observesModel)
+            settings.close()
+            #expect(!settings.files.observesModel)
+        }
     }
 
     @Test func searchFilesOffShowsMeaningOffAndKeepsTheChoiceForLater() {
@@ -1000,6 +1037,17 @@ struct FilesPaneTests {
         return window
     }
 
+    private static func firstLineTop(of field: NSTextField) throws -> CGFloat {
+        let bitmap = try #require(field.bitmapImageRepForCachingDisplay(in: field.bounds))
+        field.cacheDisplay(in: field.bounds, to: bitmap)
+        let ink = (0..<bitmap.pixelsHigh).first { y in
+            (0..<bitmap.pixelsWide).contains { x in (bitmap.colorAt(x: x, y: y)?.alphaComponent ?? 0) > 0.3 }
+        }
+        let row = try #require(ink)
+        let scale = CGFloat(bitmap.pixelsHigh) / field.bounds.height
+        return field.convert(field.bounds, to: nil).maxY - CGFloat(row) / scale
+    }
+
     private static func texts(in view: NSView) -> [String] {
         view.subviews.flatMap { child in
             ((child as? NSTextField).map { [$0.stringValue] } ?? []) + texts(in: child)
@@ -1058,4 +1106,9 @@ struct FilesPaneTests {
 @MainActor
 private func click(_ control: NSControl) {
     _ = (control.target as? NSObject)?.perform(control.action, with: control)
+}
+
+@MainActor
+private final class Heard {
+    var posts = 0
 }

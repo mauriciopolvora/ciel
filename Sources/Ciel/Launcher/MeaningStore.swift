@@ -75,6 +75,8 @@ actor MeaningStore {
             pace: state.pace, model: model.status)
     }
 
+    nonisolated var liveModel: MeaningModel? { shared.withLock { $0.model } }
+
     nonisolated func wake(_ reason: ModelLife.Wake) {
         guard let model = shared.withLock({ $0.model }) else { return }
         Task { await model.wake(reason) }

@@ -16,4 +16,14 @@ extension NotificationCenter {
         }
         return Cleanup { [self] in removeObserver(token) }
     }
+
+    func observe(
+        _ name: Notification.Name, handler: @escaping @MainActor @Sendable (ObjectIdentifier?) -> Void
+    ) -> Cleanup {
+        let token = addObserver(forName: name, object: nil, queue: .main) { note in
+            let sender = note.object.map { ObjectIdentifier($0 as AnyObject) }
+            MainActor.assumeIsolated { handler(sender) }
+        }
+        return Cleanup { [self] in removeObserver(token) }
+    }
 }

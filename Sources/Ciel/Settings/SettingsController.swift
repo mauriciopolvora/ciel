@@ -539,8 +539,7 @@ final class SettingsController: PreferencesController {
             sectionTitle.stringValue = section.title
             for each in SettingsSection.allCases { pane(each).isHidden = each != section }
             files.hideTip()
-            ticker?.cancel()
-            ticker = nil
+            stopTicking()
             if section == .files {
                 files.refresh()
                 tick()
@@ -600,6 +599,7 @@ final class SettingsController: PreferencesController {
 
     private func tick() {
         guard ticker == nil, sidebar.selected == .files, window?.isVisible == true else { return }
+        files.observeModel(true)
         ticker = Task { [weak self] in
             while true {
                 try? await Task.sleep(for: .seconds(1))
@@ -608,6 +608,12 @@ final class SettingsController: PreferencesController {
                 markFiles()
             }
         }
+    }
+
+    private func stopTicking() {
+        ticker?.cancel()
+        ticker = nil
+        files.observeModel(false)
     }
 
     private func markFiles() {
@@ -654,11 +660,10 @@ final class SettingsController: PreferencesController {
 
     override func windowWillClose(_ notification: Notification) {
         super.windowWillClose(notification)
-        ticker?.cancel()
-        ticker = nil
         files.hideTip()
         spotlightGuide.dismiss()
         refresh()
+        stopTicking()
     }
 
     override func refresh() {
