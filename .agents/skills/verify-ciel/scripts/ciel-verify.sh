@@ -849,6 +849,16 @@ launcher_rows() {
         -e 'tell table 1 of scroll area 1 of window "Ciel"' -e "$read" -e 'end tell' -e 'end tell' -e 'end run' "$(ciel_pid)"
 }
 
+close_alerts() {
+    local owners
+    owners="$(osa_limit=40 osa -l JavaScript "$here/close-alerts.js" 2>/dev/null)" || owners=""
+    if [[ -n "$owners" ]]; then
+        step "type-pairings: clicked OK in the \"can't be found\" alert of $owners before the captures"
+    else
+        step "type-pairings: found no \"can't be found\" alert before the captures"
+    fi
+}
+
 journey_type_pairing() {
     local pairing="${CIEL_TYPE_PAIRING:?}" line name rows selected n
     line="$(index_line 'walked|replayed' ciel.log 180)" ||
@@ -889,6 +899,7 @@ journey() {
     type-pairing) [[ -n "${CIEL_TYPE_PAIRING:-}" ]] || fail "journey: type-pairing needs CIEL_TYPE_PAIRING" ;;
     type-pairings)
         type_fixture
+        close_alerts
         for name in system didone grotesk plex; do
             CIEL_TYPE_PAIRING="$name" "$0" journey type-pairing
         done

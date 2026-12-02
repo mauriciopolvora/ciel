@@ -27,3 +27,4 @@ Preconditions:
 - With the whole home folder, other files that contain `ao` (the CodeQL tools on a CI runner) push one of the three out of the 5 file rows.
 - A pairing that does not load draws `system`, so compare the screenshots, not only the PASS lines.
 - The file names have accents and a cedilla on purpose: they show the kerning of each face on non-ASCII text.
+- On a CI runner a "The file can't be found." alert is on screen from an earlier step, on main too, and covers the titles. `close-alerts.js` clicks its OK before the captures and names the process that owns it.

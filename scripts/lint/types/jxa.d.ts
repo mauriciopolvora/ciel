@@ -17,7 +17,18 @@ interface JxaProcess {
   windows: JxaWindows & (() => Array<JxaElement>);
 }
 
+interface JxaAlertWindow {
+  staticTexts: { value(): Array<string> };
+  buttons: { byName(name: string): { click(): void } };
+}
+
+interface JxaListedProcess {
+  name(): string;
+  windows(): Array<JxaAlertWindow>;
+}
+
 interface JxaProcesses {
+  (): Array<JxaListedProcess>;
   readonly length: number;
   readonly 0: JxaProcess;
   byName(name: string): JxaProcess;
