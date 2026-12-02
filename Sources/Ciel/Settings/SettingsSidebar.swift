@@ -16,7 +16,7 @@ enum SettingsSection: Int, CaseIterable {
 final class SettingsRow: NSButton {
     static let inset: CGFloat = 10
     let section: SettingsSection
-    var onArrow: ((Int) -> Void)?
+    var onArrow: ((SettingsSection, Int) -> Void)?
     var isChosen = false {
         didSet {
             setAccessibilityValue(isChosen ? 1 : 0)
@@ -41,6 +41,13 @@ final class SettingsRow: NSButton {
     required init?(coder: NSCoder) { fatalError() }
 
     override func draw(_ dirtyRect: NSRect) {
+        if isHighlighted {
+            Theme.selection.setFill()
+            NSBezierPath(
+                roundedRect: fillRect, xRadius: SettingsSidebar.radius, yRadius: SettingsSidebar.radius
+            )
+            .fill()
+        }
         let text = NSAttributedString(
             string: title,
             attributes: [
@@ -59,8 +66,8 @@ final class SettingsRow: NSButton {
 
     override func keyDown(with event: NSEvent) {
         switch event.keyCode {
-        case 126: onArrow?(-1)
-        case 125: onArrow?(1)
+        case 126: onArrow?(section, -1)
+        case 125: onArrow?(section, 1)
         default: super.keyDown(with: event)
         }
     }
@@ -84,7 +91,7 @@ final class SettingsSidebar: SurfaceView {
         fill.radius = Self.radius
         fill.takesClicks = false
         dot.fill = Theme.error
-        dot.radius = 3
+        dot.radius = 4
         dot.takesClicks = false
         dot.isHidden = true
         addSubview(fill)
@@ -94,7 +101,7 @@ final class SettingsSidebar: SurfaceView {
                 height: Self.rowHeight)
             row.target = self
             row.action = #selector(choose)
-            row.onArrow = { [weak self] step in self?.step(step) }
+            row.onArrow = { [weak self] from, step in self?.step(from, by: step) }
             addSubview(row)
         }
         addSubview(dot)
@@ -118,15 +125,14 @@ final class SettingsSidebar: SurfaceView {
         select(sender.section, animated: NSApp.currentEvent?.type == .leftMouseUp)
     }
 
-    private func step(_ step: Int) {
+    private func step(_ from: SettingsSection, by step: Int) {
         let count = SettingsSection.allCases.count
-        guard let next = SettingsSection(rawValue: (selected.rawValue + step + count) % count) else { return }
+        guard let next = SettingsSection(rawValue: (from.rawValue + step + count) % count) else { return }
         select(next, animated: false)
         window?.makeFirstResponder(row(next))
     }
 
     func select(_ section: SettingsSection, animated: Bool) {
-        let changed = section != selected
         selected = section
         for row in rows { row.isChosen = row.section == section }
         let target = row(section).frame.insetBy(dx: SettingsRow.inset, dy: 0).integral
@@ -138,17 +144,18 @@ final class SettingsSidebar: SurfaceView {
                 fill.animator().frame = target
             }
         } else {
+            fill.layer?.removeAllAnimations()
             fill.frame = target
         }
-        if changed { onSelect?(section, moves) }
+        onSelect?(section, moves)
     }
 
     func mark(_ section: SettingsSection, needsAccess: Bool) {
         let shown = row(section)
         dot.isHidden = !needsAccess
         dot.frame = NSRect(
-            x: shown.frame.maxX - SettingsRow.inset - 10 - 6, y: (shown.frame.midY - 3).rounded(), width: 6,
-            height: 6)
+            x: shown.frame.maxX - SettingsRow.inset - 10 - 8, y: (shown.frame.midY - 4).rounded(), width: 8,
+            height: 8)
         shown.setAccessibilityLabel(needsAccess ? section.title + ", needs access" : section.title)
     }
 }

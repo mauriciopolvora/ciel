@@ -54,7 +54,6 @@ final class TipView: SurfaceView {
     static let logTop: CGFloat = 196
     static let logRowHeight: CGFloat = 30
     static let bannerTextCap: CGFloat = 36
-    static let sizingSearches = 5
     static let columns: [CGFloat] = [16, 140, 360]
     let view = FlippedView(frame: NSRect(x: 0, y: 0, width: 600, height: 400))
     let banner = FillView()
@@ -92,7 +91,7 @@ final class TipView: SurfaceView {
     var onMeaningChange: (() -> Void)?
     var onHeightChange: (() -> Void)?
     var choose: @MainActor (_ title: String) -> String? = FilesPane.chooseFolder
-    var announce: @MainActor (String) -> Void = FilesPane.announce
+    var announce: @MainActor (String) -> Void = { NSAccessibility.announce($0) }
     let preferences: Preferences
     private let store: FileIndexStore
     private let home: String
@@ -420,12 +419,6 @@ final class TipView: SurfaceView {
         logBox.frame = NSRect(x: 0, y: Self.logTop + 22, width: Self.width, height: box.frame.height)
     }
 
-    var tallestHeight: CGFloat {
-        let banner = 12 + Self.bannerTextCap + 2 + 16 + 12
-        let log = CGFloat(Self.sizingSearches + 1) * Self.logRowHeight
-        return 20 + banner + 16 + Self.logTop + 22 + log + 24 + form.frame.height + 20
-    }
-
     private func arrange() {
         guard !collapsing else { return }
         let top = showsBanner ? 20 + bannerHeight + 16 : 20
@@ -651,12 +644,6 @@ final class TipView: SurfaceView {
             if !Theme.reduceMotion { Motion.nudge(modelButton) }
             Motion.ring(around: modelButton)
         }
-    }
-
-    private static func announce(_ text: String) {
-        NSAccessibility.post(
-            element: NSApp as Any, notification: .announcementRequested,
-            userInfo: [.announcement: text, .priority: NSAccessibilityPriorityLevel.high.rawValue])
     }
 
     @objc private func allowAccess() { open(FullDiskAccess.settings(for: preferences.fileSettings.access)) }

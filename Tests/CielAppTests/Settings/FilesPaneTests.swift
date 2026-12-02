@@ -1,4 +1,5 @@
 import AppKit
+import Carbon
 import CielCore
 import Testing
 
@@ -365,15 +366,115 @@ struct FilesPaneTests {
             #expect(settings.sectionTitle.alphaValue == 1 && settings.dictation.alphaValue == 1)
             #expect(!window.performKeyEquivalent(with: five))
             #expect(sidebar.selected == .dictation)
-            sidebar.row(.dictation).keyDown(with: down)
-            #expect(sidebar.selected == .general)
-            #expect(Self.shown(settings) == [.general])
+            sidebar.row(.general).keyDown(with: down)
+            #expect(sidebar.selected == .shortcuts)
+            #expect(Self.shown(settings) == [.shortcuts])
             sidebar.row(.general).keyDown(with: up)
             #expect(sidebar.selected == .dictation)
             sidebar.row(.dictation).keyDown(with: up)
             #expect(sidebar.selected == .files)
             #expect(Self.shown(settings) == [.files])
             #expect(settings.sectionTitle.alphaValue == 1 && settings.files.view.alphaValue == 1)
+            let focused = sidebar.row(.general)
+            guard focused.acceptsFirstResponder, window.makeFirstResponder(focused) else { return }
+            window.firstResponder?.keyDown(with: up)
+            #expect(sidebar.selected == .dictation)
+            #expect(window.firstResponder === sidebar.row(.dictation))
+            window.firstResponder?.keyDown(with: down)
+            #expect(sidebar.selected == .general)
+            #expect(window.firstResponder === sidebar.row(.general))
+            #expect(window.performKeyEquivalent(with: four))
+            #expect(window.firstResponder === sidebar.row(.dictation))
+        }
+    }
+
+    @Test func commandANumberMovesFocusOffAControlItHides() throws {
+        try withEmptyDefaults { defaults in
+            let settings = Self.settings(defaults, preferences: Preferences(defaults: defaults))
+            let window = try #require(settings.window)
+            click(settings.sidebar.row(.shortcuts))
+            let recorder = try #require(settings.recorders[.window(.leftHalf)])
+            #expect(window.makeFirstResponder(recorder))
+            #expect(window.performKeyEquivalent(with: try Self.command(1, in: window)))
+            #expect(settings.sidebar.selected == .general)
+            #expect(window.firstResponder !== recorder)
+            #expect((window.firstResponder as? NSView)?.isHiddenOrHasHiddenAncestor != true)
+            expectFocus(settings.sidebar.row(.general), in: window)
+            #expect(window.performKeyEquivalent(with: try Self.command(2, in: window)))
+            #expect(window.makeFirstResponder(recorder))
+            #expect(window.performKeyEquivalent(with: try Self.command(2, in: window)))
+            #expect(window.firstResponder === recorder)
+        }
+    }
+
+    @Test func commandANumberInSettingsWinsOverASavedGlobalShortcut() throws {
+        try withEmptyDefaults { defaults in
+            let registrar = FakeHotKeyRegistrar()
+            var pressed: [HotKeyCommand] = []
+            let hotKeys = HotKeys(
+                defaults: defaults, registrar: registrar, onPress: { pressed.append($0) }, onChange: {})
+            let four = Shortcut(keyCode: UInt32(kVK_ANSI_4), modifiers: UInt32(cmdKey))
+            try hotKeys.update(.window(.leftHalf), to: four)
+            let settings = Self.settings(
+                defaults, preferences: Preferences(defaults: defaults), hotKeys: hotKeys)
+            #expect(settings.window?.isKeyWindow != true)
+            registrar.press(four)
+            registrar.release(four)
+            #expect(pressed == [.window(.leftHalf)])
+            #expect(settings.sidebar.selected == .general)
+            #expect(!settings.claims(four, whileKey: false))
+            #expect(settings.sidebar.selected == .general)
+            #expect(settings.claims(four, whileKey: true))
+            #expect(settings.sidebar.selected == .dictation)
+            #expect(!settings.claims(Shortcut.launcher, whileKey: true))
+            let five = Shortcut(keyCode: UInt32(kVK_ANSI_5), modifiers: UInt32(cmdKey))
+            #expect(!settings.claims(five, whileKey: true))
+            let shifted = Shortcut(keyCode: UInt32(kVK_ANSI_1), modifiers: UInt32(cmdKey | shiftKey))
+            #expect(!settings.claims(shifted, whileKey: true))
+            #expect(settings.sidebar.selected == .dictation)
+        }
+    }
+
+    @Test func aShortcutConflictShowsBelowItsRecorderAndIsAnnounced() throws {
+        try withEmptyDefaults { defaults in
+            let settings = Self.settings(defaults, preferences: Preferences(defaults: defaults))
+            var announced: [String] = []
+            settings.announce = { announced.append($0) }
+            click(settings.sidebar.row(.shortcuts))
+            let pane = settings.shortcuts
+            let left = try #require(settings.recorders[.window(.leftHalf)])
+            let right = try #require(settings.recorders[.window(.rightHalf)])
+            let label = settings.errorLabel
+            pane.layoutSubtreeIfNeeded()
+            let before = right.convert(right.bounds, to: pane)
+            let height = pane.frame.height
+            left.accept(Shortcut.launcher)
+            pane.layoutSubtreeIfNeeded()
+            let message = HotKeyError.duplicate.localizedDescription
+            #expect(label.stringValue == message && !label.isHidden)
+            #expect(announced == [message])
+            #expect(label.superview === pane)
+            #expect(label.font?.pointSize == 12)
+            let control = left.convert(left.bounds, to: pane)
+            #expect(label.frame.minY == control.maxY + 8)
+            #expect(label.frame.minX == SettingsController.controlEdge)
+            let moved = right.convert(right.bounds, to: pane)
+            #expect(moved.minY >= label.frame.maxY)
+            #expect(pane.frame.height == height + moved.minY - before.minY)
+            let visible = settings.scroll.documentVisibleRect
+            #expect(visible.contains(left.convert(left.bounds, to: settings.content)))
+            #expect(visible.contains(label.convert(label.bounds, to: settings.content)))
+            click(settings.sidebar.row(.general))
+            #expect(label.isHidden)
+            click(settings.sidebar.row(.shortcuts))
+            #expect(!label.isHidden && label.superview === pane)
+            let free = Shortcut(keyCode: UInt32(kVK_F13), modifiers: UInt32(controlKey))
+            left.accept(free)
+            pane.layoutSubtreeIfNeeded()
+            #expect(label.isHidden)
+            #expect(right.convert(right.bounds, to: pane) == before)
+            #expect(pane.frame.height == height)
+            #expect(announced == [message])
         }
     }
 
@@ -391,22 +492,27 @@ struct FilesPaneTests {
             let settings = Self.settings(
                 defaults, preferences: Preferences(defaults: defaults), store: store, history: history)
             let window = try #require(settings.window)
+            #expect(settings.fixedHeight == SettingsController.height)
             let size = window.frame.size
             #expect(size == settings.fittedSize(in: (window.screen ?? NSScreen.main)?.visibleFrame))
             #expect(window.contentView?.frame.width == SettingsSidebar.width + SettingsController.width)
-            let fixed = try #require(settings.fixedHeight)
             for section in SettingsSection.allCases + [.general] {
                 settings.sidebar.select(section, animated: false)
                 #expect(window.frame.size == size, "\(section)")
-                if section != .shortcuts {
-                    #expect(settings.content.frame.height <= fixed, "\(section)")
-                }
             }
             settings.sidebar.select(.files, animated: false)
             #expect(settings.files.showsBanner)
-            #expect(settings.files.view.frame.height <= settings.files.tallestHeight)
             settings.sidebar.select(.shortcuts, animated: false)
-            #expect(settings.content.frame.height > fixed)
+            let frame = window.frame
+            window.contentView?.layoutSubtreeIfNeeded()
+            let scroll = settings.scroll
+            #expect(settings.content.frame.height > scroll.contentSize.height)
+            let last = try #require(settings.recorders[.window(.minimize)])
+            let shown = last.convert(last.bounds, to: settings.content)
+            #expect(!scroll.documentVisibleRect.contains(shown))
+            last.scrollToVisible(last.bounds)
+            #expect(scroll.documentVisibleRect.contains(shown))
+            #expect(window.frame == frame)
         }
     }
 
@@ -459,14 +565,18 @@ struct FilesPaneTests {
         try withEmptyDefaults { defaults in
             let settings = Self.settings(defaults, preferences: Preferences(defaults: defaults))
             let window = try #require(settings.window)
-            click(settings.sidebar.row(.dictation))
-            let recorder = try #require(settings.recorders[.dictation])
+            click(settings.sidebar.row(.shortcuts))
+            let recorder = try #require(settings.recorders[.window(.leftHalf)])
+            #expect(recorder.isEnabled)
             recorder.start()
             #expect(recorder.recording)
             let event = try Self.command(1, in: window)
             #expect(window.performKeyEquivalent(with: event))
-            #expect(settings.sidebar.selected == .dictation)
+            #expect(settings.sidebar.selected == .shortcuts)
             #expect(!recorder.recording)
+            let one = Shortcut(keyCode: UInt32(kVK_ANSI_1), modifiers: UInt32(cmdKey))
+            #expect(recorder.shortcut == one)
+            #expect(hotKeys(defaults).shortcut(for: .window(.leftHalf)) == one)
             #expect(window.performKeyEquivalent(with: event))
             #expect(settings.sidebar.selected == .general)
         }
@@ -588,18 +698,30 @@ struct FilesPaneTests {
             #expect(!scroll.documentVisibleRect.contains(about))
             settings.aboutButton.scrollToVisible(settings.aboutButton.bounds)
             #expect(scroll.documentVisibleRect.contains(about))
+            let narrow = NSRect(x: 0, y: 0, width: 500, height: 800)
+            #expect(settings.fittedSize(in: narrow).width == 500)
+            #expect(scroll.hasHorizontalScroller)
+            window.setFrame(settings.fitted(window.frame, in: narrow), display: false)
+            window.contentView?.layoutSubtreeIfNeeded()
+            #expect(window.frame.width == 500 && window.frame.minX >= 0 && window.frame.maxX <= 500)
+            scroll.contentView.scroll(to: .zero)
+            scroll.reflectScrolledClipView(scroll.contentView)
+            #expect(!scroll.documentVisibleRect.contains(about))
+            settings.aboutButton.scrollToVisible(settings.aboutButton.bounds)
+            #expect(scroll.documentVisibleRect.contains(about))
         }
     }
 
     private static func settings(
         _ defaults: UserDefaults, preferences: Preferences, store: FileIndexStore = FileIndexStore(file: nil),
-        history: SearchHistory = SearchHistory()
+        history: SearchHistory = SearchHistory(), hotKeys: HotKeys? = nil
     ) -> SettingsController {
         let folder = FileManager.default.temporaryDirectory.appending(
             path: "ciel-settings-" + UUID().uuidString)
         return SettingsController(
-            hotKeys: HotKeys(
-                defaults: defaults, registrar: FakeHotKeyRegistrar(), onPress: { _ in }, onChange: {}),
+            hotKeys: hotKeys
+                ?? HotKeys(
+                    defaults: defaults, registrar: FakeHotKeyRegistrar(), onPress: { _ in }, onChange: {}),
             speech: ModelStore(folder: folder), meaning: ModelStore(model: .embeddingGemma2, folder: folder),
             updater: Updater(), fileStore: store, preferences: preferences, history: history,
             open: { _ in })

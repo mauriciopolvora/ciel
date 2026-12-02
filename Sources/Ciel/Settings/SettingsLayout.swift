@@ -9,19 +9,23 @@ extension PreferencesController {
         _ name: String, _ controls: [NSView], at y: inout CGFloat, height: CGFloat = 36,
         in parent: NSView? = nil, label: NSView? = nil
     ) {
-        let center = y + height / 2
+        let parent = parent ?? content
+        let row = FlippedView(frame: NSRect(x: 0, y: y, width: parent.bounds.width, height: height))
+        row.autoresizingMask = [.width]
+        parent.addSubview(row)
+        let center = height / 2
         if let label {
-            place(label, right: Self.nameEdge, centerY: center, in: parent)
+            place(label, right: Self.nameEdge, centerY: center, in: row)
         } else if !name.isEmpty {
             let label = Theme.label(name, size: 13, color: Theme.secondary)
             label.alignment = .right
-            place(label, right: Self.nameEdge, centerY: center, in: parent)
+            place(label, right: Self.nameEdge, centerY: center, in: row)
         }
         let line = stack(controls)
         line.alignment = .firstBaseline
-        place(line, x: Self.controlEdge, centerY: center, in: parent)
-        let edge = (parent ?? content).leadingAnchor
-        line.trailingAnchor.constraint(lessThanOrEqualTo: edge, constant: Self.lineEdge).isActive = true
+        place(line, x: Self.controlEdge, centerY: center, in: row)
+        line.trailingAnchor.constraint(lessThanOrEqualTo: row.leadingAnchor, constant: Self.lineEdge)
+            .isActive = true
         y += height
     }
 
@@ -74,5 +78,13 @@ extension PreferencesController {
             constraints.append(view.centerYAnchor.constraint(equalTo: parent.topAnchor, constant: centerY))
         }
         NSLayoutConstraint.activate(constraints)
+    }
+}
+
+extension NSAccessibility {
+    @MainActor static func announce(_ text: String) {
+        post(
+            element: NSApp as Any, notification: .announcementRequested,
+            userInfo: [.announcement: text, .priority: NSAccessibilityPriorityLevel.high.rawValue])
     }
 }

@@ -42,6 +42,11 @@ import UniformTypeIdentifiers
                 print("FAIL Window Shortcuts menu item")
                 exit(1)
             }
+            preferences.close()
+            guard preferences.window?.isVisible == false else {
+                print("FAIL Settings closes before the Window Shortcuts menu action")
+                exit(1)
+            }
             menu.performActionForItem(at: index)
             guard preferences.window?.isVisible == true, preferences.sidebar.selected == .shortcuts,
                 !preferences.shortcuts.isHidden, preferences.recorders[.window(.leftHalf)] != nil
@@ -49,7 +54,7 @@ import UniformTypeIdentifiers
                 print("FAIL Window Shortcuts menu action did not show Settings with Shortcuts selected")
                 exit(1)
             }
-            print("PASS Window Shortcuts menu action shows Settings with Shortcuts selected")
+            print("PASS Window Shortcuts menu action opens the closed Settings with Shortcuts selected")
             shot(preferences, "settings-shortcuts", output: output)
             menu.update()
             let titles = menu.items.map(\.title)

@@ -781,7 +781,7 @@ journey_settings() {
     awk '/^AXWindow/ { inside = /title="Ciel Settings"/ } inside' "$(evidence_dir)/settings-shortcuts.ax.txt" | grep -qF "$recorder" ||
         fail_with_evidence settings-shortcuts-missing "settings: the Launcher shortcut recorder is not in the Ciel Settings window."
     shot settings-shortcuts >/dev/null
-    step "settings: Shortcuts shows the Launcher shortcut recorder set to Control-Option-Space and a row for each window command"
+    step "settings: Shortcuts shows the Launcher shortcut recorder set to Control-Option-Space and the Left Half shortcut row"
     click_tab 'Ciel Settings' 'Files' ||
         fail_with_evidence settings-files-missing "settings: cannot click the Files section in Ciel Settings."
     wait_for 'Rebuild Index' 5 ||

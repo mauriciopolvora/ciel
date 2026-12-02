@@ -81,6 +81,8 @@ enum HotKeyCommand: Hashable, Sendable {
 
 @MainActor final class HotKeys {
     var recordingHandler: ((Shortcut) -> Void)?
+    var claim: ((Shortcut) -> Bool)?
+    private var claimed: Set<HotKeyCommand> = []
     private(set) var registrationErrors: [String] = []
     private var shortcuts: [String: Shortcut] = [:]
     private var registrations: [HotKeyCommand: Cleanup] = [:]
@@ -176,13 +178,17 @@ enum HotKeyCommand: Hashable, Sendable {
 
     private func handle(_ command: HotKeyCommand, _ event: HotKeyEvent) {
         logger.log("\(command.storageKey, privacy: .public) \(String(describing: event), privacy: .public)")
+        let shortcut = shortcuts[command.storageKey]
         switch event {
-        case .released: onRelease(command)
+        case .released: if claimed.remove(command) == nil { onRelease(command) }
         case .cancelled: onCancel(command)
         case .pressed:
-            guard let recordingHandler else { return onPress(command) }
-            if let shortcut = shortcuts[command.storageKey], shortcut.modifierKey == nil {
-                recordingHandler(shortcut)
+            if let recordingHandler {
+                if let shortcut, shortcut.modifierKey == nil { recordingHandler(shortcut) }
+            } else if let shortcut, claim?(shortcut) == true {
+                claimed.insert(command)
+            } else {
+                onPress(command)
             }
         }
     }

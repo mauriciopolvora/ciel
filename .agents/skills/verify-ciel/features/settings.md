@@ -1,6 +1,6 @@
 # Settings
 
-Ciel Settings is one black window with a sidebar of four sections: General (startup, animations, the menu bar icon, updates, Accessibility and the About link), Shortcuts (the launcher shortcut and one recorder for each window command), Files (file search) and Dictation (speech to text). Command-1 to 4 choose a section, and so do the up and down arrows on a focused sidebar row. The window keeps one size for every section, and Shortcuts scrolls. Command-Comma in the launcher opens it on the launcher's screen, and Window Shortcuts… in the menu bar icon's menu opens it on Shortcuts.
+Ciel Settings is one black window with a sidebar of four sections: General (startup, animations, the menu bar icon, updates, Accessibility and the About link), Shortcuts (the launcher shortcut and one recorder for each window command), Files (file search) and Dictation (speech to text). Command-1 to 4 choose a section, and so do the up and down arrows on a focused sidebar row. The window keeps one size for every section, and a section such as Shortcuts scrolls when the window is shorter than its content. Command-Comma in the launcher opens it on the launcher's screen, and Window Shortcuts… in the menu bar icon's menu opens it on Shortcuts.
 
 ## Sub-features
 

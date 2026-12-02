@@ -106,6 +106,32 @@ struct HotKeysTests {
         }
     }
 
+    @Test func aClaimedPressAndItsReleaseSkipTheCommand() throws {
+        try withEmptyDefaults { defaults in
+            let registrar = FakeHotKeyRegistrar()
+            var pressed: [HotKeyCommand] = []
+            var released: [HotKeyCommand] = []
+            var claimed: [Shortcut] = []
+            let hotKeys = HotKeys(
+                defaults: defaults, registrar: registrar, onPress: { pressed.append($0) },
+                onRelease: { released.append($0) }, onChange: {})
+            try hotKeys.update(.window(.leftHalf), to: f13)
+            hotKeys.claim = { shortcut in
+                claimed.append(shortcut)
+                return true
+            }
+            registrar.press(f13)
+            registrar.release(f13)
+            #expect(claimed == [f13])
+            #expect(pressed.isEmpty && released.isEmpty)
+            hotKeys.claim = { _ in false }
+            registrar.press(f13)
+            registrar.release(f13)
+            #expect(pressed == [.window(.leftHalf)])
+            #expect(released == [.window(.leftHalf)])
+        }
+    }
+
     @Test func aCancelReachesTheCancelHandler() throws {
         try withEmptyDefaults { defaults in
             let registrar = FakeHotKeyRegistrar()
