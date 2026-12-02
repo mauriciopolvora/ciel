@@ -296,8 +296,8 @@ struct FilesPaneTests {
             #expect(files.lastSearch.frame.width >= needed + 4)
             #expect(files.updated.frame.maxX <= files.lastSearch.frame.minX)
             let bars = Self.bars(in: files.logBox).map(\.frame).sorted { $0.width < $1.width }
-            #expect(
-                bars.map(\.width) == [4, 8, 76].map { $0 * FilesPane.lane / SearchLog.longestBar }, "\(bars)")
+            let widths = [4, 8, 76].map { $0 * FilesPane.lane / SearchLog.longestBar }
+            #expect(bars.count == 3 && zip(bars, widths).allSatisfy { abs($0.width - $1) < 0.001 }, "\(bars)")
             for bar in bars {
                 let end = bar.minX < FilesPane.columns[2] ? FilesPane.columns[2] - 8 : 544
                 #expect(bar.minX == end - FilesPane.lane && bar.maxX <= end, "\(bar)")
