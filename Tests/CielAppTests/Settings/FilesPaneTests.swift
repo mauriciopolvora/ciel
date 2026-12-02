@@ -178,7 +178,7 @@ struct FilesPaneTests {
         }
     }
 
-    @Test func theMeaningHelpStaysBelowItsCardWhenTheBannerPushesTheCardDown() throws {
+    @Test func theMeaningHelpStaysBelowItsButtonWhenTheBannerPushesTheCardDown() throws {
         let store = FileIndexStore(file: nil)
         store.showForCheck(FileIndexStatus(phase: .ready, fullDiskAllowed: true))
         try withFiles(FileSettings(folders: [Self.home]), store: store) { files, _ in
@@ -193,7 +193,7 @@ struct FilesPaneTests {
             #expect(files.showsBanner)
             #expect(!files.tip.isHidden)
             let card = try #require(files.infoButton.superview)
-            let below = card.convert(card.bounds, to: files.view)
+            let below = card.convert(files.infoButton.frame, to: files.view)
             #expect(abs(files.tip.frame.minY - (below.maxY + 8)) < 0.5, "\(files.tip.frame) \(below)")
             for control in [files.modelButton, files.meaningSwitch, files.fileSwitch, files.rebuildButton] {
                 let shown = try #require(control.superview).convert(control.frame, to: files.view)
@@ -235,6 +235,23 @@ struct FilesPaneTests {
                 #expect(files.meaningSwitch.state == .off, "\(state)")
             }
             #expect(preferences.meaningSearchEnabled)
+        }
+    }
+
+    @Test func searchFilesOffShowsMeaningOffAndKeepsTheChoiceForLater() {
+        withFiles(FileSettings(folders: [Self.home])) { files, preferences in
+            files.meaning.showForCheck(.ready)
+            preferences.fileSearchEnabled = true
+            preferences.meaningSearchEnabled = true
+            files.refresh()
+            #expect(files.meaningSwitch.state == .on && files.meaningSwitch.isEnabled)
+            click(files.fileSwitch)
+            #expect(!preferences.fileSearchEnabled)
+            #expect(files.meaningSwitch.state == .off && !files.meaningSwitch.isEnabled)
+            #expect(files.meaningCount.textColor == Theme.selectedSecondary)
+            #expect(preferences.meaningSearchEnabled)
+            click(files.fileSwitch)
+            #expect(files.meaningSwitch.state == .on && files.meaningSwitch.isEnabled)
         }
     }
 
@@ -283,7 +300,8 @@ struct FilesPaneTests {
         withFiles(FileSettings(folders: [Self.home]), history: history) { files, _ in
             let texts = Self.texts(in: files.logBox)
             for text in [
-                "Query", "By name", "By meaning", "tax papers", "0 files · 4 ms", "3 files · 38 ms",
+                "Query", "Found by name", "Added by meaning", "tax papers", "0 files · 4 ms",
+                "3 files · 38 ms",
                 "safari", "1 file · 2 ms", "off",
             ] {
                 #expect(texts.contains(text), "\(texts)")
@@ -328,7 +346,7 @@ struct FilesPaneTests {
         withFiles(FileSettings(folders: [Self.home]), history: history) { files, _ in
             let cell = Self.fields(in: files.logBox).first { $0.stringValue == "skipped" }
             #expect(cell?.toolTip == "skipped, the query is shorter than 3 characters")
-            #expect(cell?.accessibilityLabel() == "By meaning, " + (cell?.toolTip ?? ""))
+            #expect(cell?.accessibilityLabel() == "Added by meaning, " + (cell?.toolTip ?? ""))
         }
     }
 

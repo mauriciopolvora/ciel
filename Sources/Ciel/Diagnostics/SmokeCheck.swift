@@ -142,7 +142,7 @@ import UniformTypeIdentifiers
             exit(1)
         }
         print(
-            "PASS Files section: the banner, both cards, the meaning gate, the tip, the log and each access line"
+            "PASS Files section: the banner, the search card, the meaning gate, the tip, the log and each access line"
         )
     }
 
@@ -248,8 +248,16 @@ import UniformTypeIdentifiers
         }
         preferences.fileSearchEnabled = false
         settings.refresh()
-        guard !files.meaningSwitch.isEnabled, files.meaningSwitch.state == .on, files.fileSwitch.state == .off
-        else { return "with Search files off, the meaning switch is not dimmed or lost its state" }
+        guard !files.meaningSwitch.isEnabled, files.meaningSwitch.state == .off,
+            files.fileSwitch.state == .off,
+            preferences.meaningSearchEnabled
+        else { return "with Search files off, the meaning switch shows on or lost the saved choice" }
+        shot(settings, "settings-files-off", output: output)
+        preferences.fileSearchEnabled = true
+        settings.refresh()
+        guard files.meaningSwitch.isEnabled, files.meaningSwitch.state == .on else {
+            return "with Search files on again, meaning search did not come back"
+        }
         return nil
     }
 
