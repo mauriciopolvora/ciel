@@ -34,18 +34,24 @@ class PreferencesController: NSWindowController, NSWindowDelegate {
     private(set) var baseSize: NSSize
     private(set) var recorders: [HotKeyCommand: ShortcutRecorder] = [:]
     private var screenObserver: Cleanup?
+    private var scrollerObserver: Cleanup?
+    let resizable: Bool
+    static let minHeight: CGFloat = 360
 
     init(title: String, size: NSSize, hotKeys: HotKeys, sidebar: NSView? = nil) {
         self.hotKeys = hotKeys
         baseSize = size
         sidebarWidth = sidebar?.frame.width ?? 0
+        resizable = sidebar != nil
         content = SurfaceView(frame: NSRect(origin: .zero, size: size))
         scroll = NSScrollView(frame: NSRect(x: sidebarWidth, y: 0, width: size.width, height: size.height))
         let window = PreferencesWindow(
             contentRect: NSRect(x: 0, y: 0, width: sidebarWidth + size.width, height: size.height),
-            styleMask: [.titled, .closable], backing: .buffered, defer: false)
+            styleMask: sidebar == nil ? [.titled, .closable] : [.titled, .closable, .resizable],
+            backing: .buffered, defer: false)
         window.title = title
         window.isReleasedWhenClosed = false
+        window.collectionBehavior.insert(.fullScreenNone)
         super.init(window: window)
         window.appearance = NSAppearance(named: .darkAqua)
         window.delegate = self
@@ -53,9 +59,7 @@ class PreferencesController: NSWindowController, NSWindowDelegate {
         content.refreshSurface()
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
-        scroll.hasHorizontalScroller = true
         scroll.autohidesScrollers = true
-        scroll.scrollerStyle = .overlay
         scroll.verticalScrollElasticity = .none
         scroll.horizontalScrollElasticity = .none
         scroll.documentView = content
@@ -81,6 +85,12 @@ class PreferencesController: NSWindowController, NSWindowDelegate {
         ) {
             [weak self] in self?.refit()
         }
+        scrollerObserver = NotificationCenter.default.observe(
+            NSScroller.preferredScrollerStyleDidChangeNotification
+        ) {
+            [weak self] in self?.follow(NSScroller.preferredScrollerStyle)
+        }
+        limit()
     }
     required init?(coder: NSCoder) { fatalError() }
 
@@ -173,6 +183,21 @@ class PreferencesController: NSWindowController, NSWindowDelegate {
         fitWindow()
         if !message.isEmpty { errorLabel.scrollToVisible(errorLabel.bounds) }
     }
+    var gutter: CGFloat {
+        scroll.scrollerStyle == .legacy
+            ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0
+    }
+    func follow(_ style: NSScroller.Style) {
+        scroll.scrollerStyle = style
+        limit()
+        fitWindow()
+    }
+    func limit() {
+        guard resizable, let window else { return }
+        let width = sidebarWidth + baseSize.width + gutter
+        window.contentMinSize = NSSize(width: width, height: Self.minHeight)
+        window.contentMaxSize = NSSize(width: width, height: .greatestFiniteMagnitude)
+    }
     func fitWindow() {
         guard let window else { return }
         var frame = window.frame
@@ -204,7 +229,7 @@ class PreferencesController: NSWindowController, NSWindowDelegate {
     }
     func fittedSize(in area: NSRect?) -> NSSize {
         let shown = NSRect(
-            x: 0, y: 0, width: sidebarWidth + content.bounds.width,
+            x: 0, y: 0, width: sidebarWidth + content.bounds.width + gutter,
             height: fixedHeight ?? content.bounds.height)
         let full = window?.frameRect(forContentRect: shown).size ?? shown.size
         return NSSize(
@@ -236,6 +261,10 @@ class PreferencesController: NSWindowController, NSWindowDelegate {
     }
     func windowDidBecomeKey(_ notification: Notification) { refresh() }
     func windowDidChangeScreen(_ notification: Notification) { refit() }
+    func windowDidEndLiveResize(_ notification: Notification) {
+        guard resizable, let window else { return }
+        fixedHeight = window.contentRect(forFrameRect: window.frame).height
+    }
     func windowDidResignKey(_ notification: Notification) { window?.makeFirstResponder(nil) }
     func windowWillClose(_ notification: Notification) { window?.makeFirstResponder(nil) }
 }

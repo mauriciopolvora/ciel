@@ -222,6 +222,7 @@ import UniformTypeIdentifiers
             files.accessStatus.stringValue == "Allowed", files.fileScope.stringValue == "files in ~"
         else { return "ready shows \(files.meaningCount.stringValue) \(files.modelText.stringValue)" }
         shot(settings, "settings-files-ready", output: output)
+        if let failure = sizeFailure(settings, output: output) { return failure }
         let saved = preferences.fileSettings
         let chosen = { (access: FolderAccess) in
             FileIndexStatus(phase: .ready, count: 31_002, updated: updated, access: access)
@@ -257,6 +258,27 @@ import UniformTypeIdentifiers
         settings.refresh()
         guard files.meaningSwitch.isEnabled, files.meaningSwitch.state == .on else {
             return "with Search files on again, meaning search did not come back"
+        }
+        return nil
+    }
+
+    private static func sizeFailure(_ settings: SettingsController, output: String) -> String? {
+        guard let window = settings.window else { return "Settings has no window" }
+        let saved = (window.frame, settings.fixedHeight, settings.scroll.scrollerStyle)
+        defer {
+            settings.fixedHeight = saved.1
+            settings.follow(saved.2)
+            window.setFrame(saved.0, display: true)
+        }
+        settings.follow(.legacy)
+        for (name, height) in [("min", PreferencesController.minHeight), ("tall", 760)] {
+            window.setContentSize(NSSize(width: window.contentMinSize.width, height: height))
+            window.contentView?.layoutSubtreeIfNeeded()
+            settings.scroll.tile()
+            guard settings.content.frame.width <= settings.scroll.contentView.bounds.width + 0.5 else {
+                return "Settings scrolls sideways at the \(name) size"
+            }
+            shot(settings, "settings-files-\(name)", output: output)
         }
         return nil
     }
