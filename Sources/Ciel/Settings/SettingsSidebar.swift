@@ -71,13 +71,14 @@ final class SettingsSidebar: SurfaceView {
     static let rowHeight: CGFloat = 30
     static let top: CGFloat = 17
     static let radius: CGFloat = 7
-    let rows = SettingsSection.allCases.map(SettingsRow.init)
+    let rows: [SettingsRow]
     private let fill = FillView()
     private let dot = FillView()
     private(set) var selected = SettingsSection.general
     var onSelect: ((SettingsSection, Bool) -> Void)?
 
     init(height: CGFloat) {
+        rows = SettingsSection.allCases.map { SettingsRow($0) }
         super.init(frame: NSRect(x: 0, y: 0, width: Self.width, height: height))
         autoresizingMask = [.height]
         fill.radius = Self.radius
