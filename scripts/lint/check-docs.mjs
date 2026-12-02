@@ -323,9 +323,25 @@ if (stale.length) {
   }
 }
 
+const fontLicences = [
+  "Resources/Fonts/didone/OFL.txt",
+  "Resources/Fonts/grotesk/LICENSE.txt",
+  "Resources/Fonts/plex/OFL.txt",
+];
 
 try {
-  const lines = execFileSync("git", ["grep", "-nIF", "\u2014", "--", ".", ":(exclude)Resources/Fonts"], { encoding: "utf8" });
+  const lines = execFileSync(
+    "git",
+    [
+      "grep",
+      "-nIF",
+      "\u2014",
+      "--",
+      ".",
+      ...fontLicences.map((path) => `:(exclude,literal)${path}`),
+    ],
+    { encoding: "utf8" },
+  );
   problems.push(
     `${lines}These lines have an em dash. Use a comma, a colon or parentheses instead.`,
   );

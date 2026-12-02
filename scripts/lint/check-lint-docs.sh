@@ -33,6 +33,8 @@ expect 0 "the current docs" "" ":"
 expect 1 "an em dash in a doc" "README.md:$(($(wc -l <README.md) + 1)):a $dash b" 'printf "a %s b\n" "$dash" >>README.md'
 expect 1 "an em dash in a script" "scripts/x.sh:1:echo $dash" 'mkdir -p scripts && printf "echo %s\n" "$dash" >scripts/x.sh && git add scripts/x.sh'
 expect 0 "an em dash in a font licence that ships verbatim" "" 'printf "a %s b\n" "$dash" >>Resources/Fonts/didone/OFL.txt && git add Resources/Fonts/didone/OFL.txt'
+expect 1 "an em dash in another text file next to the font licences" "Resources/Fonts/didone/README.txt:1:a $dash b" 'printf "a %s b\n" "$dash" >Resources/Fonts/didone/README.txt && git add Resources/Fonts/didone/README.txt'
+expect 1 "an em dash in a licence of a font folder that is not listed" "Resources/Fonts/serif/OFL.txt:1:a $dash b" 'mkdir -p Resources/Fonts/serif && printf "a %s b\n" "$dash" >Resources/Fonts/serif/OFL.txt && git add Resources/Fonts/serif/OFL.txt'
 expect 1 "an em dash in a resource that is not a font" "Resources/x.txt:1:a $dash b" 'printf "a %s b\n" "$dash" >Resources/x.txt && git add Resources/x.txt'
 expect 0 "an em dash in an untracked file" "" 'printf "a %s b\n" "$dash" >notes.txt'
 expect 1 "a doc not on the list" "docs/new.md is not on the docs list" 'printf "# New\n" >docs/new.md && git add docs/new.md'
