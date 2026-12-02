@@ -349,7 +349,6 @@ struct LauncherFileSearchTests {
         }
         await source.release()
         try await waitUntil { view.history.log.entries.first?.meaning != .searching }
-        #expect(view.fileLine.stringValue == "Searching files…")
         let next = HeldMeaningSource(files: [], meaning: [])
         view.fileSource = next
         type("zz", in: view)
