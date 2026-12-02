@@ -39,3 +39,9 @@ fullscreen|README.md|A command on a full screen window first takes it out of ful
 fullscreen|site/public/index.html|Window commands work on full screen windows too.
 spaces|README.md|Moving windows between Spaces is not supported.
 spaces|site/public/index.html|Ciel does not move windows between Spaces.
+network|docs/architecture.html|Ciel makes three kinds of network request: the speech model download, the meaning search model download and app updates.
+network|docs/architecture.html|Dictated audio stays in memory on your Mac and is never saved or sent anywhere.
+audio|docs/architecture.html|Dictated audio stays in memory on your Mac and is never saved or sent anywhere.
+network|docs/architecture.html|about once a day it fetches the release feed on GitHub, and it sends only the Ciel and Sparkle versions.
+network|docs/architecture.html|Nothing runs on a server.
+network|docs/architecture.html|File contents are never read.
