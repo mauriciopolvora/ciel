@@ -246,7 +246,13 @@ struct FilesPaneTests {
                 .width
             #expect(files.lastSearch.frame.width >= needed + 4)
             #expect(files.updated.frame.maxX <= files.lastSearch.frame.minX)
+            let bars = Self.bars(in: files.logBox).map(\.frame.width).sorted()
+            #expect(bars == [4, 8, 76])
         }
+    }
+
+    private static func bars(in view: NSView) -> [FillView] {
+        view.subviews.compactMap { $0 as? FillView } + view.subviews.flatMap { bars(in: $0) }
     }
 
     @Test func theTabsSwitchPanesFromAClickOrCommandAndANumber() throws {

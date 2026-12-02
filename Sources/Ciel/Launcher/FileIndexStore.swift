@@ -312,7 +312,7 @@ struct IndexFileSource: FileSearching {
         self.waitLimit = waitLimit
     }
 
-    func meaning(for query: String, names: [SearchEntry]) async -> [SearchEntry] {
+    func meaning(for query: String, names: [SearchEntry]) async -> MeaningResult {
         await meaning.search(query, names: names, files: { [store] in store.readyIndex })
     }
 
@@ -335,11 +335,13 @@ struct IndexFileSource: FileSearching {
 
 protocol FileSearching: Sendable {
     func files(for query: String, usage: Usage) async -> [SearchEntry]
-    func meaning(for query: String, names: [SearchEntry]) async -> [SearchEntry]
+    func meaning(for query: String, names: [SearchEntry]) async -> MeaningResult
 }
 
 extension FileSearching {
-    func meaning(for query: String, names: [SearchEntry]) async -> [SearchEntry] { names }
+    func meaning(for query: String, names: [SearchEntry]) async -> MeaningResult {
+        MeaningResult(names, meaning: .off)
+    }
 }
 
 enum FullDiskAccess {

@@ -363,7 +363,8 @@ final class TipView: SurfaceView {
     private func buildLog() {
         shownLog = history.log
         for view in logBox.subviews { view.removeFromSuperview() }
-        let entries = history.log.entries
+        let log = history.log
+        let entries = log.entries
         let height: CGFloat = 30
         let box = PreferencesController.group(
             NSRect(x: 20, y: 0, width: 560, height: CGFloat(max(entries.count, 1) + 1) * height), in: logBox)
@@ -401,12 +402,11 @@ final class TipView: SurfaceView {
             _ = cell(entry.query, x: Self.columns[0], row: row)
             bar(
                 after: cell(entry.name.text, x: Self.columns[1], row: row, mono: true),
-                width: entry.nameBarWidth, row: row)
-            let ran = entry.meaning.barWidth > 0
+                width: log.barWidth(entry.name.milliseconds), row: row)
             let meaningCell = cell(
                 entry.meaning.text, x: Self.columns[2], row: row, mono: true,
-                color: ran ? Theme.text : Theme.secondary)
-            bar(after: meaningCell, width: entry.meaning.barWidth, row: row)
+                color: entry.meaning.milliseconds == nil ? Theme.secondary : Theme.text)
+            bar(after: meaningCell, width: log.barWidth(entry.meaning.milliseconds), row: row)
         }
         box.addSubview(Divider(frame: NSRect(x: 16, y: height, width: 528, height: 1)))
         logBox.frame = NSRect(x: 0, y: Self.logTop + 22, width: Self.width, height: box.frame.height)

@@ -16,19 +16,23 @@ public struct SearchLog: Equatable, Sendable {
     public enum Meaning: Equatable, Sendable {
         case off
         case skipped
+        case indexing
+        case stopped
         case ran(Pass)
 
         public var text: String {
             switch self {
             case .off: "off"
             case .skipped: "skipped"
+            case .indexing: "indexing"
+            case .stopped: "stopped"
             case .ran(let pass): pass.text
             }
         }
 
-        public var barWidth: Double {
-            guard case .ran(let pass) = self else { return 0 }
-            return SearchLog.width(pass.milliseconds, scale: 1)
+        public var milliseconds: Int? {
+            guard case .ran(let pass) = self else { return nil }
+            return pass.milliseconds
         }
     }
 
@@ -42,8 +46,6 @@ public struct SearchLog: Equatable, Sendable {
             self.name = name
             self.meaning = meaning
         }
-
-        public var nameBarWidth: Double { SearchLog.width(name.milliseconds, scale: 2) }
     }
 
     public static let capacity = 8
@@ -71,8 +73,30 @@ public struct SearchLog: Equatable, Sendable {
 
     public var lastNameMilliseconds: Int? { entries.first?.name.milliseconds }
 
-    static func width(_ milliseconds: Int, scale: Double) -> Double {
-        min(longestBar, Double(max(milliseconds, 0)) * scale)
+    public var barScale: Double {
+        let longest = entries.flatMap { [$0.name.milliseconds, $0.meaning.milliseconds ?? 0] }.max() ?? 0
+        return Self.longestBar / Double(max(longest, Int(Self.longestBar / 2)))
+    }
+
+    public func barWidth(_ milliseconds: Int?) -> Double { Double(max(milliseconds ?? 0, 0)) * barScale }
+
+    public static func milliseconds(_ duration: Duration) -> Int {
+        Int(duration.components.seconds * 1000 + duration.components.attoseconds / 1_000_000_000_000_000)
+    }
+}
+
+public struct MeaningResult: Equatable, Sendable {
+    public var entries: [SearchEntry]
+    public var meaning: SearchLog.Meaning
+
+    public init(_ entries: [SearchEntry], meaning: SearchLog.Meaning) {
+        self.entries = entries
+        self.meaning = meaning
+    }
+
+    public init(names: [SearchEntry], blended: [SearchEntry], milliseconds: Int) {
+        let added = Set(blended.map(\.id)).subtracting(names.map(\.id)).count
+        self.init(blended, meaning: .ran(.init(count: added, milliseconds: milliseconds)))
     }
 }
 

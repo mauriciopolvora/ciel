@@ -346,30 +346,19 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
             let began = clock.now
             let files = await source.files(for: key, usage: usage)
             let name = SearchLog.Pass(
-                count: files.count, milliseconds: Self.milliseconds(began.duration(to: clock.now)))
-            await self?.holdIndicator()
+                count: files.count, milliseconds: SearchLog.milliseconds(began.duration(to: clock.now)))
             guard !Task.isCancelled, let self else { return }
+            history.record(SearchLog.Entry(query: key, name: name, meaning: meaningEnabled ? .stopped : .off))
+            await holdIndicator()
+            guard !Task.isCancelled else { return }
             render(state.receiveFiles(files, for: key, meaningFollows: meaningEnabled))
-            guard meaningEnabled else {
-                history.record(SearchLog.Entry(query: key, name: name, meaning: .off))
-                return
-            }
-            let wanted = MeaningSearch.wanted(query: key, names: files.count)
-            let meant = clock.now
-            let blended = await source.meaning(for: key, names: files)
-            let spent = Self.milliseconds(meant.duration(to: clock.now))
+            guard meaningEnabled else { return }
+            let result = await source.meaning(for: key, names: files)
             await holdIndicator()
             guard !Task.isCancelled, meaningEnabled else { return }
-            let added = Set(blended.map(\.id)).subtracting(files.map(\.id)).count
-            let meaning: SearchLog.Meaning =
-                wanted ? .ran(.init(count: added, milliseconds: spent)) : .skipped
-            history.record(SearchLog.Entry(query: key, name: name, meaning: meaning))
-            render(state.receiveMeaning(blended, for: key))
+            history.record(SearchLog.Entry(query: key, name: name, meaning: result.meaning))
+            render(state.receiveMeaning(result.entries, for: key))
         }
-    }
-
-    private static func milliseconds(_ duration: Duration) -> Int {
-        Int(duration.components.seconds * 1000 + duration.components.attoseconds / 1_000_000_000_000_000)
     }
 
     private func holdIndicator() async {

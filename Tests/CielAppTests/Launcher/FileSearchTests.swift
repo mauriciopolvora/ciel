@@ -23,10 +23,10 @@ private final class HeldMeaningSource: FileSearching {
 
     func files(for query: String, usage: Usage) async -> [SearchEntry] { found }
 
-    func meaning(for query: String, names: [SearchEntry]) async -> [SearchEntry] {
+    func meaning(for query: String, names: [SearchEntry]) async -> MeaningResult {
         asked.withLock { $0 = true }
         await gate.wait()
-        return names + meaning
+        return MeaningResult(names: names, blended: names + meaning, milliseconds: 7)
     }
 
     func release() async { await gate.open() }
@@ -310,6 +310,30 @@ struct LauncherFileSearchTests {
         try await waitUntil { view.results.count == 4 }
         #expect(view.results.map(\.id) == ["notes", "notion", file("notes.txt").id, file("journal.md").id])
         #expect(view.results[view.table.selectedRow].id == "notion")
+    }
+
+    @Test func theNamePassIsLoggedWhenNamesArriveAndTheMeaningPassWhenItEnds() async throws {
+        let source = HeldMeaningSource(files: [file("notes.txt")], meaning: [file("journal.md")])
+        let view = launcher(CheckFileSource())
+        view.history = SearchHistory()
+        view.fileSource = source
+        view.setMeaning(enabled: true)
+        type("no", in: view)
+        try await waitUntil { source.asked.withLock { $0 } }
+        let named = try #require(view.history.log.entries.first)
+        #expect(named.query == "no" && named.name.count == 1 && named.meaning == .stopped)
+        await source.release()
+        try await waitUntil { view.history.log.entries.first?.meaning != .stopped }
+        #expect(view.history.log.entries.map(\.meaning) == [.ran(.init(count: 1, milliseconds: 7))])
+        let held = HeldMeaningSource(files: [file("notes.txt")], meaning: [file("journal.md")])
+        view.fileSource = held
+        type("tax", in: view)
+        try await waitUntil { held.asked.withLock { $0 } }
+        type("", in: view)
+        await held.release()
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(view.history.log.entries.map(\.query) == ["tax", "no"])
+        #expect(view.history.log.entries.first?.meaning == .stopped)
     }
 
     @Test func turningMeaningOffClearsItsRowsKeepsTheFileRowsAndDropsALateAnswer() async throws {

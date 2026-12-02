@@ -57,9 +57,16 @@ struct MeaningStoreTests {
         try await waitUntil { FileManager.default.fileExists(atPath: file.path) }
         #expect(await embedder.documents == 3)
         let names = [FileMatch.entry(path: files[2], home: folder.path)]
-        let rows = await store.search("tax", names: names, files: { listed }, home: folder.path)
-        #expect(rows.map(\.path) == [files[2], files[0]])
-        #expect(await store.search("ta", names: names, files: { listed }, home: folder.path) == names)
+        let result = await store.search("tax", names: names, files: { listed }, home: folder.path)
+        #expect(result.entries.map(\.path) == [files[2], files[0]])
+        if case .ran(let pass) = result.meaning {
+            #expect(pass.count == 1)
+        } else {
+            Issue.record("the meaning pass did not run: \(result.meaning)")
+        }
+        #expect(
+            await store.search("ta", names: names, files: { listed }, home: folder.path)
+                == MeaningResult(names, meaning: .skipped))
         let index = try MeaningIndex(
             decoding: Data(contentsOf: file), model: ModelFile.embeddingGemma2.sha256)
         #expect(index.count == 3)
@@ -75,7 +82,9 @@ struct MeaningStoreTests {
         await store.sync(listed, onAC: false)
         try await Task.sleep(for: .milliseconds(200))
         #expect(await embedder.documents == 0)
-        #expect(await store.search("taxes", names: [], files: { listed }, home: folder.path).isEmpty)
+        #expect(
+            await store.search("taxes", names: [], files: { listed }, home: folder.path)
+                == MeaningResult([], meaning: .indexing))
         #expect(await embedder.queries == 0)
         await store.turnOff()
     }
@@ -98,7 +107,9 @@ struct MeaningStoreTests {
         #expect(await embedder.documents == 2)
         await store.turnOff()
         #expect(!FileManager.default.fileExists(atPath: file.path))
-        #expect(await store.search("taxes", names: [], files: { listed }, home: folder.path).isEmpty)
+        #expect(
+            await store.search("taxes", names: [], files: { listed }, home: folder.path)
+                == MeaningResult([], meaning: .off))
     }
 
     @Test func aSavedIndexComesBackWithoutEmbeddingAgain() async throws {
@@ -112,7 +123,7 @@ struct MeaningStoreTests {
         let listed = walked()
         await second.start(embedder)
         await second.sync(listed, onAC: true)
-        let rows = await second.search("tax", names: [], files: { listed }, home: folder.path)
+        let rows = await second.search("tax", names: [], files: { listed }, home: folder.path).entries
         #expect(rows.map(\.path) == files)
         #expect(await embedder.documents == 0)
         await second.turnOff()
@@ -131,7 +142,7 @@ struct MeaningStoreTests {
             atPath: files[0], toPath: folder.appending(path: "2024 levies.pdf").path)
         let scoped = walked(excluding: ["Private"])
         await store.sync(scoped, onAC: false)
-        #expect(await store.search("tax", names: [], files: { scoped }, home: folder.path).isEmpty)
+        #expect(await store.search("tax", names: [], files: { scoped }, home: folder.path).entries.isEmpty)
         try await waitUntil { FileManager.default.fileExists(atPath: file.path) }
         #expect(try saved().paths == [files[2]])
         #expect(await embedder.documents == 4)
@@ -147,10 +158,12 @@ struct MeaningStoreTests {
         let embedder = AxisEmbedder()
         let second = MeaningStore(file: file)
         await second.start(embedder)
-        #expect(await second.search("tax", names: [], files: { nil }, home: folder.path).isEmpty)
+        #expect(
+            await second.search("tax", names: [], files: { nil }, home: folder.path)
+                == MeaningResult([], meaning: .indexing))
         let scoped = walked(excluding: ["Private"])
         await second.sync(scoped, onAC: false)
-        let rows = await second.search("tax", names: [], files: { scoped }, home: folder.path)
+        let rows = await second.search("tax", names: [], files: { scoped }, home: folder.path).entries
         #expect(rows.map(\.path) == [files[0]])
         #expect(await embedder.documents == 0)
         await second.turnOff()
@@ -173,9 +186,9 @@ struct MeaningStoreTests {
         let full = walked()
         live.withLock { $0 = full }
         await embedder.release()
-        #expect(await search.value.isEmpty)
+        #expect(await search.value == MeaningResult([], meaning: .indexing))
         live.withLock { $0 = scoped }
-        let rows = await store.search("tax", names: [], files: { live.withLock { $0 } }, home: home)
+        let rows = await store.search("tax", names: [], files: { live.withLock { $0 } }, home: home).entries
         #expect(rows.map(\.path) == [files[0]])
         await store.turnOff()
     }
@@ -199,7 +212,7 @@ struct MeaningStoreTests {
             await store.sync(listed, onAC: true)
         }
         await embedder.release()
-        #expect(await search.value == names)
+        #expect(await search.value == MeaningResult(names, meaning: .off))
         await store.turnOff()
     }
 
@@ -253,7 +266,7 @@ struct MeaningStoreTests {
         meaning.update(wanted: true, files: listed, onAC: false)
         await meaning.idle()
         #expect(meaning.isOn)
-        let rows = await store.search("tax", names: [], files: { listed }, home: folder.path)
+        let rows = await store.search("tax", names: [], files: { listed }, home: folder.path).entries
         #expect(rows.map(\.path) == files)
         #expect(await embedder.documents == 0)
         await store.turnOff()

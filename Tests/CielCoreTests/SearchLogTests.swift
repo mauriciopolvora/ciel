@@ -38,15 +38,34 @@ struct SearchLogTests {
         #expect(SearchLog.Pass(count: 0, milliseconds: -2).milliseconds == 0)
         #expect(SearchLog.Meaning.off.text == "off")
         #expect(SearchLog.Meaning.skipped.text == "skipped")
+        #expect(SearchLog.Meaning.indexing.text == "indexing")
+        #expect(SearchLog.Meaning.stopped.text == "stopped")
         #expect(SearchLog.Meaning.ran(.init(count: 3, milliseconds: 41)).text == "3 files · 41 ms")
     }
 
-    @Test func barsGrowWithTimeAndStopAtTheLongestBar() {
-        #expect(entry("a", ms: 14).nameBarWidth == 28)
-        #expect(entry("a", ms: 300).nameBarWidth == SearchLog.longestBar)
-        #expect(SearchLog.Meaning.ran(.init(count: 1, milliseconds: 41)).barWidth == 41)
-        #expect(SearchLog.Meaning.ran(.init(count: 1, milliseconds: 900)).barWidth == SearchLog.longestBar)
-        #expect(SearchLog.Meaning.skipped.barWidth == 0)
+    @Test func aMeaningPassThatRanCountsOnlyTheRowsItAddedBelowTheNames() {
+        let notes = SearchEntry(id: "notes", title: "notes.txt", subtitle: "~", kind: .file)
+        let taxes = SearchEntry(id: "taxes", title: "2024 taxes.pdf", subtitle: "~", kind: .file)
+        let result = MeaningResult(names: [notes], blended: [notes, taxes], milliseconds: 41)
+        #expect(result.entries == [notes, taxes])
+        #expect(result.meaning == .ran(.init(count: 1, milliseconds: 41)))
+        #expect(SearchLog.milliseconds(.milliseconds(41) + .microseconds(900)) == 41)
+        #expect(SearchLog.milliseconds(.seconds(2)) == 2000)
+    }
+
+    @Test func bothColumnsShareOneScaleThatFitsTheLongestPass() {
+        let quick = SearchLog(entries: [entry("a", ms: 14), entry("b", ms: 4, meaning: .skipped)])
+        #expect(quick.barWidth(14) == 28)
+        #expect(quick.barWidth(4) == 8)
+        #expect(quick.barWidth(SearchLog.Meaning.skipped.milliseconds) == 0)
+        let slow = SearchLog(entries: [
+            entry("tax", ms: 20, meaning: .ran(.init(count: 3, milliseconds: 160))),
+            entry("trip", ms: 40, meaning: .indexing),
+        ])
+        #expect(slow.barWidth(160) == SearchLog.longestBar)
+        #expect(slow.barWidth(20) == SearchLog.longestBar / 8)
+        #expect(slow.barWidth(40) == 2 * slow.barWidth(20))
+        #expect(SearchLog().barWidth(10) == 20)
     }
 }
 
