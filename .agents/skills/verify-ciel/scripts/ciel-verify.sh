@@ -24,7 +24,7 @@ Usage: ciel-verify.sh <command>
   press <key>             press a key: ctrl+opt+space, escape, return, tab, down, up, cmd+comma.
   close <title>           click the close button of Ciel's window with that title.
   click <title> <button>  click the button with that title in Ciel's window with that title.
-  tab <title> <tab>       click the tab with that title in Ciel's window with that title.
+  tab <title> <section>   click the Settings section with that title in Ciel's window with that title.
   type <text>             type text into the focused field.
   snapshot <name>         write the accessibility tree of Ciel's windows to <name>.ax.txt and print it.
   shot <name>             write a screenshot to <name>.png.
@@ -733,12 +733,10 @@ journey_settings() {
     local recorder='AXButton title="⌃⌥Space" description="Launcher shortcut"'
     press cmd+comma
     wait_for 'AXWindow title="Ciel Settings"' 5 || fail "settings: Command-Comma in the launcher did not open Ciel Settings."
-    wait_for "$recorder" 5 || fail "settings: Ciel Settings shows no Launcher shortcut recorder set to Control-Option-Space."
+    wait_for 'Keyboard Guide…' 5 || fail "settings: Ciel Settings does not open on General with the Keyboard Guide… button."
     snapshot settings >/dev/null
-    awk '/^AXWindow/ { inside = /title="Ciel Settings"/ } inside' "$(evidence_dir)/settings.ax.txt" | grep -qF "$recorder" ||
-        fail "settings: the Launcher shortcut recorder is not in the Ciel Settings window."
     shot settings >/dev/null
-    step "settings: Command-Comma opens Ciel Settings with the Launcher shortcut recorder set to Control-Option-Space"
+    step "settings: Command-Comma opens Ciel Settings on General"
     ! grep -qE '^ *AXButton title="(Launch at login|Search files|Meaning search)"' "$(evidence_dir)/settings.ax.txt" ||
         fail "settings: a switch name is a second accessibility element next to its switch."
     step "settings: each switch name is part of its switch, not a second button"
@@ -773,19 +771,30 @@ journey_settings() {
     close_window 'Ciel Keyboard Guide'
     wait_gone 'AXWindow title="Ciel Keyboard Guide"' 5 || fail "settings: the close button did not close Ciel Keyboard Guide."
     step "settings: Keyboard Guide… opens Ciel Keyboard Guide with the key list, and its close button closes it"
+    click_tab 'Ciel Settings' 'Shortcuts' ||
+        fail_with_evidence settings-shortcuts-missing "settings: cannot click the Shortcuts section in Ciel Settings."
+    wait_for "$recorder" 5 ||
+        fail_with_evidence settings-shortcuts-missing "settings: Shortcuts shows no Launcher shortcut recorder set to Control-Option-Space."
+    wait_for 'description="Left Half shortcut"' 5 ||
+        fail_with_evidence settings-shortcuts-missing "settings: Shortcuts shows no Left Half shortcut row."
+    snapshot settings-shortcuts >/dev/null
+    awk '/^AXWindow/ { inside = /title="Ciel Settings"/ } inside' "$(evidence_dir)/settings-shortcuts.ax.txt" | grep -qF "$recorder" ||
+        fail_with_evidence settings-shortcuts-missing "settings: the Launcher shortcut recorder is not in the Ciel Settings window."
+    shot settings-shortcuts >/dev/null
+    step "settings: Shortcuts shows the Launcher shortcut recorder set to Control-Option-Space and a row for each window command"
     click_tab 'Ciel Settings' 'Files' ||
-        fail_with_evidence settings-files-missing "settings: cannot click the Files tab in Ciel Settings."
+        fail_with_evidence settings-files-missing "settings: cannot click the Files section in Ciel Settings."
     wait_for 'Rebuild Index' 5 ||
-        fail_with_evidence settings-files-missing "settings: the Files tab does not show Rebuild Index."
+        fail_with_evidence settings-files-missing "settings: the Files section does not show Rebuild Index."
     wait_for 'Last searches' 5 ||
-        fail_with_evidence settings-files-missing "settings: the Files tab does not show Last searches."
+        fail_with_evidence settings-files-missing "settings: the Files section does not show Last searches."
     snapshot settings-files >/dev/null
     shot settings-files >/dev/null
     click_tab 'Ciel Settings' 'General' ||
-        fail_with_evidence settings-general-missing "settings: cannot click the General tab in Ciel Settings."
+        fail_with_evidence settings-general-missing "settings: cannot click the General section in Ciel Settings."
     wait_for 'Keyboard Guide…' 5 ||
-        fail_with_evidence settings-general-missing "settings: the General tab does not show the Keyboard Guide… button."
-    step "settings: the Files tab shows the file index and the last searches, and the General tab comes back"
+        fail_with_evidence settings-general-missing "settings: the General section does not show the Keyboard Guide… button."
+    step "settings: the Files section shows the file index and the last searches, and General comes back"
     click_button 'Ciel Settings' 'About Ciel…' ||
         fail_with_evidence settings-about-missing "settings: cannot click About Ciel… in Ciel Settings."
     wait_for 'AXWindow title="About Ciel"' 5 ||

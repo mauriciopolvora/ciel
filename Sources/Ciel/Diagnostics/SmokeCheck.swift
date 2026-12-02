@@ -8,7 +8,6 @@ import UniformTypeIdentifiers
     static func run(
         launcher: LauncherView, fieldEditor: MonochromeFieldEditor, catalog: AppCatalog, hotKeys: HotKeys,
         speech: ModelStore, menu: NSMenu?, showSettings: @escaping () -> SettingsController?,
-        windowShortcuts: @escaping () -> WindowShortcutsController?,
         showGuide: @escaping () -> KeyboardGuideController?
     ) {
         Task { @MainActor in
@@ -34,9 +33,8 @@ import UniformTypeIdentifiers
                 capture(launcher, "launcher-" + name, output: output)
             }
             NSApp.appearance = NSAppearance(named: .darkAqua)
-            let preferences = showSettings()
-            guard windowShortcuts() == nil else {
-                print("FAIL Window Shortcuts controller created before its menu action")
+            guard let preferences = showSettings(), preferences.sidebar.selected == .general else {
+                print("FAIL Settings opens on General")
                 exit(1)
             }
             guard let menu, let index = menu.items.firstIndex(where: { $0.title == "Window Shortcuts…" })
@@ -45,12 +43,14 @@ import UniformTypeIdentifiers
                 exit(1)
             }
             menu.performActionForItem(at: index)
-            guard let preferences, let shortcuts = windowShortcuts(), shortcuts.window?.isVisible == true
+            guard preferences.window?.isVisible == true, preferences.sidebar.selected == .shortcuts,
+                !preferences.shortcuts.isHidden, preferences.recorders[.window(.leftHalf)] != nil
             else {
-                print("FAIL window-shortcut menu action")
+                print("FAIL Window Shortcuts menu action did not show Settings with Shortcuts selected")
                 exit(1)
             }
-            print("PASS separate Window Shortcuts menu action")
+            print("PASS Window Shortcuts menu action shows Settings with Shortcuts selected")
+            shot(preferences, "settings-shortcuts", output: output)
             menu.update()
             let titles = menu.items.map(\.title)
             guard let about = titles.firstIndex(of: "About Ciel…"), titles[about + 1] == "Check for Updates…",
@@ -65,10 +65,9 @@ import UniformTypeIdentifiers
                 exit(1)
             }
             print("PASS keyboard guide")
-            preferences.tabs.select(0, animated: false)
+            preferences.sidebar.select(.general, animated: false)
             for (name, controller) in [
                 ("settings", preferences as PreferencesController),
-                ("window-shortcuts", shortcuts as PreferencesController),
                 ("keyboard-guide", guide as PreferencesController),
             ] {
                 let view =
@@ -83,7 +82,7 @@ import UniformTypeIdentifiers
                 NSApp.appearance = NSAppearance(named: .darkAqua)
             }
             shot(preferences, "settings-general", output: output)
-            await checkFilesTab(preferences, output: output)
+            await checkFilesSection(preferences, output: output)
             checkSettings(preferences, speech: speech, output: output)
             captureSpeechStates(preferences, speech: speech, output: output)
             capturePillStates(output: output)
@@ -112,7 +111,7 @@ import UniformTypeIdentifiers
         capture(view, name, output: output)
     }
 
-    private static func checkFilesTab(_ settings: SettingsController, output: String) async {
+    private static func checkFilesSection(_ settings: SettingsController, output: String) async {
         let preferences = Preferences()
         let saved = (
             preferences.fileSearchEnabled, preferences.meaningSearchEnabled, preferences.fileSettings
@@ -131,14 +130,15 @@ import UniformTypeIdentifiers
         model.showForCheck(originalModel)
         MeaningStore.shared.showForCheck(nil)
         history.showForCheck(originalLog)
-        settings.tabs.select(0, animated: false)
+        settings.sidebar.select(.general, animated: false)
         settings.refresh()
         if let failure {
-            print("FAIL Files tab: \(failure)")
+            print("FAIL Files section: \(failure)")
             exit(1)
         }
         print(
-            "PASS Files tab: the banner, both cards, the meaning gate, the tip, the log and each access line")
+            "PASS Files section: the banner, both cards, the meaning gate, the tip, the log and each access line"
+        )
     }
 
     private static func filesFailure(
@@ -170,7 +170,7 @@ import UniformTypeIdentifiers
             denied: ["Desktop", "Documents", "Downloads", "iCloud Drive"], state: .denied)
         model.showForCheck(.notDownloaded)
         store.showForCheck(FileIndexStatus(phase: .ready, count: 48_210, updated: updated, access: blocked))
-        settings.tabs.select(1, animated: false)
+        settings.sidebar.select(.files, animated: false)
         settings.refresh()
         guard files.showsBanner, !files.banner.isHidden, !files.view.isHidden,
             files.bannerText.stringValue
@@ -179,7 +179,7 @@ import UniformTypeIdentifiers
             files.fileCount.stringValue == "48,210",
             files.fileScope.stringValue == "files in ~ (4 folders blocked)",
             files.lastSearch.stringValue == "last search 4 ms",
-            settings.tabs.tabs[1].accessibilityLabel() == "Files, needs access",
+            settings.sidebar.row(.files).accessibilityLabel() == "Files, needs access",
             files.modelText.stringValue == "Needs a \(model.model.size) model, on this Mac only.",
             files.modelButton.title == "Download", files.accessStatus.stringValue == "Not allowed"
         else { return "missing access shows \(files.bannerText.stringValue), \(files.fileScope.stringValue)" }
@@ -213,7 +213,7 @@ import UniformTypeIdentifiers
         guard files.meaningCount.stringValue == "31,420",
             files.meaningCaption.stringValue == "of 48,210 file names ready",
             files.meaningSize.stringValue == "90.0 MB on disk", files.modelText.stringValue == "Model ready",
-            files.modelButton.title == "Remove", settings.tabs.tabs[1].accessibilityLabel() == "Files",
+            files.modelButton.title == "Remove", settings.sidebar.row(.files).accessibilityLabel() == "Files",
             files.accessStatus.stringValue == "Allowed", files.fileScope.stringValue == "files in ~"
         else { return "ready shows \(files.meaningCount.stringValue) \(files.modelText.stringValue)" }
         shot(settings, "settings-files-ready", output: output)
@@ -255,7 +255,7 @@ import UniformTypeIdentifiers
         let wasEnabled = preferences.speechEnabled
         let original = speech.state
         preferences.speechEnabled = true
-        settings.tabs.select(2, animated: false)
+        settings.sidebar.select(.dictation, animated: false)
         for (name, state) in [
             ("not-downloaded", ModelState.notDownloaded), ("downloading", .downloading(fraction: 0.37)),
             ("verifying", .verifying), ("ready", .ready),
@@ -269,7 +269,7 @@ import UniformTypeIdentifiers
         preferences.speechEnabled = wasEnabled
         settings.refresh()
         shot(settings, "settings-dictation", output: output)
-        settings.tabs.select(0, animated: false)
+        settings.sidebar.select(.general, animated: false)
         print("PASS speech settings states")
     }
 
@@ -294,6 +294,7 @@ import UniformTypeIdentifiers
         let replaced = SettingsController(
             hotKeys: hotKeys, speech: speech, updater: Updater(),
             spotlight: SpotlightShortcuts { state.symbolicHotKeys }, open: { state.opened.append($0) })
+        replaced.sidebar.select(.shortcuts, animated: false)
         replaced.present()
         replaced.recorders[.launcher]?.accept(SpotlightShortcuts.commandSpace)
         guard replaced.spotlightGuide.replacement == .replaced,

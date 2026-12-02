@@ -146,7 +146,7 @@ struct SettingsSpotlightTests {
                 folder: FileManager.default.temporaryDirectory.appending(
                     path: "ciel-settings-" + UUID().uuidString))
             let settings = SettingsController(hotKeys: hotKeys, speech: speech, updater: Updater())
-            settings.tabs.select(2, animated: false)
+            settings.sidebar.select(.dictation, animated: false)
             speech.showForCheck(.failed(String(repeating: "The network connection was lost. ", count: 6)))
             settings.refresh()
             let content = settings.content

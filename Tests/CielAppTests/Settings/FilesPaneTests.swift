@@ -319,68 +319,174 @@ struct FilesPaneTests {
         view.subviews.compactMap { $0 as? FillView } + view.subviews.flatMap { bars(in: $0) }
     }
 
-    @Test func theTabsSwitchPanesFromAClickOrCommandAndANumber() throws {
+    @Test func theSidebarSwitchesSectionsFromAClickOrCommandAndANumber() throws {
         try withEmptyDefaults { defaults in
             let settings = Self.settings(defaults, preferences: Preferences(defaults: defaults))
             let window = try #require(settings.window)
-            #expect(settings.tabs.accessibilityRole() == .tabGroup)
-            #expect(settings.tabs.tabs.map(\.title) == ["General", "Files", "Dictation"])
-            #expect(settings.tabs.tabs.allSatisfy { $0.accessibilityRole() == .radioButton })
-            #expect(settings.tabs.tabs.map { $0.accessibilityTitle() } == ["General", "Files", "Dictation"])
-            #expect(settings.tabs.tabs.allSatisfy { $0.cell?.isAccessibilityElement() == false })
-            #expect(settings.tabs.tabs.allSatisfy { $0.frame.height >= Theme.rowHeight })
-            #expect(!settings.general.isHidden && settings.files.view.isHidden && settings.dictation.isHidden)
-            click(settings.tabs.tabs[2])
-            #expect(settings.tabs.selected == 2)
-            #expect(settings.general.isHidden && !settings.dictation.isHidden)
-            #expect(settings.tabs.tabs[2].accessibilityValue() as? Int == 1)
-            let event = try #require(
-                NSEvent.keyEvent(
-                    with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0,
-                    windowNumber: window.windowNumber, context: nil, characters: "2",
-                    charactersIgnoringModifiers: "2",
-                    isARepeat: false, keyCode: 19))
-            #expect(window.performKeyEquivalent(with: event))
-            #expect(settings.tabs.selected == 1)
-            #expect(!settings.files.view.isHidden && settings.dictation.isHidden)
-            #expect(settings.content.frame.height == settings.files.view.frame.height)
+            let sidebar = settings.sidebar
+            let titles = ["General", "Shortcuts", "Files", "Dictation"]
+            #expect(sidebar.accessibilityRole() == .tabGroup)
+            #expect(sidebar.accessibilityLabel() == "Settings sections")
+            #expect(sidebar.rows.map(\.title) == titles)
+            #expect(sidebar.rows.allSatisfy { $0.accessibilityRole() == .radioButton })
+            #expect(sidebar.rows.map { $0.accessibilityTitle() } == titles)
+            #expect(sidebar.rows.allSatisfy { $0.cell?.isAccessibilityElement() == false })
+            #expect(sidebar.rows.allSatisfy { $0.frame.width == SettingsSidebar.width })
+            #expect(zip(sidebar.rows, sidebar.rows.dropFirst()).allSatisfy { $0.frame.maxY == $1.frame.minY })
+            #expect(Self.shown(settings) == [.general])
+            #expect(settings.sectionTitle.stringValue == "General")
+            click(sidebar.row(.dictation))
+            #expect(sidebar.selected == .dictation)
+            #expect(Self.shown(settings) == [.dictation])
+            #expect(settings.sectionTitle.stringValue == "Dictation")
+            #expect(sidebar.row(.dictation).accessibilityValue() as? Int == 1)
+            #expect(sidebar.row(.general).accessibilityValue() as? Int == 0)
+            let three = try Self.command(3, in: window)
+            #expect(window.performKeyEquivalent(with: three))
+            #expect(sidebar.selected == .files)
+            #expect(Self.shown(settings) == [.files])
+            #expect(
+                settings.content.frame.height == SettingsController.sectionTop
+                    + settings.files.view.frame.height)
         }
+    }
+
+    @Test func commandFourAndTheArrowsSelectSectionsWithoutMotion() throws {
+        try withEmptyDefaults { defaults in
+            let settings = Self.settings(defaults, preferences: Preferences(defaults: defaults))
+            let window = try #require(settings.window)
+            let sidebar = settings.sidebar
+            let four = try Self.command(4, in: window)
+            let five = try Self.command(5, in: window)
+            let down = try Self.arrow(125, in: window)
+            let up = try Self.arrow(126, in: window)
+            #expect(window.performKeyEquivalent(with: four))
+            #expect(sidebar.selected == .dictation)
+            #expect(settings.sectionTitle.alphaValue == 1 && settings.dictation.alphaValue == 1)
+            #expect(!window.performKeyEquivalent(with: five))
+            #expect(sidebar.selected == .dictation)
+            sidebar.row(.dictation).keyDown(with: down)
+            #expect(sidebar.selected == .general)
+            #expect(Self.shown(settings) == [.general])
+            sidebar.row(.general).keyDown(with: up)
+            #expect(sidebar.selected == .dictation)
+            sidebar.row(.dictation).keyDown(with: up)
+            #expect(sidebar.selected == .files)
+            #expect(Self.shown(settings) == [.files])
+            #expect(settings.sectionTitle.alphaValue == 1 && settings.files.view.alphaValue == 1)
+        }
+    }
+
+    @Test func theWindowKeepsItsSizeWhenTheSectionChanges() throws {
+        try withEmptyDefaults { defaults in
+            let history = SearchHistory()
+            for query in ["tax", "invoice", "mentoria", "safari", "notes"] {
+                history.record(
+                    SearchLog.Entry(query: query, name: .init(count: 3, milliseconds: 4), meaning: .off))
+            }
+            let store = FileIndexStore(file: nil)
+            store.showForCheck(
+                FileIndexStatus(
+                    phase: .ready, access: FolderAccess(denied: ["Desktop", "Documents"], state: .denied)))
+            let settings = Self.settings(
+                defaults, preferences: Preferences(defaults: defaults), store: store, history: history)
+            let window = try #require(settings.window)
+            let size = window.frame.size
+            #expect(size == settings.fittedSize(in: (window.screen ?? NSScreen.main)?.visibleFrame))
+            #expect(window.contentView?.frame.width == SettingsSidebar.width + SettingsController.width)
+            let fixed = try #require(settings.fixedHeight)
+            for section in SettingsSection.allCases + [.general] {
+                settings.sidebar.select(section, animated: false)
+                #expect(window.frame.size == size, "\(section)")
+                if section != .shortcuts {
+                    #expect(settings.content.frame.height <= fixed, "\(section)")
+                }
+            }
+            settings.sidebar.select(.files, animated: false)
+            #expect(settings.files.showsBanner)
+            #expect(settings.files.view.frame.height <= settings.files.tallestHeight)
+            settings.sidebar.select(.shortcuts, animated: false)
+            #expect(settings.content.frame.height > fixed)
+        }
+    }
+
+    @Test func theWindowShortcutsPathOpensSettingsOnShortcuts() throws {
+        try withEmptyDefaults { defaults in
+            let settings = Self.settings(defaults, preferences: Preferences(defaults: defaults))
+            settings.sidebar.select(.files, animated: false)
+            settings.open(.shortcuts, on: nil)
+            defer { settings.close() }
+            #expect(settings.window?.isVisible == true)
+            #expect(settings.sidebar.selected == .shortcuts)
+            #expect(Self.shown(settings) == [.shortcuts])
+            #expect(settings.sectionTitle.stringValue == "Shortcuts")
+            for command in [HotKeyCommand.launcher] + WindowAction.allCases.map(HotKeyCommand.window) {
+                let recorder = try #require(settings.recorders[command])
+                #expect(recorder.isDescendant(of: settings.shortcuts), "\(command)")
+            }
+            #expect(
+                settings.recorders[.window(.leftHalf)]?.accessibilityLabel() == "Left Half shortcut")
+            #expect(settings.recorders[.dictation]?.isDescendant(of: settings.dictation) == true)
+            settings.open(nil, on: nil)
+            #expect(settings.sidebar.selected == .shortcuts)
+        }
+    }
+
+    private static func shown(_ settings: SettingsController) -> [SettingsSection] {
+        SettingsSection.allCases.filter { !settings.pane($0).isHidden }
+    }
+
+    private static func command(_ digit: Int, in window: NSWindow) throws -> NSEvent {
+        let codes: [Int: UInt16] = [1: 18, 2: 19, 3: 20, 4: 21, 5: 23]
+        return try #require(
+            NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0,
+                windowNumber: window.windowNumber, context: nil, characters: "\(digit)",
+                charactersIgnoringModifiers: "\(digit)", isARepeat: false, keyCode: codes[digit] ?? 0))
+    }
+
+    private static func arrow(_ code: UInt16, in window: NSWindow) throws -> NSEvent {
+        let key = code == 126 ? NSUpArrowFunctionKey : NSDownArrowFunctionKey
+        let characters = String(Character(UnicodeScalar(UInt32(key))!))
+        return try #require(
+            NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [.numericPad, .function], timestamp: 0,
+                windowNumber: window.windowNumber, context: nil, characters: characters,
+                charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code))
     }
 
     @Test func aRecorderThatIsRecordingGetsCommandAndANumber() throws {
         try withEmptyDefaults { defaults in
             let settings = Self.settings(defaults, preferences: Preferences(defaults: defaults))
             let window = try #require(settings.window)
-            click(settings.tabs.tabs[2])
+            click(settings.sidebar.row(.dictation))
             let recorder = try #require(settings.recorders[.dictation])
             recorder.start()
             #expect(recorder.recording)
-            let event = try #require(
-                NSEvent.keyEvent(
-                    with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0,
-                    windowNumber: window.windowNumber, context: nil, characters: "1",
-                    charactersIgnoringModifiers: "1", isARepeat: false, keyCode: 18))
+            let event = try Self.command(1, in: window)
             #expect(window.performKeyEquivalent(with: event))
-            #expect(settings.tabs.selected == 2)
+            #expect(settings.sidebar.selected == .dictation)
             #expect(!recorder.recording)
             #expect(window.performKeyEquivalent(with: event))
-            #expect(settings.tabs.selected == 0)
+            #expect(settings.sidebar.selected == .general)
         }
     }
 
-    @Test func theFilesTabIsMarkedWhileAFolderIsDenied() {
+    @Test func theFilesRowIsMarkedWhileAFolderIsDenied() {
         withEmptyDefaults { defaults in
             let store = FileIndexStore(file: nil)
             let settings = Self.settings(defaults, preferences: Preferences(defaults: defaults), store: store)
-            #expect(settings.tabs.tabs[1].accessibilityLabel() == "Files, needs access")
+            let row = settings.sidebar.row(.files)
+            #expect(row.accessibilityLabel() == "Files, needs access")
             store.showForCheck(FileIndexStatus(phase: .ready, fullDiskAllowed: true))
             settings.refresh()
-            #expect(settings.tabs.tabs[1].accessibilityLabel() == "Files")
+            #expect(row.accessibilityLabel() == "Files")
+            #expect(settings.sidebar.row(.general).accessibilityLabel() == "General")
             store.showForCheck(
                 FileIndexStatus(
                     phase: .ready, fullDiskAllowed: true, access: FolderAccess(denied: ["Downloads"])))
             settings.refresh()
-            #expect(settings.tabs.tabs[1].accessibilityLabel() == "Files, needs access")
+            #expect(row.accessibilityLabel() == "Files, needs access")
         }
     }
 
@@ -434,7 +540,7 @@ struct FilesPaneTests {
     @Test func theSpeechStatusStartsAtTheControlEdgeAndItsButtonStaysPut() {
         withEmptyDefaults { defaults in
             let settings = Self.settings(defaults, preferences: Preferences(defaults: defaults))
-            settings.tabs.select(2, animated: false)
+            settings.sidebar.select(.dictation, animated: false)
             let pane = settings.dictation
             var edges: Set<CGFloat> = []
             for state in [
@@ -463,8 +569,8 @@ struct FilesPaneTests {
             #expect(settings.content.enclosingScrollView === scroll)
             let full = settings.fittedSize(in: nil)
             let shown = NSRect(
-                x: 0, y: 0, width: settings.content.bounds.width,
-                height: settings.content.bounds.height + SettingsTabs.height)
+                x: 0, y: 0, width: SettingsSidebar.width + SettingsController.width,
+                height: settings.fixedHeight ?? 0)
             #expect(full == settings.window?.frameRect(forContentRect: shown).size)
             let short = NSRect(x: 0, y: 0, width: 1024, height: 300)
             #expect(settings.fittedSize(in: short) == NSSize(width: full.width, height: 300))
@@ -476,7 +582,7 @@ struct FilesPaneTests {
             window.setFrame(settings.fitted(window.frame, in: short), display: false)
             #expect(window.frame.height == 300 && window.frame.minY >= 0 && window.frame.maxY <= 300)
             window.contentView?.layoutSubtreeIfNeeded()
-            #expect(settings.tabs.frame.maxY <= window.contentView?.bounds.height ?? 0)
+            #expect(settings.sidebar.frame.height == window.contentView?.bounds.height)
             let about = settings.aboutButton.convert(settings.aboutButton.bounds, to: settings.content)
             #expect(scroll.documentVisibleRect.minY == 0)
             #expect(!scroll.documentVisibleRect.contains(about))
@@ -486,7 +592,8 @@ struct FilesPaneTests {
     }
 
     private static func settings(
-        _ defaults: UserDefaults, preferences: Preferences, store: FileIndexStore = FileIndexStore(file: nil)
+        _ defaults: UserDefaults, preferences: Preferences, store: FileIndexStore = FileIndexStore(file: nil),
+        history: SearchHistory = SearchHistory()
     ) -> SettingsController {
         let folder = FileManager.default.temporaryDirectory.appending(
             path: "ciel-settings-" + UUID().uuidString)
@@ -494,7 +601,7 @@ struct FilesPaneTests {
             hotKeys: HotKeys(
                 defaults: defaults, registrar: FakeHotKeyRegistrar(), onPress: { _ in }, onChange: {}),
             speech: ModelStore(folder: folder), meaning: ModelStore(model: .embeddingGemma2, folder: folder),
-            updater: Updater(), fileStore: store, preferences: preferences, history: SearchHistory(),
+            updater: Updater(), fileStore: store, preferences: preferences, history: history,
             open: { _ in })
     }
 

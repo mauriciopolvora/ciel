@@ -26,18 +26,19 @@ class PreferencesController: NSWindowController, NSWindowDelegate {
     let content: SurfaceView
     let errorLabel = Theme.label("", size: 12, color: Theme.error)
     let scroll: NSScrollView
-    private let headerHeight: CGFloat
+    var fixedHeight: CGFloat?
+    private let sidebarWidth: CGFloat
     private var baseSize: NSSize
     private(set) var recorders: [HotKeyCommand: ShortcutRecorder] = [:]
 
-    init(title: String, size: NSSize, hotKeys: HotKeys, header: NSView? = nil) {
+    init(title: String, size: NSSize, hotKeys: HotKeys, sidebar: NSView? = nil) {
         self.hotKeys = hotKeys
         baseSize = size
-        headerHeight = header?.frame.height ?? 0
+        sidebarWidth = sidebar?.frame.width ?? 0
         content = SurfaceView(frame: NSRect(origin: .zero, size: size))
-        scroll = NSScrollView(frame: NSRect(x: 0, y: headerHeight, width: size.width, height: size.height))
+        scroll = NSScrollView(frame: NSRect(x: sidebarWidth, y: 0, width: size.width, height: size.height))
         let window = PreferencesWindow(
-            contentRect: NSRect(x: 0, y: 0, width: size.width, height: size.height + headerHeight),
+            contentRect: NSRect(x: 0, y: 0, width: sidebarWidth + size.width, height: size.height),
             styleMask: [.titled, .closable], backing: .buffered, defer: false)
         window.title = title
         window.isReleasedWhenClosed = false
@@ -53,13 +54,13 @@ class PreferencesController: NSWindowController, NSWindowDelegate {
         scroll.verticalScrollElasticity = .none
         scroll.horizontalScrollElasticity = .none
         scroll.documentView = content
-        if let header {
+        if let sidebar {
             let frame = SurfaceView(
-                frame: NSRect(x: 0, y: 0, width: size.width, height: size.height + headerHeight))
-            header.frame = NSRect(x: 0, y: 0, width: size.width, height: headerHeight)
-            header.autoresizingMask = [.width, .maxYMargin]
+                frame: NSRect(x: 0, y: 0, width: sidebarWidth + size.width, height: size.height))
+            sidebar.frame = NSRect(x: 0, y: 0, width: sidebarWidth, height: size.height)
+            sidebar.autoresizingMask = [.height]
             scroll.autoresizingMask = [.width, .height]
-            frame.addSubview(header)
+            frame.addSubview(sidebar)
             frame.addSubview(scroll)
             window.contentView = frame
         } else {
@@ -196,7 +197,8 @@ class PreferencesController: NSWindowController, NSWindowDelegate {
     }
     func fittedSize(in area: NSRect?) -> NSSize {
         let shown = NSRect(
-            x: 0, y: 0, width: content.bounds.width, height: content.bounds.height + headerHeight)
+            x: 0, y: 0, width: sidebarWidth + content.bounds.width,
+            height: fixedHeight ?? content.bounds.height)
         let full = window?.frameRect(forContentRect: shown).size ?? shown.size
         return NSSize(width: full.width, height: min(full.height, area?.height ?? full.height))
     }
@@ -230,8 +232,11 @@ class PreferencesController: NSWindowController, NSWindowDelegate {
 final class SettingsController: PreferencesController {
     static let controlWidth: CGFloat = 120
     static let width: CGFloat = 600
-    let tabs: SettingsTabs
+    static let sectionTop: CGFloat = 38
+    let sidebar: SettingsSidebar
+    let sectionTitle = Theme.label("", size: 20, weight: .semibold)
     let general = FlippedView(frame: NSRect(x: 60, y: 0, width: 480, height: 400))
+    let shortcuts = FlippedView(frame: NSRect(x: 60, y: 0, width: 480, height: 400))
     let dictation = FlippedView(frame: NSRect(x: 60, y: 0, width: 480, height: 200))
     let files: FilesPane
     let permissionLabel = SettingsController.status()
@@ -258,7 +263,7 @@ final class SettingsController: PreferencesController {
     private var poll: Task<Void, Never>?
     private var ticker: Task<Void, Never>?
     private var showsAccessMessage = false
-    private var heights: [CGFloat] = [0, 0, 0]
+    private var heights: [SettingsSection: CGFloat] = [:]
     var onGuide: (() -> Void)?
     var onAbout: (() -> Void)?
     var onMenuBarIconChange: (() -> Void)?
@@ -282,11 +287,11 @@ final class SettingsController: PreferencesController {
         spotlightGuide = SpotlightGuide(hotKeys: hotKeys, spotlight: spotlight, open: open)
         dictationRecorder = ShortcutRecorder(shortcut: hotKeys.shortcut(for: .dictation), onRecord: { _ in })
         updateButton = updater.checkButton()
-        let tabs = SettingsTabs(["General", "Files", "Dictation"], width: Self.width)
-        self.tabs = tabs
+        let sidebar = SettingsSidebar(height: 400)
+        self.sidebar = sidebar
         super.init(
             title: "Ciel Settings", size: NSSize(width: Self.width, height: 400), hotKeys: hotKeys,
-            header: tabs)
+            sidebar: sidebar)
         spotlightGuide.owner = self
         for (toggle, name, action) in [
             (login, "Launch at login", #selector(toggleLogin)),
@@ -333,17 +338,25 @@ final class SettingsController: PreferencesController {
         canCheckObservation = updater.observeCanCheck { [weak self] can in
             self?.updateButton.isEnabled = can
         }
-        for pane in [general, files.view, dictation] { content.addSubview(pane) }
-        heights = [layoutGeneral(launcher), 0, layoutDictation()]
-        general.setFrameSize(NSSize(width: 480, height: heights[0]))
-        dictation.setFrameSize(NSSize(width: 480, height: heights[2]))
+        sectionTitle.frame = NSRect(x: 20, y: 20, width: Self.width - 40, height: 24)
+        content.addSubview(sectionTitle)
+        for section in SettingsSection.allCases {
+            pane(section).frame.origin.y = Self.sectionTop
+            content.addSubview(pane(section))
+        }
+        let shortcutsHeight = layoutShortcuts(launcher)
+        let generalHeight = layoutGeneral()
+        let dictationHeight = layoutDictation()
+        heights = [.general: generalHeight, .shortcuts: shortcutsHeight, .dictation: dictationHeight]
+        for (section, height) in heights { pane(section).setFrameSize(NSSize(width: 480, height: height)) }
+        fixedHeight = Self.sectionTop + max(generalHeight, files.tallestHeight, dictationHeight)
         buildSpotlightSheet()
-        tabs.onSelect = { [weak self] index in self?.show(index) }
+        sidebar.onSelect = { [weak self] section, fades in self?.show(section, fades: fades) }
         if let window = window as? PreferencesWindow {
             window.onKey = { [weak self] event in self?.key(event) == true }
             window.onCancel = { [weak self] in self?.files.hideTip() == true }
         }
-        show(0)
+        show(.general, fades: false)
         refresh()
         window?.center()
     }
@@ -351,10 +364,20 @@ final class SettingsController: PreferencesController {
     @objc private func openGuide() { onGuide?() }
     @objc private func openAbout() { onAbout?() }
 
-    private func layoutGeneral(_ launcher: ShortcutRecorder) -> CGFloat {
+    private func layoutShortcuts(_ launcher: ShortcutRecorder) -> CGFloat {
         var y: CGFloat = 20
-        column("Launcher shortcut", [launcher, spotlightGuide.caption], at: &y, in: general)
-        rule(at: &y, in: general)
+        column("Launcher shortcut", [launcher, spotlightGuide.caption], at: &y, in: shortcuts)
+        rule(at: &y, in: shortcuts)
+        for action in WindowAction.allCases {
+            let recorder = self.recorder(.window(action), label: action.title + " shortcut")
+            recorder.widthAnchor.constraint(equalToConstant: Self.controlWidth).isActive = true
+            column(action.title, [recorder], at: &y, in: shortcuts)
+        }
+        return y + 20
+    }
+
+    private func layoutGeneral() -> CGFloat {
+        var y: CGFloat = 20
         column("General", [switchLine(login, "Launch at login")], at: &y, in: general)
         column("", [switchLine(animations, "Animations")], at: &y, in: general)
         column("", [switchLine(menuBarIcon, "Show menu bar icon")], at: &y, in: general)
@@ -391,33 +414,57 @@ final class SettingsController: PreferencesController {
     private func key(_ event: NSEvent) -> Bool {
         guard event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
             let digit = event.charactersIgnoringModifiers.flatMap(Int.init),
-            (1...tabs.tabs.count).contains(digit)
+            let section = SettingsSection(rawValue: digit - 1)
         else { return false }
-        tabs.select(digit - 1, animated: false)
+        sidebar.select(section, animated: false)
         return true
     }
 
-    private func show(_ index: Int) {
-        for (offset, pane) in [general, files.view, dictation].enumerated() {
-            pane.isHidden = offset != index
+    func open(_ section: SettingsSection?, on screen: NSScreen?) {
+        if let section { sidebar.select(section, animated: false) }
+        if let screen { present(on: screen) } else { present() }
+    }
+
+    func pane(_ section: SettingsSection) -> NSView {
+        switch section {
+        case .general: general
+        case .shortcuts: shortcuts
+        case .files: files.view
+        case .dictation: dictation
         }
+    }
+
+    private func show(_ section: SettingsSection, fades: Bool) {
+        sectionTitle.stringValue = section.title
+        for each in SettingsSection.allCases { pane(each).isHidden = each != section }
         files.hideTip()
         ticker?.cancel()
         ticker = nil
-        if index == 1 {
+        if section == .files {
             files.refresh()
             tick()
         }
         fit()
+        scroll.contentView.scroll(to: .zero)
+        scroll.reflectScrolledClipView(scroll.contentView)
+        let shown = [sectionTitle, pane(section)]
+        for view in shown { view.alphaValue = fades ? 0 : 1 }
+        guard fades else { return }
+        OffMainCallbacks.animate { context in
+            context.duration = 0.15
+            context.timingFunction = Theme.easeOut
+            for view in shown { view.animator().alphaValue = 1 }
+        }
     }
 
     private func fit() {
-        let index = tabs.selected
-        resize(toHeight: index == 1 ? files.view.frame.height : heights[index])
+        let section = sidebar.selected
+        let height = section == .files ? files.view.frame.height : heights[section, default: 0]
+        resize(toHeight: Self.sectionTop + height)
     }
 
     private func tick() {
-        guard ticker == nil, tabs.selected == 1, window?.isVisible == true else { return }
+        guard ticker == nil, sidebar.selected == .files, window?.isVisible == true else { return }
         ticker = Task { [weak self] in
             while true {
                 try? await Task.sleep(for: .seconds(1))
@@ -430,7 +477,7 @@ final class SettingsController: PreferencesController {
 
     private func markFiles() {
         let access = files.preferences.fileSettings.access
-        tabs.mark(1, FilesPane.banner(access, status: fileStore.status) != nil, name: "Files")
+        sidebar.mark(.files, needsAccess: FilesPane.banner(access, status: fileStore.status) != nil)
     }
 
     private func buildSpotlightSheet() {
@@ -566,27 +613,4 @@ final class SettingsController: PreferencesController {
         } catch { showMessage(error.localizedDescription) }
         refresh()
     }
-}
-
-final class WindowShortcutsController: PreferencesController {
-    init(hotKeys: HotKeys) {
-        super.init(title: "Window Shortcuts", size: NSSize(width: 480, height: 452), hotKeys: hotKeys)
-        let scroll = NSScrollView(frame: NSRect(x: 20, y: 20, width: 440, height: 412))
-        scroll.hasVerticalScroller = true
-        scroll.autohidesScrollers = true
-        scroll.drawsBackground = false
-        scroll.scrollerStyle = .overlay
-        let list = FlippedView(
-            frame: NSRect(x: 0, y: 0, width: 426, height: CGFloat(WindowAction.allCases.count) * 44))
-        for (index, action) in WindowAction.allCases.enumerated() {
-            let y = CGFloat(index) * 44
-            label(action.title, x: 8, y: y + 12, width: 250, size: 13, in: list)
-            let recorder = self.recorder(.window(action), label: action.title + " shortcut")
-            recorder.frame = NSRect(x: 270, y: y + 6, width: 148, height: 32)
-            list.addSubview(recorder)
-        }
-        scroll.documentView = list
-        content.addSubview(scroll)
-    }
-    required init?(coder: NSCoder) { fatalError() }
 }

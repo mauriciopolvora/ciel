@@ -52,6 +52,9 @@ final class TipView: SurfaceView {
     static let width: CGFloat = 600
     static let cardWidth: CGFloat = 274
     static let logTop: CGFloat = 196
+    static let logRowHeight: CGFloat = 30
+    static let bannerTextCap: CGFloat = 36
+    static let sizingSearches = 5
     static let columns: [CGFloat] = [16, 140, 360]
     let view = FlippedView(frame: NSRect(x: 0, y: 0, width: 600, height: 400))
     let banner = FillView()
@@ -187,7 +190,7 @@ final class TipView: SurfaceView {
         let width = 560 - 34 - allowButton.frame.width - 28
         let fits =
             bannerText.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: width, height: 200)).height ?? 18
-        let textHeight = min(ceil(fits), 36)
+        let textHeight = min(ceil(fits), Self.bannerTextCap)
         bannerText.frame = NSRect(x: 34, y: 12, width: width, height: textHeight)
         bannerHint.frame = NSRect(x: 34, y: bannerText.frame.maxY + 2, width: width, height: 16)
         bannerHeight = bannerHint.frame.maxY + 12
@@ -366,7 +369,7 @@ final class TipView: SurfaceView {
         for view in logBox.subviews { view.removeFromSuperview() }
         let log = history.log
         let entries = log.entries
-        let height: CGFloat = 30
+        let height = Self.logRowHeight
         let box = PreferencesController.group(
             NSRect(x: 20, y: 0, width: 560, height: CGFloat(max(entries.count, 1) + 1) * height), in: logBox)
         func cell(_ text: String, x: CGFloat, row: Int, mono: Bool = false, color: NSColor = Theme.text)
@@ -415,6 +418,12 @@ final class TipView: SurfaceView {
         }
         box.addSubview(Divider(frame: NSRect(x: 16, y: height, width: 528, height: 1)))
         logBox.frame = NSRect(x: 0, y: Self.logTop + 22, width: Self.width, height: box.frame.height)
+    }
+
+    var tallestHeight: CGFloat {
+        let banner = 12 + Self.bannerTextCap + 2 + 16 + 12
+        let log = CGFloat(Self.sizingSearches + 1) * Self.logRowHeight
+        return 20 + banner + 16 + Self.logTop + 22 + log + 24 + form.frame.height + 20
     }
 
     private func arrange() {
