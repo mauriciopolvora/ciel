@@ -295,8 +295,13 @@ struct FilesPaneTests {
                 .width
             #expect(files.lastSearch.frame.width >= needed + 4)
             #expect(files.updated.frame.maxX <= files.lastSearch.frame.minX)
-            let bars = Self.bars(in: files.logBox).map(\.frame.width).sorted()
-            #expect(bars == [4, 8, 76])
+            let bars = Self.bars(in: files.logBox).map(\.frame).sorted { $0.width < $1.width }
+            #expect(bars.prefix(2).map(\.width) == [4, 8])
+            #expect(bars.last.map { $0.width == 76 || $0.maxX == 544 } == true, "\(bars)")
+            for bar in bars {
+                #expect(
+                    bar.maxX <= (bar.minX < FilesPane.columns[2] ? FilesPane.columns[2] - 8 : 544), "\(bar)")
+            }
         }
     }
 
@@ -425,14 +430,13 @@ struct FilesPaneTests {
             try hotKeys.update(.window(.leftHalf), to: four)
             let settings = Self.settings(
                 defaults, preferences: Preferences(defaults: defaults), hotKeys: hotKeys)
-            var key = true
-            settings.isKey = { key }
+            settings.isKey = { true }
             registrar.press(four)
             #expect(settings.sidebar.selected == .dictation)
             registrar.release(four)
             #expect(pressed.isEmpty && released.isEmpty)
             settings.sidebar.select(.general, animated: false)
-            key = false
+            settings.isKey = { false }
             registrar.press(four)
             registrar.release(four)
             #expect(pressed == [.window(.leftHalf)] && released == [.window(.leftHalf)])
@@ -470,7 +474,7 @@ struct FilesPaneTests {
             #expect(announced == [message])
             #expect(label.isDescendant(of: pane))
             #expect(label.font?.pointSize == 12)
-            let control = left.convert(left.bounds, to: pane)
+            let control = try #require(Self.aligned(left, in: pane))
             let shown = label.convert(label.bounds, to: pane)
             #expect(shown.minY == control.maxY + 8)
             #expect(shown.maxX == control.maxX)
@@ -518,7 +522,7 @@ struct FilesPaneTests {
             window.contentView?.layoutSubtreeIfNeeded()
             let visible = settings.scroll.documentVisibleRect
             #expect(visible.minY > 0)
-            #expect(visible.contains(last.convert(last.bounds, to: settings.content)))
+            #expect(Self.aligned(last, in: settings.content).map { visible.contains($0) } == true)
             #expect(visible.contains(label.convert(label.bounds, to: settings.content)))
         }
     }

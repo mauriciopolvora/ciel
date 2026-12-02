@@ -551,7 +551,7 @@ final class SettingsController: PreferencesController {
         errorLabel.alignment = .right
         row.addSubview(errorLabel)
         row.layoutSubtreeIfNeeded()
-        let control = anchor.convert(anchor.bounds, to: row)
+        let control = row.convert(anchor.alignmentRect(forFrame: anchor.frame), from: anchor.superview)
         let width = row.bounds.width - 32
         let fits = errorLabel.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: width, height: 200)).height
         errorLabel.frame = NSRect(x: 16, y: control.maxY + 8, width: width, height: ceil(fits ?? 15))
