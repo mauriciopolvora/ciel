@@ -65,13 +65,13 @@ import CielCore
         meaningChanged()
     }
 
-    private func meaningChanged() {
+    private func meaningChanged(wake: ModelLife.Wake? = nil) {
         settings?.refresh()
         guard meaningLive else { return }
         let preferences = Preferences()
         meaning.update(
             wanted: preferences.fileSearchEnabled && preferences.meaningSearchEnabled,
-            files: FileIndexStore.shared.readyIndex, onAC: PowerSource.onAC)
+            files: FileIndexStore.shared.readyIndex, pace: PowerSource.pace, wake: wake)
         panel.launcher.setMeaning(enabled: meaning.isOn)
     }
 
@@ -139,8 +139,9 @@ import CielCore
         FileIndexStore.shared.observe { [weak self] in self?.fileIndexChanged() }
         meaningLive = true
         PowerSource.start()
-        observers.append(
-            NotificationCenter.default.observe(PowerSource.changed) { [weak self] in self?.meaningChanged() })
+        observers += PowerSource.paceChanges.map { name in
+            NotificationCenter.default.observe(name) { [weak self] in self?.meaningChanged() }
+        }
         fileSearchChanged()
         updater.start()
         Preferences().dropRetiredKeys()
@@ -301,6 +302,7 @@ import CielCore
 
     private func present() {
         guard !panel.isDragging else { return }
+        MeaningStore.shared.wake(.launcher)
         session = windows.capture(.frontmost)
         panel.present()
     }
@@ -380,7 +382,7 @@ import CielCore
             settings?.onMenuBarIconChange = { [weak self] in self?.updateMenuBarIcon() }
             settings?.onSpeechChange = { [weak self] in self?.speechChanged() }
             settings?.onFileSearchChange = { [weak self] in self?.fileSearchChanged() }
-            settings?.onMeaningChange = { [weak self] in self?.meaningChanged() }
+            settings?.onMeaningChange = { [weak self] in self?.meaningChanged(wake: .settings) }
             settings?.onGuide = { [weak self] in self?.showGuide() }
             settings?.onAbout = { [weak self] in self?.showAbout() }
         }

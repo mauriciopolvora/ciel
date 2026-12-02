@@ -4,7 +4,12 @@ import Metal
 import llama
 
 protocol Embedder: Sendable {
+    func prepare() async throws
     func embed(_ texts: [String]) async throws -> [[Float]]
+}
+
+extension Embedder {
+    func prepare() async throws {}
 }
 
 // WARNING: a llama.cpp context allows one thread at a time, so an actor owns it.

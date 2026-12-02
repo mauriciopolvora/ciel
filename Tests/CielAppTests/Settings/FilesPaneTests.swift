@@ -262,7 +262,7 @@ struct FilesPaneTests {
             #expect(card.hitTest(card.convert(middle, to: card.superview)) === files.modelButton)
             files.meaning.showForCheck(.ready)
             files.refresh()
-            #expect(files.modelText.stringValue == "Model ready")
+            #expect(files.modelText.stringValue == "Model asleep")
             #expect(abs(files.modelText.frame.midY - files.modelButton.frame.midY) <= 1)
             #expect(files.modelButton.title == "Remove")
             #expect(files.meaningSwitch.state == .off)
@@ -276,6 +276,42 @@ struct FilesPaneTests {
                 #expect(files.meaningSwitch.state == .off, "\(state)")
             }
             #expect(preferences.meaningSearchEnabled)
+        }
+    }
+
+    @Test(arguments: [
+        (
+            ModelLife(phase: .warming, wake: .launcher), MeaningPace.gentle,
+            "Model warming up…\nWoke for the launcher", "Slower on battery"
+        ),
+        (
+            ModelLife(phase: .ready, wake: .embedding, readyIn: .milliseconds(640)), .paused(.lowPower),
+            "Model ready\nWoke to read file names, ready in 640 ms", "Paused in Low Power Mode"
+        ),
+        (
+            ModelLife(phase: .asleep, wake: .settings, readyIn: .milliseconds(2310)), .paused(.hot),
+            "Model asleep\nWoke for Settings, ready in 2.3 s", "Paused while the Mac cools down"
+        ),
+        (
+            ModelLife(phase: .ready, wake: .search, readyIn: .milliseconds(90)), .full,
+            "Model ready\nWoke for a search, ready in 90 ms", ""
+        ),
+    ])
+    func theMeaningCardSaysWhatTheModelDoesAndWhyEmbeddingIsSlowOrPaused(
+        life: ModelLife, pace: MeaningPace, model: String, note: String
+    ) {
+        let stats = MeaningStats(embedded: 120, total: 4_000, pace: pace, model: life)
+        withFiles(FileSettings(folders: [Self.home]), meaningStats: stats) { files, preferences in
+            files.meaning.showForCheck(.ready)
+            preferences.fileSearchEnabled = true
+            preferences.meaningSearchEnabled = true
+            files.refresh()
+            #expect(files.modelText.stringValue == model)
+            #expect(files.powerNote.stringValue == note)
+            #expect(files.modelText.frame.height >= 30)
+            #expect(files.modelText.frame.maxX <= files.modelButton.frame.minX)
+            #expect(abs(files.modelText.frame.midY - files.modelButton.frame.midY) <= 1)
+            #expect(files.modelText.textColor == Theme.secondary)
         }
     }
 

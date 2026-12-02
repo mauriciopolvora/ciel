@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 
 @testable import CielCore
@@ -146,17 +147,58 @@ struct FilesTextTests {
     }
 
     @Test func meaningStatsStayInsideTheirTotal() {
-        let stats = MeaningStats(embedded: 12, total: 10, bytes: 3_145_728, waitingForPower: true)
+        let stats = MeaningStats(embedded: 12, total: 10, bytes: 3_145_728, pace: .gentle)
         #expect(stats.embedded == 10)
         #expect(stats.fraction == 1)
-        #expect(!stats.waitingForPower)
+        #expect(stats.paceNote == nil)
         #expect(stats.sizeText == "3.0 MB on disk")
         #expect(stats.caption == "of 10 file names ready")
-        let waiting = MeaningStats(embedded: 2, total: 8, waitingForPower: true)
-        #expect(waiting.waitingForPower)
+        let waiting = MeaningStats(embedded: 2, total: 8, pace: .gentle)
+        #expect(waiting.paceNote == "Slower on battery")
         #expect(waiting.fraction == 0.25)
         #expect(waiting.sizeText == nil)
+        #expect(MeaningStats(embedded: 2, total: 8).paceNote == nil)
         #expect(MeaningStats().caption == "file names ready")
         #expect(MeaningStats().fraction == 0)
+    }
+
+    @Test(arguments: [
+        (true, false, ProcessInfo.ThermalState.nominal, MeaningPace.full),
+        (true, false, .fair, .full),
+        (false, false, .nominal, .gentle),
+        (false, false, .fair, .gentle),
+        (true, true, .nominal, .paused(.lowPower)),
+        (false, true, .critical, .paused(.lowPower)),
+        (true, false, .serious, .paused(.hot)),
+        (false, false, .critical, .paused(.hot)),
+    ])
+    func meaningPaceFollowsPowerLowPowerModeAndHeat(
+        onAC: Bool, lowPower: Bool, thermal: ProcessInfo.ThermalState, pace: MeaningPace
+    ) {
+        #expect(MeaningPace(onAC: onAC, lowPower: lowPower, thermal: thermal) == pace)
+    }
+
+    @Test func onBatteryMeaningRestsThreeTimesItsBatchAndAtLeastTwoSeconds() {
+        #expect(MeaningPace.full.batch == 16 && MeaningPace.full.rest(after: .seconds(5)) == .zero)
+        #expect(MeaningPace.gentle.batch == 8)
+        #expect(MeaningPace.gentle.rest(after: .milliseconds(40)) == .seconds(2))
+        #expect(MeaningPace.gentle.rest(after: .seconds(3)) == .seconds(9))
+        #expect(MeaningPace.paused(.hot).batch == nil)
+        #expect(MeaningPace.paused(.hot).note == "Paused while the Mac cools down")
+        #expect(MeaningPace.paused(.lowPower).note == "Paused in Low Power Mode")
+    }
+
+    @Test func modelLifeSaysWhatWokeTheModelAndHowLongItTook() {
+        #expect(ModelLife().text == "Model asleep" && ModelLife().detail == nil)
+        #expect(ModelLife(phase: .warming, wake: .launcher).text == "Model warming up…")
+        #expect(ModelLife(phase: .warming, wake: .launcher).detail == "Woke for the launcher")
+        let ready = ModelLife(phase: .ready, wake: .embedding, readyIn: .milliseconds(812))
+        #expect(ready.text == "Model ready")
+        #expect(ready.detail == "Woke to read file names, ready in 812 ms")
+        let slow = ModelLife(phase: .asleep, wake: .settings, readyIn: .milliseconds(1460))
+        #expect(slow.detail == "Woke for Settings, ready in 1.5 s")
+        #expect(
+            ModelLife(wake: .search, readyIn: .milliseconds(90)).detail == "Woke for a search, ready in 90 ms"
+        )
     }
 }

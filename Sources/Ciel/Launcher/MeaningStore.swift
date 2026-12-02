@@ -6,15 +6,14 @@ private let logger = Logger(subsystem: AppIdentity.bundleIdentifier, category: "
 
 actor MeaningStore {
     static let shared = MeaningStore()
-    static let chunk = 16
     private struct Shared {
         var index: MeaningIndex?
-        var embedder: (any Embedder)?
+        var model: MeaningModel?
         var files: FileIndex?
         var generation = 0
         var dirty = false
         var listed: Int?
-        var onAC = false
+        var pace = MeaningPace.full
         var shown: MeaningStats?
     }
     private nonisolated let shared = OSAllocatedUnfairLock(initialState: Shared())
@@ -22,7 +21,7 @@ actor MeaningStore {
     private let model: String
     private var version = 0
     private var pruned = -1
-    private var onAC = false
+    private var pace = MeaningPace.paused(.lowPower)
     private var runs = 0
     private var worker: Task<Void, Never>?
     private var saving: Task<Void, Never>?
@@ -45,10 +44,10 @@ actor MeaningStore {
         if let skip = MeaningSearch.skip(query: query, names: names.count) {
             return MeaningResult(names, meaning: .skipped(skip))
         }
-        let (generation, index, embedder) = shared.withLock { ($0.generation, $0.index, $0.embedder) }
-        guard let index, let embedder else { return MeaningResult(names, meaning: .off) }
+        let (generation, index, model) = shared.withLock { ($0.generation, $0.index, $0.model) }
+        guard let index, let model else { return MeaningResult(names, meaning: .off) }
         guard let listed = files(), index.count > 0 else { return MeaningResult(names, meaning: .indexing) }
-        let answer = try? await embedder.embed([MeaningSearch.query(query)]).first
+        let answer = try? await model.query(MeaningSearch.query(query))
         guard let vector = answer, vector.count == MeaningSearch.dimensions else {
             return MeaningResult(names, meaning: Task.isCancelled ? .stopped : .unavailable)
         }
@@ -67,13 +66,18 @@ actor MeaningStore {
     nonisolated var stats: MeaningStats {
         let (state, file) = (shared.withLock { $0 }, file)
         if let shown = state.shown { return shown }
-        guard state.embedder != nil, let index = state.index else { return MeaningStats() }
+        guard let model = state.model, let index = state.index else { return MeaningStats() }
         let bytes = file.flatMap {
             try? FileManager.default.attributesOfItem(atPath: $0.path)[.size] as? Int64
         }
         return MeaningStats(
             embedded: index.count, total: state.listed ?? state.files?.count ?? 0, bytes: bytes,
-            waitingForPower: !state.onAC)
+            pace: state.pace, model: model.status)
+    }
+
+    nonisolated func wake(_ reason: ModelLife.Wake) {
+        guard let model = shared.withLock({ $0.model }) else { return }
+        Task { await model.wake(reason) }
     }
 
     nonisolated func showForCheck(_ stats: MeaningStats?) {
@@ -89,37 +93,42 @@ actor MeaningStore {
         files?.updated == other?.updated && files?.count == other?.count && files?.scope == other?.scope
     }
 
-    func start(_ embedder: any Embedder) {
-        guard shared.withLock({ $0.embedder == nil }) else { return }
+    func start(_ meaning: MeaningModel) {
+        guard shared.withLock({ $0.model == nil }) else { return }
         let index = load() ?? MeaningIndex(model: model)
         shared.withLock {
             $0.index = index
-            $0.embedder = embedder
+            $0.model = meaning
         }
         version += 1
         run()
     }
 
-    func turnOff() {
+    func turnOff() async {
         stop()
         saving?.cancel()
         saving = nil
         pruned = -1
-        shared.withLock { $0 = Shared(generation: $0.generation + 1, onAC: $0.onAC, shown: $0.shown) }
+        let meaning = shared.withLock { state -> MeaningModel? in
+            let meaning = state.model
+            state = Shared(generation: state.generation + 1, pace: state.pace, shown: state.shown)
+            return meaning
+        }
         if let file { try? FileManager.default.removeItem(at: file) }
+        await meaning?.unload()
     }
 
-    func sync(_ files: FileIndex?, onAC: Bool) {
+    func sync(_ files: FileIndex?, pace: MeaningPace) {
         let changed = shared.withLock { state -> Bool in
-            state.onAC = onAC
+            state.pace = pace
             guard !Self.same(files, state.files) else { return false }
             state.files = files
             state.listed = nil
             return true
         }
         if changed { version += 1 }
-        let lost = files == nil || (self.onAC && !onAC)
-        self.onAC = onAC
+        let lost = files == nil || pace != self.pace
+        self.pace = pace
         if lost { stop() }
         run()
     }
@@ -139,15 +148,15 @@ actor MeaningStore {
     }
 
     private func run() {
-        guard worker == nil, onAC || pruned != version,
-            let embedder = shared.withLock({ $0.files == nil ? nil : $0.embedder })
+        guard worker == nil, pace.batch != nil || pruned != version,
+            let meaning = shared.withLock({ $0.files == nil ? nil : $0.model })
         else { return }
         runs += 1
         let run = runs
-        worker = Task(priority: .utility) { await self.work(embedder, run: run) }
+        worker = Task(priority: .utility) { await self.work(meaning, run: run) }
     }
 
-    private func work(_ embedder: any Embedder, run: Int) async {
+    private func work(_ meaning: MeaningModel, run: Int) async {
         let begin = ContinuousClock.now
         var seen = -1
         var prunedAt = begin
@@ -159,12 +168,12 @@ actor MeaningStore {
                 prunedAt = .now
                 pending = prune()
             }
-            guard onAC, !pending.isEmpty else { break }
-            let batch = Array(pending.suffix(Self.chunk).reversed())
+            guard let size = pace.batch, !pending.isEmpty else { break }
+            let batch = Array(pending.suffix(size).reversed())
             pending.removeLast(batch.count)
             let vectors: [[Float]]
             do {
-                vectors = try await embedder.embed(batch.map(MeaningSearch.document))
+                vectors = try await meaning.documents(batch.map(MeaningSearch.document), pace: pace)
             } catch {
                 let reason = error.localizedDescription
                 if !Task.isCancelled { logger.error("embedding stopped: \(reason, privacy: .public)") }

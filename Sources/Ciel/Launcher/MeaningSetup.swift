@@ -17,7 +17,7 @@ import Foundation
         self.embedder = embedder
     }
 
-    func update(wanted: Bool, files: FileIndex?, onAC: Bool) {
+    func update(wanted: Bool, files: FileIndex?, pace: MeaningPace, wake: ModelLife.Wake? = nil) {
         guard model.state != .verifying else { return }
         let on = wanted && model.state == .ready
         isOn = on
@@ -26,8 +26,9 @@ import Foundation
         configuring = Task { [store, embedder] in
             await previous?.value
             guard on else { return await store.turnOff() }
-            await store.start(embedder(modelURL))
-            await store.sync(files, onAC: onAC)
+            await store.start(MeaningModel { embedder(modelURL) })
+            await store.sync(files, pace: pace)
+            if let wake { store.wake(wake) }
         }
     }
 

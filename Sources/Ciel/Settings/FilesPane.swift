@@ -492,21 +492,23 @@ final class TipView: SurfaceView {
         meaningCaption.frame.size.width = Self.cardWidth - 16 - meaningCount.frame.maxX
         meaningMeter.fraction = stats.fraction
         meaningSize.stringValue = stats.sizeText ?? ""
-        powerNote.stringValue = stats.waitingForPower ? "Paused on battery" : ""
+        powerNote.stringValue = stats.paceNote ?? ""
         Self.split(meaningSize, powerNote)
-        modelText.stringValue = FilesText.model(meaning.state, size: meaning.model.size)
+        modelText.stringValue =
+            ready
+            ? [stats.model.text, stats.model.detail].compactMap(\.self).joined(separator: "\n")
+            : FilesText.model(meaning.state, size: meaning.model.size)
+        modelText.textColor =
+            switch meaning.state {
+            case .failed: Theme.error
+            default: Theme.secondary
+            }
         let fits = modelText.cell?.cellSize(
             forBounds: NSRect(x: 0, y: 0, width: modelText.frame.width, height: 200))
         let lines = min(ceil(fits?.height ?? 16), 32)
         modelText.frame = NSRect(
             x: 16, y: (modelButton.frame.midY - lines / 2).rounded(), width: modelText.frame.width,
             height: lines)
-        modelText.textColor =
-            switch meaning.state {
-            case .failed: Theme.error
-            case .ready: Theme.text
-            default: Theme.secondary
-            }
         let model = meaning.state.status(for: meaning.model)
         modelButton.title = model.action.rawValue
         modelButton.isEnabled = model.actionEnabled

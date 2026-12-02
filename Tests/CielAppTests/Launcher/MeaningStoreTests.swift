@@ -39,21 +39,13 @@ struct MeaningStoreTests {
         try MeaningIndex(decoding: Data(contentsOf: file), model: ModelFile.embeddingGemma2.sha256)
     }
 
-    func waitFor(_ condition: () async -> Bool) async throws {
-        for _ in 0..<3000 {
-            if await condition() { return }
-            try await Task.sleep(for: .milliseconds(1))
-        }
-        throw WaitTimedOut()
-    }
-
-    @Test func onPowerItEmbedsEveryFileAndFillsTheEmptyRowsBelowTheNames() async throws {
+    @Test func atFullPaceItEmbedsEveryFileAndFillsTheEmptyRowsBelowTheNames() async throws {
         let embedder = AxisEmbedder()
         let store = MeaningStore(file: file)
         let files = try paths(["2024 taxes.pdf", "lisbon trip.heic", "notes.txt"])
         let listed = walked()
-        await store.start(embedder)
-        await store.sync(listed, onAC: true)
+        await store.start(MeaningModel(embedder))
+        await store.sync(listed, pace: .full)
         try await waitUntil { FileManager.default.fileExists(atPath: file.path) }
         #expect(await embedder.documents == 3)
         let names = [FileMatch.entry(path: files[2], home: folder.path)]
@@ -73,13 +65,13 @@ struct MeaningStoreTests {
         await store.turnOff()
     }
 
-    @Test func onBatteryItEmbedsNoFileButAQueryStillRuns() async throws {
+    @Test func inLowPowerModeItEmbedsNoFileButAQueryStillRuns() async throws {
         let embedder = AxisEmbedder()
         let store = MeaningStore(file: file)
         _ = try paths(["2024 taxes.pdf"])
         let listed = walked()
-        await store.start(embedder)
-        await store.sync(listed, onAC: false)
+        await store.start(MeaningModel(embedder))
+        await store.sync(listed, pace: .paused(.lowPower))
         try await Task.sleep(for: .milliseconds(200))
         #expect(await embedder.documents == 0)
         #expect(
@@ -93,13 +85,13 @@ struct MeaningStoreTests {
         let embedder = AxisEmbedder()
         let store = MeaningStore(file: file)
         let files = try paths(["2024 taxes.pdf", "lisbon trip.heic"])
-        await store.start(embedder)
-        await store.sync(walked(), onAC: true)
+        await store.start(MeaningModel(embedder))
+        await store.sync(walked(), pace: .full)
         try await waitUntil { FileManager.default.fileExists(atPath: file.path) }
         try FileManager.default.removeItem(at: file)
         try FileManager.default.removeItem(atPath: files[0])
         let listed = walked()
-        await store.sync(listed, onAC: true)
+        await store.sync(listed, pace: .full)
         try await waitUntil { FileManager.default.fileExists(atPath: file.path) }
         let index = try MeaningIndex(
             decoding: Data(contentsOf: file), model: ModelFile.embeddingGemma2.sha256)
@@ -117,8 +109,8 @@ struct MeaningStoreTests {
         _ = try paths(["2024 taxes.pdf"])
         let store = MeaningStore(file: file)
         let listed = walked()
-        await store.start(BlankQueryEmbedder(fails: modelFails))
-        await store.sync(listed, onAC: true)
+        await store.start(MeaningModel(BlankQueryEmbedder(fails: modelFails)))
+        await store.sync(listed, pace: .full)
         try await waitUntil { FileManager.default.fileExists(atPath: file.path) }
         #expect(
             await store.search("taxes", names: [], files: { listed }, home: folder.path)
@@ -129,33 +121,33 @@ struct MeaningStoreTests {
     @Test func aSavedIndexComesBackWithoutEmbeddingAgain() async throws {
         let files = try paths(["2024 taxes.pdf"])
         let first = MeaningStore(file: file)
-        await first.start(AxisEmbedder())
-        await first.sync(walked(), onAC: true)
+        await first.start(MeaningModel(AxisEmbedder()))
+        await first.sync(walked(), pace: .full)
         try await waitUntil { FileManager.default.fileExists(atPath: file.path) }
         let embedder = AxisEmbedder()
         let second = MeaningStore(file: file)
         let listed = walked()
-        await second.start(embedder)
-        await second.sync(listed, onAC: true)
+        await second.start(MeaningModel(embedder))
+        await second.sync(listed, pace: .full)
         let rows = await second.search("tax", names: [], files: { listed }, home: folder.path).entries
         #expect(rows.map(\.path) == files)
         #expect(await embedder.documents == 0)
         await second.turnOff()
     }
 
-    @Test func onBatteryAnExcludedOrRenamedFileLeavesTheRowsAndTheSavedIndex() async throws {
+    @Test func inLowPowerModeAnExcludedOrRenamedFileLeavesTheRowsAndTheSavedIndex() async throws {
         let embedder = AxisEmbedder()
         let store = MeaningStore(file: file)
         let files = try paths(["2024 taxes.pdf", "Private/tax return.pdf", "lisbon trip.heic"])
-        await store.start(embedder)
-        await store.sync(walked(), onAC: true)
+        await store.start(MeaningModel(embedder))
+        await store.sync(walked(), pace: .full)
         try await waitUntil { FileManager.default.fileExists(atPath: file.path) }
         #expect(try Set(saved().paths).isSuperset(of: files))
         try FileManager.default.removeItem(at: file)
         try FileManager.default.moveItem(
             atPath: files[0], toPath: folder.appending(path: "2024 levies.pdf").path)
         let scoped = walked(excluding: ["Private"])
-        await store.sync(scoped, onAC: false)
+        await store.sync(scoped, pace: .paused(.lowPower))
         #expect(await store.search("tax", names: [], files: { scoped }, home: folder.path).entries.isEmpty)
         try await waitUntil { FileManager.default.fileExists(atPath: file.path) }
         #expect(try saved().paths == [files[2]])
@@ -163,20 +155,20 @@ struct MeaningStoreTests {
         await store.turnOff()
     }
 
-    @Test func aRelaunchOnBatteryWithAnOlderIndexShowsOnlyFilesInTheScope() async throws {
+    @Test func aRelaunchInLowPowerModeWithAnOlderIndexShowsOnlyFilesInTheScope() async throws {
         let files = try paths(["2024 taxes.pdf", "Private/tax return.pdf"])
         let first = MeaningStore(file: file)
-        await first.start(AxisEmbedder())
-        await first.sync(walked(), onAC: true)
+        await first.start(MeaningModel(AxisEmbedder()))
+        await first.sync(walked(), pace: .full)
         try await waitUntil { FileManager.default.fileExists(atPath: file.path) }
         let embedder = AxisEmbedder()
         let second = MeaningStore(file: file)
-        await second.start(embedder)
+        await second.start(MeaningModel(embedder))
         #expect(
             await second.search("tax", names: [], files: { nil }, home: folder.path)
                 == MeaningResult([], meaning: .indexing))
         let scoped = walked(excluding: ["Private"])
-        await second.sync(scoped, onAC: false)
+        await second.sync(scoped, pace: .paused(.lowPower))
         let rows = await second.search("tax", names: [], files: { scoped }, home: folder.path).entries
         #expect(rows.map(\.path) == [files[0]])
         #expect(await embedder.documents == 0)
@@ -187,8 +179,8 @@ struct MeaningStoreTests {
         let files = try paths(["2024 taxes.pdf", "Private/tax return.pdf"])
         let embedder = HeldEmbedder(holdsDocuments: false)
         let store = MeaningStore(file: file)
-        await store.start(embedder)
-        await store.sync(walked(), onAC: true)
+        await store.start(MeaningModel(embedder))
+        await store.sync(walked(), pace: .full)
         try await waitUntil { FileManager.default.fileExists(atPath: file.path) }
         let scoped = walked(excluding: ["Private"])
         let live = OSAllocatedUnfairLock(initialState: scoped)
@@ -213,8 +205,8 @@ struct MeaningStoreTests {
         let embedder = HeldEmbedder(holdsDocuments: false)
         let store = MeaningStore(file: file)
         let listed = walked()
-        await store.start(embedder)
-        await store.sync(listed, onAC: true)
+        await store.start(MeaningModel(embedder))
+        await store.sync(listed, pace: .full)
         try await waitUntil { FileManager.default.fileExists(atPath: file.path) }
         let names = [FileMatch.entry(path: folder.path + "/notes.txt", home: folder.path)]
         let home = folder.path
@@ -222,8 +214,8 @@ struct MeaningStoreTests {
         try await waitFor { await embedder.queries == 1 }
         await store.turnOff()
         if turnedBackOn {
-            await store.start(AxisEmbedder())
-            await store.sync(listed, onAC: true)
+            await store.start(MeaningModel(AxisEmbedder()))
+            await store.sync(listed, pace: .full)
         }
         await embedder.release()
         #expect(await search.value == MeaningResult(names, meaning: .off))
@@ -231,20 +223,20 @@ struct MeaningStoreTests {
     }
 
     @Test(arguments: [false, true])
-    func unpluggingDuringARebuildStopsTheBatchInFlight(indexGoesFirst: Bool) async throws {
+    func lowPowerModeDuringARebuildStopsTheBatchInFlight(indexGoesFirst: Bool) async throws {
         _ = try paths((0..<24).map { "note \($0).txt" })
         let embedder = HeldEmbedder(holdsDocuments: true)
         let store = MeaningStore(file: file)
         let listed = walked()
-        await store.start(embedder)
-        await store.sync(listed, onAC: true)
-        try await waitFor { await embedder.documents == MeaningStore.chunk }
-        if indexGoesFirst { await store.sync(nil, onAC: true) }
-        await store.sync(indexGoesFirst ? nil : listed, onAC: false)
+        await store.start(MeaningModel(embedder))
+        await store.sync(listed, pace: .full)
+        try await waitFor { await embedder.documents == MeaningPace.fullBatch }
+        if indexGoesFirst { await store.sync(nil, pace: .full) }
+        await store.sync(indexGoesFirst ? nil : listed, pace: .paused(.lowPower))
         await embedder.release()
-        await store.sync(listed, onAC: false)
+        await store.sync(listed, pace: .paused(.lowPower))
         try await Task.sleep(for: .milliseconds(200))
-        #expect(await embedder.documents == MeaningStore.chunk)
+        #expect(await embedder.documents == MeaningPace.fullBatch)
         #expect(!FileManager.default.fileExists(atPath: file.path))
         await store.turnOff()
     }
@@ -253,8 +245,8 @@ struct MeaningStoreTests {
         let files = try paths(["2024 taxes.pdf"])
         let listed = walked()
         let first = MeaningStore(file: file)
-        await first.start(AxisEmbedder())
-        await first.sync(listed, onAC: true)
+        await first.start(MeaningModel(AxisEmbedder()))
+        await first.sync(listed, pace: .full)
         try await waitUntil { FileManager.default.fileExists(atPath: file.path) }
         let models = folder.appendingPathExtension("models")
         defer { try? FileManager.default.removeItem(at: models) }
@@ -270,19 +262,85 @@ struct MeaningStoreTests {
         let embedder = AxisEmbedder()
         let store = MeaningStore(file: file)
         let meaning = MeaningSetup(model: model, store: store) { _ in embedder }
-        meaning.update(wanted: true, files: listed, onAC: false)
+        meaning.update(wanted: true, files: listed, pace: .paused(.lowPower))
         await meaning.idle()
         #expect(model.state == .verifying && !meaning.isOn)
         #expect(FileManager.default.fileExists(atPath: file.path))
         await gate.open()
         await model.idle()
         #expect(model.state == .ready)
-        meaning.update(wanted: true, files: listed, onAC: false)
+        meaning.update(wanted: true, files: listed, pace: .paused(.lowPower))
         await meaning.idle()
         #expect(meaning.isOn)
         let rows = await store.search("tax", names: [], files: { listed }, home: folder.path).entries
         #expect(rows.map(\.path) == files)
         #expect(await embedder.documents == 0)
+        await store.turnOff()
+    }
+
+    @Test func openingTheLauncherWakesTheModelBeforeTheFirstQuery() async throws {
+        let embedder = CountingEmbedder()
+        let model = MeaningModel(embedder, ticker: ManualTicker().ticker)
+        let store = MeaningStore(file: file)
+        await store.start(model)
+        #expect(store.stats.model == ModelLife())
+        #expect(await embedder.prepares == 0)
+        store.wake(.launcher)
+        try await waitUntil { store.stats.model.phase == .ready }
+        #expect(store.stats.model == ModelLife(phase: .ready, wake: .launcher, readyIn: .zero))
+        #expect(await embedder.prepares == 1)
+        await store.turnOff()
+        #expect(model.status.phase == .asleep)
+    }
+
+    @Test func onBatteryItReadsEightNamesThenRestsBeforeTheNextEight() async throws {
+        _ = try paths((0..<24).map { "note \($0).txt" })
+        let clock = ManualTicker()
+        let embedder = AxisEmbedder()
+        let store = MeaningStore(file: file)
+        await store.start(MeaningModel(embedder, ticker: clock.ticker))
+        await store.sync(walked(), pace: .gentle)
+        try await waitUntil { clock.deadlines.contains(MeaningPace.gentleRest) }
+        #expect(await embedder.documents == MeaningPace.gentleBatch)
+        #expect(store.stats.paceNote == "Slower on battery")
+        clock.advance(by: MeaningPace.gentleRest)
+        try await waitFor { await embedder.documents == 2 * MeaningPace.gentleBatch }
+        await store.turnOff()
+    }
+
+    @Test func pluggingInEndsTheRestAndReadsTheOtherNamesAtFullSpeed() async throws {
+        _ = try paths((0..<24).map { "note \($0).txt" })
+        let clock = ManualTicker()
+        let embedder = AxisEmbedder()
+        let store = MeaningStore(file: file)
+        let listed = walked()
+        await store.start(MeaningModel(embedder, ticker: clock.ticker))
+        await store.sync(listed, pace: .gentle)
+        try await waitUntil { clock.deadlines.contains(MeaningPace.gentleRest) }
+        await store.sync(listed, pace: .full)
+        try await waitFor { await embedder.documents == 24 }
+        #expect(clock.now == .zero)
+        #expect(store.stats.paceNote == nil)
+        await store.turnOff()
+    }
+
+    @Test(arguments: [MeaningPace.Pause.lowPower, .hot])
+    func lowPowerModeOrHeatPausesTheNamesUntilItEnds(pause: MeaningPace.Pause) async throws {
+        _ = try paths((0..<24).map { "note \($0).txt" })
+        let clock = ManualTicker()
+        let embedder = AxisEmbedder()
+        let store = MeaningStore(file: file)
+        let listed = walked()
+        await store.start(MeaningModel(embedder, ticker: clock.ticker))
+        await store.sync(listed, pace: .gentle)
+        try await waitUntil { clock.deadlines.contains(MeaningPace.gentleRest) }
+        await store.sync(listed, pace: .paused(pause))
+        try await waitUntil { !clock.deadlines.contains(MeaningPace.gentleRest) }
+        clock.advance(by: .seconds(60))
+        #expect(await embedder.documents == MeaningPace.gentleBatch)
+        #expect(store.stats.paceNote == MeaningPace.paused(pause).note)
+        await store.sync(listed, pace: .full)
+        try await waitFor { await embedder.documents == 24 }
         await store.turnOff()
     }
 }

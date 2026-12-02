@@ -1,8 +1,13 @@
+import CielCore
 import Foundation
 import IOKit.ps
 
 enum PowerSource {
     static let changed = Notification.Name("CielPowerSourceChanged")
+    static let paceChanges = [
+        changed, Notification.Name.NSProcessInfoPowerStateDidChange,
+        ProcessInfo.thermalStateDidChangeNotification,
+    ]
     @MainActor private static var source: CFRunLoopSource?
 
     static var onAC: Bool {
@@ -10,6 +15,11 @@ enum PowerSource {
             let type = IOPSGetProvidingPowerSourceType(info)?.takeUnretainedValue()
         else { return false }
         return type as String == kIOPMACPowerKey
+    }
+
+    static var pace: MeaningPace {
+        let process = ProcessInfo.processInfo
+        return MeaningPace(onAC: onAC, lowPower: process.isLowPowerModeEnabled, thermal: process.thermalState)
     }
 
     @MainActor static func start() {
