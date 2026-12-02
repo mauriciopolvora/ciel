@@ -214,7 +214,11 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
             move(-1)
             return true
         case #selector(NSResponder.insertNewline(_:)):
-            executeSelected()
+            if state.selectedEntry == nil, !allowAccessButton.isHidden {
+                allowAccess()
+            } else {
+                executeSelected()
+            }
             return true
         case #selector(NSResponder.cancelOperation(_:)):
             onDismiss?()

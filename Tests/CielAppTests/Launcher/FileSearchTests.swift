@@ -556,6 +556,22 @@ struct LauncherFileSearchTests {
         #expect(await source.queries == (enabled ? ["zq"] : []))
     }
 
+    @Test func returnOnNoMatchesWithABlockedFolderAllowsAccess() async throws {
+        let source = CheckFileSource(held: false)
+        let view = launcher(source)
+        var asked = 0
+        var opened: [SearchEntry] = []
+        view.onAllowAccess = { asked += 1 }
+        view.onExecute = { entry, _ in opened.append(entry) }
+        view.folderAccess = { FolderAccess(denied: ["Downloads"]) }
+        type("zq", in: view)
+        try await waitUntil { !view.allowAccessButton.isHidden }
+        let enter = #selector(NSResponder.insertNewline(_:))
+        #expect(view.control(view.searchField, textView: NSTextView(), doCommandBy: enter))
+        #expect(asked == 1)
+        #expect(opened.isEmpty)
+    }
+
     @Test func theNoMatchesNoteStaysWhileTheNextKeyIsSearched() async throws {
         let source = CheckFileSource(held: false)
         let view = launcher(source)
