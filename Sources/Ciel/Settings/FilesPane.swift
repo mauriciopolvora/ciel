@@ -18,6 +18,31 @@ final class InfoButton: NSButton {
     override func resetCursorRects() { addCursorRect(bounds, cursor: .pointingHand) }
 }
 
+final class TipView: SurfaceView {
+    private var focused = false
+    override var acceptsFirstResponder: Bool { !isHidden }
+    override func becomeFirstResponder() -> Bool {
+        focused = true
+        refreshSurface()
+        return true
+    }
+    override func resignFirstResponder() -> Bool {
+        focused = false
+        refreshSurface()
+        return true
+    }
+    override func keyDown(with event: NSEvent) {
+        guard event.keyCode == 53 else { return super.keyDown(with: event) }
+        window?.cancelOperation(self)
+    }
+    override func refreshSurface() {
+        super.refreshSurface()
+        guard focused else { return }
+        layer?.borderWidth = 2
+        layer?.borderColor = Theme.cg(Theme.text, in: self)
+    }
+}
+
 @MainActor final class FilesPane: NSObject {
     enum Focus: Equatable {
         case access, addFolder, addExclusion
@@ -43,7 +68,7 @@ final class InfoButton: NSButton {
     let rebuildButton = TextButton(size: 12, color: Theme.secondary, target: nil, action: nil)
     let meaningSwitch = MonochromeSwitch(frame: .zero)
     let infoButton = InfoButton(frame: .zero)
-    let tip = SurfaceView(frame: .zero)
+    let tip = TipView(frame: .zero)
     let meaningCount = FilesPane.number()
     let meaningCaption = Theme.label("", size: 12, color: Theme.secondary)
     let meaningMeter = Meter(frame: .zero)
@@ -75,6 +100,7 @@ final class InfoButton: NSButton {
     private var shownLog: SearchLog?
     private var bannerHeight: CGFloat = 64
     private var tipPinned = false
+    private var outsideClicks: Any?
     private var hover: Task<Void, Never>?
     private var bounce: Task<Void, Never>?
     private var collapsing = false
@@ -234,6 +260,9 @@ final class InfoButton: NSButton {
         tip.isFloating = true
         tip.refreshSurface()
         tip.isHidden = true
+        tip.setAccessibilityElement(true)
+        tip.setAccessibilityRole(.group)
+        tip.setAccessibilityLabel("About meaning search")
         let width: CGFloat = 268 - 32
         let lead = Theme.wrapping("", size: 12)
         let about = NSMutableAttributedString(
@@ -518,30 +547,49 @@ final class InfoButton: NSButton {
 
     @objc private func toggleTip() {
         hover?.cancel()
-        if tip.isHidden || !tipPinned {
-            tipPinned = true
-            showTip()
-        } else {
+        guard tip.isHidden || !tipPinned else {
             hideTip()
+            return
         }
+        tipPinned = true
+        showTip()
+        guard NSApp.currentEvent?.type != .leftMouseUp else { return }
+        view.window?.makeFirstResponder(tip)
     }
 
     private func showTip() {
         guard tip.isHidden, let card = infoButton.superview else { return }
-        let anchor = card.convert(infoButton.frame, to: view)
-        tip.frame.origin = NSPoint(
-            x: min(max(anchor.midX - tip.frame.width / 2, 20), Self.width - 20 - tip.frame.width),
-            y: anchor.maxY + 6)
+        let below = card.convert(card.bounds, to: view)
+        tip.frame.origin = NSPoint(x: below.maxX - tip.frame.width, y: below.maxY + 8)
         view.addSubview(tip, positioned: .above, relativeTo: nil)
         Motion.appear(tip)
+        outsideClicks = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) {
+            [weak self] event in
+            MainActor.assumeIsolated {
+                if let self, event.window === view.window {
+                    closeTip(forClickAt: view.convert(event.locationInWindow, from: nil))
+                }
+            }
+            return event
+        }
+    }
+
+    func closeTip(forClickAt point: NSPoint) {
+        let trigger = infoButton.superview.map { $0.convert(infoButton.frame, to: view) } ?? .zero
+        guard !tip.frame.contains(point), !trigger.contains(point) else { return }
+        hideTip()
     }
 
     @discardableResult
     func hideTip() -> Bool {
         hover?.cancel()
         tipPinned = false
+        if let outsideClicks { NSEvent.removeMonitor(outsideClicks) }
+        outsideClicks = nil
         guard !tip.isHidden else { return false }
+        let focused = view.window?.firstResponder === tip
         tip.isHidden = true
+        if focused { view.window?.makeFirstResponder(infoButton) }
         return true
     }
 

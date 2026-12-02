@@ -139,6 +139,37 @@ struct FilesPaneTests {
         }
     }
 
+    @Test func theMeaningHelpCoversNoControlOfItsCardAndGivesFocusBack() throws {
+        try withFiles(FileSettings(folders: [Self.home])) { files, _ in
+            let window = Self.window(files)
+            let card = try #require(files.infoButton.superview)
+            let trigger = card.convert(files.infoButton.frame, to: files.view)
+            #expect(trigger.width >= 24 && trigger.height >= 24)
+            #expect(
+                card.hitTest(
+                    card.convert(
+                        NSPoint(x: files.infoButton.frame.minX + 1, y: files.infoButton.frame.minY + 1),
+                        to: card.superview)) === files.infoButton)
+            window.makeFirstResponder(files.infoButton)
+            click(files.infoButton)
+            #expect(!files.tip.isHidden)
+            #expect(window.firstResponder === files.tip)
+            for control in [files.modelButton, files.meaningSwitch, files.fileSwitch, files.rebuildButton] {
+                let shown = try #require(control.superview).convert(control.frame, to: files.view)
+                #expect(!files.tip.frame.intersects(shown))
+            }
+            files.closeTip(forClickAt: NSPoint(x: files.tip.frame.midX, y: files.tip.frame.midY))
+            #expect(!files.tip.isHidden)
+            files.closeTip(forClickAt: NSPoint(x: trigger.midX, y: trigger.midY))
+            #expect(!files.tip.isHidden)
+            #expect(files.hideTip())
+            expectFocus(files.infoButton, in: window)
+            click(files.infoButton)
+            files.closeTip(forClickAt: NSPoint(x: 30, y: 30))
+            #expect(files.tip.isHidden)
+        }
+    }
+
     @Test func meaningSearchTurnsOnOnlyWithTheModelReady() throws {
         try withFiles(FileSettings(folders: [Self.home])) { files, preferences in
             var said: [String] = []
