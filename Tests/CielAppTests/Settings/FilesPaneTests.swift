@@ -173,6 +173,8 @@ struct FilesPaneTests {
             #expect(settings.tabs.accessibilityRole() == .tabGroup)
             #expect(settings.tabs.tabs.map(\.title) == ["General", "Files", "Dictation"])
             #expect(settings.tabs.tabs.allSatisfy { $0.accessibilityRole() == .radioButton })
+            #expect(settings.tabs.tabs.map { $0.accessibilityTitle() } == ["General", "Files", "Dictation"])
+            #expect(settings.tabs.tabs.allSatisfy { $0.cell?.isAccessibilityElement() == false })
             #expect(settings.tabs.tabs.allSatisfy { $0.frame.height >= Theme.rowHeight })
             #expect(!settings.general.isHidden && settings.files.view.isHidden && settings.dictation.isHidden)
             click(settings.tabs.tabs[2])

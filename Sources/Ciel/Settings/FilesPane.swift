@@ -414,6 +414,7 @@ final class InfoButton: NSButton {
             status.phase == .indexing
             ? "Indexing…" : status.updated.map { "Updated " + Self.updatedText($0) } ?? ""
         lastSearch.stringValue = history.log.lastNameMilliseconds.map { "last search \($0) ms" } ?? ""
+        Self.split(updated, lastSearch)
         rebuildButton.isEnabled = status.phase == .ready
         refreshMeaning(filesOn: filesOn)
         accessPopup.selectItem(at: FileAccessMode.allCases.firstIndex(of: settings.access) ?? 0)
@@ -440,6 +441,7 @@ final class InfoButton: NSButton {
         meaningMeter.fraction = stats.fraction
         meaningSize.stringValue = stats.sizeText ?? ""
         powerNote.stringValue = stats.waitingForPower ? "Paused on battery" : ""
+        Self.split(meaningSize, powerNote)
         modelText.stringValue = FilesText.model(meaning.state, size: meaning.model.size)
         modelText.textColor =
             switch meaning.state {
@@ -599,7 +601,17 @@ final class InfoButton: NSButton {
     }
 
     static func updatedText(_ date: Date) -> String {
-        date.formatted(date: Calendar.current.isDateInToday(date) ? .omitted : .abbreviated, time: .shortened)
+        Calendar.current.isDateInToday(date)
+            ? date.formatted(date: .omitted, time: .shortened)
+            : date.formatted(.dateTime.month(.abbreviated).day())
+    }
+
+    private static func split(_ left: NSTextField, _ right: NSTextField) {
+        let start = left.frame.minX
+        let end = right.frame.maxX
+        let width = min(ceil(right.intrinsicContentSize.width), end - start)
+        right.frame = NSRect(x: end - width, y: right.frame.minY, width: width, height: right.frame.height)
+        left.frame.size.width = max(0, end - width - 8 - start)
     }
 
     private func save(_ settings: FileSettings, focus: Focus) {

@@ -247,7 +247,7 @@ final class Meter: FlippedView {
         super.init(frame: frame)
         wantsLayer = true
         layer?.masksToBounds = true
-        track.fill = Theme.group
+        track.fill = Theme.selection
         bar.fill = Theme.text
         addSubview(track)
         addSubview(bar)
@@ -261,6 +261,7 @@ final class Meter: FlippedView {
         track.frame = bounds
         let share = fraction.map { min(max($0, 0), 1) } ?? 0.3
         bar.frame = NSRect(x: 0, y: 0, width: (bounds.width * share).rounded(), height: bounds.height)
+        bar.isHidden = bar.frame.width < bounds.height
         for view in [track, bar] { view.radius = bounds.height / 2 }
         setAccessibilityValue(fraction.map { Int($0 * 100) })
     }
