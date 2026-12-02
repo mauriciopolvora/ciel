@@ -138,10 +138,7 @@ import CielCore
         guard pendingCheck == nil else { return }
         FileIndexStore.shared.observe { [weak self] in self?.fileIndexChanged() }
         meaningLive = true
-        PowerSource.start()
-        observers += PowerSource.paceChanges.map { name in
-            NotificationCenter.default.observe(name) { [weak self] in self?.meaningChanged() }
-        }
+        observers += PowerSource.observe { [weak self] in self?.meaningChanged() }
         fileSearchChanged()
         updater.start()
         Preferences().dropRetiredKeys()
