@@ -242,9 +242,7 @@ click_tab() {
     pid="$(ciel_pid)"
     osa -e 'on run argv' -e 'tell application "System Events" to tell (first process whose unix id is (item 1 of argv as integer))' \
         -e 'tell window (item 2 of argv)' \
-        -e 'if exists (first radio button of tab group 1 whose title is (item 3 of argv)) then' \
         -e 'click (first radio button of tab group 1 whose title is (item 3 of argv))' \
-        -e 'else' -e 'click (first radio button of entire contents whose title is (item 3 of argv))' -e 'end if' \
         -e 'end tell' -e 'end tell' -e 'end run' \
         "$pid" "$1" "$2" >/dev/null
 }

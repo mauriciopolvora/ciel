@@ -161,6 +161,8 @@ struct FilesPaneTests {
             }
             #expect(!texts.contains("No searches yet"))
             #expect(files.lastSearch.stringValue == "last search 2 ms")
+            #expect(files.lastSearch.frame.width >= files.lastSearch.intrinsicContentSize.width)
+            #expect(files.updated.frame.maxX <= files.lastSearch.frame.minX)
         }
     }
 

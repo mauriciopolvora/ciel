@@ -16,7 +16,9 @@ final class SettingsTab: NSButton {
         focusRingType = .exterior
         setButtonType(.momentaryChange)
         setAccessibilityRole(.radioButton)
+        setAccessibilityTitle(name)
         setAccessibilityValue(0)
+        cell?.setAccessibilityElement(false)
         show()
     }
     required init?(coder: NSCoder) { fatalError() }
