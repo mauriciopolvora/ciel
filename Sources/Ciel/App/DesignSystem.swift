@@ -237,6 +237,9 @@ final class FillView: SurfaceView {
 final class Meter: FlippedView {
     private let track = FillView()
     private let bar = FillView()
+    private var observers: [Cleanup] = []
+    var still: @MainActor () -> Bool = { Theme.reduceMotion }
+    var isSliding: Bool { bar.layer?.animation(forKey: "slide") != nil }
     var fraction: Double? = 0 {
         didSet {
             guard fraction != oldValue else { return }
@@ -255,6 +258,12 @@ final class Meter: FlippedView {
         addSubview(bar)
         setAccessibilityElement(true)
         setAccessibilityRole(.progressIndicator)
+        let changed: @MainActor @Sendable () -> Void = { [weak self] in self?.slide() }
+        observers = [
+            NSWorkspace.shared.notificationCenter.observe(
+                NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, handler: changed),
+            NotificationCenter.default.observe(UserDefaults.didChangeNotification, handler: changed),
+        ]
     }
     required init?(coder: NSCoder) { fatalError() }
 
@@ -269,8 +278,10 @@ final class Meter: FlippedView {
     }
 
     private func slide() {
+        let wanted = fraction == nil && !still()
+        guard wanted != isSliding else { return }
         bar.layer?.removeAnimation(forKey: "slide")
-        guard fraction == nil, !Theme.reduceMotion else { return }
+        guard wanted else { return }
         let move = CABasicAnimation(keyPath: "transform.translation.x")
         move.fromValue = -bounds.width * 0.3
         move.toValue = bounds.width
@@ -321,15 +332,19 @@ final class Meter: FlippedView {
         }
     }
 
-    static func appear(_ view: NSView) {
-        view.alphaValue = 0
+    static func appear(_ view: NSView, still: Bool = Theme.reduceMotion) {
         view.isHidden = false
+        guard !still else {
+            view.alphaValue = 1
+            return
+        }
+        view.alphaValue = 0
         OffMainCallbacks.animate { context in
             context.duration = 0.15
             context.timingFunction = Theme.easeOut
             view.animator().alphaValue = 1
         }
-        guard !Theme.reduceMotion, let layer = view.layer else { return }
+        guard let layer = view.layer else { return }
         let grow = CABasicAnimation(keyPath: "transform")
         let middle = NSPoint(x: view.bounds.midX, y: 0)
         var from = CATransform3DMakeTranslation(-middle.x, -middle.y, 0)
