@@ -109,6 +109,7 @@ final class TipView: SurfaceView {
     private var hover: Task<Void, Never>?
     private var bounce: Task<Void, Never>?
     private var collapsing = false
+    private var modelChanges: Cleanup?
 
     init(
         store: FileIndexStore, meaning: ModelStore, preferences: Preferences = Preferences(),
@@ -151,6 +152,9 @@ final class TipView: SurfaceView {
         buildTip()
         buildForm()
         refresh()
+        modelChanges = NotificationCenter.default.observe(MeaningModel.changed) { [weak self] in
+            self?.refresh()
+        }
     }
 
     private static func number() -> NSTextField {
@@ -506,7 +510,7 @@ final class TipView: SurfaceView {
         }
         let fits = modelText.cell?.cellSize(
             forBounds: NSRect(x: 0, y: 0, width: modelText.frame.width, height: 200))
-        let lines = min(ceil(fits?.height ?? 16), 32)
+        let lines = ready ? 32 : min(ceil(fits?.height ?? 16), 32)
         modelText.frame = NSRect(
             x: 16, y: (modelButton.frame.midY - lines / 2).rounded(), width: modelText.frame.width,
             height: lines)

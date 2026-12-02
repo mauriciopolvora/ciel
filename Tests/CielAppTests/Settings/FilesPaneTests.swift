@@ -319,6 +319,31 @@ struct FilesPaneTests {
         }
     }
 
+    @Test func theModelLineShowsEachModelChangeWithoutARefreshAndKeepsTheStatusInPlace() async throws {
+        let suite = "ciel.saved-data.test." + UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let embedder = CountingEmbedder(holdsPrepare: true)
+        let model = MeaningModel(embedder, ticker: ManualTicker().ticker)
+        let folder = FileManager.default.temporaryDirectory.appending(path: "ciel-files-" + UUID().uuidString)
+        let files = FilesPane(
+            store: FileIndexStore(file: nil), meaning: ModelStore(model: .embeddingGemma2, folder: folder),
+            preferences: Preferences(defaults: defaults), home: Self.home, history: SearchHistory(),
+            meaningStats: { MeaningStats(model: model.status) }, open: { _ in })
+        files.meaning.showForCheck(.ready)
+        files.refresh()
+        #expect(files.modelText.stringValue == "Model asleep")
+        let line = files.modelText.frame
+        await model.wake(.settings)
+        try await waitUntil { files.modelText.stringValue == "Model warming up…\nWoke for Settings" }
+        #expect(files.modelText.frame == line)
+        await embedder.preparing.release()
+        try await waitUntil { files.modelText.stringValue == "Model ready\nWoke for Settings, ready in 0 ms" }
+        #expect(files.modelText.frame == line)
+        await model.unload()
+        try await waitUntil { files.modelText.stringValue.hasPrefix("Model asleep\n") }
+    }
+
     @Test func searchFilesOffShowsMeaningOffAndKeepsTheChoiceForLater() {
         withFiles(FileSettings(folders: [Self.home])) { files, preferences in
             files.meaning.showForCheck(.ready)
