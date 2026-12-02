@@ -27,11 +27,9 @@ import Sparkle
     }
 
     func checkButton() -> NSButton {
-        let button = NSButton(
-            title: "Check for Updates…", target: controller,
+        let button = TextButton.link(
+            "Check for Updates…", target: controller,
             action: #selector(SPUStandardUpdaterController.checkForUpdates(_:)))
-        button.bezelStyle = .rounded
-        button.font = Theme.body(12)
         button.isEnabled = controller.updater.canCheckForUpdates
         return button
     }

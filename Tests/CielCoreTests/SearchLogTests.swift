@@ -82,23 +82,6 @@ struct SearchLogTests {
         #expect(SearchLog.milliseconds(.milliseconds(41) + .microseconds(900)) == 41)
         #expect(SearchLog.milliseconds(.seconds(2)) == 2000)
     }
-
-    @Test func bothColumnsShareOneScaleThatFitsTheLongestPass() {
-        let quick = SearchLog(entries: [
-            entry("a", ms: 14), entry("b", ms: 4, meaning: .skipped(.namesFilled)),
-        ])
-        #expect(quick.barWidth(14) == 28)
-        #expect(quick.barWidth(4) == 8)
-        #expect(quick.barWidth(SearchLog.Meaning.skipped(.namesFilled).milliseconds) == 0)
-        let slow = SearchLog(entries: [
-            entry("tax", ms: 20, meaning: .ran(.init(count: 3, milliseconds: 160))),
-            entry("trip", ms: 40, meaning: .indexing),
-        ])
-        #expect(slow.barWidth(160) == SearchLog.longestBar)
-        #expect(slow.barWidth(20) == SearchLog.longestBar / 8)
-        #expect(slow.barWidth(40) == 2 * slow.barWidth(20))
-        #expect(SearchLog().barWidth(10) == 20)
-    }
 }
 
 @Suite("Files text")

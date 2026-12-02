@@ -75,7 +75,7 @@ final class OnboardingController: PreferencesController {
         spotlightGuide.refresh()
         let trusted = isTrusted()
         accessStatus.stringValue = trusted ? "Allowed" : "Not allowed"
-        accessStatus.textColor = trusted ? Theme.success : Theme.secondary
+        accessStatus.textColor = trusted ? Theme.secondary : Theme.error
         accessButton.isHidden = trusted
     }
 

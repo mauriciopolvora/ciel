@@ -338,15 +338,24 @@ class ShortcutRecorder: NSButton {
         self.shortcut = shortcut
         self.onRecord = onRecord
         super.init(frame: .zero)
-        bezelStyle = .rounded
-        font = Theme.body(12, weight: .medium)
+        isBordered = false
         target = self
         action = #selector(start)
         updateTitle()
         toolTip = "Click to record. Press Escape to cancel, or Delete to clear."
     }
     required init?(coder: NSCoder) { fatalError() }
-    private func updateTitle() { title = recording ? "Press shortcut…" : shortcut?.display ?? "Set shortcut" }
+    override var isEnabled: Bool { didSet { updateTitle() } }
+    private func updateTitle() {
+        let text = recording ? "Press shortcut…" : shortcut?.display ?? "Set shortcut"
+        let color = recording || shortcut == nil ? Theme.secondary : Theme.text
+        var attributes = Typography.attributes(
+            .key, size: 13.5, color: isEnabled ? color : color.withAlphaComponent(0.5))
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.alignment = .right
+        attributes[.paragraphStyle] = paragraph
+        attributedTitle = NSAttributedString(string: text, attributes: attributes)
+    }
     @objc func start() {
         window?.makeFirstResponder(self)
         gestures = ModifierKey.allCases.map(ModifierGesture.init)

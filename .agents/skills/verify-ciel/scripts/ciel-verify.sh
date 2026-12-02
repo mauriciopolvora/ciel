@@ -741,7 +741,7 @@ journey_settings() {
         fail "settings: a switch name is a second accessibility element next to its switch."
     step "settings: each switch name is part of its switch, not a second button"
     local version commit
-    version="Version $(plist_value CFBundleShortVersionString) ($(plist_value CFBundleVersion))"
+    version="$(plist_value CFBundleShortVersionString) ($(plist_value CFBundleVersion))"
     if [[ "$(git -C "$repo" rev-parse --show-toplevel 2>/dev/null)" == "$(cd "$repo" && pwd -P)" ]] &&
         commit="$(git -C "$repo" rev-parse -q --verify --short=7 'HEAD^{commit}')"; then
         version+=" · $commit"

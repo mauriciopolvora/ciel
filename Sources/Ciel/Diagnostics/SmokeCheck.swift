@@ -275,16 +275,19 @@ import UniformTypeIdentifiers
             window.setFrame(saved.0, display: true)
         }
         settings.follow(.legacy)
-        let area = (window.screen ?? NSScreen.main)?.visibleFrame.height ?? 760
+        let area = (window.screen ?? NSScreen.main)?.visibleFrame.size ?? NSSize(width: 1280, height: 760)
         let title = window.frame.height - window.contentLayoutRect.height
-        for (name, height) in [("min", PreferencesController.minHeight), ("tall", min(760, area - title))] {
-            window.setContentSize(NSSize(width: window.contentMinSize.width, height: height))
+        for (name, size) in [
+            ("min", window.contentMinSize),
+            ("large", NSSize(width: min(1200, area.width), height: min(900, area.height - title))),
+        ] {
+            window.setContentSize(size)
             settings.windowDidEndLiveResize(
                 Notification(name: NSWindow.didEndLiveResizeNotification, object: window))
             window.contentView?.layoutSubtreeIfNeeded()
             settings.scroll.tile()
-            guard window.contentLayoutRect.height == height else {
-                return "Settings is \(window.contentLayoutRect.height) pt tall, not \(height) pt"
+            guard window.contentLayoutRect.size == size else {
+                return "Settings is \(window.contentLayoutRect.size), not \(size)"
             }
             guard settings.content.frame.width <= settings.scroll.contentView.bounds.width + 0.5,
                 settings.scroll.horizontalScroller?.isHidden != false

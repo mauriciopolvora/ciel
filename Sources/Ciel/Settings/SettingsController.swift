@@ -22,6 +22,14 @@ final class PreferencesWindow: NSWindow {
     }
 }
 
+final class ReflowView: SurfaceView {
+    var onResize: (() -> Void)?
+    override func resizeSubviews(withOldSize oldSize: NSSize) {
+        super.resizeSubviews(withOldSize: oldSize)
+        onResize?()
+    }
+}
+
 class PreferencesController: NSWindowController, NSWindowDelegate {
     let hotKeys: HotKeys
     let content: SurfaceView
@@ -30,17 +38,21 @@ class PreferencesController: NSWindowController, NSWindowDelegate {
     var fixedHeight: CGFloat?
     var announce: @MainActor (String) -> Void = { NSAccessibility.announce($0) }
     private(set) var messageAnchor: NSView?
-    private let sidebarWidth: CGFloat
+    private(set) var sidebarWidth: CGFloat
+    private let rail: SettingsSidebar?
+    private var reflowing = false
     private(set) var baseSize: NSSize
     private(set) var recorders: [HotKeyCommand: ShortcutRecorder] = [:]
     private var screenObserver: Cleanup?
     private var scrollerObserver: Cleanup?
     let resizable: Bool
-    static let minHeight: CGFloat = 360
+    static let minWidth: CGFloat = 480
+    static let minHeight: CGFloat = 400
 
-    init(title: String, size: NSSize, hotKeys: HotKeys, sidebar: NSView? = nil) {
+    init(title: String, size: NSSize, hotKeys: HotKeys, sidebar: SettingsSidebar? = nil) {
         self.hotKeys = hotKeys
         baseSize = size
+        rail = sidebar
         sidebarWidth = sidebar?.frame.width ?? 0
         resizable = sidebar != nil
         content = SurfaceView(frame: NSRect(origin: .zero, size: size))
@@ -59,23 +71,22 @@ class PreferencesController: NSWindowController, NSWindowDelegate {
         content.refreshSurface()
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
-        scroll.hasHorizontalScroller = true
+        scroll.hasHorizontalScroller = sidebar == nil
         scroll.autohidesScrollers = true
         scroll.verticalScrollElasticity = .none
         scroll.horizontalScrollElasticity = .none
         scroll.documentView = content
         if let sidebar {
-            let frame = SurfaceView(
+            let frame = ReflowView(
                 frame: NSRect(x: 0, y: 0, width: sidebarWidth + size.width, height: size.height))
             sidebar.frame = NSRect(x: 0, y: 0, width: sidebarWidth, height: size.height)
-            sidebar.autoresizingMask = [.height]
-            scroll.autoresizingMask = [.width, .height]
             frame.addSubview(sidebar)
             frame.addSubview(scroll)
             window.contentView = frame
         } else {
             window.contentView = scroll
         }
+        (window.contentView as? ReflowView)?.onResize = { [weak self] in self?.layoutFrame() }
         errorLabel.lineBreakMode = .byWordWrapping
         errorLabel.maximumNumberOfLines = 2
         errorLabel.isHidden = true
@@ -122,9 +133,7 @@ class PreferencesController: NSWindowController, NSWindowDelegate {
     }
     @discardableResult
     func footer(_ title: String, _ action: Selector, top: CGFloat, in parent: NSView) -> NSButton {
-        let button = NSButton(title: title, target: self, action: action)
-        button.bezelStyle = .rounded
-        button.font = Theme.body(12)
+        let button = TextButton.link(title, target: self, action: action)
         button.translatesAutoresizingMaskIntoConstraints = false
         parent.addSubview(button)
         NSLayoutConstraint.activate([
@@ -191,16 +200,33 @@ class PreferencesController: NSWindowController, NSWindowDelegate {
     func follow(_ style: NSScroller.Style) {
         scroll.scrollerStyle = style
         limit()
+        layoutFrame()
         fitWindow()
     }
     func limit() {
         guard resizable, let window else { return }
-        let width = sidebarWidth + baseSize.width + gutter
-        window.contentMinSize = NSSize(width: width, height: Self.minHeight)
-        window.contentMaxSize = NSSize(width: width, height: .greatestFiniteMagnitude)
+        window.contentMinSize = NSSize(width: Self.minWidth, height: Self.minHeight)
+        window.contentMaxSize = NSSize(
+            width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
     }
+    func layoutFrame(force: Bool = false) {
+        guard let rail, let frame = window?.contentView else { return }
+        let bounds = frame.bounds
+        sidebarWidth = SettingsSidebar.width(for: bounds.width)
+        rail.frame = NSRect(x: 0, y: 0, width: sidebarWidth, height: bounds.height)
+        scroll.frame = NSRect(
+            x: sidebarWidth, y: 0, width: max(bounds.width - sidebarWidth, 0), height: bounds.height)
+        let width = max(scroll.frame.width - gutter, 0)
+        guard force || width != baseSize.width, !reflowing else { return }
+        baseSize.width = width
+        reflowing = true
+        reflow(width: width)
+        layoutMessage()
+        reflowing = false
+    }
+    func reflow(width: CGFloat) {}
     func fitWindow() {
-        guard let window, !window.inLiveResize else { return }
+        guard let window, !window.inLiveResize, !reflowing else { return }
         var frame = window.frame
         let size = fittedSize(in: nil)
         frame.origin.y = frame.maxY - size.height
@@ -229,9 +255,11 @@ class PreferencesController: NSWindowController, NSWindowDelegate {
         present()
     }
     func fittedSize(in area: NSRect?) -> NSSize {
-        let shown = NSRect(
-            x: 0, y: 0, width: sidebarWidth + content.bounds.width + gutter,
-            height: fixedHeight ?? content.bounds.height)
+        let width =
+            resizable
+            ? window.map { $0.contentRect(forFrameRect: $0.frame).width } ?? sidebarWidth + baseSize.width
+            : sidebarWidth + content.bounds.width + gutter
+        let shown = NSRect(x: 0, y: 0, width: width, height: fixedHeight ?? content.bounds.height)
         let full = window?.frameRect(forContentRect: shown).size ?? shown.size
         return NSSize(
             width: min(full.width, area?.width ?? full.width),
@@ -279,28 +307,29 @@ class PreferencesController: NSWindowController, NSWindowDelegate {
 
 final class SettingsController: PreferencesController {
     static let controlWidth: CGFloat = 120
-    static let width: CGFloat = 600
-    static let sectionTop: CGFloat = 38
+    static let width: CGFloat = 584
+    static let sectionTop: CGFloat = 88
     static let height: CGFloat = 560
     static let groupWidth: CGFloat = 560
     let sidebar: SettingsSidebar
-    let sectionTitle = Theme.label("", size: 20, weight: .semibold)
-    let general = FlippedView(frame: NSRect(x: 0, y: 0, width: 600, height: 400))
-    let shortcuts = FlippedView(frame: NSRect(x: 0, y: 0, width: 600, height: 400))
-    let dictation = FlippedView(frame: NSRect(x: 0, y: 0, width: 600, height: 200))
+    let sectionTitle = Theme.title("", size: 36)
+    let general = FlippedView(frame: NSRect(x: 0, y: 0, width: width, height: 400))
+    let shortcuts = FlippedView(frame: NSRect(x: 0, y: 0, width: width, height: 400))
+    let dictation = FlippedView(frame: NSRect(x: 0, y: 0, width: width, height: 200))
     let files: FilesPane
     let permissionLabel = SettingsController.status()
-    let permissionButton = NSButton(title: "Allow Access…", target: nil, action: nil)
+    let permissionButton = TextButton.link("Allow Access…")
     let login = MonochromeSwitch(frame: .zero)
     let animations = MonochromeSwitch(frame: .zero)
     let menuBarIcon = MonochromeSwitch(frame: .zero)
     let updateChecks = MonochromeSwitch(frame: .zero)
     let speechSwitch = MonochromeSwitch(frame: .zero)
     let modelStatus = SettingsController.status()
-    let modelButton = NSButton(title: "", target: nil, action: nil)
-    let guideButton = NSButton(title: "Keyboard Guide…", target: nil, action: nil)
-    let aboutButton = NSButton(title: "About Ciel…", target: nil, action: nil)
+    let modelButton = TextButton.link("")
+    let guideButton = TextButton.link("Keyboard Guide…")
+    let aboutButton = TextButton.link("About Ciel…")
     let updateButton: NSButton
+    private(set) var margin: CGFloat = 32
     let dictationRecorder: ShortcutRecorder
     private var canCheckObservation: NSKeyValueObservation?
     let speech: ModelStore
@@ -340,10 +369,10 @@ final class SettingsController: PreferencesController {
         spotlightGuide = SpotlightGuide(hotKeys: hotKeys, spotlight: spotlight, open: open)
         dictationRecorder = ShortcutRecorder(shortcut: hotKeys.shortcut(for: .dictation), onRecord: { _ in })
         updateButton = updater.checkButton()
-        let sidebar = SettingsSidebar(height: 400)
+        let sidebar = SettingsSidebar(height: Self.height)
         self.sidebar = sidebar
         super.init(
-            title: "Ciel Settings", size: NSSize(width: Self.width, height: 400), hotKeys: hotKeys,
+            title: "Ciel Settings", size: NSSize(width: Self.width, height: Self.height), hotKeys: hotKeys,
             sidebar: sidebar)
         spotlightGuide.owner = self
         for (toggle, name, action) in [
@@ -362,8 +391,6 @@ final class SettingsController: PreferencesController {
             (permissionButton, #selector(requestPermission)), (modelButton, #selector(modelAction)),
             (guideButton, #selector(openGuide)), (aboutButton, #selector(openAbout)),
         ] {
-            button.bezelStyle = .rounded
-            button.font = Theme.body(12)
             button.target = self
             button.action = action
         }
@@ -379,17 +406,15 @@ final class SettingsController: PreferencesController {
         dictationRecorder.acceptsModifierKey = true
         let launcher = recorder(.launcher, label: "Launcher shortcut", style: MenuRecorder.self)
         launcher.onRecord = { [weak self] shortcut in self?.spotlightGuide.choose(shortcut) }
-        for control in [launcher, dictationRecorder, permissionButton, modelButton] {
+        for control in [launcher, dictationRecorder, modelButton] {
             control.widthAnchor.constraint(equalToConstant: Self.controlWidth).isActive = true
         }
+        modelButton.alignment = .right
         modelStatus.lineBreakMode = .byTruncatingTail
-        let slot = modelStatus.widthAnchor.constraint(equalToConstant: 260)
-        slot.priority = .init(999)
-        slot.isActive = true
+        spotlightGuide.caption.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         canCheckObservation = updater.observeCanCheck { [weak self] can in
             self?.updateButton.isEnabled = can
         }
-        sectionTitle.frame = NSRect(x: 18, y: 20, width: Self.width - 36, height: 24)
         content.addSubview(sectionTitle)
         for section in SettingsSection.allCases {
             pane(section).frame.origin.y = Self.sectionTop
@@ -410,6 +435,7 @@ final class SettingsController: PreferencesController {
             guard let self else { return false }
             return claims(shortcut, whileKey: isKey?() ?? (window?.isKeyWindow == true))
         }
+        layoutFrame(force: true)
         show(.general, fades: false)
         refresh()
         window?.center()
@@ -438,31 +464,15 @@ final class SettingsController: PreferencesController {
             (login, "Launch at login"), (animations, "Animations"), (menuBarIcon, "Show menu bar icon"),
             (updateChecks, "Automatically check for updates"),
         ].map { toggle, name in (Self.switchLabel(toggle, name) as NSView, [toggle as NSView]) }
-        let updates: (NSView, [NSView]) = (Theme.label("", size: 14), [updateButton])
-        let access: (NSView, [NSView]) = (
-            Theme.label("Accessibility", size: 14), [permissionLabel, permissionButton]
-        )
-        let groups = [
-            Self.rows(switches + [updates], at: 0, width: Self.groupWidth, in: general),
-            Self.rows([access], at: 0, width: Self.groupWidth, in: general),
+        let version = Self.status()
+        version.stringValue = AppIdentity.number()
+        version.toolTip = AppIdentity.version()
+        let lines: [(String, [NSView])] = [
+            ("Updates", [updateButton]), ("Accessibility", [permissionLabel, permissionButton]),
+            ("Keyboard", [guideButton]), ("Version", [version]), ("Ciel", [aboutButton]),
         ]
-        let footer = FlippedView(frame: NSRect(x: 0, y: 0, width: Self.groupWidth, height: 32))
-        general.addSubview(footer)
-        place(guideButton, x: 0, centerY: 16, in: footer)
-        place(aboutButton, right: Self.groupWidth, centerY: 16, in: footer)
-        let version = Theme.label(AppIdentity.version(), size: 11, color: Theme.secondary)
-        version.font = Theme.mono(11)
-        version.alignment = .center
-        place(version, centerY: 16, in: footer)
-        version.setContentCompressionResistancePriority(.init(700), for: .horizontal)
-        let centered = version.centerXAnchor.constraint(equalTo: footer.centerXAnchor)
-        centered.priority = .defaultLow
-        NSLayoutConstraint.activate([
-            centered,
-            version.leadingAnchor.constraint(greaterThanOrEqualTo: guideButton.trailingAnchor, constant: 8),
-            version.trailingAnchor.constraint(lessThanOrEqualTo: aboutButton.leadingAnchor, constant: -8),
-        ])
-        blocks[.general] = groups + [footer]
+        let named = lines.map { name, controls in (Theme.label(name, size: 14) as NSView, controls) }
+        blocks[.general] = [Self.rows(switches + named, at: 0, width: Self.groupWidth, in: general)]
     }
 
     private func layoutDictation() {
@@ -478,14 +488,26 @@ final class SettingsController: PreferencesController {
     private func arrange(_ section: SettingsSection, growing row: NSView? = nil, by extra: CGFloat = 0)
         -> CGFloat
     {
-        var y: CGFloat = 20
+        var y: CGFloat = 0
         for block in blocks[section, default: []] {
             (block as? RowGroup)?.stack(growing: row, by: extra)
-            block.frame.origin = NSPoint(x: 20, y: y)
-            y = block.frame.maxY + 20
+            block.frame.origin = NSPoint(x: margin, y: y)
+            y = block.frame.maxY + 32
         }
-        pane(section).setFrameSize(NSSize(width: Self.width, height: y))
+        pane(section).setFrameSize(NSSize(width: baseSize.width, height: y))
         return y
+    }
+
+    override func reflow(width: CGFloat) {
+        let compact = sidebarWidth < SettingsSidebar.wide
+        margin = compact ? 24 : 32
+        let column = min(Self.groupWidth, max(width - margin * 2, 0))
+        sectionTitle.font = Theme.serif(compact ? 30 : 36)
+        sectionTitle.frame = NSRect(x: margin, y: 24, width: max(width - margin * 2, 0), height: 48)
+        for case let group as RowGroup in blocks.values.joined() { group.reflow(width: column) }
+        files.layout(width: width, margin: margin)
+        for section in blocks.keys { heights[section] = arrange(section) }
+        fit()
     }
 
     static func section(for shortcut: Shortcut) -> SettingsSection? {
@@ -588,9 +610,9 @@ final class SettingsController: PreferencesController {
         row.addSubview(errorLabel)
         row.layoutSubtreeIfNeeded()
         let control = row.convert(anchor.alignmentRect(forFrame: anchor.frame), from: anchor.superview)
-        let width = row.bounds.width - 32
+        let width = row.bounds.width
         let fits = errorLabel.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: width, height: 200)).height
-        errorLabel.frame = NSRect(x: 16, y: control.maxY + 8, width: width, height: ceil(fits ?? 15))
+        errorLabel.frame = NSRect(x: 0, y: control.maxY + 8, width: width, height: ceil(fits ?? 15))
         let height = arrange(section, growing: row, by: errorLabel.frame.maxY + 12 - Theme.rowHeight)
         content.setFrameSize(NSSize(width: baseSize.width, height: Self.sectionTop + height))
         fitWindow()
@@ -625,10 +647,10 @@ final class SettingsController: PreferencesController {
         let sheet = SurfaceView(frame: .zero)
         spotlightSheet.appearance = NSAppearance(named: .darkAqua)
         spotlightSheet.contentView = sheet
-        spotlightGuide.heading.frame = NSRect(x: 36, y: 24, width: 408, height: 26)
+        spotlightGuide.heading.frame = NSRect(x: 20, y: 24, width: 440, height: 26)
         sheet.addSubview(spotlightGuide.heading)
         let guideRows = Self.rows([("Replace Spotlight", spotlightGuide.row())], at: 66, in: sheet)
-        spotlightGuide.note.frame = NSRect(x: 36, y: guideRows.frame.maxY + 12, width: 408, height: 32)
+        spotlightGuide.note.frame = NSRect(x: 20, y: guideRows.frame.maxY + 12, width: 440, height: 32)
         sheet.addSubview(spotlightGuide.note)
         footer("Cancel", #selector(cancelSpotlight), top: 170, in: sheet).keyEquivalent = "\u{1b}"
     }
@@ -678,7 +700,7 @@ final class SettingsController: PreferencesController {
         }
         let trusted = WindowController.isTrusted
         permissionLabel.stringValue = trusted ? "Allowed" : "Not allowed"
-        permissionLabel.textColor = trusted ? Theme.success : Theme.secondary
+        permissionLabel.textColor = trusted ? Theme.secondary : Theme.error
         permissionButton.isHidden = trusted
         login.state = SMAppService.mainApp.status == .enabled ? .on : .off
         animations.state = Preferences().animations ? .on : .off
@@ -692,11 +714,10 @@ final class SettingsController: PreferencesController {
         modelStatus.toolTip = status.text
         modelStatus.textColor =
             switch status.tone {
-            case .quiet: Theme.secondary
-            case .ready: Theme.success
+            case .quiet, .ready: Theme.secondary
             case .error: Theme.error
             }
-        modelButton.title = status.action.rawValue
+        modelButton.text = status.action.rawValue
         modelButton.isEnabled = status.actionEnabled
         modelButton.setAccessibilityLabel("\(modelButton.title) speech model")
         files.refresh()

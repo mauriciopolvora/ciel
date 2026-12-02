@@ -67,6 +67,13 @@ import QuartzCore
         label.font = serif(size, italic: italic)
         return label
     }
+    static func heading(_ text: String) -> NSTextField {
+        let label = Self.label("", size: 11, color: tertiary)
+        label.attributedStringValue = NSAttributedString(
+            string: text.uppercased(), attributes: Typography.attributes(.heading, size: 11, color: tertiary))
+        label.setAccessibilityLabel(text)
+        return label
+    }
     static func wrapping(_ text: String, size: CGFloat, color: NSColor = Theme.text) -> NSTextField {
         let label = NSTextField(wrappingLabelWithString: text)
         label.font = body(size)
@@ -170,6 +177,10 @@ final class TextButton: NSButton {
                 attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue
                 attributes[.underlineColor] = shown.withAlphaComponent(0.45)
             }
+            let paragraph = NSMutableParagraphStyle()
+            paragraph.alignment = alignment
+            paragraph.lineBreakMode = .byTruncatingTail
+            attributes[.paragraphStyle] = paragraph
             attributedTitle = NSAttributedString(string: newValue, attributes: attributes)
         }
     }
@@ -179,6 +190,12 @@ final class TextButton: NSButton {
             text = title
             window?.invalidateCursorRects(for: self)
         }
+    }
+    override var alignment: NSTextAlignment { didSet { text = title } }
+    static func link(_ text: String, target: AnyObject? = nil, action: Selector? = nil) -> TextButton {
+        let button = TextButton(size: 13.5, underline: true, target: target, action: action)
+        button.text = text
+        return button
     }
     override var alignmentRectInsets: NSEdgeInsets { NSEdgeInsets(top: 0, left: 2, bottom: 0, right: 2) }
     override func resetCursorRects() {
@@ -190,6 +207,7 @@ final class MenuRecorder: ShortcutRecorder {
     required init(shortcut: Shortcut?, onRecord: @escaping (Shortcut?) -> Void) {
         super.init(shortcut: shortcut, onRecord: onRecord)
         image = NSImage(systemSymbolName: "chevron.up.chevron.down", accessibilityDescription: nil)
+        contentTintColor = Theme.tertiary
         imagePosition = .imageTrailing
         imageHugsTitle = true
     }

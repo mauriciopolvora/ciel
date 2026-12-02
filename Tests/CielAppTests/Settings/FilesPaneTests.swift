@@ -207,7 +207,7 @@ struct FilesPaneTests {
         store.showForCheck(FileIndexStatus(phase: .ready, fullDiskAllowed: true))
         try withFiles(FileSettings(folders: [Self.home]), store: store) { files, _ in
             let window = Self.window(files)
-            window.setContentSize(NSSize(width: FilesPane.width, height: 300))
+            window.setContentSize(NSSize(width: SettingsController.width, height: 300))
             click(files.infoButton)
             #expect(!files.tip.isHidden)
             let card = try #require(files.infoButton.superview)
@@ -222,7 +222,8 @@ struct FilesPaneTests {
         store.showForCheck(FileIndexStatus(phase: .ready, fullDiskAllowed: true))
         try withFiles(FileSettings(folders: [Self.home]), store: store) { files, _ in
             let viewport = files.tip.frame.height + 40
-            let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: FilesPane.width, height: viewport))
+            let scroll = NSScrollView(
+                frame: NSRect(x: 0, y: 0, width: SettingsController.width, height: viewport))
             scroll.documentView = files.view
             let window = NSWindow(
                 contentRect: scroll.frame, styleMask: [.titled], backing: .buffered, defer: false)
@@ -263,7 +264,7 @@ struct FilesPaneTests {
             files.meaning.showForCheck(.ready)
             files.refresh()
             #expect(files.modelText.stringValue == "Model asleep")
-            #expect(abs(files.modelText.frame.midY - files.modelButton.frame.midY) <= 1)
+            #expect(Self.baselineGap(files.modelText, files.modelButton) <= 1)
             #expect(files.modelButton.title == "Remove")
             #expect(files.meaningSwitch.state == .off)
             files.meaningSwitch.state = .on
@@ -310,7 +311,7 @@ struct FilesPaneTests {
             #expect(files.powerNote.stringValue == note)
             #expect(files.modelText.frame.height >= 30)
             #expect(files.modelText.frame.maxX <= files.modelButton.frame.minX)
-            #expect(abs(files.modelText.frame.midY - files.modelButton.frame.midY) <= 1)
+            #expect(Self.baselineGap(files.modelText, files.modelButton) <= 1)
             let attributed = files.modelText.attributedStringValue
             let colors = [0, attributed.length - 1].map {
                 attributed.attribute(.foregroundColor, at: $0, effectiveRange: nil) as? NSColor
@@ -427,7 +428,7 @@ struct FilesPaneTests {
                 string: files.meaningCaption.stringValue, attributes: [.font: NSFont.systemFont(ofSize: 12)]
             ).size().width
             #expect(needed <= files.meaningCaption.frame.width)
-            #expect(files.meaningCaption.frame.maxX <= FilesPane.cardWidth - 16)
+            #expect(files.meaningCaption.frame.maxX <= files.column)
             let tip = Self.texts(in: files.tip)
             #expect(tip.contains("It can find IRS 1040 2024.pdf"), "\(tip)")
         }
@@ -447,7 +448,7 @@ struct FilesPaneTests {
         withFiles(FileSettings(folders: [Self.home]), history: history) { files, _ in
             let texts = Self.texts(in: files.logBox)
             for text in [
-                "Query", "Found by name", "Added by meaning", "tax papers", "0 files · 4 ms",
+                "QUERY", "FOUND BY NAME", "ADDED BY MEANING", "tax papers", "0 files · 4 ms",
                 "3 files · 38 ms",
                 "safari", "1 file · 2 ms", "off",
             ] {
@@ -460,17 +461,10 @@ struct FilesPaneTests {
                 .width
             #expect(files.lastSearch.frame.width >= needed + 4)
             #expect(files.updated.frame.maxX <= files.lastSearch.frame.minX)
-            let bars = Self.bars(in: files.logBox).map(\.frame).sorted { $0.width < $1.width }
-            let widths = [4, 8, 76].map { $0 * FilesPane.lane / SearchLog.longestBar }
-            #expect(bars.count == 3 && zip(bars, widths).allSatisfy { abs($0.width - $1) < 0.001 }, "\(bars)")
-            for bar in bars {
-                let end = bar.minX < FilesPane.columns[2] ? FilesPane.columns[2] - 8 : 544
-                #expect(bar.minX == end - FilesPane.lane && bar.maxX <= end, "\(bar)")
-            }
         }
     }
 
-    @Test func eachResultCellShowsItsWholeTextNextToItsBar() {
+    @Test func eachResultCellShowsItsWholeText() {
         let history = SearchHistory()
         history.record(
             SearchLog.Entry(
@@ -501,10 +495,6 @@ struct FilesPaneTests {
         view.subviews.compactMap { $0 as? NSTextField } + view.subviews.flatMap { fields(in: $0) }
     }
 
-    private static func bars(in view: NSView) -> [FillView] {
-        view.subviews.compactMap { $0 as? FillView } + view.subviews.flatMap { bars(in: $0) }
-    }
-
     @Test func theSidebarSwitchesSectionsFromAClickOrCommandAndANumber() throws {
         try withEmptyDefaults { defaults in
             let settings = Self.settings(defaults, preferences: Preferences(defaults: defaults))
@@ -517,7 +507,7 @@ struct FilesPaneTests {
             #expect(sidebar.rows.allSatisfy { $0.accessibilityRole() == .radioButton })
             #expect(sidebar.rows.map { $0.accessibilityTitle() } == titles)
             #expect(sidebar.rows.allSatisfy { $0.cell?.isAccessibilityElement() == false })
-            #expect(sidebar.rows.allSatisfy { $0.frame.width == SettingsSidebar.width })
+            #expect(sidebar.rows.allSatisfy { $0.frame.width == sidebar.frame.width })
             #expect(zip(sidebar.rows, sidebar.rows.dropFirst()).allSatisfy { $0.frame.maxY == $1.frame.minY })
             #expect(Self.shown(settings) == [.general])
             #expect(settings.sectionTitle.stringValue == "General")
@@ -724,8 +714,7 @@ struct FilesPaneTests {
             let size = window.frame.size
             #expect(size == settings.fittedSize(in: (window.screen ?? NSScreen.main)?.visibleFrame))
             #expect(
-                window.contentView?.frame.width
-                    == SettingsSidebar.width + SettingsController.width + settings.gutter)
+                window.contentView?.frame.width == SettingsSidebar.wide + SettingsController.width)
             for section in SettingsSection.allCases + [.general] {
                 settings.sidebar.select(section, animated: false)
                 #expect(window.frame.size == size, "\(section)")
@@ -894,7 +883,7 @@ struct FilesPaneTests {
                 let label = settings.modelStatus
                 #expect(label.intrinsicContentSize.width <= label.frame.width + 0.5, "\(label.stringValue)")
                 let button = Self.aligned(settings.modelButton, in: pane)?.minX ?? 0
-                #expect(Self.aligned(label, in: pane)?.maxX == button - 8)
+                #expect(Self.aligned(label, in: pane)?.maxX == button - 10)
                 #expect(label.alignment == .right)
                 edges.insert(button)
             }
@@ -909,7 +898,7 @@ struct FilesPaneTests {
             #expect(settings.content.enclosingScrollView === scroll)
             let full = settings.fittedSize(in: nil)
             let shown = NSRect(
-                x: 0, y: 0, width: SettingsSidebar.width + SettingsController.width + settings.gutter,
+                x: 0, y: 0, width: SettingsSidebar.wide + SettingsController.width,
                 height: settings.fixedHeight ?? 0)
             #expect(full == settings.window?.frameRect(forContentRect: shown).size)
             let short = NSRect(x: 0, y: 0, width: 1024, height: 300)
@@ -935,12 +924,11 @@ struct FilesPaneTests {
             window.contentView?.layoutSubtreeIfNeeded()
             scroll.tile()
             #expect(window.frame.width == 500 && window.frame.minX >= 0 && window.frame.maxX <= 500)
-            #expect(scroll.horizontalScroller?.isHidden == false)
-            scroll.contentView.scroll(to: .zero)
-            scroll.reflectScrolledClipView(scroll.contentView)
-            #expect(!scroll.documentVisibleRect.contains(about))
-            settings.aboutButton.scrollToVisible(settings.aboutButton.bounds)
-            #expect(scroll.documentVisibleRect.contains(about))
+            #expect(settings.sidebar.frame.width == SettingsSidebar.narrow)
+            #expect(scroll.horizontalScroller?.isHidden != false)
+            #expect(settings.content.frame.width <= scroll.contentView.bounds.width + 0.5)
+            let narrowed = settings.aboutButton.convert(settings.aboutButton.bounds, to: settings.content)
+            #expect(narrowed.maxX <= scroll.contentView.bounds.width + 0.5)
         }
     }
 
@@ -959,12 +947,14 @@ struct FilesPaneTests {
             settings.follow(style)
             #expect(window.styleMask.contains(.resizable))
             #expect(window.collectionBehavior.contains(.fullScreenNone))
-            let scroller =
-                style == .legacy ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0
-            let width = SettingsSidebar.width + SettingsController.width + scroller
-            #expect(window.contentMinSize == NSSize(width: width, height: PreferencesController.minHeight))
-            #expect(window.contentMaxSize.width == width)
-            for height in [PreferencesController.minHeight, 460, SettingsController.height] {
+            #expect(
+                window.contentMinSize
+                    == NSSize(width: PreferencesController.minWidth, height: PreferencesController.minHeight))
+            #expect(window.contentMaxSize.width > 4000)
+            for (width, height) in [
+                (PreferencesController.minWidth, PreferencesController.minHeight), (620, 460), (621, 460),
+                (SettingsSidebar.wide + SettingsController.width, SettingsController.height), (1400, 900),
+            ] {
                 window.setContentSize(NSSize(width: width, height: height))
                 settings.windowDidEndLiveResize(
                     Notification(name: NSWindow.didEndLiveResizeNotification, object: window))
@@ -976,12 +966,13 @@ struct FilesPaneTests {
                         window.contentRect(forFrameRect: window.frame).size
                             == NSSize(width: width, height: height))
                     #expect(scroll.scrollerStyle == style)
-                    #expect(scroll.horizontalScroller?.isHidden != false, "\(section) \(height)")
+                    #expect(scroll.horizontalScroller?.isHidden != false, "\(section) \(width) \(height)")
                     let clip = scroll.contentView.bounds.width
-                    #expect(settings.content.frame.width <= clip + 0.5, "\(section) \(height)")
-                    for view in settings.pane(section).subviews where !view.isHidden {
+                    #expect(settings.content.frame.width <= clip + 0.5, "\(section) \(width) \(height)")
+                    for view in Self.descendants(of: settings.pane(section))
+                    where !view.isHiddenOrHasHiddenAncestor && (view is NSTextField || view is NSButton) {
                         let shown = view.convert(view.bounds, to: settings.content)
-                        #expect(shown.maxX <= clip + 0.5, "\(section) \(height) \(view)")
+                        #expect(shown.maxX <= clip + 0.5, "\(section) \(width) \(height) \(view)")
                     }
                 }
             }
@@ -1031,7 +1022,8 @@ struct FilesPaneTests {
 
     private static func window(_ files: FilesPane) -> NSWindow {
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: FilesPane.width, height: 800), styleMask: [.titled],
+            contentRect: NSRect(x: 0, y: 0, width: SettingsController.width, height: 800),
+            styleMask: [.titled],
             backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = files.view
@@ -1049,10 +1041,20 @@ struct FilesPaneTests {
         return field.convert(field.bounds, to: nil).maxY - CGFloat(row) / scale
     }
 
+    private static func descendants(of view: NSView) -> [NSView] {
+        view.subviews + view.subviews.flatMap { descendants(of: $0) }
+    }
+
     private static func texts(in view: NSView) -> [String] {
         view.subviews.flatMap { child in
             ((child as? NSTextField).map { [$0.stringValue] } ?? []) + texts(in: child)
         }
+    }
+
+    private static func baselineGap(_ text: NSTextField, _ button: NSButton) -> CGFloat {
+        abs(
+            (text.frame.minY + text.firstBaselineOffsetFromTop)
+                - (button.frame.minY + button.firstBaselineOffsetFromTop))
     }
 
     private static func aligned(_ view: NSView, in content: NSView) -> NSRect? {

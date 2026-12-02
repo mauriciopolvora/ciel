@@ -67,7 +67,6 @@ public struct SearchLog: Equatable, Sendable {
     }
 
     public static let capacity = 8
-    public static let longestBar = 80.0
     public private(set) var entries: [Entry] = []
     private var tickets: [Int] = []
     private var issued = 0
@@ -108,13 +107,6 @@ public struct SearchLog: Equatable, Sendable {
     }
 
     public var lastNameMilliseconds: Int? { entries.first?.name.milliseconds }
-
-    public var barScale: Double {
-        let longest = entries.flatMap { [$0.name.milliseconds, $0.meaning.milliseconds ?? 0] }.max() ?? 0
-        return Self.longestBar / Double(max(longest, Int(Self.longestBar / 2)))
-    }
-
-    public func barWidth(_ milliseconds: Int?) -> Double { Double(max(milliseconds ?? 0, 0)) * barScale }
 
     public static func milliseconds(_ duration: Duration) -> Int {
         Int(duration.components.seconds * 1000 + duration.components.attoseconds / 1_000_000_000_000_000)
