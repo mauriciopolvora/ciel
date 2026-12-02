@@ -54,8 +54,8 @@ final class TipView: SurfaceView {
     static let logTop: CGFloat = 196
     static let logRowHeight: CGFloat = 30
     static let bannerTextCap: CGFloat = 36
-    static let columns: [CGFloat] = [16, 140, 360]
-    static let lane: CGFloat = 56
+    static let columns: [CGFloat] = [16, 128, 326]
+    static let lane: CGFloat = 40
     let view = FlippedView(frame: NSRect(x: 0, y: 0, width: 600, height: 400))
     let banner = FillView()
     let bannerText = Theme.wrapping("", size: 13, color: Theme.text)

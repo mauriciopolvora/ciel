@@ -305,6 +305,21 @@ struct FilesPaneTests {
         }
     }
 
+    @Test func eachResultCellShowsItsWholeTextNextToItsBar() {
+        let history = SearchHistory()
+        history.record(
+            SearchLog.Entry(
+                query: "tax papers", name: .init(count: 999, milliseconds: 999),
+                meaning: .ran(.init(count: 999, milliseconds: 999))))
+        withFiles(FileSettings(folders: [Self.home]), history: history) { files, _ in
+            let cells = Self.fields(in: files.logBox).filter { $0.stringValue == "999 files · 999 ms" }
+            #expect(cells.count == 2)
+            for cell in cells {
+                #expect(cell.frame.width >= cell.fittingSize.width, "\(cell.frame) \(cell.fittingSize)")
+            }
+        }
+    }
+
     @Test func aSkippedMeaningPassSaysWhyOnlyInItsTooltipAndLabel() {
         let history = SearchHistory()
         history.record(
