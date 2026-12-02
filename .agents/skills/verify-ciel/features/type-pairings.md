@@ -17,6 +17,7 @@ Preconditions:
 
 - No other Ciel runs. `journey type-pairings` writes `~/Ciel Verify type/` with `Relatório de reunião ação.md`, `mentoria-coração.pdf`, `Orçamento São João 2027.xlsx` and 1200 notes, then starts one copy for each pairing with `CIEL_TYPE_PAIRING` set. Each copy searches only that folder, so the three files are the only file rows and the count has four digits.
 
+- **Fonts.** At launch Ciel writes `type pairing <name> (asked <name>): voice <family>, number <family>, ...` to `ciel.log`. Before any capture, the journey fails unless the pairing is the one it asked for (a pairing that does not load names `system`) and each role draws its bundled family: `didone` draws Bodoni Moda for voice and number, `grotesk` draws Mona Sans VF and Mona Sans Mono VF, and `plex` draws IBM Plex Mono and IBM Plex Sans.
 - **Apps.** The journey types `ao`, waits for the three file rows, and saves `type-<pairing>-launcher.ax.txt` and `type-<pairing>-launcher-apps.png`, which shows the app rows at the top.
 - **Files.** It counts the rows, presses Down to the last row, checks that a file row is selected, and saves `type-<pairing>-launcher-files.png`.
 - **Settings.** Command-Comma opens Settings on General, then the journey clicks Files. It saves `type-<pairing>-settings-general.png` and `type-<pairing>-settings-files.png`.
@@ -25,6 +26,5 @@ Preconditions:
 
 - A one-letter query lists up to 60 rows. In CI, no read of that tree ended within the 20 s limit of `osascript`, so keep the query at two letters. With two letters a full read can still take 20 s, so read the selected row with `launcher_rows`, not with a snapshot.
 - With the whole home folder, other files that contain `ao` (the CodeQL tools on a CI runner) push one of the three out of the 5 file rows.
-- A pairing that does not load draws `system`, so compare the screenshots, not only the PASS lines.
 - The file names have accents and a cedilla on purpose: they show the kerning of each face on non-ASCII text.
 - On a CI runner a "The file can't be found." alert is on screen from an earlier step, on main too, and covers the titles. `close-alerts.js` clicks its OK before the captures and names the process that owns it.

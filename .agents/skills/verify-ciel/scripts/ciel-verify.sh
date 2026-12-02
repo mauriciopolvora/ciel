@@ -859,8 +859,40 @@ close_alerts() {
     fi
 }
 
+type_families() {
+    case "$1" in
+    didone) printf '%s\n' "voice Bodoni Moda" "number Bodoni Moda" ;;
+    grotesk)
+        printf '%s\n' "voice Mona Sans VF" "number Mona Sans VF" "body Mona Sans VF" "key Mona Sans VF" \
+            "heading Mona Sans VF" "mono Mona Sans Mono VF"
+        ;;
+    plex)
+        printf '%s\n' "voice IBM Plex Mono" "number IBM Plex Mono" "body IBM Plex Sans" "key IBM Plex Sans" \
+            "heading IBM Plex Sans" "mono IBM Plex Mono"
+        ;;
+    esac
+}
+
+check_type_line() {
+    local pairing="$1" line="" family end=$((SECONDS + 15))
+    while ((SECONDS <= end)); do
+        line="$(grep -F 'Ciel: type pairing ' "$(evidence_dir)/ciel.log" | tail -1)" && break
+        sleep 0.25
+    done
+    [[ -n "$line" ]] || fail "type-pairings ($pairing): Ciel wrote no type pairing line within 15 s. See $(evidence_dir)/ciel.log."
+    line="${line#*Ciel: }"
+    [[ "$line" == "type pairing $pairing (asked $pairing): "* ]] ||
+        fail "type-pairings ($pairing): Ciel fell back to other fonts: $line"
+    while IFS= read -r family; do
+        [[ "$line," == *": $family,"* || "$line," == *", $family,"* ]] ||
+            fail "type-pairings ($pairing): Ciel does not draw $family: $line"
+    done < <(type_families "$pairing")
+    step "type-pairings ($pairing): at launch, $line"
+}
+
 journey_type_pairing() {
     local pairing="${CIEL_TYPE_PAIRING:?}" line name rows selected n
+    check_type_line "$pairing"
     line="$(index_line 'walked|replayed' ciel.log 180)" ||
         fail "type-pairings: Ciel wrote no first index line within 180 s. See $(evidence_dir)/ciel.log."
     step "type-pairings ($pairing): at launch, $line"

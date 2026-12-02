@@ -84,14 +84,18 @@ struct TypePairing {
     @discardableResult
     static func load(defaults: UserDefaults = .standard, fonts: URL? = folder) -> TypePairing {
         let name = defaults.string(forKey: key) ?? TypePairing.system.name
-        guard let pairing = pairings.first(where: { $0.name == name }), let fonts,
-            register(pairing, in: fonts)
-        else {
+        if let pairing = pairings.first(where: { $0.name == name }), let fonts, register(pairing, in: fonts) {
+            current = pairing
+        } else {
             current = .system
-            return current
         }
-        current = pairing
+        NSLog("Ciel: %@", summary(asked: name))
         return current
+    }
+
+    static func summary(asked: String, in pairing: TypePairing = current) -> String {
+        let roles = TypeRole.allCases.map { "\($0) \(font($0, size: 13, in: pairing).familyName ?? "none")" }
+        return "type pairing \(pairing.name) (asked \(asked)): " + roles.joined(separator: ", ")
     }
 
     static var folder: URL? { Bundle.main.resourceURL?.appendingPathComponent("Fonts") }

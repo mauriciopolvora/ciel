@@ -73,6 +73,29 @@ struct TypographyTests {
         #expect(licence.contains { $0 == "OFL.txt" || $0 == "LICENSE.txt" })
     }
 
+    @Test(arguments: [
+        (TypePairing.didone, "voice Bodoni Moda, number Bodoni Moda, body "),
+        (
+            .grotesk,
+            "voice Mona Sans VF, number Mona Sans VF, body Mona Sans VF, key Mona Sans VF, heading Mona Sans VF, mono Mona Sans Mono VF"
+        ),
+        (
+            .plex,
+            "voice IBM Plex Mono, number IBM Plex Mono, body IBM Plex Sans, key IBM Plex Sans, heading IBM Plex Sans, mono IBM Plex Mono"
+        ),
+    ])
+    func theLaunchLineNamesThePairingAndTheFamilyOfEachRole(_ pairing: TypePairing, _ families: String) throws
+    {
+        let fonts = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Resources/Fonts")
+        try #require(Typography.register(pairing, in: fonts))
+        let line = Typography.summary(asked: pairing.name, in: pairing)
+        #expect(line.hasPrefix("type pairing \(pairing.name) (asked \(pairing.name)): \(families)"))
+        let fallback = Typography.summary(asked: "nope", in: .system)
+        #expect(fallback.hasPrefix("type pairing system (asked nope): voice "))
+        #expect(!fallback.contains(families))
+    }
+
     @Test func theDidoneHeroCountUsesTabularFigures() throws {
         let fonts = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Resources/Fonts")
