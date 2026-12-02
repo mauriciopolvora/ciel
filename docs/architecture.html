@@ -317,7 +317,7 @@
   <ul>
     <li>The first time, Ciel starts an FSEvents stream on the chosen folders, then walks them with <code>getattrlistbulk</code>. Changes that arrive during the walk wait, and apply when it ends.</li>
     <li>A search that starts during the walk waits for it, for up to 10 seconds. After that, it searches the names listed so far.</li>
-    <li>After the walk, the stream sends changes in batches, with a 0.5&nbsp;s delay. Ciel lists the changed folders again, and walks a new folder in full. When an event carries the <code>mustScanSubDirs</code> flag, Ciel walks that whole subtree. When macOS dropped events, Ciel walks the whole index again.</li>
+    <li>After the walk, the stream sends changes in batches, with a 0.5&nbsp;s delay. Ciel lists the changed folders again, and walks a new folder in full. When an event carries the <code>mustScanSubDirs</code> flag for a folder inside a searched folder, Ciel walks that subtree. When the flag names a searched folder or one above it, Ciel walks the whole index again.</li>
     <li>At the next launch, Ciel replays the events since the saved event id, if the scope, the disk and the event ids still match and fewer than 20 million events passed. If not, it walks again.</li>
     <li>If macOS says it dropped events, Ciel walks again. Rebuild Index in Settings deletes the file and walks again.</li>
   </ul>
@@ -368,7 +368,7 @@
 
   <h3>When embedding runs</h3>
   <ul>
-    <li>It embeds the name and parent folders of each path that the name index lists and that has no meaning row yet, 16 at a time, at low priority. It never opens the files.</li>
+    <li>It embeds the name and up to two nearest parent folders of each path that the name index lists and that has no meaning row yet, 16 at a time, at low priority. It never opens the files.</li>
     <li>It runs only while the Mac is on its power adapter. Section 8 has the full rules.</li>
     <li>It uses the GPU through Metal on Apple GPU family 7 and later. On other GPUs, such as the CI Macs, it uses the CPU. It uses all CPU cores but 2.</li>
     <li>When a file leaves the name index, its row is removed too.</li>
@@ -398,7 +398,7 @@
     <div><p class="label">2 name matches: meaning fills up to 3 rows</p><div class="slot n">name</div><div class="slot n">name</div><div class="slot m">meaning, score 0.7 or more</div><div class="slot m">meaning</div><div class="slot m">meaning</div></div>
     <div><p class="label">5 name matches: meaning is skipped</p><div class="slot n">name</div><div class="slot n">name</div><div class="slot n">name</div><div class="slot n">name</div><div class="slot n">name</div></div>
   </div>
-  <p>If a pass is slow and fewer than 7 results show, the launcher shows <em>Searching files…</em> after 150 ms. Once it shows, the file results wait until it has been up for 300 ms, so it does not flicker. Clearing the query, or 7 results, hides it sooner.</p>
+  <p>If a pass is slow and fewer than 7 results show, the launcher shows <em>Searching files…</em> after 150 ms. Once it shows, the file results wait until it has been up for 300 ms, so it does not flicker. Clearing the query hides it, and it never shows while 7 or more results are already visible.</p>
 
   <h3>What the Last searches table shows</h3>
   <p>Settings, Files has a Last searches table with three columns: Query, Found by name and Added by meaning. The two result cells show a count and the time, such as <em>2 files · 4 ms</em>, with a bar for the time. Added by meaning can also read off, skipped, indexing, searching…, stopped or unavailable. Hover a skipped cell to see why. The table keeps the 8 newest queries. When the new query and the newest row's query start the same way (one is the start of the other, ignoring case), that row updates instead of adding a new one. It lives only in memory and clears when Ciel quits.</p>
@@ -411,10 +411,10 @@
     <div class="box"><b>The model</b><span>Parakeet Ultra, file <code>parakeet-ultra-Q5_K_M.gguf</code>, 549,800,864 bytes, from <code>huggingface.co/<wbr>handy-computer/<wbr>parakeet-ultra-gguf</code> at a pinned commit, checked by size and SHA-256. It runs on your Mac through transcribe.cpp with Metal.</span></div>
     <div class="box"><b>When it loads</b><span>When Speech to text is on and the model is ready, Ciel loads it once and keeps it for the next dictation. Turning Speech to text off drops it.</span></div>
   </div>
-  <div class="flow" role="img" aria-label="Flow: microphone, then 16 kHz audio in memory, where live passes show words in the pills and keep the words they agree on, then a final pass when you stop, then paste or copy.">
+  <div class="flow" role="img" aria-label="Flow: microphone, then 16 kHz audio in memory, where live passes show words in the pills, then a final pass when you stop, then paste or copy.">
     <div class="box"><b>Microphone</b><span>AVAudioEngine tap. Its levels draw the waveform.</span></div>
     <div class="arrow"><svg aria-hidden="true"><use href="#arrow"/></svg></div>
-    <div class="box"><b>16 kHz mono</b><span>samples in memory. Live passes show words in the pills and keep the words they agree on.</span></div>
+    <div class="box"><b>16 kHz mono</b><span>samples in memory. Live passes show words in the pills.</span></div>
     <div class="arrow"><svg aria-hidden="true"><use href="#arrow"/></svg></div>
     <div class="box"><b>Final pass</b><span>when you stop, on the audio from the last start</span></div>
     <div class="arrow"><svg aria-hidden="true"><use href="#arrow"/></svg></div>
@@ -422,7 +422,7 @@
   </div>
   <ul>
     <li>Hold the shortcut and talk, or tap it (under 300 ms) to start and tap again to stop.</li>
-    <li>While you talk, a live pass runs at most every 0.5&nbsp;s and shows its words in the pills. A word that two passes agree on, and that ends at least half a second before the newest audio, stops changing. Those kept words go into the final text. Passes can hear the same audio again. Once the audio a pass reads grows past 10 seconds, its start moves up to a quiet point, if Ciel finds one. Past 20 seconds with no quiet point, settled words are kept anyway.</li>
+    <li>While you talk, a live pass runs at most every 0.5&nbsp;s and shows its words in the pills. A word that two passes agree on, and that ends at least half a second before the newest audio, stops changing. Passes can hear the same audio again. Once a pass covers more than 20 seconds, Ciel also keeps words that ended at least half a second before the newest audio, even when the passes disagree. Once the audio a pass reads grows past 10 seconds, its start moves up to a quiet point, if Ciel finds one.</li>
     <li>When you stop, one last pass reads the audio from that start. The text is the kept words from before that start, then the words of the last pass. If the last pass hears nothing, Ciel keeps the words the live passes showed. Then Ciel pastes the text into the front app. Without window access, it copies the text instead.</li>
     <li>What is kept: the model file. Dictated audio stays in memory on your Mac and is never saved or sent anywhere. Ciel turns speech into text on your Mac and hands the text only to the clipboard or the front app.</li>
   </ul>

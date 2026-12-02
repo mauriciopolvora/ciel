@@ -57,4 +57,4 @@ network|docs/architecture.html|Ciel sends dictated text nowhere: it hands it to 
 network|docs/architecture.html|Each download starts only when you choose Download.
 network|docs/architecture.html|Automatic checks can be turned off in Settings.
 audio|docs/architecture.html|When you stop, one last pass reads the audio from that start.
-audio|docs/architecture.html|Those kept words go into the final text. Passes can hear the same audio again.
+audio|docs/architecture.html|Passes can hear the same audio again.
