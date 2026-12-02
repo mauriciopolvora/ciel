@@ -88,6 +88,9 @@ struct LauncherCellTests {
                 #expect(darkest < visible, "\(title) sits on a fill, darkest \(darkest)")
                 if row == selected {
                     #expect(brightest > bright, "selected \(title) is not bright, \(brightest)")
+                    #expect(
+                        brightest < (gray(Theme.text) + 1) / 2,
+                        "selected \(title) is recolored past its ink, \(brightest)")
                 } else {
                     #expect(brightest > visible, "unselected \(title) has no ink, \(brightest)")
                     #expect(
