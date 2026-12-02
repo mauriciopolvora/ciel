@@ -48,10 +48,10 @@ actor MeaningStore {
         guard let index, let model else { return MeaningResult(names, meaning: .off) }
         guard let listed = files(), index.count > 0 else { return MeaningResult(names, meaning: .indexing) }
         let answer = try? await model.query(MeaningSearch.query(query))
-        guard let vector = answer, vector.count == MeaningSearch.dimensions else {
-            return MeaningResult(names, meaning: Task.isCancelled ? .stopped : .unavailable)
-        }
         if let lost = lost(generation) { return MeaningResult(names, meaning: lost) }
+        guard let vector = answer, vector.count == MeaningSearch.dimensions else {
+            return MeaningResult(names, meaning: .unavailable)
+        }
         let found = await index.nearest(to: vector, limit: FileMatch.rowLimit * 2) { listed.lists(path: $0) }
         if let lost = lost(generation) { return MeaningResult(names, meaning: lost) }
         guard Self.same(listed, files()) else { return MeaningResult(names, meaning: .indexing) }

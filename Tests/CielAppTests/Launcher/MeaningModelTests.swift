@@ -1,5 +1,6 @@
 import CielCore
 import Testing
+import os
 
 @testable import CielApp
 
@@ -24,19 +25,24 @@ struct MeaningModelTests {
         #expect(model.status.wake == .launcher)
     }
 
-    @Test func theModelSleepsAfterTwoIdleMinutesAndAQueryWakesItAgain() async throws {
+    @Test func theModelFreesItsEmbedderAfterTwoIdleMinutesAndAQueryLoadsANewOne() async throws {
         let clock = ManualTicker()
-        let embedder = CountingEmbedder()
-        let model = MeaningModel(embedder, ticker: clock.ticker)
+        let made = OSAllocatedUnfairLock<[Made]>(initialState: [])
+        let model = MeaningModel(ticker: clock.ticker) {
+            let embedder = CountingEmbedder()
+            made.withLock { $0.append(Made(embedder: embedder)) }
+            return embedder
+        }
         await model.wake(.embedding)
         try await waitUntil { model.status.phase == .ready && clock.deadlines == [MeaningModel.idleLimit] }
         clock.advance(by: MeaningModel.idleLimit - .seconds(1))
         #expect(model.status.phase == .ready)
+        #expect(made.withLock { $0.first?.embedder } != nil)
         clock.advance(by: .seconds(1))
-        try await waitUntil { model.status.phase == .asleep }
+        try await waitUntil { model.status.phase == .asleep && made.withLock { $0.first?.embedder } == nil }
         #expect(model.status.wake == .embedding)
         #expect(try await model.query("tax").count == MeaningSearch.dimensions)
-        #expect(await embedder.prepares == 2)
+        #expect(made.withLock { $0.count } == 2)
         #expect(model.status == ModelLife(phase: .ready, wake: .search, readyIn: .zero))
     }
 
@@ -101,19 +107,32 @@ struct MeaningModelTests {
         #expect(await embedder.documents == 2)
     }
 
-    @Test func turningMeaningOffWhileTheModelWarmsLeavesItAsleep() async throws {
+    @Test func turningMeaningOffWhileTheModelWarmsLeavesItAsleepAndRunsNoMoreEmbedding() async throws {
         let clock = ManualTicker()
         let embedder = CountingEmbedder(holdsPrepare: true)
         let model = MeaningModel(embedder, ticker: clock.ticker)
         await model.wake(.settings)
         try await waitFor { await embedder.prepares == 1 }
+        let joined = Task { try await model.query("tax") }
+        for _ in 0..<100 { await Task.yield() }
         await model.unload()
         await embedder.preparing.release()
-        _ = try await model.query("tax")
+        await #expect(throws: MeaningModel.Retired.self) { try await joined.value }
+        await #expect(throws: MeaningModel.Retired.self) { try await model.query("tax") }
+        await #expect(throws: MeaningModel.Retired.self) {
+            try await model.documents(["title: a"], pace: .full)
+        }
         await model.wake(.launcher)
         #expect(model.status.phase == .asleep)
+        #expect(await embedder.prepares == 1)
+        #expect(await embedder.queries == 0)
+        #expect(await embedder.documents == 0)
         #expect(clock.deadlines.isEmpty)
     }
+}
+
+struct Made: Sendable {
+    weak var embedder: CountingEmbedder?
 }
 
 actor Latch {

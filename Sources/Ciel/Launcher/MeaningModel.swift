@@ -13,8 +13,11 @@ struct Ticker: Sendable {
 }
 
 actor MeaningModel {
+    struct Retired: Error {}
+
     static let idleLimit: Duration = .seconds(120)
     static let quiet: Duration = .seconds(2)
+    static let changed = Notification.Name("CielMeaningModelChanged")
 
     private let make: @Sendable () -> any Embedder
     private let ticker: Ticker
@@ -25,6 +28,7 @@ actor MeaningModel {
     private var retired = false
     private var users = 0
     private var queries = 0
+    private var batching = false
     private var lastQuery: Duration?
     private var lastBatch: (end: Duration, spent: Duration)?
     private var waiting: [CheckedContinuation<Void, Never>] = []
@@ -56,16 +60,18 @@ actor MeaningModel {
         defer {
             queries -= 1
             lastQuery = ticker.now()
-            if queries == 0 {
-                for continuation in waiting { continuation.resume() }
-                waiting = []
-            }
+            if queries == 0 { resumeTurns() }
         }
         return try await use(.search) { try await $0.embed([text]).first ?? [] }
     }
 
     func documents(_ texts: [String], pace: MeaningPace) async throws -> [[Float]] {
         try await turn(pace)
+        batching = true
+        defer {
+            batching = false
+            resumeTurns()
+        }
         let ticker = ticker
         let (vectors, began) = try await use(.embedding) { embedder in
             let began = ticker.now()
@@ -81,13 +87,13 @@ actor MeaningModel {
         idle?.cancel()
         idle = nil
         embedder = nil
-        life.withLock { $0.phase = .asleep }
+        show { $0.phase = .asleep }
     }
 
     private func turn(_ pace: MeaningPace) async throws {
         while true {
             try Task.checkCancellation()
-            if queries > 0 {
+            if queries > 0 || batching {
                 await withCheckedContinuation { waiting.append($0) }
                 continue
             }
@@ -99,22 +105,34 @@ actor MeaningModel {
         }
     }
 
+    private func resumeTurns() {
+        for continuation in waiting { continuation.resume() }
+        waiting = []
+    }
+
     private func use<T: Sendable>(
         _ reason: ModelLife.Wake, _ body: @Sendable (any Embedder) async throws -> T
     ) async throws -> T {
+        guard !retired else { throw Retired() }
         users += 1
         idle?.cancel()
         defer {
             users -= 1
             rest()
         }
-        if let embedder { return try await body(embedder) }
-        return try await body((loading ?? load(reason)).value)
+        let ready: any Embedder
+        if let embedder {
+            ready = embedder
+        } else {
+            ready = try await (loading ?? load(reason)).value
+        }
+        guard !retired else { throw Retired() }
+        return try await body(ready)
     }
 
     private func load(_ reason: ModelLife.Wake) -> Task<any Embedder, any Error> {
         let began = ticker.now()
-        life.withLock { $0 = ModelLife(phase: .warming, wake: reason) }
+        show { $0 = ModelLife(phase: .warming, wake: reason) }
         let task = Task { [make] () async throws -> any Embedder in
             let embedder = make()
             do {
@@ -133,12 +151,12 @@ actor MeaningModel {
     private func loaded(_ loaded: (any Embedder)?, since began: Duration) {
         loading = nil
         guard let loaded, !retired else {
-            life.withLock { $0.phase = .asleep }
+            show { $0.phase = .asleep }
             return
         }
         embedder = loaded
         let readyIn = ticker.now() - began
-        life.withLock {
+        show {
             $0.phase = .ready
             $0.readyIn = readyIn
         }
@@ -161,6 +179,11 @@ actor MeaningModel {
         guard round == idleRound, users == 0, loading == nil else { return }
         idle = nil
         embedder = nil
-        life.withLock { $0.phase = .asleep }
+        show { $0.phase = .asleep }
+    }
+
+    private func show(_ change: @Sendable (inout ModelLife) -> Void) {
+        life.withLock(change)
+        NotificationCenter.default.post(name: Self.changed, object: nil)
     }
 }

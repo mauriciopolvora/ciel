@@ -343,6 +343,64 @@ struct MeaningStoreTests {
         try await waitFor { await embedder.documents == 24 }
         await store.turnOff()
     }
+
+    @Test func pluggingInDuringABatchRunsAWaitingSearchBeforeAnyOtherBatch() async throws {
+        _ = try paths((0..<24).map { "note \($0).txt" })
+        let clock = ManualTicker()
+        let embedder = SerialEmbedder(holdsRun: 2)
+        let store = MeaningStore(file: file)
+        let listed = walked()
+        let home = folder.path
+        await store.start(MeaningModel(embedder, ticker: clock.ticker))
+        await store.sync(listed, pace: .gentle)
+        try await waitUntil { clock.deadlines.contains(MeaningPace.gentleRest) }
+        clock.advance(by: MeaningPace.gentleRest)
+        try await waitFor { await embedder.ran == ["8 names", "8 names"] }
+        await store.sync(listed, pace: .full)
+        try await Task.sleep(for: .milliseconds(200))
+        let search = Task { await store.search("tax", names: [], files: { listed }, home: home) }
+        try await waitFor { await embedder.arrived.contains("query") }
+        await embedder.release()
+        _ = await search.value
+        #expect(await embedder.ran == ["8 names", "8 names", "query"])
+        try await waitUntil { clock.deadlines.contains(MeaningPace.gentleRest + MeaningModel.quiet) }
+        clock.advance(by: MeaningModel.quiet)
+        try await waitFor { await embedder.ran == ["8 names", "8 names", "query", "16 names"] }
+        await store.turnOff()
+    }
+}
+
+actor SerialEmbedder: Embedder {
+    private(set) var arrived: [String] = []
+    private(set) var ran: [String] = []
+    private let holdsRun: Int
+    private var busy = false
+    private var queue: [CheckedContinuation<Void, Never>] = []
+    private var held: CheckedContinuation<Void, Never>?
+    private var released = false
+
+    init(holdsRun: Int) {
+        self.holdsRun = holdsRun
+    }
+
+    func prepare() {}
+
+    func embed(_ texts: [String]) async throws -> [[Float]] {
+        let kind = texts.first?.hasPrefix("title:") == true ? "\(texts.count) names" : "query"
+        arrived.append(kind)
+        if busy { await withCheckedContinuation { queue.append($0) } }
+        busy = true
+        defer { if queue.isEmpty { busy = false } else { queue.removeFirst().resume() } }
+        ran.append(kind)
+        if ran.count == holdsRun, !released { await withCheckedContinuation { held = $0 } }
+        return try await AxisEmbedder().embed(texts)
+    }
+
+    func release() {
+        released = true
+        held?.resume()
+        held = nil
+    }
 }
 
 actor HeldEmbedder: Embedder {
