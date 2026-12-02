@@ -16,6 +16,7 @@ const docLineCaps = {
   ".agents/skills/verify-ciel/features/open-app.md": 35,
   ".agents/skills/verify-ciel/features/settings.md": 35,
   ".agents/skills/verify-ciel/features/site.md": 40,
+  ".agents/skills/verify-ciel/features/type-pairings.md": 30,
   ".agents/skills/verify-ciel/features/window-commands.md": 35,
   ".github/ISSUE_TEMPLATE.md": 15,
   "AGENTS.md": 45,

@@ -32,7 +32,7 @@ One feature end to end, with launch, doctor and cleanup included:
 bash .agents/skills/verify-ciel/scripts/ciel-verify.sh journey launcher-search
 ```
 
-The app features are `launcher-search`, `open-app`, `file-search`, `window-commands`, `settings` and `onboarding`. `journey all` runs each one in a new instance. Every step prints a `PASS` line. The first failure prints one `FAIL` line, exits 1, and still cleans up.
+The app features are `launcher-search`, `open-app`, `file-search`, `window-commands`, `settings`, `onboarding` and `type-pairings`. `journey all` runs each one in a new instance. Every step prints a `PASS` line. The first failure prints one `FAIL` line, exits 1, and still cleans up.
 
 To drive by hand, launch, then use the same commands the journeys use. `press`, `type` and `close` refuse to send input when the copy is not running or another Ciel runs, so the keys never drive the installed Ciel:
 

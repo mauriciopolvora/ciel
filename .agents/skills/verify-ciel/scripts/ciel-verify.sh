@@ -33,7 +33,7 @@ Usage: ciel-verify.sh <command>
   wait-for <regex> [s]    wait until a read of the accessibility tree matches the extended regex (default 10 s).
   wait-gone <regex> [s]   wait until a read of the tree succeeds and no longer matches.
   journey <feature>       launch, doctor, drive one feature, clean up: launcher-search, open-app,
-                          file-search, window-commands, settings, onboarding, or all.
+                          file-search, window-commands, settings, onboarding, type-pairings, or all.
   cleanup                 stop what this script started. Keeps the evidence.
 Evidence goes to .build/verify/evidence/<run id>/, and .build/verify/evidence/latest points at the newest run.
 USAGE
@@ -113,6 +113,7 @@ launch() {
     if [[ $fresh -eq 0 ]]; then
         defaults write "$bundle_id" onboarded -bool true
         defaults write "$bundle_id" fileSearchEnabled -bool true
+        if [[ -n "${CIEL_TYPE_PAIRING:-}" ]]; then defaults write "$bundle_id" CielTypePairing -string "$CIEL_TYPE_PAIRING"; fi
         defaults write "$bundle_id" lastSeenVersion -string \
             "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist")"
     fi
@@ -827,12 +828,60 @@ journey_onboarding() {
     step "onboarding: finishing Set Up Ciel closes it and opens the launcher"
 }
 
+type_names=("Relatório de reunião ação.md" "mentoria-coração.pdf" "Orçamento São João 2027.xlsx")
+
+type_fixture() {
+    local dir="$HOME/Ciel Verify type" name
+    mkdir -p "$dir"
+    for name in "${type_names[@]}"; do printf '%s\n' "$name" >"$dir/$name"; done
+    step "type-pairings: wrote ${type_names[*]} to $dir"
+}
+
+journey_type_pairing() {
+    local pairing="${CIEL_TYPE_PAIRING:?}" line name
+    line="$(index_line 'walked|replayed' ciel.log 180)" ||
+        fail "type-pairings: Ciel wrote no first index line within 180 s. See $(evidence_dir)/ciel.log."
+    step "type-pairings ($pairing): at launch, $line"
+    reopen_launcher type-pairings
+    type_text "s"
+    wait_for 'AXCell description="' 5 || fail_with_evidence "type-$pairing-apps" "type-pairings ($pairing): typing \"s\" listed no app."
+    shot_window "type-$pairing-launcher-apps" Ciel >/dev/null
+    reopen_launcher type-pairings
+    type_text "ao"
+    for name in "${type_names[@]}"; do
+        wait_for "AXCell description=\"${name//./\\.}, ~/Ciel Verify type" 15 ||
+            fail_with_evidence "type-$pairing-files" "type-pairings ($pairing): typing \"ao\" showed no $name row."
+    done
+    snapshot "type-$pairing-launcher-files" >/dev/null
+    shot_window "type-$pairing-launcher-files" Ciel >/dev/null
+    step "type-pairings ($pairing): typing \"ao\" lists ${type_names[*]}"
+    press cmd+comma
+    wait_for 'Keyboard Guide…' 5 || fail "type-pairings ($pairing): Command-Comma did not open Ciel Settings on General."
+    shot_window "type-$pairing-settings-general" 'Ciel Settings' >/dev/null
+    click_tab 'Ciel Settings' 'Files' ||
+        fail_with_evidence "type-$pairing-settings-files" "type-pairings ($pairing): cannot click the Files section in Ciel Settings."
+    wait_for 'Rebuild Index' 5 ||
+        fail_with_evidence "type-$pairing-settings-files" "type-pairings ($pairing): the Files section does not show Rebuild Index."
+    shot_window "type-$pairing-settings-files" 'Ciel Settings' >/dev/null
+    step "type-pairings ($pairing): captured the launcher and Settings General and Files"
+    close_window 'Ciel Settings'
+    wait_gone 'AXWindow title="Ciel Settings"' 5 || fail "type-pairings ($pairing): the close button did not close Ciel Settings."
+}
+
 journey() {
     local feature="$1"
     case "$feature" in
     launcher-search | open-app | file-search | window-commands | settings | onboarding) ;;
+    type-pairing) [[ -n "${CIEL_TYPE_PAIRING:-}" ]] || fail "journey: type-pairing needs CIEL_TYPE_PAIRING" ;;
+    type-pairings)
+        type_fixture
+        for name in system didone grotesk plex; do
+            CIEL_TYPE_PAIRING="$name" "$0" journey type-pairing
+        done
+        return
+        ;;
     all)
-        for name in launcher-search open-app file-search window-commands settings onboarding; do
+        for name in launcher-search open-app file-search window-commands settings onboarding type-pairings; do
             "$0" journey "$name"
         done
         return
