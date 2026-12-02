@@ -7,14 +7,13 @@ import Testing
 struct MotionTests {
     @Test func theIndexingMeterStopsAndStartsWhenMotionIsTurnedOffOrOn() async throws {
         let meter = Meter(frame: NSRect(x: 0, y: 0, width: 200, height: 4))
-        var still = false
-        meter.still = { still }
+        meter.still = { false }
         meter.fraction = nil
         #expect(meter.isSliding)
-        still = true
+        meter.still = { true }
         NotificationCenter.default.post(name: UserDefaults.didChangeNotification, object: nil)
         try await waitUntil { !meter.isSliding }
-        still = false
+        meter.still = { false }
         NSWorkspace.shared.notificationCenter.post(
             name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
         try await waitUntil { meter.isSliding }

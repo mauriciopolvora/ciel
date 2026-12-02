@@ -237,7 +237,8 @@ final class FillView: SurfaceView {
 final class Meter: FlippedView {
     private let track = FillView()
     private let bar = FillView()
-    private var observers: [Cleanup] = []
+    private var reduceMotionObserver: Cleanup?
+    private var animationsObserver: Cleanup?
     var still: @MainActor () -> Bool = { Theme.reduceMotion }
     var isSliding: Bool { bar.layer?.animation(forKey: "slide") != nil }
     var fraction: Double? = 0 {
@@ -259,11 +260,10 @@ final class Meter: FlippedView {
         setAccessibilityElement(true)
         setAccessibilityRole(.progressIndicator)
         let changed: @MainActor @Sendable () -> Void = { [weak self] in self?.slide() }
-        observers = [
-            NSWorkspace.shared.notificationCenter.observe(
-                NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, handler: changed),
-            NotificationCenter.default.observe(UserDefaults.didChangeNotification, handler: changed),
-        ]
+        reduceMotionObserver = NSWorkspace.shared.notificationCenter.observe(
+            NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, handler: changed)
+        animationsObserver = NotificationCenter.default.observe(
+            UserDefaults.didChangeNotification, handler: changed)
     }
     required init?(coder: NSCoder) { fatalError() }
 
