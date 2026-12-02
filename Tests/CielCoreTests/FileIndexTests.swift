@@ -220,6 +220,25 @@ struct FileIndexTests {
         #expect(index.deniedFolders.isEmpty && index.changes != before)
     }
 
+    @Test func aRecheckReadsEachProtectedFolderOnceAndNoticesAccessBothWays() {
+        let documents = Self.home + "/Documents"
+        let paths = ["Documents/plan.txt", "Downloads/a/b/c.txt", "code/x.txt"]
+        var index = Self.indexed(paths, denied: [documents])
+        #expect(index.deniedFolders == [documents])
+        #expect(!Self.has(index, "Documents/plan.txt"))
+        let opened = ListedPaths(MemoryLister(home: Self.home, paths))
+        index.recheckAccess(lister: opened)
+        #expect(index.deniedFolders.isEmpty)
+        #expect(Self.has(index, "Documents/plan.txt"))
+        #expect(!opened.listed.contains { $0.hasPrefix(Self.home + "/Downloads/a") })
+        #expect(!opened.listed.contains { $0.hasPrefix(Self.home + "/code") })
+        let taken = ListedPaths(MemoryLister(home: Self.home, paths, denied: [Self.home + "/Downloads"]))
+        index.recheckAccess(lister: taken)
+        #expect(index.deniedFolders == [Self.home + "/Downloads"])
+        #expect(Set(taken.listed).count == taken.listed.count)
+        #expect(taken.listed.allSatisfy { $0 == Self.home || Self.everything.contains($0) })
+    }
+
     @Test(arguments: ["Library/Mobile Documents/com~apple~CloudDocs", "Library/Mobile Documents"])
     func anExclusionAlsoSkipsAniCloudDriveRoot(excluded: String) {
         let index = Self.indexed(
@@ -385,5 +404,20 @@ struct FileIndexTests {
         var usage = Usage()
         usage.lastUsed = ["file:\(Self.home)/plan 69.txt": 1]
         #expect(Self.ranked(paths, "plan", usage: usage).first == "plan 69.txt")
+    }
+}
+
+private final class ListedPaths: DirectoryLister, @unchecked Sendable {
+    private let lister: MemoryLister
+    private let lock = NSLock()
+    private var paths: [String] = []
+
+    init(_ lister: MemoryLister) { self.lister = lister }
+
+    var listed: [String] { lock.withLock { paths } }
+
+    func list(_ path: String) throws(ListError) -> [DirectoryItem] {
+        lock.withLock { paths.append(path) }
+        return try lister.list(path)
     }
 }

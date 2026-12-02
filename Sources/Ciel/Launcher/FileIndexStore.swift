@@ -88,10 +88,8 @@ actor FileIndexStore {
     func recheck() {
         resume()
         guard walking == nil, var index else { return }
-        let denied = index.deniedFolders
-        guard !denied.isEmpty else { return }
         let before = index.changes
-        for path in denied { _ = index.walk(lister: lister, under: path) }
+        index.recheckAccess(lister: lister)
         guard index.changes != before else { return }
         self.index = index
         publish(index, phase: .ready, dirty: true)

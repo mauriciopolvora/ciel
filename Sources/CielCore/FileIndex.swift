@@ -244,6 +244,21 @@ extension FileIndex {
         return run([start], lister: lister, workers: workers, onLevel: onLevel)
     }
 
+    public mutating func recheckAccess(lister: some DirectoryLister) {
+        let paths = roots.map { path(of: $0) } + FileScope.protectedFolders(home: scope.home)
+        for path in Set(paths).sorted() {
+            guard let found = nearest(path), found.exact, flags[Int(found.node)].contains(.directory),
+                !flags[Int(found.node)].contains(.removed)
+            else { continue }
+            do throws(ListError) {
+                _ = try lister.list(path)
+                if flags[Int(found.node)].contains(.denied) { _ = walk(lister: lister, under: path) }
+            } catch {
+                if error == .denied { set(.denied, true, on: found.node) }
+            }
+        }
+    }
+
     public mutating func reconcile(directory: String, lister: some DirectoryLister) -> WalkStats {
         guard let start = pending(FileScope.trim(directory), descend: false) else { return WalkStats() }
         return run([start], lister: lister, workers: 4, onLevel: { _ in })
