@@ -426,7 +426,7 @@ final class InfoButton: NSButton {
         accessStatus.toolTip = note
         accessStatus.setAccessibilityLabel([line.text, note].compactMap { $0 }.joined(separator: ". "))
         if history.log != shownLog { buildLog() }
-        refreshBanner(status.access.banner, hint: settings.access.allowHint)
+        refreshBanner(Self.banner(settings.access, status: status), hint: settings.access.allowHint)
         arrange()
     }
 
@@ -494,7 +494,9 @@ final class InfoButton: NSButton {
     private func collapsed() {
         collapsing = false
         banner.alphaValue = 1
-        guard store.status.access.banner == nil else { return refresh() }
+        guard Self.banner(preferences.fileSettings.access, status: store.status) == nil else {
+            return refresh()
+        }
         showsBanner = false
         banner.isHidden = true
         arrange()
@@ -582,6 +584,16 @@ final class InfoButton: NSButton {
 
     private static func nearest(_ index: Int, in buttons: [NSButton]) -> NSButton? {
         buttons.isEmpty ? nil : buttons[min(index, buttons.count - 1)]
+    }
+
+    static func banner(_ mode: FileAccessMode, status: FileIndexStatus) -> String? {
+        if let text = status.access.banner { return text }
+        switch accessLine(mode, status: status).state {
+        case .partly, .denied:
+            return mode == .fullDisk
+                ? "Ciel doesn't have Full Disk Access." : "Ciel can't search your folders."
+        case .unchecked, .allowed: return nil
+        }
     }
 
     static func accessLine(

@@ -100,9 +100,42 @@ struct FilesPaneTests {
                 #expect(opened == [url])
             }
         }
-        withFiles(FileSettings(folders: [Self.home]), status: FileIndexStatus(phase: .ready)) { files, _ in
+        let allowed = FileIndexStatus(phase: .ready, fullDiskAllowed: true)
+        withFiles(FileSettings(folders: [Self.home]), status: allowed) { files, _ in
             #expect(!files.showsBanner)
             #expect(files.banner.isHidden)
+        }
+    }
+
+    @Test func anAccessLineThatIsNotAllowedAlwaysShowsTheBanner() {
+        var opened: [URL] = []
+        let open: @MainActor (URL) -> Void = { opened.append($0) }
+        withFiles(FileSettings(folders: [Self.home]), status: FileIndexStatus(), open: open) {
+            files, preferences in
+            preferences.fileSearchEnabled = false
+            files.refresh()
+            #expect(files.accessStatus.stringValue == "Not allowed")
+            #expect(files.showsBanner)
+            #expect(!files.banner.isHidden)
+            #expect(files.bannerText.stringValue == "Ciel doesn't have Full Disk Access.")
+            click(files.allowButton)
+            #expect(opened == [FullDiskAccess.settings])
+        }
+        for (mode, status) in [
+            (FileAccessMode.fullDisk, FileIndexStatus(phase: .ready)),
+            (.folders, FileIndexStatus(phase: .ready, access: FolderAccess(denied: ["Downloads"]))),
+            (.folders, FileIndexStatus(access: FolderAccess(state: .denied))),
+        ] {
+            let line = FilesPane.accessLine(mode, status: status)
+            #expect(line.state == .partly || line.state == .denied)
+            #expect(FilesPane.banner(mode, status: status) != nil)
+        }
+        for (mode, status) in [
+            (FileAccessMode.fullDisk, FileIndexStatus(phase: .ready, fullDiskAllowed: true)),
+            (.folders, FileIndexStatus()),
+            (.folders, FileIndexStatus(phase: .ready, access: FolderAccess(state: .allowed))),
+        ] {
+            #expect(FilesPane.banner(mode, status: status) == nil)
         }
     }
 
@@ -201,8 +234,13 @@ struct FilesPaneTests {
         withEmptyDefaults { defaults in
             let store = FileIndexStore(file: nil)
             let settings = Self.settings(defaults, preferences: Preferences(defaults: defaults), store: store)
+            #expect(settings.tabs.tabs[1].accessibilityLabel() == "Files, needs access")
+            store.showForCheck(FileIndexStatus(phase: .ready, fullDiskAllowed: true))
+            settings.refresh()
             #expect(settings.tabs.tabs[1].accessibilityLabel() == "Files")
-            store.showForCheck(FileIndexStatus(phase: .ready, access: FolderAccess(denied: ["Downloads"])))
+            store.showForCheck(
+                FileIndexStatus(
+                    phase: .ready, fullDiskAllowed: true, access: FolderAccess(denied: ["Downloads"])))
             settings.refresh()
             #expect(settings.tabs.tabs[1].accessibilityLabel() == "Files, needs access")
         }

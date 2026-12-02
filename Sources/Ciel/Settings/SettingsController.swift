@@ -426,7 +426,8 @@ final class SettingsController: PreferencesController {
     }
 
     private func markFiles() {
-        tabs.mark(1, !fileStore.status.access.denied.isEmpty, name: "Files")
+        let access = files.preferences.fileSettings.access
+        tabs.mark(1, FilesPane.banner(access, status: fileStore.status) != nil, name: "Files")
     }
 
     private func buildSpotlightSheet() {
