@@ -182,10 +182,9 @@ class PreferencesController: NSWindowController, NSWindowDelegate {
         window.setFrame(fitted(frame, in: (window.screen ?? NSScreen.main)?.visibleFrame), display: true)
     }
     func refit() {
-        guard let window, let area = (window.screen ?? NSScreen.main)?.visibleFrame,
-            window.frame.size != fittedSize(in: area)
-        else { return }
-        window.setFrame(fitted(window.frame, in: area), display: true)
+        guard let window, let area = (window.screen ?? NSScreen.main)?.visibleFrame else { return }
+        let frame = fitted(window.frame, in: area)
+        if frame != window.frame { window.setFrame(frame, display: true) }
     }
     func resize(toHeight height: CGFloat) {
         baseSize.height = height
@@ -406,6 +405,10 @@ final class SettingsController: PreferencesController {
         let access: (NSView, [NSView]) = (
             Theme.label("Accessibility", size: 14), [permissionLabel, permissionButton]
         )
+        let groups = [
+            Self.rows(switches + [updates], at: 0, width: Self.groupWidth, in: general),
+            Self.rows([access], at: 0, width: Self.groupWidth, in: general),
+        ]
         let footer = FlippedView(frame: NSRect(x: 0, y: 0, width: Self.groupWidth, height: 32))
         general.addSubview(footer)
         place(guideButton, x: 0, centerY: 16, in: footer)
@@ -422,10 +425,7 @@ final class SettingsController: PreferencesController {
             version.leadingAnchor.constraint(greaterThanOrEqualTo: guideButton.trailingAnchor, constant: 8),
             version.trailingAnchor.constraint(lessThanOrEqualTo: aboutButton.leadingAnchor, constant: -8),
         ])
-        blocks[.general] = [
-            Self.rows(switches + [updates], at: 0, width: Self.groupWidth, in: general),
-            Self.rows([access], at: 0, width: Self.groupWidth, in: general), footer,
-        ]
+        blocks[.general] = groups + [footer]
     }
 
     private func layoutDictation() {

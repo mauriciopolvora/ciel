@@ -55,6 +55,7 @@ final class TipView: SurfaceView {
     static let logRowHeight: CGFloat = 30
     static let bannerTextCap: CGFloat = 36
     static let columns: [CGFloat] = [16, 140, 360]
+    static let lane: CGFloat = 56
     let view = FlippedView(frame: NSRect(x: 0, y: 0, width: 600, height: 400))
     let banner = FillView()
     let bannerText = Theme.wrapping("", size: 13, color: Theme.text)
@@ -378,7 +379,8 @@ final class TipView: SurfaceView {
             label.stringValue = text
             label.textColor = color
             label.sizeToFit()
-            let width = min(label.frame.width, (Self.columns.first { $0 > x } ?? 544) - x - 8)
+            let end = (Self.columns.first { $0 > x } ?? 544) - 8 - (mono ? Self.lane + 8 : 0)
+            let width = min(label.frame.width, end - x)
             label.frame = NSRect(
                 x: x, y: CGFloat(row) * height + (height - label.frame.height) / 2, width: width,
                 height: label.frame.height)
@@ -386,10 +388,10 @@ final class TipView: SurfaceView {
             return label
         }
         func bar(after label: NSView, width: Double, row: Int) {
-            let x = label.frame.maxX + 8
             let end = Self.columns.first { $0 > label.frame.minX }.map { $0 - 8 } ?? box.frame.width - 16
-            let width = min(CGFloat(width), end - x)
+            let width = CGFloat(width) * Self.lane / SearchLog.longestBar
             guard width > 0 else { return }
+            let x = end - Self.lane
             let line = FillView(
                 frame: NSRect(x: x, y: CGFloat(row) * height + height / 2 - 2, width: width, height: 4))
             line.fill = Theme.secondary
@@ -404,16 +406,14 @@ final class TipView: SurfaceView {
             let row = index + 1
             box.addSubview(Divider(frame: NSRect(x: 16, y: CGFloat(row) * height, width: 528, height: 1)))
             _ = cell(entry.query, x: Self.columns[0], row: row)
-            bar(
-                after: cell(entry.name.text, x: Self.columns[1], row: row, mono: true),
-                width: log.barWidth(entry.name.milliseconds), row: row)
+            let nameCell = cell(entry.name.text, x: Self.columns[1], row: row, mono: true)
+            nameCell.setAccessibilityLabel("By name, " + entry.name.text)
+            bar(after: nameCell, width: log.barWidth(entry.name.milliseconds), row: row)
             let meaningCell = cell(
                 entry.meaning.text, x: Self.columns[2], row: row, mono: true,
                 color: entry.meaning.milliseconds == nil ? Theme.secondary : Theme.text)
-            if entry.meaning.detail != entry.meaning.text {
-                meaningCell.toolTip = entry.meaning.detail
-                meaningCell.setAccessibilityLabel(entry.meaning.detail)
-            }
+            if entry.meaning.detail != entry.meaning.text { meaningCell.toolTip = entry.meaning.detail }
+            meaningCell.setAccessibilityLabel("By meaning, " + entry.meaning.detail)
             bar(after: meaningCell, width: log.barWidth(entry.meaning.milliseconds), row: row)
         }
         box.addSubview(Divider(frame: NSRect(x: 16, y: height, width: 528, height: 1)))

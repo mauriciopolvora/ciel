@@ -252,7 +252,10 @@ enum HotKeyCommand: Hashable, Sendable {
         guard status == noErr, let ref else { throw HotKeyError.unavailable }
         nextID += 1
         handlers[id] = handler
-        return Cleanup { UnregisterEventHotKey(ref) }
+        return Cleanup { [weak self] in
+            UnregisterEventHotKey(ref)
+            MainActor.assumeIsolated { self?.handlers[id] = nil }
+        }
     }
 }
 

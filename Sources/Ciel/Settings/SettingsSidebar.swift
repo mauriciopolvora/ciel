@@ -23,9 +23,8 @@ final class SettingsRow: NSButton {
             needsDisplay = true
         }
     }
-    var alwaysFocusable = false
     var fillRect: NSRect { bounds.insetBy(dx: Self.inset, dy: 0) }
-    override var acceptsFirstResponder: Bool { alwaysFocusable || super.acceptsFirstResponder }
+    override var acceptsFirstResponder: Bool { true }
 
     init(_ section: SettingsSection) {
         self.section = section

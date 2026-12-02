@@ -296,11 +296,11 @@ struct FilesPaneTests {
             #expect(files.lastSearch.frame.width >= needed + 4)
             #expect(files.updated.frame.maxX <= files.lastSearch.frame.minX)
             let bars = Self.bars(in: files.logBox).map(\.frame).sorted { $0.width < $1.width }
-            #expect(bars.prefix(2).map(\.width) == [4, 8])
-            #expect(bars.last.map { $0.width == 76 || $0.maxX == 544 } == true, "\(bars)")
+            #expect(
+                bars.map(\.width) == [4, 8, 76].map { $0 * FilesPane.lane / SearchLog.longestBar }, "\(bars)")
             for bar in bars {
-                #expect(
-                    bar.maxX <= (bar.minX < FilesPane.columns[2] ? FilesPane.columns[2] - 8 : 544), "\(bar)")
+                let end = bar.minX < FilesPane.columns[2] ? FilesPane.columns[2] - 8 : 544
+                #expect(bar.minX == end - FilesPane.lane && bar.maxX <= end, "\(bar)")
             }
         }
     }
@@ -313,7 +313,7 @@ struct FilesPaneTests {
         withFiles(FileSettings(folders: [Self.home]), history: history) { files, _ in
             let cell = Self.fields(in: files.logBox).first { $0.stringValue == "skipped" }
             #expect(cell?.toolTip == "skipped, the query is shorter than 3 characters")
-            #expect(cell?.accessibilityLabel() == cell?.toolTip)
+            #expect(cell?.accessibilityLabel() == "By meaning, " + (cell?.toolTip ?? ""))
         }
     }
 
@@ -380,7 +380,6 @@ struct FilesPaneTests {
             #expect(sidebar.selected == .files)
             #expect(Self.shown(settings) == [.files])
             #expect(settings.sectionTitle.alphaValue == 1 && settings.files.view.alphaValue == 1)
-            for row in sidebar.rows { row.alwaysFocusable = true }
             try #require(window.makeFirstResponder(sidebar.row(.general)))
             window.firstResponder?.keyDown(with: up)
             #expect(sidebar.selected == .dictation)
