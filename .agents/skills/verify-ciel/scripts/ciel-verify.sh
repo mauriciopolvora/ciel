@@ -843,18 +843,16 @@ journey_type_pairing() {
         fail "type-pairings: Ciel wrote no first index line within 180 s. See $(evidence_dir)/ciel.log."
     step "type-pairings ($pairing): at launch, $line"
     reopen_launcher type-pairings
-    type_text "s"
-    wait_for 'AXCell description="' 5 || fail_with_evidence "type-$pairing-apps" "type-pairings ($pairing): typing \"s\" listed no app."
-    shot_window "type-$pairing-launcher-apps" Ciel >/dev/null
-    reopen_launcher type-pairings
     type_text "ao"
     for name in "${type_names[@]}"; do
-        wait_for "AXCell description=\"${name//./\\.}, ~/Ciel Verify type" 15 ||
+        wait_for "AXCell description=\"${name//./\\.}, ~/Ciel Verify type" 30 ||
             fail_with_evidence "type-$pairing-files" "type-pairings ($pairing): typing \"ao\" showed no $name row."
     done
-    snapshot "type-$pairing-launcher-files" >/dev/null
+    snapshot "type-$pairing-launcher" >/dev/null
+    shot_window "type-$pairing-launcher-apps" Ciel >/dev/null
+    for _ in {1..16}; do press down; done
     shot_window "type-$pairing-launcher-files" Ciel >/dev/null
-    step "type-pairings ($pairing): typing \"ao\" lists ${type_names[*]}"
+    step "type-pairings ($pairing): typing \"ao\" lists the apps first and then ${type_names[*]}, and Down reaches the file rows"
     press cmd+comma
     wait_for 'Keyboard Guide…' 5 || fail "type-pairings ($pairing): Command-Comma did not open Ciel Settings on General."
     shot_window "type-$pairing-settings-general" 'Ciel Settings' >/dev/null

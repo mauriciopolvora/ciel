@@ -17,11 +17,12 @@ Preconditions:
 
 - No other Ciel runs. `journey type-pairings` writes `~/Ciel Verify type/` with `Relatório de reunião ação.md`, `mentoria-coração.pdf` and `Orçamento São João 2027.xlsx`, then starts one copy for each pairing with `CIEL_TYPE_PAIRING` set.
 
-- **Apps.** The journey types `s`, which lists only apps, and saves `type-<pairing>-launcher-apps.png`.
-- **Files.** It opens the launcher again, types `ao`, waits for the three file rows and saves `type-<pairing>-launcher-files.png` and its tree.
+- **Apps.** The journey types `ao`, waits for the three file rows, and saves `type-<pairing>-launcher.ax.txt` and `type-<pairing>-launcher-apps.png`, which shows the app rows at the top.
+- **Files.** It presses Down 16 times, so the list scrolls to the file rows below the apps, and saves `type-<pairing>-launcher-files.png`.
 - **Settings.** Command-Comma opens Settings on General, then the journey clicks Files. It saves `type-<pairing>-settings-general.png` and `type-<pairing>-settings-files.png`.
 
 ## Gotchas
 
+- A one-letter query lists up to 60 rows. In CI, no read of that tree ended within the 20 s limit of `osascript`, so keep the query at two letters.
 - A pairing that does not load draws `system`, so compare the screenshots, not only the PASS lines.
 - The file names have accents and a cedilla on purpose: they show the kerning of each face on non-ASCII text.
