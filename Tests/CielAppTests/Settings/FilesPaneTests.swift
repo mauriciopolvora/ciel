@@ -249,7 +249,8 @@ struct FilesPaneTests {
             click(files.fileSwitch)
             #expect(!preferences.fileSearchEnabled)
             #expect(files.meaningSwitch.state == .off && !files.meaningSwitch.isEnabled)
-            #expect(files.meaningCount.textColor == Theme.selectedSecondary)
+            #expect(files.meaningCount.textColor == Theme.secondary)
+            #expect(files.meaningSwitch.accessibilityHelp() == "Turn on Search files first")
             #expect(preferences.meaningSearchEnabled)
             files.fileSwitch.state = .on
             click(files.fileSwitch)

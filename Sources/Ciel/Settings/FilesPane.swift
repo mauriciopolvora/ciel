@@ -300,7 +300,7 @@ final class TipView: SurfaceView {
             return line
         }
         let after = Theme.wrapping(
-            "It runs on this Mac. It adds files to name search only when names find fewer than 5.",
+            "It runs on this Mac and adds results only when name search finds fewer than 5 files.",
             size: 12,
             color: Theme.secondary)
         func height(_ label: NSTextField) -> CGFloat {
@@ -482,9 +482,10 @@ final class TipView: SurfaceView {
         }
         if bounce == nil { meaningSwitch.state = on ? .on : .off }
         meaningSwitch.isEnabled = filesOn
+        meaningSwitch.setAccessibilityHelp(filesOn ? nil : "Turn on Search files first")
         let stats = meaningStats()
         meaningCount.stringValue = FilesText.count(stats.embedded)
-        meaningCount.textColor = on ? Theme.text : Theme.selectedSecondary
+        meaningCount.textColor = on ? Theme.text : Theme.secondary
         meaningCount.frame.size.width = ceil(meaningCount.attributedStringValue.size().width) + 4
         meaningCaption.stringValue = stats.caption
         meaningCaption.frame.origin.x = meaningCount.frame.maxX
@@ -574,9 +575,10 @@ final class TipView: SurfaceView {
             return
         }
         tipPinned = true
-        showTip()
+        let clicked = NSApp.currentEvent?.type == .leftMouseUp
+        showTip(still: !clicked || Theme.reduceMotion)
         tip.scrollToVisible(tip.bounds)
-        guard NSApp.currentEvent?.type != .leftMouseUp else { return }
+        guard !clicked else { return }
         view.window?.makeFirstResponder(tip)
     }
 
@@ -588,11 +590,11 @@ final class TipView: SurfaceView {
 
     var watchesForClose: Bool { outsideClicks != nil && resignKey != nil }
 
-    private func showTip() {
+    private func showTip(still: Bool = Theme.reduceMotion) {
         guard tip.isHidden, infoButton.superview != nil else { return }
         placeTip()
         view.addSubview(tip, positioned: .above, relativeTo: nil)
-        Motion.appear(tip)
+        Motion.appear(tip, still: still)
         resignKey = NotificationCenter.default.observe(NSWindow.didResignKeyNotification) { [weak self] in
             guard let self, self.view.window?.isKeyWindow != true else { return }
             self.hideTip()
