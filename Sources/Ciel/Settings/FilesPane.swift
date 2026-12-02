@@ -599,10 +599,16 @@ final class TipView: SurfaceView {
         let shown = view.visibleRect
         let height = tip.frame.height
         let left = card.convert(card.bounds, to: view).minX
-        if button.maxY + 8 + height <= shown.maxY { return NSPoint(x: left, y: button.maxY + 8) }
-        if button.minY - 8 - height >= shown.minY { return NSPoint(x: left, y: button.minY - 8 - height) }
-        let y = min(max(button.midY - height / 2, shown.minY), shown.maxY - height)
-        return NSPoint(x: button.maxX + 8, y: y)
+        let inside = { (origin: NSPoint) in
+            NSPoint(
+                x: max(min(origin.x, shown.maxX - self.tip.frame.width), shown.minX),
+                y: max(min(origin.y, shown.maxY - height), shown.minY))
+        }
+        let below = button.maxY + 8
+        if below >= shown.minY && below + height <= shown.maxY { return inside(NSPoint(x: left, y: below)) }
+        let above = button.minY - 8 - height
+        if above >= shown.minY && above + height <= shown.maxY { return inside(NSPoint(x: left, y: above)) }
+        return inside(NSPoint(x: button.maxX + 8, y: button.midY - height / 2))
     }
 
     var watchesForClose: Bool { outsideClicks != nil && resignKey != nil }

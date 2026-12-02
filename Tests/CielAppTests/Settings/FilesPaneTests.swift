@@ -863,6 +863,8 @@ struct FilesPaneTests {
             #expect(window.contentMaxSize.width == width)
             for height in [PreferencesController.minHeight, 460, SettingsController.height] {
                 window.setContentSize(NSSize(width: width, height: height))
+                settings.windowDidEndLiveResize(
+                    Notification(name: NSWindow.didEndLiveResizeNotification, object: window))
                 for section in SettingsSection.allCases {
                     settings.sidebar.select(section, animated: false)
                     window.contentView?.layoutSubtreeIfNeeded()

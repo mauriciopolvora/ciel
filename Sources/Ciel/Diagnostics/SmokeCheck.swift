@@ -275,6 +275,8 @@ import UniformTypeIdentifiers
         let title = window.frame.height - window.contentLayoutRect.height
         for (name, height) in [("min", PreferencesController.minHeight), ("tall", min(760, area - title))] {
             window.setContentSize(NSSize(width: window.contentMinSize.width, height: height))
+            settings.windowDidEndLiveResize(
+                Notification(name: NSWindow.didEndLiveResizeNotification, object: window))
             window.contentView?.layoutSubtreeIfNeeded()
             settings.scroll.tile()
             guard window.contentLayoutRect.height == height else {
