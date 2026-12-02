@@ -578,8 +578,10 @@ struct FilesPaneTests {
                 let recorder = try #require(settings.recorders[command])
                 #expect(recorder.isDescendant(of: settings.shortcuts), "\(command)")
             }
-            #expect(
-                settings.recorders[.window(.leftHalf)]?.accessibilityLabel() == "Left Half shortcut")
+            for action in WindowAction.allCases {
+                #expect(
+                    settings.recorders[.window(action)]?.accessibilityLabel() == action.title + " shortcut")
+            }
             #expect(settings.recorders[.dictation]?.isDescendant(of: settings.dictation) == true)
             settings.open(nil, on: nil)
             #expect(settings.sidebar.selected == .shortcuts)
