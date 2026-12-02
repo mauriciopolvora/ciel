@@ -494,15 +494,16 @@ final class TipView: SurfaceView {
         meaningSize.stringValue = stats.sizeText ?? ""
         powerNote.stringValue = stats.paceNote ?? ""
         Self.split(meaningSize, powerNote)
-        modelText.stringValue =
-            ready
-            ? [stats.model.text, stats.model.detail].compactMap(\.self).joined(separator: "\n")
-            : FilesText.model(meaning.state, size: meaning.model.size)
-        modelText.textColor =
-            switch meaning.state {
-            case .failed: Theme.error
-            default: Theme.secondary
-            }
+        if ready {
+            modelText.attributedStringValue = Self.life(stats.model)
+        } else {
+            modelText.stringValue = FilesText.model(meaning.state, size: meaning.model.size)
+            modelText.textColor =
+                switch meaning.state {
+                case .failed: Theme.error
+                default: Theme.secondary
+                }
+        }
         let fits = modelText.cell?.cellSize(
             forBounds: NSRect(x: 0, y: 0, width: modelText.frame.width, height: 200))
         let lines = min(ceil(fits?.height ?? 16), 32)
@@ -513,6 +514,18 @@ final class TipView: SurfaceView {
         modelButton.title = model.action.rawValue
         modelButton.isEnabled = model.actionEnabled
         modelButton.setAccessibilityLabel("\(model.action.rawValue) meaning model")
+    }
+
+    private static func life(_ life: ModelLife) -> NSAttributedString {
+        let font = NSFont.systemFont(ofSize: 12)
+        let text = NSMutableAttributedString(
+            string: life.text, attributes: [.font: font, .foregroundColor: Theme.text])
+        if let detail = life.detail {
+            text.append(
+                NSAttributedString(
+                    string: "\n" + detail, attributes: [.font: font, .foregroundColor: Theme.secondary]))
+        }
+        return text
     }
 
     private func refreshBanner(_ text: String?, hint: String) {

@@ -311,7 +311,11 @@ struct FilesPaneTests {
             #expect(files.modelText.frame.height >= 30)
             #expect(files.modelText.frame.maxX <= files.modelButton.frame.minX)
             #expect(abs(files.modelText.frame.midY - files.modelButton.frame.midY) <= 1)
-            #expect(files.modelText.textColor == Theme.secondary)
+            let attributed = files.modelText.attributedStringValue
+            let colors = [0, attributed.length - 1].map {
+                attributed.attribute(.foregroundColor, at: $0, effectiveRange: nil) as? NSColor
+            }
+            #expect(colors == [Theme.text, Theme.secondary])
         }
     }
 
