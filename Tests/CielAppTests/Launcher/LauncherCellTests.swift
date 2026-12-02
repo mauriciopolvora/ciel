@@ -73,9 +73,8 @@ struct LauncherCellTests {
         view.searchField.stringValue = query
         view.updateResults()
         #expect(Array(view.results.map(\.title).prefix(titles.count)) == titles)
-        let fill = gray(Theme.accent)
-        let darkInk = (fill + gray(Theme.selectedSecondary)) / 2
-        let lightInk = (gray(Theme.surface) + gray(Theme.secondary)) / 2
+        let bright = (gray(Theme.idle) + gray(Theme.text) * 0.8) / 2
+        let visible = (gray(Theme.surface) + gray(Theme.faint)) / 2
         for selected in 0..<2 {
             if selected > 0 {
                 _ = view.control(
@@ -86,18 +85,19 @@ struct LauncherCellTests {
             let ink = try iconInk(in: view, rows: 2)
             for (row, (darkest, brightest)) in ink.enumerated() {
                 let title = view.results[row].title
+                #expect(darkest < visible, "\(title) sits on a fill, darkest \(darkest)")
                 if row == selected {
-                    #expect(darkest < darkInk, "selected \(title) has no dark ink, darkest \(darkest)")
-                    #expect(
-                        brightest < (fill + 1) / 2, "selected \(title) draws above its fill, \(brightest)")
+                    #expect(brightest > bright, "selected \(title) is not bright, \(brightest)")
                 } else {
-                    #expect(brightest > lightInk, "unselected \(title) has no light ink, \(brightest)")
+                    #expect(brightest > visible, "unselected \(title) has no ink, \(brightest)")
+                    #expect(
+                        brightest < bright, "unselected \(title) is as bright as the selection, \(brightest)")
                 }
             }
         }
     }
 
-    @Test func aHoveredRowSelectedFromTheKeyboardKeepsItsSelectionFill() throws {
+    @Test func aHoveredRowSelectedFromTheKeyboardKeepsItsMarginRule() throws {
         let view = LauncherView(
             frame: NSRect(x: 0, y: 0, width: LauncherView.width, height: LauncherView.initialHeight))
         let window = NSWindow(
@@ -119,12 +119,14 @@ struct LauncherCellTests {
                 userData: nil))
         let plain = try rowFill(of: row, in: view)
         row.mouseEntered(with: entered)
-        #expect(try rowFill(of: row, in: view) > plain + 0.03, "the hover overlay did not draw")
+        #expect(try rowFill(of: row, in: view) > plain + 0.15, "the hover rule did not draw")
         _ = view.control(
             view.searchField, textView: NSTextView(), doCommandBy: #selector(NSResponder.moveDown(_:)))
         #expect(row.isSelected)
-        let fill = try rowFill(of: row, in: view)
-        #expect(fill > (gray(Theme.accent) + gray(Theme.selection)) / 2, "selected fill is \(fill)")
+        let rule = try rowFill(of: row, in: view)
+        #expect(rule > (gray(Theme.accent) + gray(Theme.faint)) / 2, "the selected rule is \(rule)")
+        let middle = try rowFill(of: row, in: view, inMargin: false)
+        #expect(middle < gray(Theme.selection), "the selected row draws a fill, \(middle)")
     }
 
     @Test func aShortFolderLeavesItsSpareWidthToTheFileName() {
@@ -135,7 +137,7 @@ struct LauncherCellTests {
             FileMatch.entry(path: "/Users/ana/" + name, home: "/Users/ana"), index: 0, icons: icons,
             selected: false, showKeys: false)
         cell.layoutSubtreeIfNeeded()
-        let room = cell.bounds.width - 104
+        let room = ResultCell.room(in: cell.bounds.width)
         #expect(cell.titleLabel.frame.width > room - ResultCell.folderWidth - 8)
         #expect(cell.folderLabel.frame.width >= cell.folderLabel.intrinsicContentSize.width)
         let deep = "/Users/ana/Documents/Clients/Northwind/Quarterly Reports/2026/"
@@ -149,12 +151,13 @@ struct LauncherCellTests {
 }
 
 @MainActor
-private func rowFill(of row: NSView, in view: LauncherView) throws -> CGFloat {
+private func rowFill(of row: NSView, in view: LauncherView, inMargin: Bool = true) throws -> CGFloat {
     let bitmap = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
     view.cacheDisplay(in: view.bounds, to: bitmap)
     let scale = CGFloat(bitmap.pixelsWide) / view.bounds.width
     let rect = row.convert(row.bounds, to: view)
-    return gray(try #require(bitmap.colorAt(x: Int(rect.midX * scale), y: Int((rect.minY + 6) * scale))))
+    let x = inMargin ? rect.minX + Theme.rule / 2 : rect.midX
+    return gray(try #require(bitmap.colorAt(x: Int(x * scale), y: Int(rect.midY * scale))))
 }
 
 @MainActor

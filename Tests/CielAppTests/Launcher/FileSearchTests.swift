@@ -293,7 +293,7 @@ struct LauncherFileSearchTests {
         #expect(view.results.last?.id == file("notes.txt").id)
         #expect(view.results[view.table.selectedRow].id == "notion")
         #expect(view.fileLine.isHidden)
-        #expect(heights.last == 76 + 3 * Theme.rowHeight)
+        #expect(heights.last == LauncherView.listChrome + 3 * Theme.rowHeight)
     }
 
     @Test func aLateMeaningRowLandsBelowTheFileRowsWithoutMovingSelection() async throws {

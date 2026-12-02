@@ -7,6 +7,9 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
 {
     static let width: CGFloat = 640
     static let initialHeight: CGFloat = 68
+    static let listTop: CGFloat = 77
+    static let listChrome: CGFloat = 89
+    static let margin: CGFloat = 26
     var onExecute: ((SearchEntry, String) -> Void)?
     var onDismiss: (() -> Void)?
     var onHeightChange: ((CGFloat) -> Void)?
@@ -21,12 +24,14 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
     private let scroll = NSScrollView()
     private let icons = IconCache()
     let scopeButton = NSButton()
-    let emptyTitle = Theme.label("No matches", size: 15, weight: .medium)
+    let emptyTitle = Theme.title("No matches", size: 17, italic: true, color: Theme.secondary)
     let emptyDetail = Theme.label(
-        "Try another name, or switch to All.", size: 13, color: Theme.secondary)
-    let fileLine = Theme.label("", size: 13, color: Theme.secondary)
+        "Try another name, or switch to All.", size: 13, color: Theme.tertiary)
+    let fileLine = Theme.label("", size: 13, color: Theme.tertiary)
+    private let listRule = Divider()
+    private let noteRule = FillView()
     var folderAccess: () -> FolderAccess = { FileIndexStore.shared.status.access }
-    let allowAccessButton = TextButton(size: 13, color: Theme.text, target: nil, action: nil)
+    let allowAccessButton = TextButton(size: 13, color: Theme.text, underline: true, target: nil, action: nil)
     var onAllowAccess: (() -> Void)?
     var history = SearchHistory.shared
     private var fileTask: Task<Void, Never>?
@@ -49,7 +54,7 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
         appearance = NSAppearance(named: .darkAqua)
         tint.wantsLayer = true
         addSubview(tint)
-        searchField.font = .systemFont(ofSize: 24)
+        searchField.font = .systemFont(ofSize: 27, weight: .light)
         searchField.isBordered = false
         searchField.drawsBackground = false
         searchField.focusRingType = .none
@@ -58,15 +63,14 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
         searchField.placeholderString = nil
         searchField.setAccessibilityLabel("Search apps and commands")
         addSubview(searchField)
-        scopeButton.bezelStyle = .inline
-        scopeButton.font = .systemFont(ofSize: 12, weight: .medium)
+        scopeButton.isBordered = false
         scopeButton.target = self
         scopeButton.action = #selector(nextScope)
         scopeButton.toolTip = "Change category (Tab / Shift–Tab)"
         scopeButton.setAccessibilityHelp("Click or press Tab to change the search category.")
         addSubview(scopeButton)
         let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("result"))
-        column.width = bounds.width - 16
+        column.width = bounds.width
         table.addTableColumn(column)
         table.headerView = nil
         table.backgroundColor = .clear
@@ -88,9 +92,12 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
         scroll.autohidesScrollers = true
         scroll.automaticallyAdjustsContentInsets = false
         addSubview(scroll)
-        emptyTitle.alignment = .center
+        addSubview(listRule)
+        noteRule.fill = Theme.error
+        noteRule.takesClicks = false
+        noteRule.isHidden = true
+        addSubview(noteRule)
         addSubview(emptyTitle)
-        emptyDetail.alignment = .center
         addSubview(emptyDetail)
         fileLine.isHidden = true
         addSubview(fileLine)
@@ -123,20 +130,36 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
     override func layout() {
         super.layout()
         tint.frame = bounds
+        let margin = Self.margin
+        let scope = ceil(scopeButton.attributedTitle.size().width) + 4
+        scopeButton.frame = NSRect(x: bounds.width - margin - scope, y: 24, width: scope, height: 20)
         searchField.frame = NSRect(
-            x: 24, y: 18, width: bounds.width - (scopeButton.isHidden ? 48 : 140), height: 32)
-        scopeButton.frame = NSRect(x: bounds.width - 108, y: 21, width: 88, height: 26)
+            x: margin, y: 16, width: bounds.width - margin * 2 - (scopeButton.isHidden ? 0 : scope + 16),
+            height: 36)
+        listRule.frame = NSRect(x: 0, y: Self.initialHeight, width: bounds.width, height: 1)
         let indicator = lineText == nil ? 0 : Theme.rowHeight
         scroll.frame = NSRect(
-            x: 8, y: 68, width: bounds.width - 16, height: max(0, bounds.height - 76 - indicator))
+            x: 0, y: Self.listTop, width: bounds.width,
+            height: max(0, bounds.height - Self.listChrome - indicator))
         table.tableColumns.first?.width = scroll.contentSize.width
-        let below = 68 + CGFloat(results.count) * Theme.rowHeight
-        fileLine.frame = NSRect(x: 58, y: below + 13, width: bounds.width - 116, height: 18)
-        emptyTitle.frame = NSRect(x: 24, y: 83, width: bounds.width - 48, height: 20)
-        emptyDetail.frame = NSRect(x: 24, y: 108, width: bounds.width - 48, height: 18)
-        let allow = allowAccessButton.fittingSize.width + 24
+        let below = Self.listTop + CGFloat(min(results.count, 7)) * Theme.rowHeight
+        let width = bounds.width - margin * 2
+        let blocked = lineText != nil && lineText == accessNote
+        fileLine.frame = NSRect(
+            x: margin, y: below + (blocked ? 11 : 13), width: width, height: blocked ? 22 : 18)
+        emptyTitle.frame = NSRect(x: margin, y: 82, width: width, height: 24)
+        emptyDetail.frame = NSRect(x: margin, y: emptyTitle.isHidden ? 82 : 110, width: width, height: 22)
+        let allow = allowAccessButton.fittingSize.width
         allowAccessButton.frame = NSRect(
-            x: ((bounds.width - allow) / 2).rounded(), y: 132, width: allow, height: Theme.rowHeight)
+            x: margin - 2, y: emptyDetail.frame.maxY + 8, width: allow, height: 22)
+        if blocked {
+            noteRule.frame = NSRect(
+                x: 0, y: fileLine.frame.minY, width: Theme.rule, height: fileLine.frame.height)
+        } else {
+            let bottom = allowAccessButton.isHidden ? emptyDetail.frame.maxY : allowAccessButton.frame.maxY
+            noteRule.frame = NSRect(
+                x: 0, y: emptyDetail.frame.minY, width: Theme.rule, height: bottom - emptyDetail.frame.minY)
+        }
     }
     @objc private func allowAccess() { onAllowAccess?() }
     func reset() {
@@ -245,8 +268,14 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
     private func apply(_ change: LauncherState.Change) {
         if change.filterChanged {
             let name = filter == .application ? "Apps" : filter == .window ? "Windows" : "All"
-            scopeButton.title = name + "  ⇥"
-            scopeButton.contentTintColor = Theme.accent
+            let title = NSMutableAttributedString(
+                string: name,
+                attributes: [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: Theme.secondary])
+            title.append(
+                NSAttributedString(
+                    string: " ⇥",
+                    attributes: [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: Theme.tertiary]))
+            scopeButton.attributedTitle = title
             scopeButton.setAccessibilityLabel("Search category: " + name)
         }
         if change.hasQueryChanged {
@@ -297,8 +326,10 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
         let rows = CGFloat(min(results.count, 7)) * Theme.rowHeight + (results.count > 7 ? 20 : 0)
         let indicator = lineText == nil ? 0 : Theme.rowHeight
         let allows = results.isEmpty && accessNote != nil && onAllowAccess != nil
-        let empty: CGFloat = allows ? 184 : 140
-        let height = !state.hasQuery ? Self.initialHeight : results.isEmpty ? empty : 76 + rows + indicator
+        let empty: CGFloat = allows ? 184 : 144
+        let height =
+            !state.hasQuery
+            ? Self.initialHeight : results.isEmpty ? empty : Self.listChrome + rows + indicator
         let waiting = state.fileSearch.isSearching || state.meaningPending
         let holdsNote = results.isEmpty && waiting && !showsIndicator && accessNote != nil
         let noMatches = !state.hasQuery || !results.isEmpty || waiting
@@ -308,13 +339,22 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
         let kinds = state.fileSearch == .off ? "app name or window command" : "app, file or window command"
         let tryAgain = filter == nil ? "Try another \(kinds)." : "Try another name, or switch to All."
         emptyDetail.stringValue = accessNote ?? tryAgain
+        style(emptyDetail, blocked: accessNote != nil)
         if !showsIndicator { heldNote = accessNote }
         fileLine.stringValue = lineText ?? ""
         fileLine.isHidden = lineText == nil
+        let lineBlocked = lineText != nil && lineText == accessNote
+        style(fileLine, blocked: lineBlocked)
+        noteRule.isHidden = results.isEmpty ? emptyDetail.isHidden || accessNote == nil : !lineBlocked
         scroll.isHidden = results.isEmpty
         onHeightChange?(height)
         needsLayout = true
         layoutSubtreeIfNeeded()
+    }
+
+    private func style(_ label: NSTextField, blocked: Bool) {
+        label.font = blocked ? Theme.serif(15, italic: true) : .systemFont(ofSize: 13)
+        label.textColor = blocked ? Theme.note : Theme.tertiary
     }
 
     private func followFileSearch() {

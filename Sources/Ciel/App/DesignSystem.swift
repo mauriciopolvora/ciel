@@ -5,6 +5,11 @@ import QuartzCore
     static let accent = NSColor(white: 0.92, alpha: 1)
     static let text = NSColor(white: 0.94, alpha: 1)
     static let secondary = NSColor(white: 0.62, alpha: 1)
+    static let tertiary = NSColor(white: 0.42, alpha: 1)
+    static let idle = NSColor(white: 0.49, alpha: 1)
+    static let faint = NSColor(white: 0.34, alpha: 1)
+    static let track = NSColor(white: 0.15, alpha: 1)
+    static let note = NSColor(white: 0.8, alpha: 1)
     static let error = NSColor.systemRed
     static let success = text
     static let surface = NSColor(white: 0.035, alpha: 1)
@@ -15,6 +20,7 @@ import QuartzCore
     static let border = NSColor(white: 0.30, alpha: 1)
     static let guide = NSColor.white
     static let rowHeight: CGFloat = 44
+    static let rule: CGFloat = 2
     static let panelRadius: CGFloat = 16
     static let groupRadius: CGFloat = 10
     static let statusRadius: CGFloat = 12
@@ -36,6 +42,15 @@ import QuartzCore
         view.effectiveAppearance.performAsCurrentDrawingAppearance { result = color.cgColor }
         return result
     }
+    static func serif(_ size: CGFloat, weight: NSFont.Weight = .regular, italic: Bool = false) -> NSFont {
+        let base = NSFont.systemFont(ofSize: size, weight: weight).fontDescriptor
+        var descriptor = base.withDesign(.serif) ?? base
+        if italic { descriptor = descriptor.withSymbolicTraits(.italic) }
+        return NSFont(descriptor: descriptor, size: size) ?? .systemFont(ofSize: size, weight: weight)
+    }
+    static func mono(_ size: CGFloat, weight: NSFont.Weight = .regular) -> NSFont {
+        .monospacedSystemFont(ofSize: size, weight: weight)
+    }
     static func label(
         _ text: String, size: CGFloat, weight: NSFont.Weight = .regular, color: NSColor = Theme.text
     ) -> NSTextField {
@@ -43,6 +58,13 @@ import QuartzCore
         label.font = .systemFont(ofSize: size, weight: weight)
         label.textColor = color
         label.lineBreakMode = .byTruncatingTail
+        return label
+    }
+    static func title(_ text: String, size: CGFloat, italic: Bool = false, color: NSColor = Theme.text)
+        -> NSTextField
+    {
+        let label = Self.label(text, size: size, color: color)
+        label.font = serif(size, italic: italic)
         return label
     }
     static func wrapping(_ text: String, size: CGFloat, color: NSColor = Theme.text) -> NSTextField {
@@ -78,7 +100,7 @@ final class MonochromeSwitch: NSButton {
         let ball = CALayer()
         ball.frame = thumb(on: false)
         ball.cornerRadius = 8
-        ball.backgroundColor = Theme.cg(Theme.text, in: self)
+        ball.backgroundColor = Theme.cg(Theme.secondary, in: self)
         layer?.addSublayer(ball)
         let slide = CABasicAnimation(keyPath: "position.x")
         slide.fromValue = thumb(on: true).midX
@@ -96,29 +118,40 @@ final class MonochromeSwitch: NSButton {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        let outline = NSBezierPath(roundedRect: track, xRadius: 10, yRadius: 10)
-        (state == .on ? NSColor(white: isHighlighted ? 0.42 : 0.33, alpha: 1) : Theme.group).setFill()
+        let on = state == .on
+        let fade: CGFloat = isEnabled ? 1 : 0.4
+        let outline = NSBezierPath(roundedRect: track, xRadius: track.height / 2, yRadius: track.height / 2)
+        (on ? Theme.text : isHighlighted ? Theme.selection : Theme.track).withAlphaComponent(fade).setFill()
         outline.fill()
-        Theme.border.setStroke()
-        outline.lineWidth = 1
-        outline.stroke()
-        (isEnabled ? Theme.text : Theme.secondary).setFill()
-        if !hidesThumb { NSBezierPath(ovalIn: thumb(on: state == .on)).fill() }
-        if window?.firstResponder === self, window?.isKeyWindow == true {
-            Theme.text.setStroke()
-            outline.lineWidth = 2
+        if Theme.increaseContrast {
+            Theme.border.setStroke()
+            outline.lineWidth = 1
             outline.stroke()
+        }
+        (on ? Theme.surface : Theme.secondary).withAlphaComponent(fade).setFill()
+        if !hidesThumb { NSBezierPath(ovalIn: thumb(on: on)).fill() }
+        if window?.firstResponder === self, window?.isKeyWindow == true {
+            let ring = track.insetBy(dx: -0.75, dy: -2.5)
+            let focus = NSBezierPath(roundedRect: ring, xRadius: ring.height / 2, yRadius: ring.height / 2)
+            Theme.text.setStroke()
+            focus.lineWidth = 1.5
+            focus.stroke()
         }
     }
 }
 
 final class TextButton: NSButton {
-    private let size: CGFloat
+    private let font: NSFont
     private let color: NSColor
+    private let underline: Bool
 
-    init(size: CGFloat = 12, color: NSColor = Theme.text, target: AnyObject?, action: Selector?) {
-        self.size = size
+    init(
+        size: CGFloat = 12, color: NSColor = Theme.text, underline: Bool = false, font: NSFont? = nil,
+        target: AnyObject?, action: Selector?
+    ) {
+        self.font = font ?? .systemFont(ofSize: size)
         self.color = color
+        self.underline = underline
         super.init(frame: .zero)
         isBordered = false
         self.target = target
@@ -130,9 +163,12 @@ final class TextButton: NSButton {
         get { title }
         set {
             let shown = isEnabled ? color : color.withAlphaComponent(0.5)
-            attributedTitle = NSAttributedString(
-                string: newValue,
-                attributes: [.font: NSFont.systemFont(ofSize: size), .foregroundColor: shown])
+            var attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: shown]
+            if underline {
+                attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue
+                attributes[.underlineColor] = shown.withAlphaComponent(0.45)
+            }
+            attributedTitle = NSAttributedString(string: newValue, attributes: attributes)
         }
     }
     override var isEnabled: Bool {
@@ -207,10 +243,9 @@ class SurfaceView: FlippedView {
         refreshSurface()
     }
     func refreshSurface() {
-        layer?.backgroundColor = Theme.cg(isGroup ? Theme.group : Theme.surface, in: self)
-        layer?.cornerRadius =
-            isCapsule ? bounds.height / 2 : isFloating ? Theme.statusRadius : isGroup ? Theme.groupRadius : 0
-        layer?.borderWidth = isGroup || isFloating ? 1 : 0
+        layer?.backgroundColor = isGroup ? nil : Theme.cg(Theme.surface, in: self)
+        layer?.cornerRadius = isCapsule ? bounds.height / 2 : isFloating ? Theme.statusRadius : 0
+        layer?.borderWidth = isFloating ? 1 : 0
         layer?.borderColor = Theme.cg(Theme.hairline, in: self)
     }
 }
@@ -253,7 +288,7 @@ final class Meter: FlippedView {
         super.init(frame: frame)
         wantsLayer = true
         layer?.masksToBounds = true
-        track.fill = Theme.selection
+        track.fill = Theme.hairline
         bar.fill = Theme.text
         addSubview(track)
         addSubview(bar)
@@ -272,8 +307,7 @@ final class Meter: FlippedView {
         track.frame = bounds
         let share = fraction.map { min(max($0, 0), 1) } ?? 0.3
         bar.frame = NSRect(x: 0, y: 0, width: (bounds.width * share).rounded(), height: bounds.height)
-        bar.isHidden = bar.frame.width < bounds.height
-        for view in [track, bar] { view.radius = bounds.height / 2 }
+        bar.isHidden = bar.frame.width < 1
         setAccessibilityValue(fraction.map { Int($0 * 100) })
     }
 
