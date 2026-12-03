@@ -65,9 +65,9 @@ import CielCore
             save(still.content, "whats-new-" + entry.version, output: output)
             await checkLaptop(entry, videos: videos, output: output)
             let live = await WhatsNewController.make(entry, videos: videos, still: false)
-            guard live.videos.count == shown, live.videos.allSatisfy({ $0.isPlaying }) else {
-                fail("the videos of \(entry.version) do not play")
-            }
+            guard live.videos.count == shown,
+                live.videos.allSatisfy({ $0.playback == .waiting && !$0.isPlaying })
+            else { fail("a video of \(entry.version) plays before its window shows") }
             live.showWindow(nil)
             fits(live, "the \(entry.version) list")
             live.close()
@@ -75,6 +75,7 @@ import CielCore
                 fail("closing the window leaves a video playing")
             }
         }
+        await checkPlayback(entries, videos: videos)
         let long = WhatsNew(
             version: "0.0.0",
             features: Array(repeating: WhatsNew.Feature(title: "Feature", detail: "A detail."), count: 40))
@@ -95,7 +96,57 @@ import CielCore
             fail("a list of one feature does not scroll, but its footer has a rule")
         }
         print(
-            "PASS What's New window: every clip loads, a still frame, playback, players stopped on close, a long list scrolls inside the screen with a rule above its footer and a short list has none, and Continue stays in view at the top and bottom of the list on a laptop screen"
+            "PASS What's New window: every clip loads, a still frame, no playback before the window shows, players stopped on close, a long list scrolls inside the screen with a rule above its footer and a short list has none, and Continue stays in view at the top and bottom of the list on a laptop screen"
+        )
+    }
+
+    private static func checkPlayback(_ entries: [WhatsNew], videos: URL) async {
+        let clipped = entries.flatMap(\.features).filter { $0.video != nil }
+        guard let first = clipped.first, let last = clipped.last, clipped.count > 1 else {
+            fail(
+                "the list has fewer than two clips, so the playback check cannot scroll from one to the other"
+            )
+        }
+        let filler = Array(repeating: WhatsNew.Feature(title: "Feature", detail: "A detail."), count: 8)
+        let entry = WhatsNew(version: "0.0.0", features: [first] + filler + [last])
+        let live = await WhatsNewController.make(
+            entry, videos: videos, still: false, visibleHeight: laptopHeight)
+        guard let top = live.videos.first, let bottom = live.videos.last, top !== bottom,
+            let scroll = live.content.enclosingScrollView
+        else { fail("the playback window did not load its two clips") }
+        live.showWindow(nil)
+        await until("the clip in view to play") { top.isPlaying }
+        guard bottom.playback == .waiting, !bottom.isPlaying else {
+            fail("a clip below the fold played before it scrolled into view")
+        }
+        scroll.contentView.scroll(to: NSPoint(x: 0, y: live.content.frame.height - scroll.contentSize.height))
+        scroll.reflectScrolledClipView(scroll.contentView)
+        await until("the clip scrolled into view to play") { bottom.playback == .playing }
+        await until("both clips to end", seconds: 12) {
+            live.videos.allSatisfy { $0.playback == .ended && !$0.isPlaying }
+        }
+        scroll.contentView.scroll(to: .zero)
+        scroll.reflectScrolledClipView(scroll.contentView)
+        try? await Task.sleep(for: .milliseconds(500))
+        guard live.videos.allSatisfy({ $0.playback == .ended && !$0.isPlaying }) else {
+            fail("a clip played again after it ended")
+        }
+        live.close()
+
+        let preferences = Preferences()
+        let animations = preferences.animations
+        let moving = await WhatsNewController.make(
+            entry, videos: videos, still: false, visibleHeight: laptopHeight)
+        moving.showWindow(nil)
+        await until("the first clip to play") { moving.videos.first?.isPlaying == true }
+        preferences.animations = false
+        await until("turning off animations to stop the clips") {
+            moving.videos.allSatisfy { $0.playback == .still && !$0.isPlaying }
+        }
+        preferences.animations = animations
+        moving.close()
+        print(
+            "PASS What's New playback: a clip plays once when it scrolls into view, holds its last frame, never plays again, and stops when animations turn off"
         )
     }
 
@@ -304,8 +355,8 @@ import CielCore
         else { fail("cannot write \(name).png") }
     }
 
-    private static func until(_ what: String, _ condition: () -> Bool) async {
-        let deadline = ContinuousClock.now + .seconds(5)
+    private static func until(_ what: String, seconds: Int = 5, _ condition: () -> Bool) async {
+        let deadline = ContinuousClock.now + .seconds(seconds)
         while !condition() {
             guard ContinuousClock.now < deadline else { fail("waiting for \(what) timed out") }
             try? await Task.sleep(for: .milliseconds(5))

@@ -13,6 +13,7 @@ final class WhatsNewController: NSWindowController, NSWindowDelegate {
     var onClose: (() -> Void)?
     private var reduceMotionObserver: Cleanup?
     private var animationsObserver: Cleanup?
+    private var scrollObserver: Cleanup?
 
     static func make(
         _ entry: WhatsNew, videos folder: URL, still: Bool? = nil, visibleHeight: CGFloat? = nil
@@ -118,8 +119,20 @@ final class WhatsNewController: NSWindowController, NSWindowDelegate {
             NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, handler: stopWhenStill)
         animationsObserver = NotificationCenter.default.observe(
             UserDefaults.didChangeNotification, handler: stopWhenStill)
+        scroll.contentView.postsBoundsChangedNotifications = true
+        let clipView = ObjectIdentifier(scroll.contentView)
+        scrollObserver = NotificationCenter.default.observe(NSView.boundsDidChangeNotification) {
+            [weak self] sender in
+            guard sender == clipView else { return }
+            for video in self?.videos ?? [] { video.playIfShown() }
+        }
     }
     required init?(coder: NSCoder) { fatalError() }
+
+    override func showWindow(_ sender: Any?) {
+        super.showWindow(sender)
+        for video in videos { video.playIfShown() }
+    }
 
     func present() {
         showWindow(nil)
@@ -133,6 +146,7 @@ final class WhatsNewController: NSWindowController, NSWindowDelegate {
         for video in videos { video.stop() }
         reduceMotionObserver = nil
         animationsObserver = nil
+        scrollObserver = nil
         onClose?()
     }
 }
