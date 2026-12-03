@@ -86,6 +86,25 @@ test.describe("on a short phone screen", () => {
     const first = await links.first().boundingBox();
     expect(first && header && first.y >= header.y + header.height).toBe(true);
     await expect(links.first()).toBeInViewport({ ratio: 1 });
+    const covered = await menu.evaluate((node) => {
+      const top = node.getBoundingClientRect().top + node.clientTop;
+      const found: Array<string> = [];
+      for (let offset = 0; offset <= node.scrollHeight - node.clientHeight; offset += 12) {
+        node.scrollTop = offset;
+        for (const link of node.querySelectorAll("a")) {
+          const box = link.getBoundingClientRect();
+          const from = Math.max(box.top, top);
+          const to = Math.min(box.bottom, top + node.clientHeight);
+          if (to - from < 2) continue;
+          for (const part of [0.1, 0.5, 0.9]) {
+            if (document.elementFromPoint(box.left + box.width * part, (from + to) / 2) !== link) found.push(`${link.textContent} at ${offset}`);
+          }
+        }
+      }
+      node.scrollTop = 0;
+      return found;
+    });
+    expect(covered).toEqual([]);
     const last = menu.getByRole("link", { name: "Download for Mac" });
     await expect(last).not.toBeInViewport({ ratio: 1 });
     if (isMobile) {

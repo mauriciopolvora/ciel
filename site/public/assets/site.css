@@ -337,7 +337,8 @@ kbd {
   align-items: flex-start;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: var(--s-900) var(--s-300);
+  border-top: var(--s-800) solid transparent;
+  padding: var(--s-200) var(--s-300) var(--s-900);
   background: rgba(0, 0, 0, 0.8);
   backdrop-filter: blur(64px);
   -webkit-backdrop-filter: blur(64px);
