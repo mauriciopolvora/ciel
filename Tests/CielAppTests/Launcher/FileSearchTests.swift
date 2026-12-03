@@ -270,6 +270,18 @@ struct LauncherFileSearchTests {
         return view
     }
 
+    private func inkBaseline(of view: NSView, in root: NSView) throws -> CGFloat {
+        let bitmap = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+        view.cacheDisplay(in: view.bounds, to: bitmap)
+        let ink = (0..<bitmap.pixelsHigh).last { y in
+            (0..<bitmap.pixelsWide).contains { x in (bitmap.colorAt(x: x, y: y)?.alphaComponent ?? 0) > 0.6 }
+        }
+        let row = try #require(ink)
+        let scale = CGFloat(bitmap.pixelsHigh) / view.bounds.height
+        let frame = view.convert(view.bounds, to: root)
+        return (root.isFlipped ? frame.minY : -frame.maxY) + CGFloat(row + 1) / scale
+    }
+
     private func type(_ text: String, in view: LauncherView) {
         view.searchField.stringValue = text
         view.updateResults()
@@ -622,8 +634,8 @@ struct LauncherFileSearchTests {
         view.layoutSubtreeIfNeeded()
         #expect(!view.allowAccessButton.isHidden)
         #expect(view.allowAccessButton.frame.minX >= view.fileLine.frame.maxX)
-        let note = view.fileLine.frame.minY + view.fileLine.firstBaselineOffsetFromTop
-        let link = view.allowAccessButton.frame.minY + view.allowAccessButton.firstBaselineOffsetFromTop
+        let note = try inkBaseline(of: view.fileLine, in: view)
+        let link = try inkBaseline(of: view.allowAccessButton, in: view)
         #expect(abs(note - link) <= 1, "note \(note), link \(link)")
         let field = NSTextView()
         #expect(

@@ -191,6 +191,14 @@ final class TextButton: NSButton {
             attributedTitle = NSAttributedString(string: newValue, attributes: attributes)
         }
     }
+
+    var titleBaseline: CGFloat {
+        guard let cell, attributedTitle.length > 0,
+            let font = attributedTitle.attribute(.font, at: 0, effectiveRange: nil) as? NSFont
+        else { return firstBaselineOffsetFromTop }
+        let rect = cell.titleRect(forBounds: bounds)
+        return rect.minY + ((rect.height - attributedTitle.size().height) / 2).rounded() + font.ascender
+    }
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         if let tracking { removeTrackingArea(tracking) }
