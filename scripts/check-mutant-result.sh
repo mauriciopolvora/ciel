@@ -38,6 +38,14 @@ expect tests 1 0 'caught: 2 test(s) fail, including `everyShippedEntryIDStillRes
 sed 's/460 tests failed/460 tests in 61 suites failed/' "$scratch/tests.log" >"$scratch/suites.log"
 expect suites 1 0 'caught: 2 test(s) fail'
 
+cat >"$scratch/issue-only.log" <<LOG
+$xctest
+✘ Test recordingAShortcutSpotlightHoldsKeepsTheOldOneUntilSpotlightLetsGo() recorded an issue at SettingsSpotlightTests.swift:18:13: Expectation failed: (opened → ["a"]) == (["b"])
+✘ Suite SettingsSpotlightTests failed after 7.896 seconds with 1 issue.
+✘ Test run with 597 tests failed after 9.216 seconds with 1 issue.
+LOG
+expect issue-only 1 0 'caught: 1 test(s) fail, including `recordingAShortcutSpotlightHoldsKeepsTheOldOneUntilSpotlightLetsGo()`'
+
 cat >"$scratch/passed.log" <<LOG
 $xctest
 ◇ Test everyShippedEntryIDStillResolves() started.
