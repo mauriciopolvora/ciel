@@ -242,14 +242,25 @@ run_tests() {
 }
 
 classify() {
-    local status=0
-    run_tests "$logs/$id.log" || status=$?
-    bash "$root/scripts/mutant-result.sh" "$id" "$logs/$id.log" "$work" "$status"
+    local name="$1" status=0
+    if ! rm -f "$logs/$name.log" || ! : >"$logs/$name.log"; then
+        echo "NOT TESTED: .build/mutants/$name.log could not be opened fresh, so the run did not start"
+        return 1
+    fi
+    run_tests "$logs/$name.log" || status=$?
+    bash "$root/scripts/mutant-result.sh" "$name" "$logs/$name.log" "$work" "$status"
+}
+
+clean() {
+    if ! (cd "$work" && swift package clean) >"$logs/$1.clean.log" 2>&1; then
+        echo "NOT TESTED: \`swift package clean\` failed, so no clean build ran. See .build/mutants/$1.clean.log"
+        return 1
+    fi
 }
 
 test_mutant() {
-    local result code=0
-    result="$(classify)" || code=$?
+    local result control code=0
+    result="$(classify "$id")" || code=$?
     case "$code" in
         0) echo "$result" && return ;;
         3) echo "$result" && return 1 ;;
@@ -259,17 +270,23 @@ test_mutant() {
         echo "NOT TESTED: \`mv\` of .build/mutants/$id.log failed, so no clean build ran"
         return 1
     fi
-    if ! (cd "$work" && swift package clean) >"$logs/$id.clean.log" 2>&1; then
-        echo "NOT TESTED: \`swift package clean\` failed, so no clean build ran. See .build/mutants/$id.clean.log"
-        return 1
-    fi
+    clean "$id" || return 1
     code=0
-    result="$(classify)" || code=$?
+    result="$(classify "$id")" || code=$?
     case "$code" in
-        0) echo "$result, after a clean build" ;;
-        2) echo "caught: $result, confirmed by a clean build" ;;
+        0) echo "$result, after a clean build" && return ;;
+        2) ;;
         *) echo "$result, after a clean build" && return 1 ;;
     esac
+    for file in ${touched[@]+"${touched[@]}"}; do cp "$root/$file" "$work/$file"; done
+    clean "$id.control" || return 1
+    code=0
+    control="$(classify "$id.control")" || code=$?
+    if ((code != 3)); then
+        echo "NOT TESTED: $result, but the control build without the mutant did not pass: $control"
+        return 1
+    fi
+    echo "caught: $result, confirmed by a clean build and a passing control build without the mutant"
 }
 
 work="$(mktemp -d "${TMPDIR:-/tmp}/ciel-mutants.XXXXXX")"
@@ -281,7 +298,7 @@ rsync -a --exclude /.build --exclude /dist --exclude /.git "$root/" "$work/"
 
 id=baseline
 code=0
-baseline="$(classify)" || code=$?
+baseline="$(classify baseline)" || code=$?
 if ((code != 3)); then
     printf 'The unmutated suite must pass with at least one test before a mutant runs. Make bash scripts/test.sh pass first. %s\n' "$baseline" >&2
     exit 1

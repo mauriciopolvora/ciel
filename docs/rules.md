@@ -1,6 +1,6 @@
 # Rules and what enforces them
 
-Each rule names the check that fails when someone breaks it. `bash scripts/mutants.sh` reapplies each recorded past mistake to a scratch copy and fails if the tests miss one or a run proves nothing. A test failure counts only in a finished run of at least one test with no runner crash, and a compile error in its Sources or Tests counts only when a clean build repeats it (`scripts/check-mutant-result.sh`). When the operator corrects you, add a row here (see `AGENTS.md`).
+Each rule names the check that fails when someone breaks it. `bash scripts/mutants.sh` reapplies each recorded past mistake to a scratch copy and fails if the tests miss one or a run proves nothing. Only a fresh log of the run counts. A test failure counts only when the run exits 1, with no signal or runner crash, and finishes with a failed test. A pass needs at least one test that passed, not skipped. A compile error in its Sources or Tests counts only when a clean build repeats it and the clean build without the mutant passes (`scripts/check-mutant-result.sh`). When the operator corrects you, add a row here (see `AGENTS.md`).
 
 | Rule | Enforced by |
 | --- | --- |

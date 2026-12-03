@@ -189,6 +189,15 @@ run_mutants failed-move 1 '| M1 | Rename a LauncherPlacement field | NOT TESTED:
 rm "$stub/mv"
 run_mutants zero-baseline 1 'The unmutated suite must pass with at least one test before a mutant runs.' STUB_TESTS=0
 run_mutants link-after-clean 1 '| M1 | Rename a LauncherPlacement field | NOT TESTED: no Swift Testing run finished, so the run proves nothing. The first error is `error: link command failed'
+run_mutants compile 0 '| M1 | Rename a LauncherPlacement field | caught: compile fail `LauncherPlacement.swift:1:1: error: x`, confirmed by a clean build and a passing control build without the mutant |' STUB_MODE=compile
+run_mutants unrelated 1 "| M1 | Rename a LauncherPlacement field | NOT TESTED: compile fail \`UpdateController.swift:1:8: error: no such module 'Sparkle'\`, but the control build without the mutant did not pass: compile fail" STUB_MODE=unrelated
 run_mutants signal 1 '| M1 | Rename a LauncherPlacement field | NOT TESTED: the run ended with exit status 143, from a signal' STUB_MODE=signal STUB_LOG="$scratch/tests.log"
+mkdir -p "$root/.build/mutants"
+cp "$scratch/tests.log" "$root/.build/mutants/M1.log"
+chmod a-w "$root/.build/mutants/M1.log"
+run_mutants stale-log 1 '| M1 | Rename a LauncherPlacement field | NOT TESTED: no Swift Testing run finished, so the run proves nothing. The first error is `error: link command failed'
+rm -rf "$root/.build/mutants"
+mkdir -p "$root/.build/mutants/baseline.log"
+run_mutants unopenable-log 1 'NOT TESTED: .build/mutants/baseline.log could not be opened fresh, so the run did not start'
 
 ((fails == 0)) || exit 1
