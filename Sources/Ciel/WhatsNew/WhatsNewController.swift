@@ -151,6 +151,23 @@ final class WhatsNewController: NSWindowController, NSWindowDelegate {
 
     override func cancelOperation(_ sender: Any?) { close() }
 
+    override func keyDown(with event: NSEvent) {
+        guard let scroll = content.enclosingScrollView else { return super.keyDown(with: event) }
+        let bottom = content.frame.height - scroll.contentSize.height
+        let shown = scroll.documentVisibleRect.minY
+        let page = scroll.contentSize.height - scroll.verticalPageScroll
+        let line = scroll.verticalLineScroll
+        let offsets: [NSEvent.SpecialKey: CGFloat] = [
+            .pageDown: shown + page, .pageUp: shown - page, .home: 0, .end: bottom,
+            .downArrow: shown + line, .upArrow: shown - line,
+        ]
+        guard bottom > 0, let key = event.specialKey, let offset = offsets[key] else {
+            return super.keyDown(with: event)
+        }
+        scroll.contentView.scroll(to: NSPoint(x: 0, y: min(max(offset, 0), bottom)))
+        scroll.reflectScrolledClipView(scroll.contentView)
+    }
+
     func windowWillClose(_ notification: Notification) {
         for video in videos { video.stop() }
         reduceMotionObserver = nil

@@ -88,6 +88,7 @@ import CielCore
         guard tall.footerRule != nil else {
             fail("a list of 40 features scrolls, but its footer has no rule")
         }
+        checkKeys(tall, "a list of 40 features")
         tall.close()
         let short = await WhatsNewController.make(
             WhatsNew(version: "0.0.0", features: [WhatsNew.Feature(title: "Feature", detail: "A detail.")]),
@@ -96,7 +97,7 @@ import CielCore
             fail("a list of one feature does not scroll, but its footer has a rule")
         }
         print(
-            "PASS What's New window: every clip loads, a still frame, no playback before the window shows, players stopped on close, a long list scrolls inside the screen with a rule above its footer and a short list has none, and Continue stays in view at the top and bottom of the list on a laptop screen"
+            "PASS What's New window: every clip loads, a still frame, no playback before the window shows, players stopped on close, a long list scrolls inside the screen with a rule above its footer and a short list has none, Continue stays in view at the top and bottom of the list on a laptop screen, and the keyboard scrolls the list"
         )
     }
 
@@ -163,6 +164,7 @@ import CielCore
             fail("the \(entry.version) list scrolls on a laptop screen, but its footer has no rule")
         }
         let bottom = max(0, laptop.content.frame.height - scroll.contentSize.height)
+        if bottom > 0 { checkKeys(laptop, "the \(entry.version) list on a laptop screen") }
         for (name, offset) in [("top", 0), ("bottom", bottom)] {
             scroll.contentView.scroll(to: NSPoint(x: 0, y: offset))
             scroll.reflectScrolledClipView(scroll.contentView)
@@ -176,6 +178,38 @@ import CielCore
             save(root, "whats-new-\(entry.version)-laptop-\(name)", output: output)
         }
         laptop.close()
+    }
+
+    private static func checkKeys(_ controller: WhatsNewController, _ what: String) {
+        guard let window = controller.window, let scroll = controller.content.enclosingScrollView else {
+            fail("\(what) has no window or scroll view")
+        }
+        let bottom = controller.content.frame.height - scroll.contentSize.height
+        window.makeFirstResponder(controller.continueButton)
+        let offset = { scroll.documentVisibleRect.minY }
+        press(.pageDown, code: 121, in: window)
+        guard offset() > 0, window.isVisible else {
+            fail("Page Down does not scroll \(what), or closes its window")
+        }
+        press(.end, code: 119, in: window)
+        guard abs(offset() - bottom) < 0.5 else {
+            fail("End scrolls \(what) to \(offset()), not to its bottom at \(bottom)")
+        }
+        press(.home, code: 115, in: window)
+        guard abs(offset()) < 0.5 else { fail("Home scrolls \(what) to \(offset()), not to its top") }
+        press(.downArrow, code: 125, in: window)
+        guard offset() > 0 else { fail("Down Arrow does not scroll \(what)") }
+    }
+
+    private static func press(_ key: NSEvent.SpecialKey, code: UInt16, in window: NSWindow) {
+        let text = String(Character(key.unicodeScalar))
+        guard
+            let event = NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: .function, timestamp: 0,
+                windowNumber: window.windowNumber, context: nil, characters: text,
+                charactersIgnoringModifiers: text, isARepeat: false, keyCode: code)
+        else { fail("cannot make a key event for key code \(code)") }
+        window.sendEvent(event)
     }
 
     private static func fits(_ controller: WhatsNewController, _ what: String) {
