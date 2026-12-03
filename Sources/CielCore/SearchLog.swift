@@ -10,7 +10,9 @@ public struct SearchLog: Equatable, Sendable {
             self.milliseconds = max(milliseconds, 0)
         }
 
-        public var text: String { "\(count) \(count == 1 ? "file" : "files") · \(milliseconds) ms" }
+        public var files: String { "\(count) \(count == 1 ? "file" : "files")" }
+        public var time: String { "\(milliseconds) ms" }
+        public var text: String { "\(files) · \(time)" }
     }
 
     public enum Meaning: Equatable, Sendable {

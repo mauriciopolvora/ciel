@@ -309,7 +309,7 @@ final class SettingsController: PreferencesController {
     static let controlWidth: CGFloat = 120
     static let width: CGFloat = 584
     static let sectionTop: CGFloat = 88
-    static let height: CGFloat = 560
+    static let height: CGFloat = 660
     static let groupWidth: CGFloat = 560
     let sidebar: SettingsSidebar
     let sectionTitle = Theme.title("", size: 36)

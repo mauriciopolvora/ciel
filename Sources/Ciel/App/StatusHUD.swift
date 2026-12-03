@@ -40,7 +40,7 @@ import AppKit
         panel = p
         p.alphaValue = Theme.motion() == .still ? 1 : 0
         p.orderFrontRegardless()
-        if !Theme.motion() == .still {
+        if Theme.motion() != .still {
             OffMainCallbacks.animate {
                 $0.duration = 0.16
                 p.animator().alphaValue = 1

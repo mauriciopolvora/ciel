@@ -451,19 +451,21 @@ struct FilesPaneTests {
         withFiles(FileSettings(folders: [Self.home]), history: history) { files, _ in
             let texts = Self.texts(in: files.logBox)
             for text in [
-                "QUERY", "FOUND BY NAME", "ADDED BY MEANING", "tax papers", "0 files · 4 ms",
-                "3 files · 38 ms",
-                "safari", "1 file · 2 ms", "off",
+                "QUERY", "BY NAME", "BY MEANING", "tax papers", "0 files", "4 ms", "3 files", "38 ms",
+                "safari", "1 file", "2 ms", "off",
             ] {
                 #expect(texts.contains(text), "\(texts)")
             }
             #expect(!texts.contains("No searches yet"))
-            #expect(files.lastSearch.stringValue == "last search 2 ms")
-            let mono = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
-            let needed = NSAttributedString(string: "last search 2 ms", attributes: [.font: mono]).size()
-                .width
-            #expect(files.lastSearch.frame.width >= needed + 4)
-            #expect(files.updated.frame.maxX <= files.lastSearch.frame.minX)
+            #expect(files.fileCaption.stringValue.hasSuffix(", last search 2 ms"))
+            let caption = files.fileCaption.attributedStringValue
+            let font = caption.attribute(.font, at: caption.length - 1, effectiveRange: nil) as? NSFont
+            #expect(font?.isFixedPitch == true)
+            #expect(files.fileCaption.frame.maxX <= files.rebuildButton.frame.minX)
+            #expect(Self.baselineGap(files.fileCaption, files.rebuildButton) <= 1)
+            let cell = Self.fields(in: files.logBox).first { $0.stringValue == "3 files" }
+            #expect(cell?.accessibilityLabel() == "By meaning, 3 files, 38 ms")
+            #expect(cell?.toolTip == "3 files · 38 ms")
         }
     }
 
@@ -474,12 +476,93 @@ struct FilesPaneTests {
                 query: "tax papers", name: .init(count: 999, milliseconds: 999),
                 meaning: .ran(.init(count: 999, milliseconds: 999))))
         withFiles(FileSettings(folders: [Self.home]), history: history) { files, _ in
-            let cells = Self.fields(in: files.logBox).filter { $0.stringValue == "999 files · 999 ms" }
-            #expect(cells.count == 2)
+            let cells = Self.fields(in: files.logBox).filter {
+                ["999 files", "999 ms"].contains($0.stringValue)
+            }
+            #expect(cells.count == 4)
             for cell in cells {
                 #expect(cell.frame.width >= cell.fittingSize.width, "\(cell.frame) \(cell.fittingSize)")
             }
         }
+    }
+
+    @Test(arguments: Typography.pairings)
+    func theModelStatusAndTheLedgerFitTheNarrowestWindowInEachPairing(_ pairing: TypePairing) throws {
+        let fonts = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Resources/Fonts")
+        let suite = "FilesPaneTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            _ = Typography.load(defaults: defaults, fonts: fonts)
+        }
+        defaults.set(pairing.name, forKey: Typography.key)
+        #expect(Typography.load(defaults: defaults, fonts: fonts).name == pairing.name)
+        defaults.removeObject(forKey: Typography.key)
+        let history = SearchHistory()
+        history.record(
+            SearchLog.Entry(
+                query: "quarterly tax papers", name: .init(count: 1_204, milliseconds: 1_250),
+                meaning: .ran(.init(count: 999, milliseconds: 9_999))))
+        let life = ModelLife(phase: .ready, wake: .embedding, readyIn: .milliseconds(640))
+        let stats = MeaningStats(
+            embedded: 31_420, total: 48_210, bytes: 94_371_840, pace: .gentle, model: life)
+        withFiles(FileSettings(folders: [Self.home]), history: history, meaningStats: stats) { files, _ in
+            files.meaning.showForCheck(.ready)
+            let width =
+                PreferencesController.minWidth - SettingsSidebar.narrow
+                - NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy)
+            files.layout(width: width, margin: 24)
+            #expect(files.modelText.stringValue == "Model ready\nWoke to read file names, ready in 640 ms")
+            let needed =
+                files.modelText.cell?.cellSize(
+                    forBounds: NSRect(x: 0, y: 0, width: files.modelText.frame.width, height: 2000)
+                ).height ?? .infinity
+            #expect(files.modelText.frame.height >= needed, "\(pairing.name)")
+            #expect(files.modelText.frame.maxX <= files.modelButton.frame.minX)
+            #expect(Self.baselineGap(files.modelText, files.modelButton) <= 1, "\(pairing.name)")
+            for label in [files.meaningCount, files.meaningCaption, files.meaningSize, files.powerNote] {
+                #expect(label.frame.maxX <= files.column + 0.5, "\(pairing.name) \(label.stringValue)")
+            }
+            #expect(files.fileCaption.frame.maxY <= files.divider.frame.minY)
+            let cells = Self.fields(in: files.logBox).filter {
+                ["1204 files", "1250 ms", "999 files", "9999 ms"].contains($0.stringValue)
+            }
+            #expect(cells.count == 4, "\(Self.texts(in: files.logBox))")
+            for cell in cells {
+                let shown = ceil(cell.attributedStringValue.size().width)
+                #expect(cell.frame.width >= shown, "\(pairing.name) \(cell.stringValue) \(cell.frame)")
+                #expect(cell.frame.maxX <= files.column + 0.5)
+            }
+            for (count, time) in [("1204 files", "1250 ms"), ("999 files", "9999 ms")] {
+                let below = cells.first { $0.stringValue == time }?.frame.minY ?? 0
+                let above = cells.first { $0.stringValue == count }?.frame.maxY ?? .infinity
+                #expect(below >= above, "the time goes under the count at 480 pt")
+            }
+        }
+    }
+
+    @Test func theHoverHelpStaysOpenWhileThePointerMovesIntoItAndSaysItIsOpen() async throws {
+        let suite = "FilesPaneTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let folder = FileManager.default.temporaryDirectory.appending(path: "ciel-files-" + UUID().uuidString)
+        let files = FilesPane(
+            store: FileIndexStore(file: nil), meaning: ModelStore(model: .embeddingGemma2, folder: folder),
+            preferences: Preferences(defaults: defaults), home: Self.home, history: SearchHistory(),
+            meaningStats: { MeaningStats() }, open: { _ in })
+        let window = Self.window(files)
+        defer { window.close() }
+        files.infoButton.onHover?(true)
+        try await waitUntil { !files.tip.isHidden }
+        #expect(files.infoButton.isAccessibilityExpanded())
+        files.infoButton.onHover?(false)
+        files.tip.onHover?(true)
+        try await Task.sleep(for: .milliseconds(450))
+        #expect(!files.tip.isHidden)
+        files.tip.onHover?(false)
+        try await waitUntil { files.tip.isHidden }
+        #expect(!files.infoButton.isAccessibilityExpanded())
     }
 
     @Test func aSkippedMeaningPassSaysWhyOnlyInItsTooltipAndLabel() {
@@ -490,7 +573,7 @@ struct FilesPaneTests {
         withFiles(FileSettings(folders: [Self.home]), history: history) { files, _ in
             let cell = Self.fields(in: files.logBox).first { $0.stringValue == "skipped" }
             #expect(cell?.toolTip == "skipped, the query is shorter than 3 characters")
-            #expect(cell?.accessibilityLabel() == "Added by meaning, " + (cell?.toolTip ?? ""))
+            #expect(cell?.accessibilityLabel() == "By meaning, " + (cell?.toolTip ?? ""))
         }
     }
 

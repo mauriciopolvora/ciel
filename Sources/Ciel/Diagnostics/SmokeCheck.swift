@@ -182,12 +182,14 @@ import UniformTypeIdentifiers
                 == "Ciel can't search Desktop, Documents, Downloads and iCloud Drive.",
             files.bannerHint.stringValue == FileAccessMode.fullDisk.allowHint,
             files.fileCount.stringValue == "48,210",
-            files.fileScope.stringValue == "files in ~ (4 folders blocked)",
-            files.lastSearch.stringValue == "last search 4 ms",
+            files.fileCaption.stringValue
+                == "files in ~ (4 folders blocked), updated \(FilesPane.updatedText(updated)), last search 4 ms",
             settings.sidebar.row(.files).accessibilityLabel() == "Files, needs access",
             files.modelText.stringValue == "Needs a \(model.model.size) model, on this Mac only.",
             files.modelButton.title == "Download", files.accessStatus.stringValue == "Not allowed"
-        else { return "missing access shows \(files.bannerText.stringValue), \(files.fileScope.stringValue)" }
+        else {
+            return "missing access shows \(files.bannerText.stringValue), \(files.fileCaption.stringValue)"
+        }
         shot(settings, "settings-files-missing", output: output)
         files.meaningSwitch.performClick(nil)
         guard !preferences.meaningSearchEnabled else {
@@ -223,7 +225,8 @@ import UniformTypeIdentifiers
             files.powerNote.stringValue == "Slower on battery",
             files.modelText.stringValue == "Model ready\nWoke for the launcher, ready in 812 ms",
             files.modelButton.title == "Remove", settings.sidebar.row(.files).accessibilityLabel() == "Files",
-            files.accessStatus.stringValue == "Allowed", files.fileScope.stringValue == "files in ~"
+            files.accessStatus.stringValue == "Allowed",
+            files.fileCaption.stringValue.hasPrefix("files in ~, updated ")
         else { return "ready shows \(files.meaningCount.stringValue) \(files.modelText.stringValue)" }
         shot(settings, "settings-files-ready", output: output)
         if let failure = sizeFailure(settings, output: output) { return failure }
@@ -293,6 +296,11 @@ import UniformTypeIdentifiers
                 settings.scroll.horizontalScroller?.isHidden != false
             else { return "Settings scrolls sideways at the \(name) size" }
             shot(settings, "settings-files-\(name)", output: output)
+            guard name == "min" else { continue }
+            let files = settings.files
+            files.logBox.scrollToVisible(files.logBox.bounds)
+            shot(settings, "settings-files-ledger-min", output: output)
+            files.view.scrollToVisible(NSRect(x: 0, y: 0, width: 1, height: 1))
         }
         return nil
     }
