@@ -7,6 +7,7 @@ network|README.md|Ciel also searches file names in your home folder through its 
 network|README.md|The index holds file names and folders only, never file contents
 network|README.md|lists up to five files below the app results. Nothing leaves your Mac.
 network|site/public/index.html|your dictated audio never leaves your Mac
+network|site/public/index.html|with speech to text that runs on your Mac
 network|site/public/index.html|Automatic update checks, which you can turn off
 network|site/public/index.html|No account, server, or analytics.
 network|site/public/index.html|Ciel checks its release feed on GitHub once a day.
@@ -37,6 +38,7 @@ network|site/public/index.html|It finds files by name, and by meaning once you t
 network|site/public/privacy.html|It never reads file contents, and the index is never sent anywhere.
 audio|README.md|Dictated audio stays in memory on your Mac and is never saved or sent anywhere.
 audio|site/public/index.html|your dictated audio never leaves your Mac
+audio|site/public/index.html|with speech to text that runs on your Mac
 audio|site/public/privacy.html|The audio stays in memory and is never saved or sent anywhere.
 audio|site/public/index.html|Audio stays in memory while you talk and is never saved or sent.
 arch|README.md|Requires an **Apple Silicon Mac**
