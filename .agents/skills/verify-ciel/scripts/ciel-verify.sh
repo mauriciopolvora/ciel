@@ -6,7 +6,7 @@ run_dir="${CIEL_VERIFY_DIR:-$repo/.build/verify}"
 evidence_root="$run_dir/evidence"
 readme_decoys=1500
 readme_root=""
-type_dir="${CIEL_TYPE_DIR:-}"
+type_dir=""
 type_root=""
 bundle_id="$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$repo/Resources/Info.plist").verify"
 app="$run_dir/CielVerify.app"
@@ -22,6 +22,7 @@ usage() {
 Usage: ciel-verify.sh <command>
   launch [--fresh]        copy dist/Ciel.app as $bundle_id and start it.
                           --fresh keeps onboarding; without it the launcher opens at launch.
+                          --type-fixture also writes the typography folder and searches only it.
   doctor                  check that the instance is ours, alive and driveable.
   press <key>             press a key: ctrl+opt+space, escape, return, tab, down, up, cmd+comma.
   close <title>           click the close button of Ciel's window with that title.
@@ -35,7 +36,7 @@ Usage: ciel-verify.sh <command>
   wait-for <regex> [s]    wait until a read of the accessibility tree matches the extended regex (default 10 s).
   wait-gone <regex> [s]   wait until a read of the tree succeeds and no longer matches.
   journey <feature>       launch, doctor, drive one feature, clean up: launcher-search, open-app,
-                          file-search, window-commands, settings, onboarding, type-pairings, or all.
+                          file-search, window-commands, settings, onboarding, typography, or all.
   cleanup                 stop what this script started. Keeps the evidence.
 Evidence goes to .build/verify/evidence/<run id>/, and .build/verify/evidence/latest points at the newest run.
 USAGE
@@ -97,8 +98,11 @@ take_lock() {
 }
 
 launch() {
-    local fresh=0 others
-    [[ "${1:-}" == --fresh ]] && fresh=1
+    local fresh=0 fixture=0 others
+    case "${1:-}" in
+    --fresh) fresh=1 ;;
+    --type-fixture) fixture=1 ;;
+    esac
     take_lock launch
     if ciel_pid >/dev/null; then fail "launch: an instance from this script is still running. Run cleanup first."; fi
     others="$(other_ciel)"
@@ -107,6 +111,7 @@ launch() {
     fi
     [[ -d "$repo/dist/Ciel.app" ]] || fail "launch: dist/Ciel.app is missing. Run bash scripts/build.sh first."
     owned=1
+    if [[ $fixture -eq 1 ]]; then type_fixture "$(date -u +%Y%m%dT%H%M%SZ)-$$"; fi
     mkdir -p "$run_dir"
     rm -rf "$app"
     ditto "$repo/dist/Ciel.app" "$app"
@@ -117,10 +122,7 @@ launch() {
     if [[ $fresh -eq 0 ]]; then
         defaults write "$bundle_id" onboarded -bool true
         defaults write "$bundle_id" fileSearchEnabled -bool true
-        if [[ -n "${CIEL_TYPE_PAIRING:-}" ]]; then
-            defaults write "$bundle_id" CielTypePairing -string "$CIEL_TYPE_PAIRING"
-            if [[ -n "$type_dir" ]]; then defaults write "$bundle_id" fileFolders -array "$type_dir"; fi
-        fi
+        if [[ -n "$type_dir" ]]; then defaults write "$bundle_id" fileFolders -array "$type_dir"; fi
         defaults write "$bundle_id" lastSeenVersion -string \
             "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist")"
     fi
@@ -856,11 +858,11 @@ type_names=("Relatório de reunião ação.md" "mentoria-coração.pdf" "Orçame
 type_fixture() {
     local name n
     type_dir="$HOME/Ciel Verify type $1"
-    mkdir "$type_dir" || fail "type-pairings: cannot make a new $type_dir."
+    mkdir "$type_dir" || fail "typography: cannot make a new $type_dir."
     type_root="$type_dir"
     for name in "${type_names[@]}"; do printf '%s\n' "$name" >"$type_dir/$name"; done
     for n in $(seq -w 1 1200); do : >"$type_dir/Nota $n.txt"; done
-    step "type-pairings: wrote ${type_names[*]} and 1200 notes to $type_dir"
+    step "typography: wrote ${type_names[*]} and 1200 notes to $type_dir"
 }
 
 launcher_rows() {
@@ -870,127 +872,74 @@ launcher_rows() {
         -e 'tell table 1 of scroll area 1 of window "Ciel"' -e "$read" -e 'end tell' -e 'end tell' -e 'end run' "$(ciel_pid)"
 }
 
-type_families() {
-    case "$1" in
-    didone) printf '%s\n' "voice Bodoni Moda" "number Bodoni Moda" ;;
-    grotesk)
-        printf '%s\n' "voice Mona Sans VF" "number Mona Sans VF" "body Mona Sans VF" "key Mona Sans VF" \
-            "heading Mona Sans VF" "mono Mona Sans Mono VF"
-        ;;
-    plex)
-        printf '%s\n' "voice IBM Plex Mono" "number IBM Plex Mono" "body IBM Plex Sans" "key IBM Plex Sans" \
-            "heading IBM Plex Sans" "mono IBM Plex Mono"
-        ;;
-    esac
-}
-
-check_type_line() {
-    local pairing="$1" line="" family end=$((SECONDS + 15))
+log_line() {
+    local prefix="$1" line="" end=$((SECONDS + $2))
     while ((SECONDS <= end)); do
-        line="$(grep -F 'Ciel: type pairing ' "$(evidence_dir)/ciel.log" | tail -1)" && break
+        line="$(grep -F "Ciel: $prefix" "$(evidence_dir)/ciel.log" | tail -1)" && break
         sleep 0.25
     done
-    [[ -n "$line" ]] || fail "type-pairings ($pairing): Ciel wrote no type pairing line within 15 s. See $(evidence_dir)/ciel.log."
-    line="${line#*Ciel: }"
-    [[ "$line" == "type pairing $pairing (asked $pairing): "* ]] ||
-        fail "type-pairings ($pairing): Ciel fell back to other fonts: $line"
-    while IFS= read -r family; do
-        [[ "$line," == *": $family,"* || "$line," == *", $family,"* ]] ||
-            fail "type-pairings ($pairing): Ciel does not draw $family: $line"
-    done < <(type_families "$pairing")
-    step "type-pairings ($pairing): at launch, $line"
+    [[ -n "$line" ]] && printf '%s\n' "${line#*Ciel: "$prefix"}"
 }
 
-type_drawn() {
-    case "$1" in
-    system) printf '%s\n' "files count .AppleSystemUIFontSerif *" "files note * italic *" ;;
-    didone) printf '%s\n' "files count Bodoni Moda *" "files note Bodoni Moda italic *" ;;
-    grotesk) printf '%s\n' "files count Mona Sans VF * wdth 125 wght 300" "files note Mona Sans VF *" ;;
-    plex) printf '%s\n' "files count IBM Plex Mono *" "files note IBM Plex Mono italic *" ;;
-    esac
-}
-
-check_drawn_fonts() {
-    local pairing="$1" line="" part want found end=$((SECONDS + 10))
-    while ((SECONDS <= end)); do
-        line="$(grep -F 'Ciel: type drawn: ' "$(evidence_dir)/ciel.log" | tail -1)" && break
-        sleep 0.25
-    done
-    [[ -n "$line" ]] || fail "type-pairings ($pairing): Ciel wrote no type drawn line after Settings Files opened. See $(evidence_dir)/ciel.log."
-    line="${line#*Ciel: type drawn: }"
-    while IFS= read -r want; do
-        found=0
-        while IFS= read -r part; do
-            case "$part" in $want) found=1 ;; esac
-        done < <(printf '%s\n' "${line//, /$'\n'}")
-        ((found)) || fail "type-pairings ($pairing): Settings Files does not draw \"$want\": $line"
-    done < <(type_drawn "$pairing")
-    step "type-pairings ($pairing): Settings Files draws $line"
-}
-
-journey_type_pairing() {
-    local pairing="${CIEL_TYPE_PAIRING:?}" shown="~/${type_dir#"$HOME"/}" line name rows selected n
-    check_type_line "$pairing"
+journey_typography() {
+    local shown="~/${type_dir#"$HOME"/}" faces line name rows selected n
+    faces="voice Mona Sans VF, number Mona Sans VF, body Mona Sans VF, key Mona Sans VF, heading Mona Sans VF, mono Mona Sans Mono VF"
+    line="$(log_line 'type faces: ' 15)" ||
+        fail "typography: Ciel wrote no type faces line within 15 s. See $(evidence_dir)/ciel.log."
+    [[ "$line" == "$faces" ]] || fail "typography: Ciel does not draw each role in Mona Sans: $line"
+    step "typography: at launch, Ciel draws $line"
     line="$(index_line 'walked|replayed' ciel.log 180)" ||
-        fail "type-pairings: Ciel wrote no first index line within 180 s. See $(evidence_dir)/ciel.log."
-    step "type-pairings ($pairing): at launch, $line"
-    reopen_launcher type-pairings
+        fail "typography: Ciel wrote no first index line within 180 s. See $(evidence_dir)/ciel.log."
+    step "typography: Ciel indexed the fixture: $line"
+    reopen_launcher typography
     type_text "ao"
     for name in "${type_names[@]}"; do
         wait_for "AXCell description=\"${name//./\\.}, $shown\"" 30 ||
-            fail_with_evidence "type-$pairing-files" "type-pairings ($pairing): typing \"ao\" showed no $name row."
+            fail_with_evidence typography-files "typography: typing \"ao\" showed no $name row."
     done
-    snapshot "type-$pairing-launcher" >/dev/null
-    rows="$(launcher_rows count)" || fail_with_evidence "type-$pairing-files" "type-pairings ($pairing): cannot count the launcher rows."
-    shot_window "type-$pairing-launcher-apps" Ciel >/dev/null
+    snapshot typography-launcher >/dev/null
+    rows="$(launcher_rows count)" || fail_with_evidence typography-files "typography: cannot count the launcher rows."
+    shot_window typography-launcher-apps Ciel >/dev/null
     for ((n = 1; n < rows; n++)); do press down; done
     selected="$(launcher_rows selected)" || selected=""
     [[ "$selected" == *", $shown" ]] ||
-        fail_with_evidence "type-$pairing-files" "type-pairings ($pairing): Down to the last of $rows rows selected \"$selected\", not a file row."
-    shot_window "type-$pairing-launcher-files" Ciel >/dev/null
-    step "type-pairings ($pairing): typing \"ao\" lists $rows rows with ${type_names[*]}, and Down to the last row selects a file row"
+        fail_with_evidence typography-files "typography: Down to the last of $rows rows selected \"$selected\", not a file row."
+    shot_window typography-launcher-files Ciel >/dev/null
+    step "typography: typing \"ao\" lists $rows rows with ${type_names[*]}, and Down to the last row selects a file row"
     press cmd+comma
-    wait_for 'Keyboard Guide…' 5 || fail "type-pairings ($pairing): Command-Comma did not open Ciel Settings on General."
-    shot_window "type-$pairing-settings-general" 'Ciel Settings' >/dev/null
+    wait_for 'Keyboard Guide…' 5 || fail "typography: Command-Comma did not open Ciel Settings on General."
+    shot_window typography-settings-general 'Ciel Settings' >/dev/null
     click_tab 'Ciel Settings' 'Files' ||
-        fail_with_evidence "type-$pairing-settings-files" "type-pairings ($pairing): cannot click the Files section in Ciel Settings."
+        fail_with_evidence typography-settings-files "typography: cannot click the Files section in Ciel Settings."
     wait_for 'Rebuild Index' 5 ||
-        fail_with_evidence "type-$pairing-settings-files" "type-pairings ($pairing): the Files section does not show Rebuild Index."
-    shot_window "type-$pairing-settings-files" 'Ciel Settings' >/dev/null
-    check_drawn_fonts "$pairing"
-    step "type-pairings ($pairing): captured the launcher and Settings General and Files"
+        fail_with_evidence typography-settings-files "typography: the Files section does not show Rebuild Index."
+    shot_window typography-settings-files 'Ciel Settings' >/dev/null
+    line="$(log_line 'type drawn: ' 10)" ||
+        fail "typography: Ciel wrote no type drawn line after Settings Files opened. See $(evidence_dir)/ciel.log."
+    [[ "$line" == "files count Mona Sans VF "*" wdth 125 wght 300" ]] ||
+        fail "typography: Settings Files does not draw the count in Mona Sans VF at wdth 125 wght 300: $line"
+    step "typography: Settings Files draws the $line"
     close_window 'Ciel Settings'
-    wait_gone 'AXWindow title="Ciel Settings"' 5 || fail "type-pairings ($pairing): the close button did not close Ciel Settings."
+    wait_gone 'AXWindow title="Ciel Settings"' 5 || fail "typography: the close button did not close Ciel Settings."
 }
 
 journey() {
-    local feature="$1" others pid
+    local feature="$1"
     case "$feature" in
-    launcher-search | open-app | file-search | window-commands | settings | onboarding) ;;
-    type-pairing)
-        [[ -n "${CIEL_TYPE_PAIRING:-}" && -d "$type_dir" ]] ||
-            fail "journey: type-pairing needs CIEL_TYPE_PAIRING and the CIEL_TYPE_DIR that journey type-pairings writes"
-        ;;
-    type-pairings)
-        take_lock type-pairings
-        if pid="$(ciel_pid)"; then fail "journey: an instance from this script is still running (pid $pid). Run cleanup first."; fi
-        others="$(other_ciel)"
-        [[ -z "$others" ]] || fail "journey: another Ciel is running and holds the launcher shortcut. Quit it first: $others"
-        type_fixture "$(date -u +%Y%m%dT%H%M%SZ)-$$"
-        for name in system didone grotesk plex; do
-            CIEL_TYPE_PAIRING="$name" CIEL_TYPE_DIR="$type_dir" "$0" journey type-pairing
-        done
-        return
-        ;;
+    launcher-search | open-app | file-search | window-commands | settings | onboarding | typography) ;;
     all)
-        for name in launcher-search open-app file-search window-commands settings onboarding type-pairings; do
+        for name in launcher-search open-app file-search window-commands settings onboarding typography; do
             "$0" journey "$name"
         done
         return
         ;;
     *) fail "journey: unknown feature $feature" ;;
     esac
-    if [[ "$feature" == onboarding ]]; then launch --fresh; else launch; fi
+    case "$feature" in
+    onboarding) launch --fresh ;;
+    typography) launch --type-fixture ;;
+    *) launch ;;
+    esac
     doctor
     "journey_${feature//-/_}"
     printf 'PASS %s, evidence in %s\n' "$feature" "$(evidence_dir)"
