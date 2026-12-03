@@ -42,6 +42,9 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
     private var heldNote: String?
     private let tint = LauncherDragSurface()
     private var displayObserver: Cleanup?
+    private var scrollObservers: [Cleanup] = []
+    private var liveScroll = false
+    private var settle: Task<Void, Never>?
     private var showKeys = false
     private var applyingSelection = false
 
@@ -92,6 +95,7 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
         scroll.autohidesScrollers = true
         scroll.automaticallyAdjustsContentInsets = false
         addSubview(scroll)
+        observeScrolling()
         addSubview(listRule)
         noteRule.fill = Theme.blocked
         noteRule.takesClicks = false
@@ -118,6 +122,56 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
         render(.initial)
     }
     required init?(coder: NSCoder) { fatalError() }
+
+    private func observeScrolling() {
+        let center = NotificationCenter.default
+        let list = ObjectIdentifier(scroll)
+        let clip = ObjectIdentifier(scroll.contentView)
+        scroll.contentView.postsBoundsChangedNotifications = true
+        scrollObservers = [
+            center.observe(NSScrollView.willStartLiveScrollNotification) { [weak self] sender in
+                guard sender == list, let self else { return }
+                liveScroll = true
+                settle?.cancel()
+            },
+            center.observe(NSScrollView.didEndLiveScrollNotification) { [weak self] sender in
+                guard sender == list, let self else { return }
+                liveScroll = false
+                snapToRow(style: window == nil ? .still : Theme.motion())
+            },
+            center.observe(NSView.boundsDidChangeNotification) { [weak self] sender in
+                guard sender == clip, let self, !liveScroll else { return }
+                settle?.cancel()
+                settle = Task { [weak self] in
+                    try? await Task.sleep(for: .milliseconds(150))
+                    guard !Task.isCancelled, let self, !liveScroll else { return }
+                    snapToRow(style: .still)
+                }
+            },
+        ]
+    }
+
+    private func snapToRow(style: MotionStyle) {
+        settle?.cancel()
+        settle = nil
+        let clip = scroll.contentView
+        let row = Theme.rowHeight
+        let last = max(0, table.frame.height - clip.bounds.height)
+        let target = min(max((clip.bounds.origin.y / row).rounded() * row, 0), last)
+        guard abs(target - clip.bounds.origin.y) > 0.5 else { return }
+        let origin = NSPoint(x: clip.bounds.origin.x, y: target)
+        guard style == .full else {
+            clip.scroll(to: origin)
+            scroll.reflectScrolledClipView(clip)
+            return
+        }
+        OffMainCallbacks.animate { context in
+            context.duration = Theme.hoverDuration
+            context.timingFunction = Theme.easeOut
+            clip.animator().setBoundsOrigin(origin)
+        }
+        scroll.reflectScrolledClipView(clip)
+    }
 
     private func updateSurface() {
         tint.layer?.backgroundColor = Theme.cg(Theme.surface, in: self)
