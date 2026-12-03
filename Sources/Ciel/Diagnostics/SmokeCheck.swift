@@ -207,7 +207,9 @@ import UniformTypeIdentifiers
             return "Escape did not hide the tip, or it closed Settings"
         }
         model.showForCheck(.ready)
-        MeaningStore.shared.showForCheck(MeaningStats(embedded: 31_420, total: 48_210, bytes: 94_371_840))
+        let woke = ModelLife(phase: .ready, wake: .launcher, readyIn: .milliseconds(812))
+        MeaningStore.shared.showForCheck(
+            MeaningStats(embedded: 31_420, total: 48_210, bytes: 94_371_840, pace: .gentle, model: woke))
         store.showForCheck(
             FileIndexStatus(
                 phase: .ready, count: 48_210, updated: updated, fullDiskAllowed: true,
@@ -217,7 +219,9 @@ import UniformTypeIdentifiers
         await waitFor("the banner to collapse") { !files.showsBanner && files.banner.isHidden }
         guard files.meaningCount.stringValue == "31,420",
             files.meaningCaption.stringValue == "of 48,210 file names ready",
-            files.meaningSize.stringValue == "90.0 MB on disk", files.modelText.stringValue == "Model ready",
+            files.meaningSize.stringValue == "90.0 MB on disk",
+            files.powerNote.stringValue == "Slower on battery",
+            files.modelText.stringValue == "Model ready\nWoke for the launcher, ready in 812 ms",
             files.modelButton.title == "Remove", settings.sidebar.row(.files).accessibilityLabel() == "Files",
             files.accessStatus.stringValue == "Allowed", files.fileScope.stringValue == "files in ~"
         else { return "ready shows \(files.meaningCount.stringValue) \(files.modelText.stringValue)" }

@@ -1,8 +1,13 @@
+import CielCore
 import Foundation
 import IOKit.ps
 
 enum PowerSource {
-    static let changed = Notification.Name("CielPowerSourceChanged")
+    private static let changed = Notification.Name("CielPowerSourceChanged")
+    private static let paceChanges = [
+        changed, Notification.Name.NSProcessInfoPowerStateDidChange,
+        ProcessInfo.thermalStateDidChangeNotification,
+    ]
     @MainActor private static var source: CFRunLoopSource?
 
     static var onAC: Bool {
@@ -12,7 +17,19 @@ enum PowerSource {
         return type as String == kIOPMACPowerKey
     }
 
-    @MainActor static func start() {
+    static var pace: MeaningPace {
+        let process = ProcessInfo.processInfo
+        return MeaningPace(onAC: onAC, lowPower: process.isLowPowerModeEnabled, thermal: process.thermalState)
+    }
+
+    @MainActor static func observe(_ handler: @escaping @MainActor @Sendable () -> Void) -> [Cleanup] {
+        // WARNING: macOS posts thermalStateDidChangeNotification only to a process that read thermalState first.
+        _ = ProcessInfo.processInfo.thermalState
+        start()
+        return paceChanges.map { NotificationCenter.default.observe($0, handler: handler) }
+    }
+
+    @MainActor private static func start() {
         guard source == nil,
             let created = IOPSNotificationCreateRunLoopSource(
                 { _ in NotificationCenter.default.post(name: PowerSource.changed, object: nil) }, nil

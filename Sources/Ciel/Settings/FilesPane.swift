@@ -100,6 +100,7 @@ final class TipView: SurfaceView {
     private let open: @MainActor (URL) -> Void
     let meaning: ModelStore
     private let meaningStats: @MainActor () -> MeaningStats
+    private let meaningModel: @MainActor () -> MeaningModel?
     private let history: SearchHistory
     private var shownLog: SearchLog?
     private var bannerHeight: CGFloat = 64
@@ -109,11 +110,13 @@ final class TipView: SurfaceView {
     private var hover: Task<Void, Never>?
     private var bounce: Task<Void, Never>?
     private var collapsing = false
+    private var modelChanges: Cleanup?
 
     init(
         store: FileIndexStore, meaning: ModelStore, preferences: Preferences = Preferences(),
         home: String = NSHomeDirectory(), history: SearchHistory = .shared,
         meaningStats: @escaping @MainActor () -> MeaningStats = { MeaningStore.shared.stats },
+        meaningModel: @escaping @MainActor () -> MeaningModel? = { MeaningStore.shared.liveModel },
         open: @escaping @MainActor (URL) -> Void
     ) {
         self.store = store
@@ -122,6 +125,7 @@ final class TipView: SurfaceView {
         self.home = home
         self.history = history
         self.meaningStats = meaningStats
+        self.meaningModel = meaningModel
         self.open = open
         super.init()
         for (button, name, action) in [
@@ -151,6 +155,20 @@ final class TipView: SurfaceView {
         buildTip()
         buildForm()
         refresh()
+    }
+
+    var observesModel: Bool { modelChanges != nil }
+
+    func observeModel(_ on: Bool) {
+        guard on else {
+            modelChanges = nil
+            return
+        }
+        guard modelChanges == nil else { return }
+        modelChanges = NotificationCenter.default.observe(MeaningModel.changed) { [weak self] sender in
+            guard let self, let model = meaningModel(), sender == ObjectIdentifier(model) else { return }
+            refresh()
+        }
     }
 
     private static func number() -> NSTextField {
@@ -492,25 +510,34 @@ final class TipView: SurfaceView {
         meaningCaption.frame.size.width = Self.cardWidth - 16 - meaningCount.frame.maxX
         meaningMeter.fraction = stats.fraction
         meaningSize.stringValue = stats.sizeText ?? ""
-        powerNote.stringValue = stats.waitingForPower ? "Paused on battery" : ""
+        powerNote.stringValue = stats.paceNote ?? ""
         Self.split(meaningSize, powerNote)
-        modelText.stringValue = FilesText.model(meaning.state, size: meaning.model.size)
-        let fits = modelText.cell?.cellSize(
-            forBounds: NSRect(x: 0, y: 0, width: modelText.frame.width, height: 200))
-        let lines = min(ceil(fits?.height ?? 16), 32)
-        modelText.frame = NSRect(
-            x: 16, y: (modelButton.frame.midY - lines / 2).rounded(), width: modelText.frame.width,
-            height: lines)
-        modelText.textColor =
-            switch meaning.state {
-            case .failed: Theme.error
-            case .ready: Theme.text
-            default: Theme.secondary
-            }
+        if ready {
+            modelText.attributedStringValue = Self.life(stats.model)
+        } else {
+            modelText.stringValue = FilesText.model(meaning.state, size: meaning.model.size)
+            modelText.textColor =
+                switch meaning.state {
+                case .failed: Theme.error
+                default: Theme.secondary
+                }
+        }
         let model = meaning.state.status(for: meaning.model)
         modelButton.title = model.action.rawValue
         modelButton.isEnabled = model.actionEnabled
         modelButton.setAccessibilityLabel("\(model.action.rawValue) meaning model")
+    }
+
+    private static func life(_ life: ModelLife) -> NSAttributedString {
+        let font = NSFont.systemFont(ofSize: 12)
+        let text = NSMutableAttributedString(
+            string: life.text, attributes: [.font: font, .foregroundColor: Theme.text])
+        if let detail = life.detail {
+            text.append(
+                NSAttributedString(
+                    string: "\n" + detail, attributes: [.font: font, .foregroundColor: Theme.secondary]))
+        }
+        return text
     }
 
     private func refreshBanner(_ text: String?, hint: String) {

@@ -54,12 +54,53 @@ struct MeaningEmbedderTests {
             "nearestP95Ms": MeaningBench.percentile(nearest, 0.95), "gpuLayers": LlamaEmbedder.gpuLayers,
             "cores": ProcessInfo.processInfo.activeProcessorCount,
         ]
-        for key in report.keys.sorted() { print("MEANING BENCH \(key) \(report[key]!)") }
-        let json = try JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys])
-        let output = URL(fileURLWithPath: ".build/performance/meaning-bench.json")
-        try FileManager.default.createDirectory(
-            at: output.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try json.write(to: output)
+        try MeaningBench.write(report, to: "meaning-bench")
+    }
+
+    @Test func wakeQueryAndBatchTimes() async throws {
+        let url = try #require(MeaningBench.model)
+        let asleep = MeaningBench.footprintMB()
+        let model = MeaningModel { LlamaEmbedder(modelURL: url) }
+        await model.wake(.launcher)
+        let wake = try await MeaningBench.ready(model)
+        let loaded = MeaningBench.footprintMB()
+        let documents = MeaningBench.paths(72).map(MeaningSearch.document)
+        var sixteen: [Duration] = []
+        var eight: [Duration] = []
+        for round in 0..<3 {
+            let start = round * 24
+            sixteen.append(
+                try await MeaningBench.time {
+                    _ = try await model.documents(Array(documents[start..<start + 16]), pace: .full)
+                })
+            eight.append(
+                try await MeaningBench.time {
+                    _ = try await model.documents(Array(documents[start + 16..<start + 24]), pace: .full)
+                })
+        }
+        var warm: [Duration] = []
+        for query in MeaningBench.queries {
+            warm.append(try await MeaningBench.time { _ = try await model.query(MeaningSearch.query(query)) })
+        }
+        await model.unload()
+        let unloaded = MeaningBench.footprintMB()
+        let fresh = MeaningModel { LlamaEmbedder(modelURL: url) }
+        let firstQuery = try await MeaningBench.time {
+            await fresh.wake(.launcher)
+            _ = try await fresh.query(MeaningSearch.query(MeaningBench.queries[0]))
+        }
+        let report: [String: Any] = [
+            "wakeMs": MeaningBench.ms(wake), "reloadMs": MeaningBench.ms(try #require(fresh.status.readyIn)),
+            "firstQueryAfterWakeMs": MeaningBench.ms(firstQuery),
+            "warmQueryP50Ms": MeaningBench.percentile(warm, 0.5),
+            "warmQueryP95Ms": MeaningBench.percentile(warm, 0.95),
+            "batch16P50Ms": MeaningBench.percentile(sixteen, 0.5),
+            "batch8P50Ms": MeaningBench.percentile(eight, 0.5),
+            "footprintAsleepMB": asleep, "footprintLoadedMB": loaded, "footprintUnloadedMB": unloaded,
+            "idleLimitSeconds": MeaningModel.idleLimit.components.seconds,
+        ]
+        await fresh.unload()
+        try MeaningBench.write(report, to: "meaning-wake")
     }
 }
 
@@ -102,6 +143,33 @@ enum MeaningBench {
         return (0..<count).map { row in
             "/Users/ana/\(folders[row % folders.count])/\(row / folders.count) \(names[row % names.count])"
         }
+    }
+
+    static func ready(_ model: MeaningModel) async throws -> Duration {
+        for _ in 0..<60_000 {
+            if model.status.phase == .ready, let readyIn = model.status.readyIn { return readyIn }
+            try await Task.sleep(for: .milliseconds(1))
+        }
+        throw WaitTimedOut()
+    }
+
+    static func footprintMB() -> Int {
+        var info = rusage_info_v4()
+        _ = withUnsafeMutablePointer(to: &info) { pointer in
+            pointer.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) {
+                proc_pid_rusage(getpid(), RUSAGE_INFO_V4, $0)
+            }
+        }
+        return Int(info.ri_phys_footprint / 1_048_576)
+    }
+
+    static func write(_ report: [String: Any], to name: String) throws {
+        for key in report.keys.sorted() { print("MEANING BENCH \(key) \(report[key]!)") }
+        let json = try JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys])
+        let output = URL(fileURLWithPath: ".build/performance/\(name).json")
+        try FileManager.default.createDirectory(
+            at: output.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try json.write(to: output)
     }
 
     static func time(_ work: () async throws -> Void) async rethrows -> Duration {

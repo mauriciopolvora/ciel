@@ -140,14 +140,21 @@ public struct MeaningStats: Equatable, Sendable {
     public var embedded: Int
     public var total: Int
     public var bytes: Int64?
-    public var waitingForPower: Bool
+    public var pace: MeaningPace
+    public var model: ModelLife
 
-    public init(embedded: Int = 0, total: Int = 0, bytes: Int64? = nil, waitingForPower: Bool = false) {
+    public init(
+        embedded: Int = 0, total: Int = 0, bytes: Int64? = nil, pace: MeaningPace = .full,
+        model: ModelLife = ModelLife()
+    ) {
         self.embedded = min(max(embedded, 0), max(total, 0))
         self.total = max(total, 0)
         self.bytes = bytes
-        self.waitingForPower = waitingForPower && self.embedded < self.total
+        self.pace = pace
+        self.model = model
     }
+
+    public var paceNote: String? { embedded < total ? pace.note : nil }
 
     public var fraction: Double { total == 0 ? 0 : Double(embedded) / Double(total) }
 

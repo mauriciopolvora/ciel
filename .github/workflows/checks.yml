@@ -95,7 +95,7 @@ jobs:
       - name: Summarize the meaning benchmark
         if: always()
         run: |
-          for report in meaning-bench meaning-recall; do
+          for report in meaning-bench meaning-wake meaning-recall; do
             [[ -f ".build/performance/$report.json" ]] || continue
             { echo "### $report"; echo '```json'; cat ".build/performance/$report.json"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           done
@@ -107,6 +107,7 @@ jobs:
           path: |
             .build/performance/native-ui.json
             .build/performance/meaning-bench.json
+            .build/performance/meaning-wake.json
             .build/performance/meaning-recall.json
             .build/smoke
           if-no-files-found: warn
