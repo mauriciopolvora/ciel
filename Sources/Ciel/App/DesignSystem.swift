@@ -14,7 +14,6 @@ import QuartzCore
     static let group = NSColor(white: 0.075, alpha: 1)
     static let selection = NSColor(white: 0.14, alpha: 1)
     static let selectedText = NSColor(white: 0.07, alpha: 1)
-    static let selectedSecondary = NSColor(white: 0.36, alpha: 1)
     static let border = NSColor(white: 0.30, alpha: 1)
     static let guide = NSColor.white
     static let rowHeight: CGFloat = 44

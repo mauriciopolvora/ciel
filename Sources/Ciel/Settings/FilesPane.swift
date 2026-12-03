@@ -623,7 +623,7 @@ final class TipView: SurfaceView {
         let filesOn = preferences.fileSearchEnabled
         fileSwitch.state = filesOn ? .on : .off
         fileCount.stringValue = FilesText.count(status.count)
-        fileCount.textColor = filesOn ? Theme.text : Theme.selectedSecondary
+        fileCount.textColor = filesOn ? Theme.text : Theme.idle
         fileCount.setAccessibilityLabel(status.summary)
         fileCaption.attributedStringValue = Self.caption(
             scope: FilesText.scope(
