@@ -91,7 +91,7 @@ public enum LauncherNotice: String, CaseIterable, Sendable {
         case .update:
             SearchEntry(
                 id: rawValue, title: "Update to Ciel \(version)", subtitle: "Ciel", kind: .utility,
-                name: "Update Ciel", keywords: "install upgrade version")
+                name: "Update to Ciel", keywords: "install upgrade version")
         }
     }
 }

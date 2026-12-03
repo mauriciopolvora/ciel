@@ -131,7 +131,7 @@ struct WhatsNewTests {
             !SearchEngine.search(query, entries: [other, update], kind: nil, usage: Usage()).contains(update))
     }
 
-    @Test(arguments: ["update", "install", "upgrade"])
+    @Test(arguments: ["update", "install", "upgrade", "update to ciel", "update to"])
     func anUpdateQueryFindsOnlyTheUpdate(_ query: String) throws {
         let whatsNew = try #require(notice())
         let update = try #require(notice(available: "0.8.1"))
