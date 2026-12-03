@@ -123,6 +123,14 @@ struct WhatsNewTests {
             SearchEngine.search(query, entries: [other, update], kind: nil, usage: Usage()).contains(update))
     }
 
+    @Test(arguments: ["0.8", "0.8.0", "0.8.1", "in ciel 0.8"])
+    func aTypedVersionDoesNotFindTheNotice(_ query: String) throws {
+        let whatsNew = try #require(notice())
+        let update = try #require(notice(available: "0.8.1"))
+        let found = SearchEngine.search(query, entries: [whatsNew, update], kind: nil, usage: Usage())
+        #expect(found.isEmpty)
+    }
+
     @Test func onlyAUtilityRowWithANoticeIDIsANotice() {
         #expect(SearchEntry(id: "notice.update", title: "", subtitle: "", kind: .application).notice == nil)
         #expect(SearchEntry(id: "settings", title: "", subtitle: "", kind: .utility).notice == nil)

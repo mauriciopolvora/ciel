@@ -13,7 +13,7 @@ public struct SearchEntry: Identifiable, Codable, Equatable, Sendable {
 
     public init(
         id: String, title: String, subtitle: String, kind: Kind, path: String? = nil,
-        action: WindowAction? = nil, keywords: String = ""
+        action: WindowAction? = nil, name: String? = nil, keywords: String = ""
     ) {
         self.id = id
         self.title = title
@@ -21,8 +21,8 @@ public struct SearchEntry: Identifiable, Codable, Equatable, Sendable {
         self.kind = kind
         self.path = path
         self.action = action
-        self.normalizedTitle = SearchEngine.normalize(title)
-        self.searchable = SearchEngine.normalize(title + " " + keywords)
+        self.normalizedTitle = SearchEngine.normalize(name ?? title)
+        self.searchable = SearchEngine.normalize((name ?? title) + " " + keywords)
     }
 
     public static var commands: [SearchEntry] {
