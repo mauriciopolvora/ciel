@@ -24,6 +24,15 @@ struct UpdaterTests {
         #expect(Updater.isGone(feed(status)))
     }
 
+    @Test func aDownloadThatIsGoneAfterTheFeedLoadedKeepsTheOffer() {
+        var cycle = UpdateCycle()
+        cycle.loadedAppcast()
+        #expect(!cycle.withdrawsOffer(endingWith: feed("not found (404)")))
+        #expect(cycle.withdrawsOffer(endingWith: feed("not found (404)")))
+        #expect(!cycle.withdrawsOffer(endingWith: nil))
+        #expect(!cycle.withdrawsOffer(endingWith: feed("internal server error (500)")))
+    }
+
     @Test func aFailureThatCanPassKeepsTheOffer() {
         #expect(!Updater.isGone(feed("internal server error (500)")))
         let offline = NSError(domain: NSURLErrorDomain, code: NSURLErrorNotConnectedToInternet)

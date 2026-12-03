@@ -103,8 +103,9 @@ network|Sources/Ciel/App/Updater.swift: action: #selector(SPUStandardUpdaterCont
 network|Sources/Ciel/App/Updater.swift: button.isEnabled = controller.updater.canCheckForUpdates
 network|Sources/Ciel/App/Updater.swift: controller = SPUStandardUpdaterController(
 network|Sources/Ciel/App/Updater.swift: controller.updater.observe(\.canCheckForUpdates) { updater, _ in
-network|Sources/Ciel/App/Updater.swift: func updater(_ updater: SPUUpdater, didAbortWithError error: Error) {
 network|Sources/Ciel/App/Updater.swift: func updater(_ updater: SPUUpdater, didFindValidUpdate item: SUAppcastItem) {
+network|Sources/Ciel/App/Updater.swift: func updater(_ updater: SPUUpdater, didFinishLoading appcast: SUAppcast) { cycle.loadedAppcast() }
+network|Sources/Ciel/App/Updater.swift: func updater(_ updater: SPUUpdater, didFinishUpdateCycleFor updateCheck: SPUUpdateCheck, error: Error?) {
 network|Sources/Ciel/App/Updater.swift: func updater(_ updater: SPUUpdater, willInstallUpdate item: SUAppcastItem) { found(nil) }
 network|Sources/Ciel/App/Updater.swift: func updaterDidNotFindUpdate(_ updater: SPUUpdater) { found(nil) }
 network|Sources/Ciel/App/Updater.swift: get { controller.updater.automaticallyChecksForUpdates }

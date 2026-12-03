@@ -65,8 +65,20 @@ import Sparkle
     }
 }
 
+struct UpdateCycle {
+    private var loadedFeed = false
+
+    mutating func loadedAppcast() { loadedFeed = true }
+
+    mutating func withdrawsOffer(endingWith error: Error?) -> Bool {
+        defer { loadedFeed = false }
+        return !loadedFeed && error.map(Updater.isGone) == true
+    }
+}
+
 @MainActor private final class FoundUpdate: NSObject, SPUUpdaterDelegate {
     let found: @MainActor (Updater.Found?) -> Void
+    private var cycle = UpdateCycle()
 
     init(found: @escaping @MainActor (Updater.Found?) -> Void) { self.found = found }
 
@@ -76,8 +88,10 @@ import Sparkle
 
     func updaterDidNotFindUpdate(_ updater: SPUUpdater) { found(nil) }
 
-    func updater(_ updater: SPUUpdater, didAbortWithError error: Error) {
-        if Updater.isGone(error) { found(nil) }
+    func updater(_ updater: SPUUpdater, didFinishLoading appcast: SUAppcast) { cycle.loadedAppcast() }
+
+    func updater(_ updater: SPUUpdater, didFinishUpdateCycleFor updateCheck: SPUUpdateCheck, error: Error?) {
+        if cycle.withdrawsOffer(endingWith: error) { found(nil) }
     }
 
     func updater(_ updater: SPUUpdater, willInstallUpdate item: SUAppcastItem) { found(nil) }
