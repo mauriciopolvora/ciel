@@ -71,7 +71,8 @@ struct TypographyTests {
         }
         try FileManager.default.copyItem(
             at: Self.fonts.appendingPathComponent(TypeFamily.sans.file), to: copy)
-        #expect(Typography.register(in: other).isEmpty)
+        _ = Typography.register(in: other)
+        #expect(Typography.register(in: Self.fonts) == [.mono])
     }
 
     @Test func aMissingMonoFileFallsBackOnlyForTheMonoRole() throws {
