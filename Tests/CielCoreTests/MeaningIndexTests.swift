@@ -144,10 +144,11 @@ struct MeaningIndexTests {
         #expect(MeaningSearch.reduce([Float](repeating: 0, count: 768)).isEmpty)
     }
 
-    @Test func meaningRunsOnlyForThreeCharactersAndAnEmptyRow() {
-        #expect(MeaningSearch.wanted(query: "tax", names: 4))
-        #expect(!MeaningSearch.wanted(query: " ta ", names: 0))
-        #expect(!MeaningSearch.wanted(query: "taxes", names: FileMatch.rowLimit))
+    @Test func meaningRunsOnlyForThreeCharactersAndAnEmptyRowAndSaysWhyItSkips() {
+        #expect(MeaningSearch.skip(query: "tax", names: 4) == nil)
+        #expect(MeaningSearch.skip(query: " ta ", names: 0) == .shortQuery)
+        #expect(MeaningSearch.skip(query: "ta", names: FileMatch.rowLimit) == .shortQuery)
+        #expect(MeaningSearch.skip(query: "taxes", names: FileMatch.rowLimit) == .namesFilled)
     }
 
     @Test func meaningFillsOnlyTheEmptyRowsBelowTheNamesWithoutRepeatingOne() {

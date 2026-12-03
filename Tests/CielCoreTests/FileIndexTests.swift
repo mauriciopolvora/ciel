@@ -140,9 +140,10 @@ struct FileIndexTests {
         #expect(index.count == once.count && index.changes == once.changes && index.updated == once.updated)
     }
 
-    @Test func reconcileKeepsADeniedFolder() {
+    @Test func reconcileDropsTheEntriesOfADeniedFolder() {
         let (index, stats) = Self.reconciled([], "a", denied: [Self.home + "/a"])
-        #expect(Self.has(index, "a/b/c.txt") && Self.has(index, "a/old.txt"))
+        #expect(Self.has(index, "a") && !Self.has(index, "a/b/c.txt") && !Self.has(index, "a/old.txt"))
+        #expect(index.search("old", usage: Usage()).isEmpty)
         #expect(stats == WalkStats(denied: 1))
     }
 
@@ -218,6 +219,54 @@ struct FileIndexTests {
         let before = index.changes
         _ = index.walk(lister: MemoryLister(home: Self.home, []), under: documents)
         #expect(index.deniedFolders.isEmpty && index.changes != before)
+    }
+
+    @Test func aRecheckProbesEachProtectedFolderOnceAndNoticesAccessBothWays() {
+        let documents = Self.home + "/Documents"
+        let downloads = Self.home + "/Downloads"
+        let paths = ["Documents/plan.txt", "Downloads/a/b/c.txt", "code/x.txt"]
+        var index = Self.indexed(paths, denied: [documents])
+        #expect(index.deniedFolders == [documents])
+        #expect(!Self.has(index, "Documents/plan.txt"))
+        let opened = ListedPaths(MemoryLister(home: Self.home, paths))
+        index.recheckAccess(lister: opened)
+        #expect(index.deniedFolders.isEmpty)
+        #expect(Self.has(index, "Documents/plan.txt"))
+        #expect(!opened.listed.contains { $0.hasPrefix(Self.home + "/Downloads") })
+        #expect(!opened.listed.contains { $0.hasPrefix(Self.home + "/code") })
+        #expect(index.search("c.txt", usage: Usage()).map(\.title).contains("c.txt"))
+        let taken = ListedPaths(MemoryLister(home: Self.home, paths, denied: [downloads]))
+        index.recheckAccess(lister: taken)
+        #expect(index.deniedFolders == [downloads])
+        #expect(!index.search("c.txt", usage: Usage()).map(\.title).contains("c.txt"))
+        #expect(taken.listed.isEmpty)
+        #expect(Set(taken.probed).count == taken.probed.count)
+        #expect(taken.probed.allSatisfy { $0 == Self.home || Self.everything.contains($0) })
+        index.recheckAccess(lister: opened)
+        #expect(index.deniedFolders.isEmpty)
+        #expect(index.search("c.txt", usage: Usage()).map(\.title).contains("c.txt"))
+    }
+
+    @Test func aRecheckThatLosesAccessDropsTheNamesAndAdvancesTheUpdateTime() {
+        let documents = Self.home + "/Documents"
+        let paths = ["Documents/plan.txt", "code/x.txt"]
+        var index = Self.indexed(paths)
+        index.updated = Date(timeIntervalSince1970: 0)
+        index.recheckAccess(lister: MemoryLister(home: Self.home, paths))
+        #expect(index.updated == Date(timeIntervalSince1970: 0))
+        index.recheckAccess(lister: MemoryLister(home: Self.home, paths, denied: [documents]))
+        #expect(index.deniedFolders == [documents])
+        #expect(!Self.has(index, "Documents/plan.txt") && Self.has(index, "code/x.txt"))
+        #expect(index.updated > Date(timeIntervalSince1970: 0))
+    }
+
+    @Test func aDeniedFolderThatARecheckFindsGoneIsNoLongerDenied() {
+        let documents = Self.home + "/Documents"
+        var index = Self.indexed(["Documents/plan.txt", "code/x.txt"], denied: [documents])
+        #expect(index.deniedFolders == [documents])
+        index.recheckAccess(lister: MemoryLister(home: Self.home, ["code/x.txt"]))
+        #expect(index.deniedFolders.isEmpty)
+        #expect(!index.contains(path: documents) && Self.has(index, "code/x.txt"))
     }
 
     @Test(arguments: ["Library/Mobile Documents/com~apple~CloudDocs", "Library/Mobile Documents"])
@@ -385,5 +434,27 @@ struct FileIndexTests {
         var usage = Usage()
         usage.lastUsed = ["file:\(Self.home)/plan 69.txt": 1]
         #expect(Self.ranked(paths, "plan", usage: usage).first == "plan 69.txt")
+    }
+}
+
+private final class ListedPaths: DirectoryLister, @unchecked Sendable {
+    private let lister: MemoryLister
+    private let lock = NSLock()
+    private var paths: [String] = []
+    private var probes: [String] = []
+
+    init(_ lister: MemoryLister) { self.lister = lister }
+
+    var listed: [String] { lock.withLock { paths } }
+    var probed: [String] { lock.withLock { probes } }
+
+    func list(_ path: String) throws(ListError) -> [DirectoryItem] {
+        lock.withLock { paths.append(path) }
+        return try lister.list(path)
+    }
+
+    func probe(_ path: String) throws(ListError) {
+        lock.withLock { probes.append(path) }
+        try lister.probe(path)
     }
 }

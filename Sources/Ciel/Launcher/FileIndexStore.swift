@@ -88,10 +88,8 @@ actor FileIndexStore {
     func recheck() {
         resume()
         guard walking == nil, var index else { return }
-        let denied = index.deniedFolders
-        guard !denied.isEmpty else { return }
         let before = index.changes
-        for path in denied { _ = index.walk(lister: lister, under: path) }
+        index.recheckAccess(lister: lister)
         guard index.changes != before else { return }
         self.index = index
         publish(index, phase: .ready, dirty: true)
@@ -154,9 +152,14 @@ actor FileIndexStore {
         let saved = fresh ? nil : load(scope)
         switch CatchUp.decide(saved: saved, scope: scope, currentUUID: device, currentEventID: current) {
         case .replay(let since):
-            index = saved
-            NSLog("Ciel: file index replayed events since %llu over %d saved files", since, saved?.count ?? 0)
-            publish(saved, phase: .ready, dirty: false)
+            var checked = saved
+            checked?.recheckAccess(lister: lister)
+            let changed = checked?.changes != saved?.changes
+            index = checked
+            NSLog(
+                "Ciel: file index replayed events since %llu over %d saved files", since, checked?.count ?? 0)
+            publish(checked, phase: .ready, dirty: changed)
+            if changed { scheduleSave() }
             listen(scope, since: since, generation: generation)
         case .walk:
             index = nil
@@ -314,7 +317,7 @@ struct IndexFileSource: FileSearching {
         self.waitLimit = waitLimit
     }
 
-    func meaning(for query: String, names: [SearchEntry]) async -> [SearchEntry] {
+    func meaning(for query: String, names: [SearchEntry]) async -> MeaningResult {
         await meaning.search(query, names: names, files: { [store] in store.readyIndex })
     }
 
@@ -337,11 +340,13 @@ struct IndexFileSource: FileSearching {
 
 protocol FileSearching: Sendable {
     func files(for query: String, usage: Usage) async -> [SearchEntry]
-    func meaning(for query: String, names: [SearchEntry]) async -> [SearchEntry]
+    func meaning(for query: String, names: [SearchEntry]) async -> MeaningResult
 }
 
 extension FileSearching {
-    func meaning(for query: String, names: [SearchEntry]) async -> [SearchEntry] { names }
+    func meaning(for query: String, names: [SearchEntry]) async -> MeaningResult {
+        MeaningResult(names, meaning: .off)
+    }
 }
 
 enum FullDiskAccess {
@@ -350,6 +355,8 @@ enum FullDiskAccess {
     static let folderSettings = URL(
         string: "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders")!
     static let probes = ["Library/Containers/com.apple.stocks", "Library/Safari"]
+
+    static func settings(for mode: FileAccessMode) -> URL { mode == .fullDisk ? settings : folderSettings }
 
     static func isAllowed(home: String = NSHomeDirectory()) -> Bool {
         for probe in probes {

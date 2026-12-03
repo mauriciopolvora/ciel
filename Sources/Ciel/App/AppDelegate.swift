@@ -36,7 +36,6 @@ import CielCore
     private lazy var panel = LauncherPanel()
     private var statusItem: NSStatusItem!
     private var settings: SettingsController?
-    private var windowShortcuts: WindowShortcutsController?
     private var keyboardGuide: KeyboardGuideController?
     private var about: AboutController?
     private var onboarding: OnboardingController?
@@ -98,6 +97,9 @@ import CielCore
         NSApp.setActivationPolicy(.accessory)
         setupMenu()
         panel.launcher.onExecute = { [weak self] entry, query in self?.execute(entry, query: query) }
+        panel.launcher.onAllowAccess = {
+            _ = NSWorkspace.shared.open(FullDiskAccess.settings(for: Preferences().fileSettings.access))
+        }
         panel.onSettings = { [weak self] in self?.showSettings() }
         catalog.onUpdate = { [weak self] update in self?.catalogUpdated(update) }
         speech.onChange = { [weak self] in self?.speechChanged() }
@@ -363,7 +365,11 @@ import CielCore
         }
     }
 
-    @objc private func showSettings() {
+    @objc private func showSettings() { openSettings() }
+
+    @objc private func showWindowShortcuts() { openSettings(.shortcuts) }
+
+    private func openSettings(_ section: SettingsSection? = nil) {
         let screen =
             (panel.isVisible ? panel.screen : nil)
             ?? NSScreen.screens.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) }
@@ -378,15 +384,7 @@ import CielCore
             settings?.onGuide = { [weak self] in self?.showGuide() }
             settings?.onAbout = { [weak self] in self?.showAbout() }
         }
-        if let screen { settings?.present(on: screen) } else { settings?.present() }
-    }
-
-    @objc private func showWindowShortcuts() {
-        panel.dismiss()
-        if windowShortcuts == nil {
-            windowShortcuts = WindowShortcutsController(hotKeys: hotKeys)
-        }
-        windowShortcuts?.present()
+        settings?.open(section, on: screen)
     }
 
     @objc private func showGuide() {
@@ -431,7 +429,6 @@ import CielCore
                     showSettings()
                     return settings
                 },
-                windowShortcuts: { [self] in windowShortcuts },
                 showGuide: { [self] in
                     showGuide()
                     return keyboardGuide

@@ -81,6 +81,7 @@ enum HotKeyCommand: Hashable, Sendable {
 
 @MainActor final class HotKeys {
     var recordingHandler: ((Shortcut) -> Void)?
+    var claim: ((Shortcut) -> Bool)?
     private(set) var registrationErrors: [String] = []
     private var shortcuts: [String: Shortcut] = [:]
     private var registrations: [HotKeyCommand: Cleanup] = [:]
@@ -160,9 +161,10 @@ enum HotKeyCommand: Hashable, Sendable {
     }
 
     private func register(_ command: HotKeyCommand, _ shortcut: Shortcut) throws {
+        let press = RegistrationPress()
         do {
             registrations[command] = try registrar.register(shortcut) { [weak self] event in
-                self?.handle(command, event)
+                self?.handle(command, event, press)
             }
             logger.log(
                 "Registered \(command.storageKey, privacy: .public) as \(shortcut.display, privacy: .public)")
@@ -174,18 +176,31 @@ enum HotKeyCommand: Hashable, Sendable {
         }
     }
 
-    private func handle(_ command: HotKeyCommand, _ event: HotKeyEvent) {
+    private func handle(_ command: HotKeyCommand, _ event: HotKeyEvent, _ press: RegistrationPress) {
         logger.log("\(command.storageKey, privacy: .public) \(String(describing: event), privacy: .public)")
+        let shortcut = shortcuts[command.storageKey]
         switch event {
-        case .released: onRelease(command)
+        case .released:
+            if press.claimed {
+                press.claimed = false
+            } else {
+                onRelease(command)
+            }
         case .cancelled: onCancel(command)
         case .pressed:
-            guard let recordingHandler else { return onPress(command) }
-            if let shortcut = shortcuts[command.storageKey], shortcut.modifierKey == nil {
-                recordingHandler(shortcut)
+            if let recordingHandler {
+                if let shortcut, shortcut.modifierKey == nil { recordingHandler(shortcut) }
+            } else if let shortcut, claim?(shortcut) == true {
+                press.claimed = true
+            } else {
+                onPress(command)
             }
         }
     }
+}
+
+@MainActor private final class RegistrationPress {
+    var claimed = false
 }
 
 @MainActor final class SystemHotKeyRegistrar: HotKeyRegistrar {
@@ -237,7 +252,10 @@ enum HotKeyCommand: Hashable, Sendable {
         guard status == noErr, let ref else { throw HotKeyError.unavailable }
         nextID += 1
         handlers[id] = handler
-        return Cleanup { UnregisterEventHotKey(ref) }
+        return Cleanup {
+            UnregisterEventHotKey(ref)
+            MainActor.assumeIsolated { self.handlers[id] = nil }
+        }
     }
 }
 

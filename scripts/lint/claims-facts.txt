@@ -42,6 +42,7 @@ audio|Sources/Ciel/Dictation/TranscribeCppTranscriber.swift: func transcribe(_ c
 audio|Sources/Ciel/Dictation/TranscribeCppTranscriber.swift: private func run(_ clip: AudioClip) throws -> Transcript {
 audio|Sources/CielCore/Speech.swift: func transcribe(_ clip: AudioClip) async throws -> Transcript
 audio|Sources/CielCore/Speech.swift: public struct AudioClip: Sendable {
+fullscreen|Sources/Ciel/Settings/SettingsController.swift: window.collectionBehavior.insert(.fullScreenNone)
 fullscreen|Sources/Ciel/Windows/WindowAccessibility.swift: else { throw WindowError.fullScreen }
 fullscreen|Sources/Ciel/Windows/WindowAccessibility.swift: func exitFullScreen(timeout: TimeInterval) throws
 fullscreen|Sources/Ciel/Windows/WindowAccessibility.swift: func exitFullScreen(timeout: TimeInterval) throws {

@@ -21,6 +21,9 @@ import QuartzCore
     static let rowRadius: CGFloat = 8
     static let hoverDuration: CFTimeInterval = 0.12
     static let easeOut = CAMediaTimingFunction(controlPoints: 0.23, 1, 0.32, 1)
+    static let spring = CAMediaTimingFunction(controlPoints: 0.34, 1.56, 0.64, 1)
+    static let bannerFill = error.withAlphaComponent(0.12)
+    static let bannerRing = error.withAlphaComponent(0.45)
     static var reduceMotion: Bool {
         NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
             || !Preferences().animations
@@ -42,6 +45,12 @@ import QuartzCore
         label.lineBreakMode = .byTruncatingTail
         return label
     }
+    static func wrapping(_ text: String, size: CGFloat, color: NSColor = Theme.text) -> NSTextField {
+        let label = NSTextField(wrappingLabelWithString: text)
+        label.font = .systemFont(ofSize: size)
+        label.textColor = color
+        return label
+    }
 }
 
 final class MonochromeSwitch: NSButton {
@@ -55,19 +64,46 @@ final class MonochromeSwitch: NSButton {
     required init?(coder: NSCoder) { fatalError() }
     override var intrinsicContentSize: NSSize { NSSize(width: 38, height: 28) }
     override var alignmentRectInsets: NSEdgeInsets { NSEdgeInsets(top: 4, left: 1, bottom: 4, right: 1) }
+    private var hidesThumb = false
+    private var track: NSRect { bounds.insetBy(dx: 1, dy: 4) }
+    private func thumb(on: Bool) -> NSRect {
+        NSRect(x: on ? track.maxX - 18 : track.minX + 2, y: track.midY - 8, width: 16, height: 16)
+    }
+
+    func springBack() {
+        state = .off
+        needsDisplay = true
+        guard !Theme.reduceMotion else { return }
+        wantsLayer = true
+        let ball = CALayer()
+        ball.frame = thumb(on: false)
+        ball.cornerRadius = 8
+        ball.backgroundColor = Theme.cg(Theme.text, in: self)
+        layer?.addSublayer(ball)
+        let slide = CABasicAnimation(keyPath: "position.x")
+        slide.fromValue = thumb(on: true).midX
+        slide.toValue = thumb(on: false).midX
+        slide.duration = 0.42
+        slide.timingFunction = Theme.spring
+        ball.add(slide, forKey: "spring")
+        hidesThumb = true
+        Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(420))
+            ball.removeFromSuperlayer()
+            self?.hidesThumb = false
+            self?.needsDisplay = true
+        }
+    }
+
     override func draw(_ dirtyRect: NSRect) {
-        let track = bounds.insetBy(dx: 1, dy: 4)
         let outline = NSBezierPath(roundedRect: track, xRadius: 10, yRadius: 10)
         (state == .on ? NSColor(white: isHighlighted ? 0.42 : 0.33, alpha: 1) : Theme.group).setFill()
         outline.fill()
         Theme.border.setStroke()
         outline.lineWidth = 1
         outline.stroke()
-        let thumb = NSRect(
-            x: state == .on ? track.maxX - 18 : track.minX + 2,
-            y: track.midY - 8, width: 16, height: 16)
         (isEnabled ? Theme.text : Theme.secondary).setFill()
-        NSBezierPath(ovalIn: thumb).fill()
+        if !hidesThumb { NSBezierPath(ovalIn: thumb(on: state == .on)).fill() }
         if window?.firstResponder === self, window?.isKeyWindow == true {
             Theme.text.setStroke()
             outline.lineWidth = 2
@@ -181,4 +217,143 @@ class SurfaceView: FlippedView {
 
 final class Divider: SurfaceView {
     override func refreshSurface() { layer?.backgroundColor = Theme.cg(Theme.hairline, in: self) }
+}
+
+final class FillView: SurfaceView {
+    var fill = Theme.selection { didSet { refreshSurface() } }
+    var ring: NSColor? { didSet { refreshSurface() } }
+    var ringWidth: CGFloat = 1 { didSet { refreshSurface() } }
+    var radius: CGFloat = 0 { didSet { refreshSurface() } }
+    var takesClicks = true
+    override func hitTest(_ point: NSPoint) -> NSView? { takesClicks ? super.hitTest(point) : nil }
+    override func refreshSurface() {
+        layer?.backgroundColor = Theme.cg(fill, in: self)
+        layer?.cornerRadius = radius
+        layer?.borderWidth = ring == nil ? 0 : ringWidth
+        layer?.borderColor = ring.map { Theme.cg($0, in: self) }
+    }
+}
+
+final class Meter: FlippedView {
+    private let track = FillView()
+    private let bar = FillView()
+    private var reduceMotionObserver: Cleanup?
+    private var animationsObserver: Cleanup?
+    var still: @MainActor () -> Bool = { Theme.reduceMotion }
+    var isSliding: Bool { bar.layer?.animation(forKey: "slide") != nil }
+    var fraction: Double? = 0 {
+        didSet {
+            guard fraction != oldValue else { return }
+            needsLayout = true
+            if (fraction == nil) != (oldValue == nil) { slide() }
+        }
+    }
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.masksToBounds = true
+        track.fill = Theme.selection
+        bar.fill = Theme.text
+        addSubview(track)
+        addSubview(bar)
+        setAccessibilityElement(true)
+        setAccessibilityRole(.progressIndicator)
+        let changed: @MainActor @Sendable () -> Void = { [weak self] in self?.slide() }
+        reduceMotionObserver = NSWorkspace.shared.notificationCenter.observe(
+            NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, handler: changed)
+        animationsObserver = NotificationCenter.default.observe(
+            UserDefaults.didChangeNotification, handler: changed)
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func layout() {
+        super.layout()
+        track.frame = bounds
+        let share = fraction.map { min(max($0, 0), 1) } ?? 0.3
+        bar.frame = NSRect(x: 0, y: 0, width: (bounds.width * share).rounded(), height: bounds.height)
+        bar.isHidden = bar.frame.width < bounds.height
+        for view in [track, bar] { view.radius = bounds.height / 2 }
+        setAccessibilityValue(fraction.map { Int($0 * 100) })
+    }
+
+    private func slide() {
+        let wanted = fraction == nil && !still()
+        guard wanted != isSliding else { return }
+        bar.layer?.removeAnimation(forKey: "slide")
+        guard wanted else { return }
+        let move = CABasicAnimation(keyPath: "transform.translation.x")
+        move.fromValue = -bounds.width * 0.3
+        move.toValue = bounds.width
+        move.duration = 1.2
+        move.repeatCount = .infinity
+        bar.layer?.add(move, forKey: "slide")
+    }
+}
+
+@MainActor enum Motion {
+    static func nudge(_ view: NSView) {
+        view.wantsLayer = true
+        guard let layer = view.layer else { return }
+        let middle = NSPoint(x: view.bounds.midX, y: view.bounds.midY)
+        func step(_ scale: CGFloat, _ shift: CGFloat) -> NSValue {
+            var transform = CATransform3DMakeTranslation(-middle.x, -middle.y, 0)
+            transform = CATransform3DConcat(transform, CATransform3DMakeScale(scale, scale, 1))
+            transform = CATransform3DConcat(
+                transform, CATransform3DMakeTranslation(middle.x + shift, middle.y, 0))
+            return NSValue(caTransform3D: transform)
+        }
+        let nudge = CAKeyframeAnimation(keyPath: "transform")
+        nudge.values = [step(1, 0), step(1.06, -2), step(1, 0)]
+        nudge.keyTimes = [0, 0.35, 1]
+        nudge.timingFunctions = [Theme.easeOut, Theme.easeOut]
+        nudge.duration = 0.36
+        layer.add(nudge, forKey: "nudge")
+    }
+
+    static func ring(around view: NSView) {
+        guard let parent = view.superview else { return }
+        let ring = FillView(frame: view.alignmentRect(forFrame: view.frame).insetBy(dx: -3, dy: -3))
+        ring.takesClicks = false
+        ring.fill = NSColor.clear
+        ring.ring = Theme.text
+        ring.ringWidth = 1.5
+        ring.radius = 8
+        parent.addSubview(ring)
+        ring.layer?.opacity = 0
+        let flash = CAKeyframeAnimation(keyPath: "opacity")
+        flash.values = [0, 1, 0]
+        flash.keyTimes = [0, 0.15, 1]
+        flash.duration = 0.9
+        ring.layer?.add(flash, forKey: "ring")
+        Task {
+            try? await Task.sleep(for: .milliseconds(900))
+            ring.removeFromSuperview()
+        }
+    }
+
+    static func appear(_ view: NSView, still: Bool = Theme.reduceMotion) {
+        view.isHidden = false
+        guard !still else {
+            view.alphaValue = 1
+            return
+        }
+        view.alphaValue = 0
+        OffMainCallbacks.animate { context in
+            context.duration = 0.15
+            context.timingFunction = Theme.easeOut
+            view.animator().alphaValue = 1
+        }
+        guard let layer = view.layer else { return }
+        let grow = CABasicAnimation(keyPath: "transform")
+        let middle = NSPoint(x: view.bounds.midX, y: 0)
+        var from = CATransform3DMakeTranslation(-middle.x, -middle.y, 0)
+        from = CATransform3DConcat(from, CATransform3DMakeScale(0.97, 0.97, 1))
+        from = CATransform3DConcat(from, CATransform3DMakeTranslation(middle.x, middle.y, 0))
+        grow.fromValue = NSValue(caTransform3D: from)
+        grow.toValue = NSValue(caTransform3D: CATransform3DIdentity)
+        grow.duration = 0.15
+        grow.timingFunction = Theme.easeOut
+        layer.add(grow, forKey: "appear")
+    }
 }

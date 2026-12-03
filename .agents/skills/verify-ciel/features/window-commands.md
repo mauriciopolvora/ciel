@@ -13,7 +13,7 @@ The launcher lists window commands such as Left Half, Maximize and Center. Retur
 ## How to get to it (user POV)
 
 - Open the launcher over a window, type the command name, and press Return.
-- Press a window shortcut set in Window Shortcuts. Only the menu bar icon's menu opens Window Shortcuts.
+- Press a window shortcut set in the Shortcuts section of Ciel Settings. Window Shortcuts… in the menu bar icon's menu opens Ciel Settings on Shortcuts.
 
 ## Driving it with ciel-verify.sh
 

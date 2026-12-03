@@ -23,10 +23,11 @@ private final class HeldMeaningSource: FileSearching {
 
     func files(for query: String, usage: Usage) async -> [SearchEntry] { found }
 
-    func meaning(for query: String, names: [SearchEntry]) async -> [SearchEntry] {
+    func meaning(for query: String, names: [SearchEntry]) async -> MeaningResult {
         asked.withLock { $0 = true }
         await gate.wait()
-        return names + meaning
+        guard !Task.isCancelled else { return MeaningResult(names, meaning: .stopped) }
+        return MeaningResult(names: names, blended: names + meaning, milliseconds: 7)
     }
 
     func release() async { await gate.open() }
@@ -312,6 +313,52 @@ struct LauncherFileSearchTests {
         #expect(view.results[view.table.selectedRow].id == "notion")
     }
 
+    @Test func theNamePassIsLoggedWhenNamesArriveAndTheMeaningPassWhenItEnds() async throws {
+        let source = HeldMeaningSource(files: [file("notes.txt")], meaning: [file("journal.md")])
+        let view = launcher(CheckFileSource())
+        view.history = SearchHistory()
+        view.fileSource = source
+        view.setMeaning(enabled: true)
+        type("no", in: view)
+        try await waitUntil { source.asked.withLock { $0 } }
+        let named = try #require(view.history.log.entries.first)
+        #expect(named.query == "no" && named.name.count == 1 && named.meaning == .searching)
+        await source.release()
+        try await waitUntil { view.history.log.entries.first?.meaning != .searching }
+        #expect(view.history.log.entries.map(\.meaning) == [.ran(.init(count: 1, milliseconds: 7))])
+        let held = HeldMeaningSource(files: [file("notes.txt")], meaning: [file("journal.md")])
+        view.fileSource = held
+        type("tax", in: view)
+        try await waitUntil { held.asked.withLock { $0 } }
+        type("", in: view)
+        await held.release()
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(view.history.log.entries.map(\.query) == ["tax", "no"])
+        #expect(view.history.log.entries.first?.meaning == .stopped)
+    }
+
+    @Test func aMeaningPassThatEndsDuringTheIndicatorHoldKeepsItsOutcomeAfterANewQuery() async throws {
+        let source = HeldMeaningSource(files: [file("notes.txt")], meaning: [file("journal.md")])
+        let view = launcher(CheckFileSource())
+        view.history = SearchHistory()
+        view.fileSource = source
+        view.setMeaning(enabled: true)
+        type("tax", in: view)
+        try await waitUntil {
+            source.asked.withLock { $0 } && view.fileLine.stringValue == "Searching files…"
+        }
+        await source.release()
+        try await waitUntil { view.history.log.entries.first?.meaning != .searching }
+        let next = HeldMeaningSource(files: [], meaning: [])
+        view.fileSource = next
+        type("zz", in: view)
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(view.history.log.entries.map(\.query) == ["zz", "tax"])
+        #expect(view.history.log.entries.last?.meaning == .ran(.init(count: 1, milliseconds: 7)))
+        #expect(view.history.log.entries.first?.meaning == .searching)
+        await next.release()
+    }
+
     @Test func turningMeaningOffClearsItsRowsKeepsTheFileRowsAndDropsALateAnswer() async throws {
         let source = HeldMeaningSource(files: [file("notes.txt")], meaning: [file("journal.md")])
         let view = launcher(CheckFileSource())
@@ -505,12 +552,12 @@ struct LauncherFileSearchTests {
 
     @Test func fullDiskAccessReadsAllowedOrNotAllowed() {
         let allowed = FileIndexStatus(fullDiskAllowed: true)
-        let open = FilesController.accessLine(.fullDisk, status: allowed)
+        let open = FilesPane.accessLine(.fullDisk, status: allowed)
         #expect(open.text == "Allowed" && open.state == .allowed)
-        let closed = FilesController.accessLine(.fullDisk, status: FileIndexStatus())
+        let closed = FilesPane.accessLine(.fullDisk, status: FileIndexStatus())
         #expect(closed.text == "Not allowed" && closed.state == .denied)
-        #expect(FilesController.display("/Users/ana/Code", home: "/Users/ana") == "~/Code")
-        #expect(FilesController.display("/Volumes/Work", home: "/Users/ana") == "/Volumes/Work")
+        #expect(FilesText.display("/Users/ana/Code", home: "/Users/ana") == "~/Code")
+        #expect(FilesText.display("/Volumes/Work", home: "/Users/ana") == "/Volumes/Work")
     }
 
     @Test func anEmptyAnswerWithADeniedFolderSaysSoBelowTheApps() async throws {
@@ -554,6 +601,22 @@ struct LauncherFileSearchTests {
         try await waitUntil { !view.emptyTitle.isHidden }
         #expect(view.emptyDetail.stringValue == detail)
         #expect(await source.queries == (enabled ? ["zq"] : []))
+    }
+
+    @Test func returnOnNoMatchesWithABlockedFolderAllowsAccess() async throws {
+        let source = CheckFileSource(held: false)
+        let view = launcher(source)
+        var asked = 0
+        var opened: [SearchEntry] = []
+        view.onAllowAccess = { asked += 1 }
+        view.onExecute = { entry, _ in opened.append(entry) }
+        view.folderAccess = { FolderAccess(denied: ["Downloads"]) }
+        type("zq", in: view)
+        try await waitUntil { !view.allowAccessButton.isHidden }
+        let enter = #selector(NSResponder.insertNewline(_:))
+        #expect(view.control(view.searchField, textView: NSTextView(), doCommandBy: enter))
+        #expect(asked == 1)
+        #expect(opened.isEmpty)
     }
 
     @Test func theNoMatchesNoteStaysWhileTheNextKeyIsSearched() async throws {
@@ -636,6 +699,29 @@ struct FileIndexStoreTests {
         let second = FileIndexStore(file: file, lister: POSIXLister())
         await second.configure(settings, fullDiskAllowed: true, home: home.path)
         #expect(second.status.phase == .ready)
+        #expect(second.search("readme", usage: Usage()).count == 1)
+        await first.configure(nil, fullDiskAllowed: true, home: home.path)
+        await second.configure(nil, fullDiskAllowed: true, home: home.path)
+    }
+
+    @Test func aRelaunchChecksAccessBeforeItShowsTheSavedNames() async throws {
+        let home = try home()
+        defer { try? FileManager.default.removeItem(at: home) }
+        try FileManager.default.createDirectory(
+            at: home.appendingPathComponent("Documents"), withIntermediateDirectories: true)
+        try Data("x".utf8).write(to: home.appendingPathComponent("Documents/plan.txt"))
+        let file = home.appendingPathComponent(".ciel/files.index")
+        let settings = FileSettings.standard(home: home.path)
+        let first = FileIndexStore(file: file, lister: POSIXLister())
+        await first.configure(settings, fullDiskAllowed: true, home: home.path)
+        try await ready(first)
+        #expect(first.search("plan", usage: Usage()).count == 1)
+        first.saveForQuit()
+        let second = FileIndexStore(file: file, lister: DenyingLister(denied: [home.path + "/Documents"]))
+        await second.configure(settings, fullDiskAllowed: true, home: home.path)
+        #expect(second.status.phase == .ready)
+        #expect(second.status.access.denied == ["Documents"])
+        #expect(second.search("plan", usage: Usage()).isEmpty)
         #expect(second.search("readme", usage: Usage()).count == 1)
         await first.configure(nil, fullDiskAllowed: true, home: home.path)
         await second.configure(nil, fullDiskAllowed: true, home: home.path)

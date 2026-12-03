@@ -244,6 +244,27 @@ extension FileIndex {
         return run([start], lister: lister, workers: workers, onLevel: onLevel)
     }
 
+    public mutating func recheckAccess(lister: some DirectoryLister) {
+        let before = changes
+        let paths = roots.map { path(of: $0) } + FileScope.protectedFolders(home: scope.home)
+        for path in Set(paths).sorted() {
+            guard let found = nearest(path), found.exact, flags[Int(found.node)].contains(.directory),
+                !flags[Int(found.node)].contains(.removed)
+            else { continue }
+            do throws(ListError) {
+                try lister.probe(path)
+                if flags[Int(found.node)].contains(.denied) { _ = walk(lister: lister, under: path) }
+            } catch {
+                let pending = Pending(
+                    node: found.node, path: path, depth: depth(of: found.node), mtime: nil, descend: false)
+                var stats = WalkStats()
+                _ = merge(pending, .failure(error), stats: &stats)
+            }
+        }
+        compactIfSparse()
+        if changes != before { updated = Date() }
+    }
+
     public mutating func reconcile(directory: String, lister: some DirectoryLister) -> WalkStats {
         guard let start = pending(FileScope.trim(directory), descend: false) else { return WalkStats() }
         return run([start], lister: lister, workers: 4, onLevel: { _ in })
@@ -279,8 +300,12 @@ extension FileIndex {
             onLevel(self)
         }
         if changes != before { updated = Date() }
-        if removed > max(Self.compactFloor, live / 4) { self = compacted() }
+        compactIfSparse()
         return stats
+    }
+
+    mutating func compactIfSparse() {
+        if removed > max(Self.compactFloor, live / 4) { self = compacted() }
     }
 
     mutating func merge(
@@ -295,7 +320,10 @@ extension FileIndex {
             if flags[Int(node)].contains(.root) { tombstoneChildren(of: node) } else { tombstone(node) }
             return []
         case .failure(let error):
-            if error == .denied { set(.denied, true, on: node) }
+            if error == .denied {
+                set(.denied, true, on: node)
+                tombstoneChildren(of: node)
+            }
             stats.denied += 1
             return []
         }

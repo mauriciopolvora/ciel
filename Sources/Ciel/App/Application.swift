@@ -42,6 +42,5 @@ public enum CielApplication {
     let loadSpeech: (URL) -> TranscribeCppTranscriber
     let menu: NSMenu?
     let showSettings: () -> SettingsController?
-    let windowShortcuts: () -> WindowShortcutsController?
     let showGuide: () -> KeyboardGuideController?
 }

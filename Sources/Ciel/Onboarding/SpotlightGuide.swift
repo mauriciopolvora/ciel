@@ -49,7 +49,7 @@ import AppKit
 
     func choose(_ shortcut: Shortcut?) {
         guard let shortcut else {
-            owner?.showMessage(HotKeyError.required.localizedDescription)
+            owner?.showMessage(HotKeyError.required.localizedDescription, below: owner?.recorders[.launcher])
             return
         }
         holding?.cancel()
@@ -104,7 +104,7 @@ import AppKit
             owner?.showMessage("")
             return true
         } catch {
-            owner?.showMessage(error.localizedDescription)
+            owner?.showMessage(error.localizedDescription, below: owner?.recorders[.launcher])
             return false
         }
     }

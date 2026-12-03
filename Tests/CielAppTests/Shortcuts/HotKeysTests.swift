@@ -106,6 +106,55 @@ struct HotKeysTests {
         }
     }
 
+    @Test func aClaimedPressAndItsReleaseSkipTheCommand() throws {
+        try withEmptyDefaults { defaults in
+            let registrar = FakeHotKeyRegistrar()
+            var pressed: [HotKeyCommand] = []
+            var released: [HotKeyCommand] = []
+            var claimed: [Shortcut] = []
+            let hotKeys = HotKeys(
+                defaults: defaults, registrar: registrar, onPress: { pressed.append($0) },
+                onRelease: { released.append($0) }, onChange: {})
+            try hotKeys.update(.window(.leftHalf), to: f13)
+            hotKeys.claim = { shortcut in
+                claimed.append(shortcut)
+                return true
+            }
+            registrar.press(f13)
+            registrar.release(f13)
+            #expect(claimed == [f13])
+            #expect(pressed.isEmpty && released.isEmpty)
+            hotKeys.claim = { _ in false }
+            registrar.press(f13)
+            registrar.release(f13)
+            #expect(pressed == [.window(.leftHalf)])
+            #expect(released == [.window(.leftHalf)])
+        }
+    }
+
+    @Test(arguments: [Shortcut?.none, Shortcut(keyCode: UInt32(kVK_F14), modifiers: UInt32(controlKey))])
+    func aClaimEndsWhenItsShortcutChangesBeforeTheRelease(to replacement: Shortcut?) throws {
+        try withEmptyDefaults { defaults in
+            let registrar = FakeHotKeyRegistrar()
+            var pressed: [HotKeyCommand] = []
+            var released: [HotKeyCommand] = []
+            let hotKeys = HotKeys(
+                defaults: defaults, registrar: registrar, onPress: { pressed.append($0) },
+                onRelease: { released.append($0) }, onChange: {})
+            try hotKeys.update(.dictation, to: f13)
+            hotKeys.claim = { _ in true }
+            registrar.press(f13)
+            try hotKeys.update(.dictation, to: replacement)
+            hotKeys.claim = { _ in false }
+            let next = replacement ?? f13
+            if replacement == nil { try hotKeys.update(.dictation, to: f13) }
+            registrar.press(next)
+            registrar.release(next)
+            #expect(pressed == [.dictation])
+            #expect(released == [.dictation])
+        }
+    }
+
     @Test func aCancelReachesTheCancelHandler() throws {
         try withEmptyDefaults { defaults in
             let registrar = FakeHotKeyRegistrar()

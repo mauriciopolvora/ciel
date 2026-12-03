@@ -48,7 +48,7 @@ To drive by hand, launch, then use the same commands the journeys use. `press`, 
 | `shot <name>` | Saves a screenshot of the whole screen |
 | `fixture file-search` | Writes a file with a unique word under `~/Documents/Ciel Verify <run id>/` and waits up to 150 s for Spotlight to list it |
 
-Assert on the accessibility labels Ciel sets, never on coordinates or row order. The search field is `Search apps and commands`, the result list is `Search results`, each result row is `<title>, <subtitle>`, and the category button is `Search category: <name>`. Window titles are `Ciel` (the launcher), `Ciel Settings`, `Ciel Keyboard Guide`, `About Ciel`, `Window Shortcuts` and `Set Up Ciel`. [features/README.md](features/README.md) maps each feature to its recipe.
+Assert on the accessibility labels Ciel sets, never on coordinates or row order. The search field is `Search apps and commands`, the result list is `Search results`, each result row is `<title>, <subtitle>`, and the category button is `Search category: <name>`. Window titles are `Ciel` (the launcher), `Ciel Settings`, `Ciel Keyboard Guide`, `About Ciel` and `Set Up Ciel`. [features/README.md](features/README.md) maps each feature to its recipe.
 
 ## Evidence
 
@@ -77,4 +77,4 @@ The gate is soft until 2026-12-10. A site PR can skip the review with the line `
 - The accessibility tree treats an attribute it cannot read as empty. A `wait-gone` on a label can pass when only that label fails to read. Read the saved tree when a pass looks wrong.
 - `journey open-app` and `journey file-search` fail when TextEdit is already running, because then they cannot prove that Return opened it. Quit TextEdit first. `journey file-search` also needs Spotlight indexing on for the home folder, and it keeps its `~/Documents/Ciel Verify <run id>/` folder. It then writes `~/Developer/ciel-verify-<run id>/app/README` beside 1500 `node_modules` READMEs, types `readme`, needs that README row (the CI home has many README files, so the fixture is an exact, newest name to reach the five rows) and no `node_modules` row, prints how long the row took, and removes that folder.
 - Dictation needs a microphone and the 600 MB speech model, so no journey covers it. The native checks in `check.sh` cover its pill and the press before the model is ready.
-- No journey opens the menu bar icon's menu, so Window Shortcuts, License Notices and the other menu items stay unproven here.
+- No journey opens the menu bar icon's menu, so Window Shortcuts…, License Notices and the other menu items stay unproven here. The smoke check proves that Window Shortcuts… opens Ciel Settings on Shortcuts.

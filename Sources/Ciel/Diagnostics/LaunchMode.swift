@@ -79,8 +79,7 @@ enum AppCheck: Equatable {
             SmokeCheck.run(
                 launcher: app.launcher, fieldEditor: app.fieldEditor, catalog: app.catalog,
                 hotKeys: app.hotKeys, speech: app.speech,
-                menu: app.menu, showSettings: app.showSettings, windowShortcuts: app.windowShortcuts,
-                showGuide: app.showGuide)
+                menu: app.menu, showSettings: app.showSettings, showGuide: app.showGuide)
         case .performance:
             PerformanceCheck.run(
                 launcher: app.launcher, panel: app.panel, open: app.openLauncher,

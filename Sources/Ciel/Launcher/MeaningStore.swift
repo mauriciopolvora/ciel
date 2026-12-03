@@ -13,6 +13,9 @@ actor MeaningStore {
         var files: FileIndex?
         var generation = 0
         var dirty = false
+        var listed: Int?
+        var onAC = false
+        var shown: MeaningStats?
     }
     private nonisolated let shared = OSAllocatedUnfairLock(initialState: Shared())
     private nonisolated let file: URL?
@@ -36,23 +39,50 @@ actor MeaningStore {
     nonisolated func search(
         _ query: String, names: [SearchEntry], files: @Sendable () -> FileIndex?,
         home: String = NSHomeDirectory()
-    ) async -> [SearchEntry] {
-        guard MeaningSearch.wanted(query: query, names: names.count), !Task.isCancelled else { return names }
+    ) async -> MeaningResult {
+        let began = ContinuousClock.now
+        guard !Task.isCancelled else { return MeaningResult(names, meaning: .stopped) }
+        if let skip = MeaningSearch.skip(query: query, names: names.count) {
+            return MeaningResult(names, meaning: .skipped(skip))
+        }
         let (generation, index, embedder) = shared.withLock { ($0.generation, $0.index, $0.embedder) }
-        guard let index, let embedder, let listed = files(), index.count > 0,
-            let vector = try? await embedder.embed([MeaningSearch.query(query)]).first,
-            current(generation)
-        else { return names }
+        guard let index, let embedder else { return MeaningResult(names, meaning: .off) }
+        guard let listed = files(), index.count > 0 else { return MeaningResult(names, meaning: .indexing) }
+        let answer = try? await embedder.embed([MeaningSearch.query(query)]).first
+        guard let vector = answer, vector.count == MeaningSearch.dimensions else {
+            return MeaningResult(names, meaning: Task.isCancelled ? .stopped : .unavailable)
+        }
+        if let lost = lost(generation) { return MeaningResult(names, meaning: lost) }
         let found = await index.nearest(to: vector, limit: FileMatch.rowLimit * 2) { listed.lists(path: $0) }
-        guard current(generation), Self.same(listed, files()) else { return names }
+        if let lost = lost(generation) { return MeaningResult(names, meaning: lost) }
+        guard Self.same(listed, files()) else { return MeaningResult(names, meaning: .indexing) }
         let shown = found.filter {
             $0.score >= MeaningSearch.threshold && FileManager.default.fileExists(atPath: $0.path)
         }
-        return MeaningSearch.blend(names: names, meaning: shown, home: home)
+        return MeaningResult(
+            names: names, blended: MeaningSearch.blend(names: names, meaning: shown, home: home),
+            milliseconds: SearchLog.milliseconds(began.duration(to: .now)))
     }
 
-    private nonisolated func current(_ generation: Int) -> Bool {
-        !Task.isCancelled && shared.withLock { $0.generation == generation }
+    nonisolated var stats: MeaningStats {
+        let (state, file) = (shared.withLock { $0 }, file)
+        if let shown = state.shown { return shown }
+        guard state.embedder != nil, let index = state.index else { return MeaningStats() }
+        let bytes = file.flatMap {
+            try? FileManager.default.attributesOfItem(atPath: $0.path)[.size] as? Int64
+        }
+        return MeaningStats(
+            embedded: index.count, total: state.listed ?? state.files?.count ?? 0, bytes: bytes,
+            waitingForPower: !state.onAC)
+    }
+
+    nonisolated func showForCheck(_ stats: MeaningStats?) {
+        shared.withLock { $0.shown = stats }
+    }
+
+    private nonisolated func lost(_ generation: Int) -> SearchLog.Meaning? {
+        if Task.isCancelled { return .stopped }
+        return shared.withLock { $0.generation == generation } ? nil : .off
     }
 
     private static func same(_ files: FileIndex?, _ other: FileIndex?) -> Bool {
@@ -75,14 +105,16 @@ actor MeaningStore {
         saving?.cancel()
         saving = nil
         pruned = -1
-        shared.withLock { $0 = Shared(generation: $0.generation + 1) }
+        shared.withLock { $0 = Shared(generation: $0.generation + 1, onAC: $0.onAC, shown: $0.shown) }
         if let file { try? FileManager.default.removeItem(at: file) }
     }
 
     func sync(_ files: FileIndex?, onAC: Bool) {
         let changed = shared.withLock { state -> Bool in
+            state.onAC = onAC
             guard !Self.same(files, state.files) else { return false }
             state.files = files
+            state.listed = nil
             return true
         }
         if changed { version += 1 }
@@ -162,6 +194,7 @@ actor MeaningStore {
         guard var index = shared.withLock({ $0.index }), let paths = shared.withLock({ $0.files?.paths })
         else { return [] }
         let kept = Set(paths)
+        shared.withLock { $0.listed = paths.count }
         if index.paths.contains(where: { !kept.contains($0) }) {
             index.keep { kept.contains($0) }
             let compacted = index

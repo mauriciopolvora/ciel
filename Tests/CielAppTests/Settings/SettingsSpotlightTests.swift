@@ -123,7 +123,7 @@ struct SettingsSpotlightTests {
         }
     }
 
-    @Test func checkForUpdatesSitsUnderTheToggleAndIsOffWhileTheUpdaterIsStopped() {
+    @Test func checkForUpdatesEndsUnderTheToggleAndIsOffWhileTheUpdaterIsStopped() {
         withSettings { settings, _, _ in
             let button = settings.updateButton
             #expect(button.title == "Check for Updates…")
@@ -134,7 +134,7 @@ struct SettingsSpotlightTests {
             let toggle = Self.alignment(of: settings.updateChecks, in: content)
             let frame = Self.alignment(of: button, in: content)
             #expect(frame.minY > toggle.maxY, "toggle \(toggle), button \(frame)")
-            #expect(abs(frame.minX - toggle.minX) <= 0.5, "toggle \(toggle), button \(frame)")
+            #expect(abs(frame.maxX - toggle.maxX) <= 0.5, "toggle \(toggle), button \(frame)")
         }
     }
 
@@ -146,6 +146,7 @@ struct SettingsSpotlightTests {
                 folder: FileManager.default.temporaryDirectory.appending(
                     path: "ciel-settings-" + UUID().uuidString))
             let settings = SettingsController(hotKeys: hotKeys, speech: speech, updater: Updater())
+            settings.sidebar.select(.dictation, animated: false)
             speech.showForCheck(.failed(String(repeating: "The network connection was lost. ", count: 6)))
             settings.refresh()
             let content = settings.content
