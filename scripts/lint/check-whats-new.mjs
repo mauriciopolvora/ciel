@@ -19,6 +19,12 @@ try {
 }
 
 const text = (value) => typeof value === "string" && value.trim() !== "";
+const markers = [
+  { pattern: /@/, what: "an @, which GitHub turns into a mention" },
+  { pattern: /#\d/, what: "a # before a digit, which GitHub turns into a link" },
+  { pattern: /\$/, what: "a $, which GitHub can turn into math" },
+  { pattern: /:[\w+-]+:/, what: "a :word:, which GitHub turns into an emoji" },
+];
 const named = new Set();
 const versions = new Set();
 if (!Array.isArray(entries)) problems.push(`${folder}/${list} must be a list of entries.`);
@@ -39,6 +45,13 @@ for (const entry of Array.isArray(entries) ? entries : []) {
     if (!text(feature?.title) || !text(feature?.detail)) {
       problems.push(`a feature of ${version} needs a title and a detail.`);
       continue;
+    }
+    for (const field of ["title", "detail"]) {
+      for (const { pattern, what } of markers) {
+        if (pattern.test(feature[field])) {
+          problems.push(`the ${field} ${JSON.stringify(feature[field])} of ${version} has ${what} in the release notes. Reword it.`);
+        }
+      }
     }
     if (feature.video === undefined) continue;
     if (typeof feature.video !== "string" || !/^[a-z0-9-]+\.mp4$/.test(feature.video)) {

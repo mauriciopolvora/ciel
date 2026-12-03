@@ -40,6 +40,12 @@ expect 1 "a video that is not text" "must be a lowercase <name>.mp4 file" 'print
 expect 1 "a feature with no detail" "needs a title and a detail" 'printf "[{\"version\":\"0.8.0\",\"features\":[{\"title\":\"T\",\"video\":\"file-search.mp4\"}]}]" >whats-new.json'
 expect 1 "a version that is not x.y.z" "not <major>.<minor>.<patch>" 'printf "[{\"version\":\"0.8\",\"features\":[{\"title\":\"T\",\"detail\":\"D\",\"video\":\"file-search.mp4\"}]}]" >whats-new.json'
 expect 1 "two entries for one version" "two entries name version 0.8.0" 'printf "[{\"version\":\"0.8.0\",\"features\":[{\"title\":\"T\",\"detail\":\"D\",\"video\":\"file-search.mp4\"}]},{\"version\":\"0.8.0\",\"features\":[{\"title\":\"T\",\"detail\":\"D\",\"video\":\"file-search.mp4\"}]}]" >whats-new.json'
+detail() { printf 'printf "[{\\"version\\":\\"0.8.0\\",\\"features\\":[{\\"title\\":\\"%s\\",\\"detail\\":\\"%s\\",\\"video\\":\\"file-search.mp4\\"}]}]" >whats-new.json' "$1" "$2"; }
+expect 1 "an @ in a detail" "which GitHub turns into a mention" "$(detail T 'Thanks to @someone.')"
+expect 1 "a # before a digit in a title" "which GitHub turns into a link" "$(detail 'Fixes #12' D)"
+expect 1 "a dollar sign in a detail" "which GitHub can turn into math" "$(detail T 'Costs \$0.')"
+expect 1 "an emoji code in a detail" "which GitHub turns into an emoji" "$(detail T 'Fast :rocket:')"
+expect 0 "a # before a word and a colon before a space" "" "$(detail 'C# files' 'Settings: General, at 10:30.')"
 expect 1 "a list that is not JSON" "cannot read Resources/WhatsNew/whats-new.json" 'printf "[" >whats-new.json'
 
 if [[ "$failures" -gt 0 ]]; then
