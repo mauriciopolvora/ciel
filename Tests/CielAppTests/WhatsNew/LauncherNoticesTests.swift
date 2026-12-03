@@ -9,7 +9,7 @@ struct LauncherNoticesTests {
     private let entries = [
         WhatsNew(
             version: "0.8.0",
-            features: [WhatsNew.Feature(title: "File search", detail: "Files.", video: "file-search.mp4")])
+            features: [WhatsNew.Feature(title: "File search", detail: "Files.")])
     ]
     private let launchDay = Date(timeIntervalSinceReferenceDate: 800_000_000)
 
