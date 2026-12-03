@@ -71,11 +71,21 @@ struct TypeFace {
             TypeFamily.allCases.filter { family in
                 var error: Unmanaged<CFError>?
                 let url = fonts.appendingPathComponent(family.file)
-                if CTFontManagerRegisterFontsForURL(url as CFURL, .process, &error) { return true }
+                let added = CTFontManagerRegisterFontsForURL(url as CFURL, .process, &error)
                 let code = error.map { CFErrorGetCode($0.takeRetainedValue()) }
-                return code == CTFontManagerError.alreadyRegistered.rawValue
-                    || code == CTFontManagerError.duplicatedName.rawValue
+                guard
+                    added || code == CTFontManagerError.alreadyRegistered.rawValue
+                        || code == CTFontManagerError.duplicatedName.rawValue
+                else { return false }
+                return file(of: family) == url.resolvingSymlinksInPath().path
             })
+    }
+
+    private static func file(of family: TypeFamily) -> String? {
+        let descriptor = CTFontDescriptorCreateWithAttributes(
+            [kCTFontFamilyNameAttribute as String: family.rawValue] as CFDictionary)
+        let font = CTFontCreateWithFontDescriptor(descriptor, 13, nil)
+        return (CTFontCopyAttribute(font, kCTFontURLAttribute) as? URL)?.resolvingSymlinksInPath().path
     }
 
     static func font(_ role: TypeRole, size: CGFloat, weight: NSFont.Weight = .regular) -> NSFont {

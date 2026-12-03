@@ -60,16 +60,30 @@ struct TypographyTests {
         #expect(!Typography.summary.contains("Mona Sans"))
     }
 
-    @Test func aMissingMonoFileFallsBackOnlyForTheMonoRole() throws {
-        let partial = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: partial, withIntermediateDirectories: true)
-        let copy = partial.appendingPathComponent(TypeFamily.sans.file)
+    @Test func anotherFileWithTheSameFamilyNameDoesNotCountAsTheBundledFace() throws {
+        #expect(Typography.register(in: Self.fonts) == Set(TypeFamily.allCases))
+        let other = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
+        let copy = other.appendingPathComponent(TypeFamily.sans.file)
         defer {
             CTFontManagerUnregisterFontsForURL(copy as CFURL, .process, nil)
-            try? FileManager.default.removeItem(at: partial)
+            try? FileManager.default.removeItem(at: other)
         }
         try FileManager.default.copyItem(
             at: Self.fonts.appendingPathComponent(TypeFamily.sans.file), to: copy)
+        #expect(Typography.register(in: other).isEmpty)
+    }
+
+    @Test func aMissingMonoFileFallsBackOnlyForTheMonoRole() throws {
+        let partial = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: partial, withIntermediateDirectories: true)
+        let link = partial.appendingPathComponent(TypeFamily.sans.file)
+        defer {
+            CTFontManagerUnregisterFontsForURL(link as CFURL, .process, nil)
+            try? FileManager.default.removeItem(at: partial)
+        }
+        try FileManager.default.createSymbolicLink(
+            at: link, withDestinationURL: Self.fonts.appendingPathComponent(TypeFamily.sans.file))
         #expect(Typography.register(in: partial) == [.sans])
         Typography.load(fonts: partial)
         defer { Typography.load(fonts: nil) }
