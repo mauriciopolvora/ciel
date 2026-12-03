@@ -9,7 +9,7 @@
       },
       {
         "title": "Search by meaning",
-        "detail": "Download the model in Settings, under Files. When few names match, Ciel also finds files by what they are about.",
+        "detail": "Download the model in Settings, under Files, then turn on By meaning. When few names match, Ciel also finds files by what their names mean. It reads each file name and its two parent folders, never the contents.",
         "video": "meaning-search.mp4"
       },
       {
@@ -30,7 +30,7 @@
       },
       {
         "title": "What's New in the launcher",
-        "detail": "Type What's New in the launcher to see this list again."
+        "detail": "For a week after an update, the empty launcher offers this list until you open it. When a newer version is out, it offers the update instead."
       }
     ]
   }
