@@ -47,6 +47,16 @@ struct WhatsNewTests {
         #expect(decision.remember == "0.8.1")
     }
 
+    @Test func aDowngradeShowsNothingAndKeepsTheNewestSeenVersion() {
+        let shown = launch("0.8.0", lastSeen: "0.7.0")
+        let newer = launch("0.8.1", lastSeen: shown.remember)
+        let back = launch("0.8.0", lastSeen: newer.remember)
+        #expect(back.show == nil)
+        #expect(back.remember == "0.8.1")
+        #expect(launch("0.8.0", lastSeen: back.remember).show == nil)
+        #expect(launch("0.10.0", lastSeen: "0.9.0").remember == "0.10.0")
+    }
+
     @Test func aCheckLaunchNeitherShowsNorRemembers() {
         let decision = launch("0.8.0", lastSeen: "0.7.0", checking: true)
         #expect(decision.show == nil)

@@ -53,6 +53,18 @@ struct LauncherNoticesTests {
         }
     }
 
+    @Test func aDowngradeAndReturnDoesNotBringBackAnOpenedRow() {
+        withEmptyDefaults { defaults in
+            let first = launch("0.8.0", lastSeen: "0.7.0")
+            make(defaults).launched(first, at: launchDay)
+            make(defaults).opened(.whatsNew)
+            let newer = launch("0.8.1", lastSeen: first.remember)
+            make(defaults, running: "0.8.1").launched(newer, at: launchDay)
+            make(defaults).launched(launch("0.8.0", lastSeen: newer.remember), at: launchDay)
+            #expect(make(defaults).current(at: launchDay) == nil)
+        }
+    }
+
     @Test func aFoundUpdateShowsUntilSparkleClearsIt() {
         withEmptyDefaults { defaults in
             let notices = make(defaults, running: "0.7.0")

@@ -35,8 +35,13 @@ public struct WhatsNewLaunch: Equatable, Sendable {
 
     public init(running: String, lastSeen: String?, onboarded: Bool, checking: Bool, entries: [WhatsNew]) {
         guard !checking else { return }
+        let forward =
+            lastSeen.map { running.compare($0, options: .numeric) == .orderedDescending } ?? onboarded
+        guard forward else {
+            remember = lastSeen ?? running
+            return
+        }
         remember = running
-        guard lastSeen != running, lastSeen != nil || onboarded else { return }
         show = entries.first { $0.version == running }
     }
 }
