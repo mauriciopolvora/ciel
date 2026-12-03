@@ -40,9 +40,15 @@ expect suites 1 0 'caught: 2 test(s) fail'
 
 cat >"$scratch/passed.log" <<LOG
 $xctest
-✔ Test run with 510 tests passed after 9.962 seconds.
+◇ Test everyShippedEntryIDStillResolves() started.
+✘ Suite SpeechBenchTests skipped.
+✘ Test benchmark() skipped.
+✔ Test everyShippedEntryIDStillResolves() passed after 0.002 seconds.
+✔ Test "A frame that is still moving does not retry" passed after 0.001 seconds.
+✔ Suite "File index store" passed after 9.835 seconds.
+✔ Test run with 3 tests passed after 9.962 seconds.
 LOG
-expect passed 0 3 'SURVIVED: all 510 tests passed'
+expect passed 0 3 'SURVIVED: 2 tests passed, none failed'
 cp "$scratch/passed.log" "$scratch/passed-but-failed-exit.log"
 expect passed-but-failed-exit 1 1 'NOT TESTED: the run exited 1 but no test of a failed test run failed'
 
@@ -50,7 +56,20 @@ cat >"$scratch/zero.log" <<LOG
 $xctest
 ✔ Test run with 0 tests passed after 0.001 seconds.
 LOG
-expect zero 0 1 'NOT TESTED: the test run had 0 tests'
+expect zero 0 1 'NOT TESTED: no test passed'
+
+cat >"$scratch/skipped.log" <<LOG
+$xctest
+✘ Suite MeaningEmbedderTests skipped.
+✘ Test benchmark() skipped.
+✘ Test releaseToPaste() skipped.
+✔ Test run with 2 tests passed after 0.001 seconds.
+LOG
+expect skipped 0 1 'NOT TESTED: no test passed, so every test was skipped or none ran'
+cp "$scratch/tests.log" "$scratch/signal.log"
+expect signal 143 1 'NOT TESTED: the run ended with exit status 143, from a signal'
+cp "$scratch/tests.log" "$scratch/exit-2.log"
+expect exit-2 2 1 'NOT TESTED: the run exited 2, not the 1 of a failed test'
 
 printf 'Build complete! (5.73s)\n' >"$scratch/empty.log"
 expect empty 0 1 'NOT TESTED: no Swift Testing run finished'
@@ -108,6 +127,16 @@ $work/.build/checkouts/Sparkle/Sources/Sparkle.swift:1:1: error: cannot find 'x'
 error: fatalError
 LOG
 expect dependency 1 1 'NOT TESTED:'
+
+mkdir -p "$scratch/broken"
+printf '#!/bin/bash\nexit 2\n' >"$scratch/broken/awk"
+chmod +x "$scratch/broken/awk"
+cp "$scratch/compile.log" "$scratch/awk-fails.log"
+PATH="$scratch/broken:$PATH" expect awk-fails 1 1 'NOT TESTED: line '
+
+backslash='/private/var/folders/9d/T/ciel\tmutants.HFYJJy'
+printf '%s/Sources/Ciel/App/A.swift:1:1: error: e\n' "$backslash" >"$scratch/backslash.log"
+work="$backslash" expect backslash 1 2 'compile fail `A.swift:1:1: error: e`'
 expect missing 1 1 'NOT TESTED: the log'
 
 root="$scratch/root"
@@ -124,30 +153,42 @@ cat >"$stub/swift" <<'STUB'
 #!/bin/bash
 if [[ "$1" == package ]]; then
     exit "${STUB_CLEAN_STATUS:-0}"
+fi
+runs=$(($(cat "$STUB_RUNS") + 1))
+echo "$runs" >"$STUB_RUNS"
+if [[ "${STUB_MODE:-}" == unrelated ]] && ((runs > 1)); then
+    printf '%s/Sources/Ciel/App/UpdateController.swift:1:8: error: no such module '\''Sparkle'\''\n' "$PWD"
+    exit 1
 elif grep -q horizontalFraction Sources/CielCore/LauncherPlacement.swift; then
-    printf 'error: link command failed with exit code 1 (use -v to see invocation)\n'
+    case "${STUB_MODE:-link}" in
+        link) printf 'error: link command failed with exit code 1 (use -v to see invocation)\n' ;;
+        compile) printf '%s/Sources/CielCore/LauncherPlacement.swift:1:1: error: x\n' "$PWD" ;;
+        signal) cat "$STUB_LOG" && kill -TERM $$ ;;
+    esac
     exit 1
 fi
-printf '✔ Test run with %s tests passed after 1.0 seconds.\n' "${STUB_TESTS:-510}"
+((${STUB_TESTS:-1} == 0)) || printf '✔ Test a() passed after 0.1 seconds.\n'
+printf '✔ Test run with %s tests passed after 1.0 seconds.\n' "${STUB_TESTS:-1}"
 STUB
 printf '#!/bin/bash\nexit 1\n' >"$stub/failing-mv"
 chmod +x "$stub/xcrun" "$stub/swift" "$stub/failing-mv"
 
 run_mutants() {
-    local name="$1" want="$2" got
-    shift 2
-    if got="$(env "$@" PATH="$stub:$PATH" TMPDIR="$scratch/tmp" bash "$root/scripts/mutants.sh" --shard "1/$total" 2>&1)"; then
-        fail "mutants $name: want exit 1, got exit 0 and \"$got\""
-    elif [[ "$got" != *"$want"* ]]; then
-        fail "mutants $name: want \"$want\", got \"$got\""
+    local name="$1" code_want="$2" want="$3" got code=0
+    shift 3
+    echo 0 >"$scratch/runs"
+    got="$(env "$@" STUB_RUNS="$scratch/runs" PATH="$stub:$PATH" TMPDIR="$scratch/tmp" bash "$root/scripts/mutants.sh" --shard "1/$total" 2>&1)" || code=$?
+    if [[ "$code" != "$code_want" || "$got" != *"$want"* ]]; then
+        fail "mutants $name: want exit $code_want and \"$want\", got exit $code and \"$got\""
     fi
 }
 
-run_mutants failed-clean '| M1 | Rename a LauncherPlacement field | NOT TESTED: `swift package clean` failed, so no clean build ran.' STUB_CLEAN_STATUS=1
+run_mutants failed-clean 1 '| M1 | Rename a LauncherPlacement field | NOT TESTED: `swift package clean` failed, so no clean build ran.' STUB_CLEAN_STATUS=1
 ln -s "$stub/failing-mv" "$stub/mv"
-run_mutants failed-move '| M1 | Rename a LauncherPlacement field | NOT TESTED: `mv` of .build/mutants/M1.log failed, so no clean build ran'
+run_mutants failed-move 1 '| M1 | Rename a LauncherPlacement field | NOT TESTED: `mv` of .build/mutants/M1.log failed, so no clean build ran'
 rm "$stub/mv"
-run_mutants zero-baseline 'The unmutated suite must pass with at least one test before a mutant runs.' STUB_TESTS=0
-run_mutants link-after-clean '| M1 | Rename a LauncherPlacement field | NOT TESTED: no Swift Testing run finished, so the run proves nothing. The first error is `error: link command failed'
+run_mutants zero-baseline 1 'The unmutated suite must pass with at least one test before a mutant runs.' STUB_TESTS=0
+run_mutants link-after-clean 1 '| M1 | Rename a LauncherPlacement field | NOT TESTED: no Swift Testing run finished, so the run proves nothing. The first error is `error: link command failed'
+run_mutants signal 1 '| M1 | Rename a LauncherPlacement field | NOT TESTED: the run ended with exit status 143, from a signal' STUB_MODE=signal STUB_LOG="$scratch/tests.log"
 
 ((fails == 0)) || exit 1
