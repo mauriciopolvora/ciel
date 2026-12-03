@@ -724,7 +724,10 @@ struct FilesPaneTests {
                 #expect(below >= above, "the time goes under the count at 480 pt")
             }
             let foot = Self.fields(in: files.logBox).first { $0.stringValue.hasPrefix("Stays on this Mac") }
-            guard let foot else { return Issue.record("no privacy note under the ledger") }
+            guard let foot else {
+                Issue.record("no privacy note under the ledger")
+                return
+            }
             #expect(foot.stringValue == "Stays on this Mac. Clears when Ciel quits.")
             #expect(foot.font?.pointSize == 12)
             #expect(foot.textColor == Theme.idle)
