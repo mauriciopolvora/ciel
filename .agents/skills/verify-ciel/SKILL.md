@@ -12,9 +12,9 @@ Every command below runs from the repo root on a Mac. Agent hosts run Linux: the
 ## Launch
 
 1. Build once: `bash scripts/build.sh`. It writes `dist/Ciel.app`. Rebuild after each source change.
-2. Start the copy: `bash .agents/skills/verify-ciel/scripts/ciel-verify.sh launch`. Add `--fresh` to see onboarding.
+2. Start the copy: `bash .agents/skills/verify-ciel/scripts/ciel-verify.sh launch`. Add `--fresh` to see onboarding, or `--updated` to see What's New after an update.
 
-`launch` copies `dist/Ciel.app` to `.build/verify/CielVerify.app` with the bundle id from `Resources/Info.plist` plus `.verify` (`app.mauriciopolvora.ciel.verify`), so it reads and writes its own defaults and caches, never the installed Ciel's. It turns off Sparkle's update checks and, without `--fresh`, marks onboarding done, so the launcher opens at launch. It is ready when the accessibility tree shows the `Search apps and commands` field (or `Set Up Ciel` with `--fresh`), and it prints `PASS launch pid <pid>, evidence in <dir>`.
+`launch` copies `dist/Ciel.app` to `.build/verify/CielVerify.app` with the bundle id from `Resources/Info.plist` plus `.verify` (`app.mauriciopolvora.ciel.verify`), so it reads and writes its own defaults and caches, never the installed Ciel's. It turns off Sparkle's update checks and, without `--fresh`, marks onboarding done, so the launcher opens at launch. It is ready when the accessibility tree shows the `Search apps and commands` field (or `Set Up Ciel` with `--fresh`, or the `What's New in Ciel` window with `--updated`), and it prints `PASS launch pid <pid>, evidence in <dir>`.
 
 `launch` refuses to start while another Ciel runs or another run of this script holds the lock on `.build/verify/run.lock`, and a refused `launch` or `journey` leaves the running copy alone. Two copies fight over Control-Option-Space and the later one shows `Launcher shortcut unavailable`. Ask the operator to quit their Ciel. Never quit it for them.
 
@@ -32,7 +32,7 @@ One feature end to end, with launch, doctor and cleanup included:
 bash .agents/skills/verify-ciel/scripts/ciel-verify.sh journey launcher-search
 ```
 
-The app features are `launcher-search`, `open-app`, `file-search`, `window-commands`, `settings`, `onboarding` and `typography`. `journey all` runs each one in a new instance. Every step prints a `PASS` line. The first failure prints one `FAIL` line, exits 1, and still cleans up.
+The app features are `launcher-search`, `open-app`, `file-search`, `window-commands`, `settings`, `onboarding`, `typography` and `whats-new`. `journey all` runs each one in a new instance. Every step prints a `PASS` line. The first failure prints one `FAIL` line, exits 1, and still cleans up.
 
 To drive by hand, launch, then use the same commands the journeys use. `press`, `type` and `close` refuse to send input when the copy is not running or another Ciel runs, so the keys never drive the installed Ciel:
 
@@ -48,7 +48,7 @@ To drive by hand, launch, then use the same commands the journeys use. `press`, 
 | `shot <name>` | Saves a screenshot of the whole screen |
 | `fixture file-search` | Writes a file with a unique word under `~/Documents/Ciel Verify <run id>/` and waits up to 150 s for Spotlight to list it |
 
-Assert on the accessibility labels Ciel sets, never on coordinates or row order. The search field is `Search apps and commands`, the result list is `Search results`, each result row is `<title>, <subtitle>`, and the category button is `Search category: <name>`. Window titles are `Ciel` (the launcher), `Ciel Settings`, `Ciel Keyboard Guide`, `About Ciel` and `Set Up Ciel`. [features/README.md](features/README.md) maps each feature to its recipe.
+Assert on the accessibility labels Ciel sets, never on coordinates or row order. The search field is `Search apps and commands`, the result list is `Search results`, each result row is `<title>, <subtitle>`, and the category button is `Search category: <name>`. Window titles are `Ciel` (the launcher), `Ciel Settings`, `Ciel Keyboard Guide`, `About Ciel`, `Set Up Ciel` and `What's New in Ciel`. [features/README.md](features/README.md) maps each feature to its recipe.
 
 ## Evidence
 
