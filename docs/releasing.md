@@ -17,6 +17,7 @@ Before it reads any secret, the workflow stops unless all of these hold:
 - The version matches `CFBundleShortVersionString`, and no release or tag has it yet. When git cannot read the tags, the run stops (`scripts/release/tag-absent.sh`).
 - The commit is on `main`, and the `Check Ciel` workflow passed on it.
 - The version is newer than the latest release, and the build number of the commit is higher than the build in the appcast of every release, because Sparkle offers only a higher build. The check reads every release, not only the latest, so a rollback does not let through a build that copies of a newer release would not take.
+- The release notes build from the What's New list, into the file that the Publish step uploads. A dry run builds them too.
 - The app builds.
 
 The workflow then:

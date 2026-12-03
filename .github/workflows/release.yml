@@ -56,6 +56,8 @@ jobs:
           passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$GITHUB_SHA&status=success" \
             --jq '[.workflow_runs[] | select(.path == ".github/workflows/checks.yml" and .event == "push")] | length')
           [[ "$passed" -gt 0 ]] || fail "Check Ciel has not passed on $GITHUB_SHA."
+          node scripts/release/release-notes.mjs "$version" > "$RUNNER_TEMP/notes.md" ||
+            fail "Fix the What's New entry in Resources/WhatsNew/whats-new.json, which the release notes come from."
           if [[ "$DRY_RUN" == true ]]; then
             printf 'Dry run: v%s is not checked for a new version, and nothing is published.\n' "$version"
           else
@@ -130,7 +132,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          node scripts/release/release-notes.mjs "$VERSION" > "$RUNNER_TEMP/notes.md"
           gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
             --title "Ciel $VERSION" \
             --notes-file "$RUNNER_TEMP/notes.md" \
