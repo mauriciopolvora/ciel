@@ -95,7 +95,20 @@ struct TypePairing {
 
     static func summary(asked: String, in pairing: TypePairing = current) -> String {
         let roles = TypeRole.allCases.map { "\($0) \(font($0, size: 13, in: pairing).familyName ?? "none")" }
-        return "type pairing \(pairing.name) (asked \(asked)): " + roles.joined(separator: ", ")
+        let known = pairings.contains { $0.name == asked } ? asked : "unknown"
+        return "type pairing \(pairing.name) (asked \(known)): " + roles.joined(separator: ", ")
+    }
+
+    static func describe(_ font: NSFont) -> String {
+        let italic = font.fontDescriptor.symbolicTraits.contains(.italic) ? " italic" : ""
+        let variation = CTFontCopyVariation(font as CTFont) as? [NSNumber: NSNumber] ?? [:]
+        let axes = variation.map { key, value in
+            let tag = String(
+                decoding: withUnsafeBytes(of: key.uint32Value.bigEndian) { Array($0) }, as: UTF8.self)
+            return " \(tag) \(Int(value.doubleValue.rounded()))"
+        }
+        return "\(font.familyName ?? "none")\(italic) \(Int(font.pointSize.rounded())) pt"
+            + axes.sorted().joined()
     }
 
     static var folder: URL? { Bundle.main.resourceURL?.appendingPathComponent("Fonts") }

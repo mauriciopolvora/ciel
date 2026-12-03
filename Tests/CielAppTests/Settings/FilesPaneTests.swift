@@ -635,6 +635,35 @@ struct FilesPaneTests {
         }
     }
 
+    @Test(arguments: [
+        (TypePairing.didone, "files count Bodoni Moda 84 pt", "files note Bodoni Moda italic 15 pt"),
+        (.grotesk, "files count Mona Sans VF 84 pt", "files note Mona Sans VF 15 pt"),
+        (.plex, "files count IBM Plex Mono 72 pt", "files note IBM Plex Mono "),
+    ])
+    func theDrawnFontsNameTheFaceOfTheFilesCountAndTheItalicNote(
+        _ pairing: TypePairing, _ count: String, _ note: String
+    ) throws {
+        let fonts = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Resources/Fonts")
+        let suite = "FilesPaneTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            _ = Typography.load(defaults: defaults, fonts: fonts)
+        }
+        defaults.set(pairing.name, forKey: Typography.key)
+        #expect(Typography.load(defaults: defaults, fonts: fonts).name == pairing.name)
+        defaults.removeObject(forKey: Typography.key)
+        withFiles(FileSettings(folders: [Self.home]), status: FileIndexStatus(phase: .ready, count: 1_204)) {
+            files, _ in
+            files.layout(width: 520, margin: 32)
+            let drawn = files.drawnFonts
+            #expect(drawn.hasPrefix(count), "\(drawn)")
+            #expect(drawn.contains(", " + note), "\(drawn)")
+            if pairing.name == "grotesk" { #expect(drawn.contains("wdth 125 wght 300"), "\(drawn)") }
+        }
+    }
+
     @Test(arguments: [TypePairing.system, .didone, .grotesk, .plex])
     func theModelStatusAndTheLedgerFitTheNarrowestWindowInEachPairing(_ pairing: TypePairing) throws {
         let fonts = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()

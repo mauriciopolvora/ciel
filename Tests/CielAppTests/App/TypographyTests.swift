@@ -92,7 +92,10 @@ struct TypographyTests {
         let line = Typography.summary(asked: pairing.name, in: pairing)
         #expect(line.hasPrefix("type pairing \(pairing.name) (asked \(pairing.name)): \(families)"))
         let fallback = Typography.summary(asked: "nope", in: .system)
-        #expect(fallback.hasPrefix("type pairing system (asked nope): voice "))
+        #expect(fallback.hasPrefix("type pairing system (asked unknown): voice "))
+        #expect(
+            Typography.summary(asked: "didone): voice Bodoni Moda\nCiel: forged", in: .system)
+                .hasPrefix("type pairing system (asked unknown): voice "))
         #expect(!fallback.contains(families))
     }
 
@@ -121,5 +124,10 @@ struct TypographyTests {
         #expect(value("wdth")?.doubleValue == 125)
         #expect(value("wght")?.doubleValue == 300)
         #expect(value("opsz")?.doubleValue == 36)
+        #expect(Typography.describe(voice) == "Mona Sans VF 36 pt opsz 36 wdth 125 wght 300")
+        try #require(Typography.register(.didone, in: fonts))
+        let note = Typography.describe(Typography.font(.voice, size: 15, italic: true, in: .didone))
+        #expect(note.hasPrefix("Bodoni Moda italic 15 pt"), "\(note)")
+        #expect(!Typography.describe(Typography.font(.voice, size: 15, in: .didone)).contains("italic"))
     }
 }

@@ -901,6 +901,33 @@ check_type_line() {
     step "type-pairings ($pairing): at launch, $line"
 }
 
+type_drawn() {
+    case "$1" in
+    system) printf '%s\n' "files note * italic *" ;;
+    didone) printf '%s\n' "files count Bodoni Moda *" "files note Bodoni Moda italic *" ;;
+    grotesk) printf '%s\n' "files count Mona Sans VF * wdth 125 wght 300" "files note Mona Sans VF *" ;;
+    plex) printf '%s\n' "files count IBM Plex Mono *" "files note IBM Plex Mono *" ;;
+    esac
+}
+
+check_drawn_fonts() {
+    local pairing="$1" line="" part want found end=$((SECONDS + 10))
+    while ((SECONDS <= end)); do
+        line="$(grep -F 'Ciel: type drawn: ' "$(evidence_dir)/ciel.log" | tail -1)" && break
+        sleep 0.25
+    done
+    [[ -n "$line" ]] || fail "type-pairings ($pairing): Ciel wrote no type drawn line after Settings Files opened. See $(evidence_dir)/ciel.log."
+    line="${line#*Ciel: type drawn: }"
+    while IFS= read -r want; do
+        found=0
+        while IFS= read -r part; do
+            case "$part" in $want) found=1 ;; esac
+        done < <(printf '%s\n' "${line//, /$'\n'}")
+        ((found)) || fail "type-pairings ($pairing): Settings Files does not draw \"$want\": $line"
+    done < <(type_drawn "$pairing")
+    step "type-pairings ($pairing): Settings Files draws $line"
+}
+
 journey_type_pairing() {
     local pairing="${CIEL_TYPE_PAIRING:?}" shown="~/${type_dir#"$HOME"/}" line name rows selected n
     check_type_line "$pairing"
@@ -930,6 +957,7 @@ journey_type_pairing() {
     wait_for 'Rebuild Index' 5 ||
         fail_with_evidence "type-$pairing-settings-files" "type-pairings ($pairing): the Files section does not show Rebuild Index."
     shot_window "type-$pairing-settings-files" 'Ciel Settings' >/dev/null
+    check_drawn_fonts "$pairing"
     step "type-pairings ($pairing): captured the launcher and Settings General and Files"
     close_window 'Ciel Settings'
     wait_gone 'AXWindow title="Ciel Settings"' 5 || fail "type-pairings ($pairing): the close button did not close Ciel Settings."

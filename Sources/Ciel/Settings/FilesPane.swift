@@ -132,6 +132,8 @@ final class TipView: SurfaceView {
     private let meaningModel: @MainActor () -> MeaningModel?
     private let history: SearchHistory
     private var shownLog: SearchLog?
+    private(set) var logFoot: NSTextField?
+    private var loggedFonts: String?
     private var bannerHeight: CGFloat = 64
     private var tipPinned = false
     private var outsideClicks: Any?
@@ -193,6 +195,15 @@ final class TipView: SurfaceView {
         layoutForm()
         buildLog()
         refresh()
+        let fonts = drawnFonts
+        guard fonts != loggedFonts else { return }
+        loggedFonts = fonts
+        NSLog("Ciel: type drawn: %@", fonts)
+    }
+
+    var drawnFonts: String {
+        let fonts = [("files count", fileCount.font), ("files note", logFoot?.font)]
+        return fonts.map { "\($0.0) \($0.1.map(Typography.describe) ?? "none")" }.joined(separator: ", ")
     }
 
     var observesModel: Bool { modelChanges != nil }
@@ -549,6 +560,7 @@ final class TipView: SurfaceView {
             "Stays on this Mac. Clears when Ciel quits.", size: 15, italic: true, color: Theme.idle)
         foot.frame = NSRect(x: 0, y: y + 12, width: inner, height: 20)
         logBox.addSubview(foot)
+        logFoot = foot
         logBox.frame = NSRect(
             x: margin, y: card.frame.maxY + Self.gap + 8, width: inner, height: foot.frame.maxY)
     }
