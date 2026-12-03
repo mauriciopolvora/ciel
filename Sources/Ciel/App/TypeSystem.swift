@@ -44,7 +44,7 @@ struct TypeFace {
     private static var registered: Set<TypeFamily> = []
 
     static func load(fonts: URL? = folder) {
-        registered = fonts.map(register) ?? []
+        registered = fonts.map { register(in: $0) } ?? []
         NSLog("Ciel: %@", summary)
     }
 
@@ -66,7 +66,9 @@ struct TypeFace {
 
     static var folder: URL? { Bundle.main.resourceURL?.appendingPathComponent("Fonts") }
 
-    static func register(in fonts: URL) -> Set<TypeFamily> {
+    static func register(
+        in fonts: URL, resolve: (TypeFamily) -> String? = Typography.file(of:)
+    ) -> Set<TypeFamily> {
         Set(
             TypeFamily.allCases.filter { family in
                 var error: Unmanaged<CFError>?
@@ -77,11 +79,11 @@ struct TypeFace {
                     added || code == CTFontManagerError.alreadyRegistered.rawValue
                         || code == CTFontManagerError.duplicatedName.rawValue
                 else { return false }
-                return file(of: family) == url.resolvingSymlinksInPath().path
+                return resolve(family) == url.resolvingSymlinksInPath().path
             })
     }
 
-    private static func file(of family: TypeFamily) -> String? {
+    nonisolated static func file(of family: TypeFamily) -> String? {
         let descriptor = CTFontDescriptorCreateWithAttributes(
             [kCTFontFamilyNameAttribute as String: family.rawValue] as CFDictionary)
         let font = CTFontCreateWithFontDescriptor(descriptor, 13, nil)

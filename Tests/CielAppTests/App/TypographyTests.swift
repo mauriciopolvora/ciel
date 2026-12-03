@@ -60,19 +60,12 @@ struct TypographyTests {
         #expect(!Typography.summary.contains("Mona Sans"))
     }
 
-    @Test func anotherFileWithTheSameFamilyNameDoesNotCountAsTheBundledFace() throws {
-        #expect(Typography.register(in: Self.fonts) == Set(TypeFamily.allCases))
-        let other = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
-        let copy = other.appendingPathComponent(TypeFamily.sans.file)
-        defer {
-            CTFontManagerUnregisterFontsForURL(copy as CFURL, .process, nil)
-            try? FileManager.default.removeItem(at: other)
+    @Test func aFamilyNameThatResolvesToAnotherFileDoesNotCountAsTheBundledFace() {
+        let elsewhere = "/Library/Fonts/" + TypeFamily.sans.file
+        let registered = Typography.register(in: Self.fonts) {
+            $0 == .sans ? elsewhere : Typography.file(of: $0)
         }
-        try FileManager.default.copyItem(
-            at: Self.fonts.appendingPathComponent(TypeFamily.sans.file), to: copy)
-        _ = Typography.register(in: other)
-        #expect(Typography.register(in: Self.fonts) == [.mono])
+        #expect(registered == [.mono])
     }
 
     @Test func aMissingMonoFileFallsBackOnlyForTheMonoRole() throws {
