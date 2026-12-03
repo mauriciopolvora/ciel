@@ -8,6 +8,7 @@ final class WhatsNewController: NSWindowController, NSWindowDelegate {
 
     let content: SurfaceView
     let continueButton: TextButton
+    let footerRule: Divider?
     let videos: [FeatureVideoView]
     var onClose: (() -> Void)?
     private var reduceMotionObserver: Cleanup?
@@ -88,6 +89,9 @@ final class WhatsNewController: NSWindowController, NSWindowDelegate {
         let bar = SurfaceView(frame: NSRect(x: 0, y: scroll.frame.maxY, width: width, height: footerHeight))
         button.frame.origin = NSPoint(x: Self.width - inset - button.frame.width, y: 8)
         bar.addSubview(button)
+        footerRule =
+            content.frame.height > room ? Divider(frame: NSRect(x: 0, y: 0, width: width, height: 1)) : nil
+        if let footerRule { bar.addSubview(footerRule) }
         let root = SurfaceView(frame: NSRect(x: 0, y: 0, width: width, height: bar.frame.maxY))
         root.addSubview(scroll)
         root.addSubview(bar)

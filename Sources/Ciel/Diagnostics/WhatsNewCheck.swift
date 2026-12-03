@@ -84,9 +84,18 @@ import CielCore
         guard let scroll = tall.content.enclosingScrollView,
             tall.content.frame.height > scroll.contentSize.height
         else { fail("a list of 40 features does not scroll") }
+        guard tall.footerRule != nil else {
+            fail("a list of 40 features scrolls, but its footer has no rule")
+        }
         tall.close()
+        let short = await WhatsNewController.make(
+            WhatsNew(version: "0.0.0", features: [WhatsNew.Feature(title: "Feature", detail: "A detail.")]),
+            videos: videos, still: true)
+        guard short.footerRule == nil else {
+            fail("a list of one feature does not scroll, but its footer has a rule")
+        }
         print(
-            "PASS What's New window: every clip loads, a still frame, playback, players stopped on close, a long list scrolls inside the screen, and Continue stays in view at the top and bottom of the list on a laptop screen"
+            "PASS What's New window: every clip loads, a still frame, playback, players stopped on close, a long list scrolls inside the screen with a rule above its footer and a short list has none, and Continue stays in view at the top and bottom of the list on a laptop screen"
         )
     }
 
@@ -97,6 +106,9 @@ import CielCore
         guard let window = laptop.window, let root = window.contentView,
             let scroll = laptop.content.enclosingScrollView, window.frame.height <= laptopHeight
         else { fail("the \(entry.version) window does not fit a screen \(laptopHeight) pt tall") }
+        guard laptop.footerRule != nil || laptop.content.frame.height <= scroll.contentSize.height else {
+            fail("the \(entry.version) list scrolls on a laptop screen, but its footer has no rule")
+        }
         let bottom = max(0, laptop.content.frame.height - scroll.contentSize.height)
         for (name, offset) in [("top", 0), ("bottom", bottom)] {
             scroll.contentView.scroll(to: NSPoint(x: 0, y: offset))
