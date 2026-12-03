@@ -110,6 +110,9 @@ import Foundation
         let kind: SearchEntry.Kind? = index == 1 ? .application : index == 2 ? .window : nil
         let nextQuery = query ?? self.query
         guard filter != kind || self.query != nextQuery else { return Change() }
+        guard notice == nil || filter != nil || !SearchEngine.tokens(in: nextQuery).isEmpty else {
+            return Change()
+        }
         return transition(preserveSelection: false) {
             filter = kind
             self.query = nextQuery
