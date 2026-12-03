@@ -143,7 +143,10 @@ struct OnboardingTests {
             #expect(note.frame.height >= needed)
             let page = note.superview
             let next = page?.subviews.compactMap { $0 as? TextButton }.first { $0.text == "Continue" }
-            guard let page, let next else { return Issue.record("no Continue below the note") }
+            guard let page, let next else {
+                Issue.record("no Continue below the note")
+                return
+            }
             #expect(next.frame.minY >= note.frame.maxY + 12)
             #expect(page.bounds.height >= next.frame.maxY)
             onboarding.spotlightGuide.dismiss()
