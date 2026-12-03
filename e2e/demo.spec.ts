@@ -34,12 +34,22 @@ test("Tab cycles the demo category from All to Apps to Windows", { tag: ["@verif
   await expect(page.locator("#demo-results")).toBeHidden();
 });
 
-test("Escape closes the demo launcher, and Return on Calculator opens it", { tag: ["@verify", "@demo"] }, async ({ page }) => {
+test("Escape closes the demo launcher and reopens it empty and focused, and Return on Calculator opens it", { tag: ["@verify", "@demo"] }, async ({ page }) => {
   const input = page.locator("#demo-input");
+  const launcher = page.locator("[data-launcher]");
+  await input.pressSequentially("safari");
+  await expect(results(page).filter({ hasText: /^Safari$/ }).first()).toBeVisible();
+  await launcher.evaluate((node) => {
+    new MutationObserver(() => {
+      if (node.classList.contains("closed")) node.setAttribute("data-was-closed", "");
+    }).observe(node, { attributeFilter: ["class"] });
+  });
   await input.press("Escape");
-  await expect(page.locator("[data-launcher].closed")).toHaveCount(1, { timeout: 800 });
-  await expect(page.locator("[data-launcher]:not(.closed)")).toHaveCount(1);
+  await expect(launcher).toHaveAttribute("data-was-closed", "");
+  await expect(launcher).not.toHaveClass(/\bclosed\b/);
   await expect(input).toHaveValue("");
+  await expect(input).toBeFocused();
+  await expect(results(page)).toHaveCount(0);
   await input.pressSequentially("calculator");
   await input.press("Enter");
   await expect(page.locator(".win-title [data-app-name]")).toHaveText("Calculator");
