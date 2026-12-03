@@ -18,7 +18,7 @@ const expectStillOnPosters = async (page: Page) => {
   return clips;
 };
 
-test("the Files link scrolls to the file search and meaning search clips, which wait on their posters and play muted inline when asked", { tag: ["@verify", "@files"] }, async ({ page, isMobile, request }) => {
+test("the Files link scrolls to the file search and meaning search clips, which wait on their posters, muted and inline", { tag: ["@verify", "@files"] }, async ({ page, isMobile, request }) => {
   await page.goto("/");
   if (isMobile) {
     await page.getByRole("button", { name: "Open menu" }).click();
@@ -34,8 +34,29 @@ test("the Files link scrolls to the file search and meaning search clips, which 
       expect(response.status(), src).toBe(200);
       expect(response.headers()["content-type"], src).toMatch(/^(video|image)\//);
     }
-    await clip.evaluate((video: HTMLVideoElement) => video.play());
-    await expect.poll(() => clip.evaluate((video: HTMLVideoElement) => video.currentTime)).toBeGreaterThan(0);
+  }
+});
+
+const toggle = async (page: Page, clip: Locator, isMobile: boolean) => {
+  if (isMobile) {
+    await clip.click();
+  } else {
+    await clip.focus();
+    await page.keyboard.press("Space");
+  }
+};
+
+test("a tap on a phone, or Space on a focused clip, plays the clip and pauses it again", { tag: ["@verify", "@files"] }, async ({ page, isMobile }) => {
+  await page.goto("/#files");
+  for (const clip of await (await expectStillOnPosters(page)).all()) {
+    await toggle(page, clip, isMobile);
+    await expect(clip).toHaveJSProperty("paused", false);
+    await expect.poll(() => clip.evaluate((video: HTMLVideoElement) => video.currentTime)).toBeGreaterThan(0.3);
+    await toggle(page, clip, isMobile);
+    await expect(clip).toHaveJSProperty("paused", true);
+    const stopped = await clip.evaluate((video: HTMLVideoElement) => video.currentTime);
+    await page.waitForTimeout(500);
+    await expect(clip).toHaveJSProperty("currentTime", stopped);
   }
 });
 
