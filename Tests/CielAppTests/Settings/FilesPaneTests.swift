@@ -490,6 +490,44 @@ struct FilesPaneTests {
     }
 
     @Test(arguments: [TypePairing.system, .didone, .grotesk, .plex])
+    func aSevenDigitFileCountFitsEitherSideOfTheSidebarBreakpointInEachPairing(_ pairing: TypePairing) throws
+    {
+        let fonts = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Resources/Fonts")
+        let suite = "FilesPaneTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            _ = Typography.load(defaults: defaults, fonts: fonts)
+        }
+        defaults.set(pairing.name, forKey: Typography.key)
+        #expect(Typography.load(defaults: defaults, fonts: fonts).name == pairing.name)
+        defaults.removeObject(forKey: Typography.key)
+        let scroller = NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy)
+        let windows: [(CGFloat, CGFloat)] = [(621, 32), (620, 24), (PreferencesController.minWidth, 24)]
+        for (window, margin) in windows {
+            for count in [0, 8_888_888] {
+                let status = FileIndexStatus(phase: .ready, count: count)
+                withFiles(FileSettings(folders: [Self.home]), status: status) { files, _ in
+                    files.layout(
+                        width: window - SettingsSidebar.width(for: window) - scroller, margin: margin)
+                    let label = files.fileCount
+                    let shown = "\(pairing.name) at \(window) pt"
+                    #expect(label.stringValue == FilesText.count(count), "\(shown)")
+                    #expect(label.frame.width == files.column, "\(shown)")
+                    #expect(ceil(label.cell?.cellSize.width ?? .infinity) <= label.frame.width, "\(shown)")
+                    let size = label.font?.pointSize ?? 0
+                    if count == 0 {
+                        #expect(size == (margin < 32 ? 60 : 84), "\(shown)")
+                    } else {
+                        #expect(size >= 40, "\(shown) shrank the count to \(size) pt")
+                    }
+                }
+            }
+        }
+    }
+
+    @Test(arguments: [TypePairing.system, .didone, .grotesk, .plex])
     func theModelStatusAndTheLedgerFitTheNarrowestWindowInEachPairing(_ pairing: TypePairing) throws {
         let fonts = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Resources/Fonts")

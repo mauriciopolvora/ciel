@@ -269,6 +269,18 @@ final class TipView: SurfaceView {
         }
     }
 
+    private func fitCount(size: CGFloat, width: CGFloat) {
+        func needed(_ size: CGFloat) -> CGFloat {
+            fileCount.font = Typography.font(.number, size: size)
+            return ceil(fileCount.cell?.cellSize.width ?? 0)
+        }
+        let full = needed(size)
+        guard full > width, full > 0 else { return }
+        var fitted = floor(size * width / full)
+        while fitted > 12, needed(fitted) > width { fitted -= 1 }
+        fileCount.font = Typography.font(.number, size: fitted)
+    }
+
     private func layoutCard() {
         let inner = column
         let narrow = margin < 32
@@ -282,7 +294,7 @@ final class TipView: SurfaceView {
         }
         row(fileRule, fileHeading, fileSwitch)
         heroRule.frame = NSRect(x: 0, y: y, width: inner, height: 1)
-        fileCount.font = Typography.font(.number, size: narrow ? 60 : 84)
+        fitCount(size: narrow ? 60 : 84, width: inner)
         let count = ceil(fileCount.cell?.cellSize.height ?? 100)
         fileCount.frame = NSRect(x: 0, y: y + 18, width: inner, height: count)
         fileMeter.frame = NSRect(x: 0, y: fileCount.frame.maxY + 8, width: inner, height: 2)
