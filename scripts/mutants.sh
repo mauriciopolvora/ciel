@@ -241,36 +241,49 @@ run_tests() {
     (cd "$work" && bash scripts/test.sh) >"$1" 2>&1
 }
 
+classify() {
+    local status=0
+    run_tests "$logs/$id.log" || status=$?
+    bash "$root/scripts/mutant-result.sh" "$id" "$logs/$id.log" "$work" "$status"
+}
+
 test_mutant() {
-    if run_tests "$logs/$id.log"; then
-        echo SURVIVED
-        return 1
-    fi
     local result code=0
-    if result="$(bash "$root/scripts/mutant-result.sh" "$id" "$logs/$id.log")"; then
-        echo "$result"
-        return
-    fi
+    result="$(classify)" || code=$?
+    case "$code" in
+        0) echo "$result" && return ;;
+        3) echo "$result" && return 1 ;;
+    esac
     # WARNING: an incremental build that recompiles SettingsController.swift and OnboardingController.swift can fail to link PreferencesController.announce, which a clean build links.
-    mv "$logs/$id.log" "$logs/$id.incremental.log"
-    (cd "$work" && swift package clean) >/dev/null
-    if run_tests "$logs/$id.log"; then
-        echo "SURVIVED after a clean build"
+    if ! mv "$logs/$id.log" "$logs/$id.incremental.log"; then
+        echo "NOT TESTED: \`mv\` of .build/mutants/$id.log failed, so no clean build ran"
         return 1
     fi
-    result="$(bash "$root/scripts/mutant-result.sh" "$id" "$logs/$id.log")" || code=$?
-    printf '%s, after a clean build\n' "$result"
-    return "$code"
+    if ! (cd "$work" && swift package clean) >"$logs/$id.clean.log" 2>&1; then
+        echo "NOT TESTED: \`swift package clean\` failed, so no clean build ran. See .build/mutants/$id.clean.log"
+        return 1
+    fi
+    code=0
+    result="$(classify)" || code=$?
+    case "$code" in
+        0) echo "$result, after a clean build" ;;
+        2) echo "caught: $result, confirmed by a clean build" ;;
+        *) echo "$result, after a clean build" && return 1 ;;
+    esac
 }
 
 work="$(mktemp -d "${TMPDIR:-/tmp}/ciel-mutants.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
+work="$(cd "$work" && pwd -P)"
 logs="$root/.build/mutants"
 mkdir -p "$logs"
 rsync -a --exclude /.build --exclude /dist --exclude /.git "$root/" "$work/"
 
-if ! run_tests "$logs/baseline.log"; then
-    printf 'The unmutated suite fails, so no mutant ran. Make bash scripts/test.sh pass first. The log is %s.\n' "$logs/baseline.log" >&2
+id=baseline
+code=0
+baseline="$(classify)" || code=$?
+if ((code != 3)); then
+    printf 'The unmutated suite must pass with at least one test before a mutant runs. Make bash scripts/test.sh pass first. %s\n' "$baseline" >&2
     exit 1
 fi
 
