@@ -190,6 +190,12 @@ struct LauncherFileStateTests {
         return state
     }
 
+    @Test func meaningRowsWithNothingAboveThemOpenNoHairline() {
+        let state = meaningOnly()
+        #expect(state.results == state.meaning)
+        #expect(state.meaningStart == nil)
+    }
+
     @Test func aRefreshKeepsThePickedMeaningRowUntilTheNextMeaningAnswer() {
         let state = meaningOnly()
         state.receiveFiles([], for: "plan", meaningFollows: true)
@@ -311,6 +317,39 @@ struct LauncherFileSearchTests {
         try await waitUntil { view.results.count == 4 }
         #expect(view.results.map(\.id) == ["notes", "notion", file("notes.txt").id, file("journal.md").id])
         #expect(view.results[view.table.selectedRow].id == "notion")
+    }
+
+    @Test func aHairlineOpensTheMeaningRowsWithoutTakingARowOrADigitKey() async throws {
+        let source = HeldMeaningSource(files: [file("notes.txt")], meaning: [file("journal.md")])
+        let view = launcher(CheckFileSource())
+        view.fileSource = source
+        view.setMeaning(enabled: true)
+        type("no", in: view)
+        try await waitUntil { source.asked.withLock { $0 } }
+        func rules() -> [Bool] {
+            (0..<view.table.numberOfRows).map {
+                let row = view.table.rowView(atRow: $0, makeIfNecessary: true) as? ResultRow
+                return row.map { !$0.meaningRule.isHidden } ?? false
+            }
+        }
+        #expect(rules() == [false, false, false])
+        await source.release()
+        try await waitUntil { view.results.count == 4 }
+        #expect(view.table.numberOfRows == view.results.count)
+        #expect(rules() == [false, false, false, true])
+        let row = try #require(view.table.rowView(atRow: 3, makeIfNecessary: true) as? ResultRow)
+        row.layoutSubtreeIfNeeded()
+        let line = row.convert(row.meaningRule.frame, to: view.table)
+        #expect(line.height == 1)
+        #expect(line.minY == view.table.rect(ofRow: 3).minY)
+        #expect(view.table.rect(ofRow: 3).minY == 3 * Theme.rowHeight)
+        var opened: [String] = []
+        view.onExecute = { entry, _ in opened.append(entry.id) }
+        view.execute(at: 3)
+        #expect(opened == [file("journal.md").id])
+        view.setMeaning(enabled: false)
+        try await waitUntil { view.results.count == 3 }
+        #expect(rules() == [false, false, false])
     }
 
     @Test func theNamePassIsLoggedWhenNamesArriveAndTheMeaningPassWhenItEnds() async throws {

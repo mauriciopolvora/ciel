@@ -704,6 +704,21 @@ import UniformTypeIdentifiers
             }
         }
         capture(launcher, "file-search-files", output: output)
+        let spending = folder + "/Quarterly spending.xlsx"
+        FileManager.default.createFile(atPath: spending, contents: Data())
+        let meant = FileMatch.entry(path: spending, home: home)
+        launcher.fileSource = CheckFileSource(["calc": files], meanings: ["calc": [meant]], held: false)
+        let meaningWas = launcher.meaningEnabled
+        launcher.setMeaning(enabled: true)
+        launcher.searchFilesAgain()
+        await waitFor("the meaning row below its hairline") {
+            launcher.results.last == meant
+                && (launcher.table.rowView(atRow: launcher.results.count - 1, makeIfNecessary: false)
+                    as? ResultRow)?.meaningRule.isHidden == false
+        }
+        await settleIcons(in: launcher)
+        capture(launcher, "file-search-meaning", output: output)
+        launcher.setMeaning(enabled: meaningWas)
         launcher.fileSource = CheckFileSource(held: false)
         launcher.folderAccess = { FolderAccess(denied: ["Downloads"]) }
         var allowed = false

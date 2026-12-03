@@ -57,6 +57,9 @@ import Foundation
 
     var hasQuery: Bool { !SearchEngine.tokens(in: query).isEmpty }
     var selectedEntry: SearchEntry? { selectedIndex.map { results[$0] } }
+    var meaningStart: Int? {
+        meaning.isEmpty || meaning.count == results.count ? nil : results.count - meaning.count
+    }
 
     @discardableResult
     func update(entries: [SearchEntry], usage: Usage) -> Change {

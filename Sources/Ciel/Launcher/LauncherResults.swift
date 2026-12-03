@@ -40,6 +40,8 @@ final class ActionIcon: NSView {
 final class ResultRow: NSTableRowView {
     private let hoverLayer = CALayer()
     private var tracking: NSTrackingArea?
+    let meaningRule = Divider()
+    var opensMeaning = false { didSet { meaningRule.isHidden = !opensMeaning } }
     static func rule(in bounds: NSRect) -> NSRect {
         NSRect(x: 0, y: 9, width: Theme.rule, height: max(0, bounds.height - 18))
     }
@@ -49,12 +51,17 @@ final class ResultRow: NSTableRowView {
         hoverLayer.backgroundColor = Theme.cg(Theme.faint, in: self)
         hoverLayer.opacity = 0
         layer?.addSublayer(hoverLayer)
+        meaningRule.isHidden = true
+        addSubview(meaningRule)
     }
     required init?(coder: NSCoder) { fatalError() }
     override func layout() {
         super.layout()
         hoverLayer.backgroundColor = Theme.cg(Theme.faint, in: self)
         hoverLayer.frame = Self.rule(in: bounds)
+        meaningRule.frame = NSRect(
+            x: ResultCell.margin, y: isFlipped ? 0 : bounds.height - 1,
+            width: max(0, bounds.width - ResultCell.margin * 2), height: 1)
     }
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()

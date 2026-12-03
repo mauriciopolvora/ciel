@@ -462,6 +462,7 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
         let id = NSUserInterfaceItemIdentifier("row")
         let view = (tableView.makeView(withIdentifier: id, owner: self) as? ResultRow) ?? ResultRow()
         view.identifier = id
+        view.opensMeaning = row == state.meaningStart
         return view
     }
     func tableViewSelectionDidChange(_ notification: Notification) {
