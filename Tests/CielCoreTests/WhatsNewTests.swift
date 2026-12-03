@@ -7,7 +7,11 @@ struct WhatsNewTests {
     let entries = [
         WhatsNew(
             version: "0.8.0",
-            features: [WhatsNew.Feature(title: "File search", detail: "Files.", video: "file-search.mp4")])
+            features: [
+                WhatsNew.Feature(
+                    title: "File search", detail: "Files.",
+                    video: WhatsNew.Video(file: "file-search.mp4", label: "Files show below apps."))
+            ])
     ]
 
     func launch(_ running: String, lastSeen: String?, onboarded: Bool = true, checking: Bool = false)
@@ -59,10 +63,11 @@ struct WhatsNewTests {
             .appendingPathComponent("Resources/WhatsNew")
         let list = WhatsNew.load(from: folder)
         #expect(Set(list.map(\.version)).count == list.count)
-        let feature = try #require(list.flatMap(\.features).first { $0.video == "file-search.mp4" })
+        let feature = try #require(list.flatMap(\.features).first { $0.video?.file == "file-search.mp4" })
         #expect(feature.title == "File search")
         #expect(feature.detail == "Turn on Search files in Settings, under Files. Files show below apps.")
-        #expect(feature.video == "file-search.mp4")
+        #expect(feature.video?.label.isEmpty == false)
+        #expect(feature.video?.label != feature.title)
     }
 
     @Test func aFeatureWithoutAVideoDecodes() throws {

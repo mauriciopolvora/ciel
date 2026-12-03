@@ -54,7 +54,7 @@ import CielCore
     }
 
     private static func checkWindows(_ entries: [WhatsNew], videos: URL, output: String) async {
-        let named = Set(entries.flatMap(\.features).compactMap(\.video))
+        let named = Set(entries.flatMap(\.features).compactMap(\.video?.file))
         for clip in clips where !named.contains(clip.video) { fail("no entry names \(clip.video)") }
         for entry in entries {
             let shown = entry.features.filter { $0.video != nil }.count

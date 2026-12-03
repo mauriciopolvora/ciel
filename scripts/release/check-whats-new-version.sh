@@ -16,7 +16,7 @@ expect() {
     mkdir -p "$root/scripts/release" "$root/Resources/WhatsNew"
     cp scripts/release/whats-new-version.mjs "$root/scripts/release/"
     for version in $versions; do
-        entries+=("{\"version\":\"$version\",\"features\":[{\"title\":\"T\",\"detail\":\"D\",\"video\":\"v.mp4\"}]}")
+        entries+=("{\"version\":\"$version\",\"features\":[{\"title\":\"T\",\"detail\":\"D\",\"video\":{\"file\":\"v.mp4\",\"label\":\"L\"}}]}")
     done
     printf '[%s]\n' "$(IFS=,; echo "${entries[*]}")" >"$root/Resources/WhatsNew/whats-new.json"
     output="$(node "$root/scripts/release/whats-new-version.mjs" "$@" 2>&1)" || status=$?

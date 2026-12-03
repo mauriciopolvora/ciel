@@ -1,12 +1,22 @@
 import Foundation
 
 public struct WhatsNew: Decodable, Equatable, Sendable {
+    public struct Video: Decodable, Equatable, Sendable {
+        public let file: String
+        public let label: String
+
+        public init(file: String, label: String) {
+            self.file = file
+            self.label = label
+        }
+    }
+
     public struct Feature: Decodable, Equatable, Sendable {
         public let title: String
         public let detail: String
-        public let video: String?
+        public let video: Video?
 
-        public init(title: String, detail: String, video: String? = nil) {
+        public init(title: String, detail: String, video: Video? = nil) {
             self.title = title
             self.detail = detail
             self.video = video

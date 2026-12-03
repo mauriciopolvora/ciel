@@ -5,12 +5,18 @@
       {
         "title": "File search",
         "detail": "Turn on Search files in Settings, under Files. Files show below apps.",
-        "video": "file-search.mp4"
+        "video": {
+          "file": "file-search.mp4",
+          "label": "Typing notes finds the Notes app, then three notes files in Documents."
+        }
       },
       {
         "title": "Search by meaning",
         "detail": "Download the model in Settings, under Files, then turn on By meaning. When few names match, Ciel also finds files by what their names mean. It reads each file name and its two parent folders, never the contents.",
-        "video": "meaning-search.mp4"
+        "video": {
+          "file": "meaning-search.mp4",
+          "label": "Searching for receipts finds a receipt by name, then an invoice and an expenses spreadsheet by meaning."
+        }
       },
       {
         "title": "Easy on the battery",

@@ -54,13 +54,17 @@ for (const entry of Array.isArray(entries) ? entries : []) {
       }
     }
     if (feature.video === undefined) continue;
-    if (typeof feature.video !== "string" || !/^[a-z0-9-]+\.mp4$/.test(feature.video)) {
-      problems.push(`the video ${feature.video} of ${version} must be a lowercase <name>.mp4 file in ${folder}.`);
+    const { file, label } = feature.video ?? {};
+    if (typeof file !== "string" || !/^[a-z0-9-]+\.mp4$/.test(file)) {
+      problems.push(`the video ${JSON.stringify(file)} of ${version} must be a lowercase <name>.mp4 file in ${folder}.`);
       continue;
     }
-    named.add(feature.video);
-    if (!existsSync(join(folder, feature.video))) {
-      problems.push(`${version} names ${feature.video}, which is not in ${folder}. ${fix}`);
+    if (!text(label) || label.trim().toLowerCase() === feature.title.trim().toLowerCase()) {
+      problems.push(`the video ${file} of ${version} needs a label that says what the clip shows, not the feature title.`);
+    }
+    named.add(file);
+    if (!existsSync(join(folder, file))) {
+      problems.push(`${version} names ${file}, which is not in ${folder}. ${fix}`);
     }
   }
 }

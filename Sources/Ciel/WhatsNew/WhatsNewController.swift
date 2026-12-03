@@ -22,7 +22,7 @@ final class WhatsNewController: NSWindowController, NSWindowDelegate {
                 clips.append(nil)
                 continue
             }
-            clips.append(await FeatureClip.load(folder.appendingPathComponent(video)))
+            clips.append(await FeatureClip.load(folder.appendingPathComponent(video.file)))
         }
         return WhatsNewController(
             entry, clips: clips, still: still ?? Theme.reduceMotion,
@@ -53,11 +53,11 @@ final class WhatsNewController: NSWindowController, NSWindowDelegate {
             detail.frame = NSRect(x: inset, y: y + 22, width: column, height: detailHeight)
             views += [title, detail]
             y += 22 + detailHeight
-            if let clip {
+            if let clip, let label = feature.video?.label {
                 let height = (column * clip.size.height / clip.size.width).rounded()
                 let video = FeatureVideoView(
                     clip, frame: NSRect(x: inset, y: y + 12, width: column, height: height), plays: !still)
-                video.setAccessibilityLabel(feature.title)
+                video.setAccessibilityLabel(label)
                 videos.append(video)
                 views.append(video)
                 y += 12 + height

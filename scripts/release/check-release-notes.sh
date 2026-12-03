@@ -25,7 +25,7 @@ expect() {
     fi
 }
 
-two='[{"version":"0.7.0","features":[{"title":"Old","detail":"Gone."}]},{"version":"0.8.0","features":[{"title":"File search","detail":"Files show below apps.","video":"file-search.mp4"},{"title":"New Settings","detail":"A sidebar."}]}]'
+two='[{"version":"0.7.0","features":[{"title":"Old","detail":"Gone."}]},{"version":"0.8.0","features":[{"title":"File search","detail":"Files show below apps.","video":{"file":"file-search.mp4","label":"Files show."}},{"title":"New Settings","detail":"A sidebar."}]}]'
 expect 0 "the entry of the version" "## What's new
 
 - **File search.** Files show below apps.
