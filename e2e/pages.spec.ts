@@ -48,8 +48,9 @@ test.describe("at phone width", () => {
   test("a menu link reached with Tab shows its whole focus ring", { tag: ["@verify", "@pages"] }, async ({ page }) => {
     await page.goto("/");
     await page.locator(".burger").click();
-    const links = page.locator("#menu a");
-    await expect(links.last()).toHaveCSS("transform", "none");
+    for (const link of await page.locator("#menu a").all()) {
+      await expect(link).toHaveCSS("transform", "none");
+    }
     for (let tab = 0; tab < 20 && !(await page.evaluate(() => Boolean(document.activeElement?.closest("#menu")))); tab++) {
       await page.keyboard.press("Tab");
     }
