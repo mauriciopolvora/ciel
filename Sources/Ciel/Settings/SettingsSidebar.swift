@@ -26,13 +26,7 @@ final class SettingsRow: NSButton {
     private(set) var isHovered = false {
         didSet {
             guard isHovered != oldValue else { return }
-            if Theme.motion() != .still {
-                let fade = CATransition()
-                fade.type = .fade
-                fade.duration = Theme.hoverDuration
-                fade.timingFunction = Theme.easeOut
-                layer?.add(fade, forKey: "hover")
-            }
+            Motion.hover(self)
             needsDisplay = true
         }
     }

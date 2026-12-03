@@ -44,4 +44,32 @@ struct MotionTests {
         Motion.appear(grown, style: .full)
         #expect(grown.layer?.animation(forKey: "appear") != nil)
     }
+
+    @Test func aLinkFadesItsHoverUnderlineLikeTheSidebarUnlessMotionIsOff() throws {
+        let link = TextButton.link("Open Settings")
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 200, height: 40), styleMask: .borderless,
+            backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView?.addSubview(link)
+        let entered = try #require(
+            NSEvent.enterExitEvent(
+                with: .mouseEntered, location: .zero, modifierFlags: [], timestamp: 0,
+                windowNumber: window.windowNumber, context: nil, eventNumber: 0, trackingNumber: 0,
+                userData: nil))
+        link.mouseEntered(with: entered)
+        #expect(link.isHovered)
+        let fade = link.layer?.animation(forKey: "hover") as? CATransition
+        #expect((fade != nil) == (Theme.motion() != .still))
+        if let fade {
+            #expect(fade.type == .fade)
+            #expect(fade.duration == Theme.hoverDuration)
+        }
+        let row = SurfaceView(frame: NSRect(x: 0, y: 0, width: 100, height: 40))
+        Motion.hover(row, style: .fade)
+        #expect(row.layer?.animation(forKey: "hover") != nil)
+        let still = SurfaceView(frame: NSRect(x: 0, y: 0, width: 100, height: 40))
+        Motion.hover(still, style: .still)
+        #expect(still.layer?.animation(forKey: "hover") == nil)
+    }
 }

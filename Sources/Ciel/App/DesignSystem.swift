@@ -158,7 +158,11 @@ final class TextButton: NSButton {
     private let underline: Bool
     private var tracking: NSTrackingArea?
     private(set) var isHovered = false {
-        didSet { if isHovered != oldValue { text = title } }
+        didSet {
+            guard isHovered != oldValue else { return }
+            Motion.hover(self)
+            text = title
+        }
     }
 
     init(
@@ -383,6 +387,16 @@ enum MotionStyle: Sendable {
 }
 
 @MainActor enum Motion {
+    static func hover(_ view: NSView, style: MotionStyle = Theme.motion()) {
+        guard style != .still else { return }
+        view.wantsLayer = true
+        let fade = CATransition()
+        fade.type = .fade
+        fade.duration = Theme.hoverDuration
+        fade.timingFunction = Theme.easeOut
+        view.layer?.add(fade, forKey: "hover")
+    }
+
     static func nudge(_ view: NSView) {
         view.wantsLayer = true
         guard let layer = view.layer else { return }
