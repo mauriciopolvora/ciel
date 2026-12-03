@@ -59,7 +59,7 @@ struct MotionTests {
                 userData: nil))
         link.mouseEntered(with: entered)
         #expect(link.isHovered)
-        let fade = link.layer?.animation(forKey: "hover") as? CATransition
+        let fade = link.layer?.animation(forKey: kCATransition) as? CATransition
         #expect((fade != nil) == (Theme.motion() != .still))
         if let fade {
             #expect(fade.type == .fade)
@@ -67,9 +67,9 @@ struct MotionTests {
         }
         let row = SurfaceView(frame: NSRect(x: 0, y: 0, width: 100, height: 40))
         Motion.hover(row, style: .fade)
-        #expect(row.layer?.animation(forKey: "hover") != nil)
+        #expect(row.layer?.animation(forKey: kCATransition) != nil)
         let still = SurfaceView(frame: NSRect(x: 0, y: 0, width: 100, height: 40))
         Motion.hover(still, style: .still)
-        #expect(still.layer?.animation(forKey: "hover") == nil)
+        #expect(still.layer?.animation(forKey: kCATransition) == nil)
     }
 }

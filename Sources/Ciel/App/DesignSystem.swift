@@ -393,7 +393,7 @@ enum MotionStyle: Sendable {
         fade.type = .fade
         fade.duration = Theme.hoverDuration
         fade.timingFunction = Theme.easeOut
-        view.layer?.add(fade, forKey: "hover")
+        view.layer?.add(fade, forKey: kCATransition)
     }
 
     static func nudge(_ view: NSView) {

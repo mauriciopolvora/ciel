@@ -315,6 +315,11 @@ struct FilesPaneTests {
         defer { defaults.removePersistentDomain(forName: suite) }
         let preferences = Preferences(defaults: defaults)
         let files = pane(preferences)
+        let window = NSWindow(
+            contentRect: files.view.frame, styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = files.view
+        defer { window.close() }
         files.meaningSwitch.state = .on
         let card = try #require(files.modelButton.superview)
         let before = card.subviews.count
@@ -620,7 +625,8 @@ struct FilesPaneTests {
                     #expect(ceil(label.cell?.cellSize.width ?? .infinity) <= label.frame.width, "\(shown)")
                     let size = label.font?.pointSize ?? 0
                     if count == 0 {
-                        #expect(size == (margin < 32 ? 60 : 84), "\(shown)")
+                        let asked = Typography.font(.number, size: margin < 32 ? 60 : 84).pointSize
+                        #expect(size == asked, "\(shown)")
                     } else {
                         #expect(size >= 40, "\(shown) shrank the count to \(size) pt")
                     }
