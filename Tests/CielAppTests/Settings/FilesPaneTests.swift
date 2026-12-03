@@ -322,6 +322,8 @@ struct FilesPaneTests {
         defer { window.close() }
         files.meaningSwitch.state = .on
         let card = try #require(files.modelButton.superview)
+        card.wantsLayer = true
+        card.layer?.speed = 0
         let before = card.subviews.count
         files.refuseMeaning(style: .full)
         #expect(files.meaningSwitch.state == .on)
