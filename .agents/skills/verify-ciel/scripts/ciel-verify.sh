@@ -903,10 +903,10 @@ check_type_line() {
 
 type_drawn() {
     case "$1" in
-    system) printf '%s\n' "files note * italic *" ;;
+    system) printf '%s\n' "files count .AppleSystemUIFontSerif *" "files note * italic *" ;;
     didone) printf '%s\n' "files count Bodoni Moda *" "files note Bodoni Moda italic *" ;;
     grotesk) printf '%s\n' "files count Mona Sans VF * wdth 125 wght 300" "files note Mona Sans VF *" ;;
-    plex) printf '%s\n' "files count IBM Plex Mono *" "files note IBM Plex Mono *" ;;
+    plex) printf '%s\n' "files count IBM Plex Mono *" "files note IBM Plex Mono italic *" ;;
     esac
 }
 

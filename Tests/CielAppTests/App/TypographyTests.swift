@@ -130,4 +130,17 @@ struct TypographyTests {
         #expect(note.hasPrefix("Bodoni Moda italic 15 pt"), "\(note)")
         #expect(!Typography.describe(Typography.font(.voice, size: 15, in: .didone)).contains("italic"))
     }
+
+    @Test func anItalicVoiceDrawsTheItalicMemberOfItsFamilyOrStaysUpright() throws {
+        let fonts = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Resources/Fonts")
+        try #require(Typography.register(.plex, in: fonts))
+        let plex = Typography.font(.voice, size: 15, italic: true, in: .plex)
+        #expect(plex.familyName == "IBM Plex Mono")
+        #expect(plex.fontDescriptor.symbolicTraits.contains(.italic), "\(Typography.describe(plex))")
+        try #require(Typography.register(.grotesk, in: fonts))
+        let grotesk = Typography.font(.voice, size: 15, italic: true, in: .grotesk)
+        #expect(grotesk.familyName == "Mona Sans VF")
+        #expect(!grotesk.fontDescriptor.symbolicTraits.contains(.italic), "\(Typography.describe(grotesk))")
+    }
 }

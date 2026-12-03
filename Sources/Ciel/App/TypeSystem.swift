@@ -137,15 +137,16 @@ struct TypePairing {
         guard let family = face.family else {
             return tuned(system(face.design, points: points, weight: weight, italic: italic), face, weight)
         }
-        let found = [italic, false].lazy.compactMap { slanted -> NSFont? in
-            let traits: [NSFontDescriptor.TraitKey: Any] = [
-                .weight: weight.rawValue,
-                .symbolic: slanted ? NSFontDescriptor.SymbolicTraits.italic.rawValue : 0,
+        let asks = italic ? [(true, true), (true, false), (false, true)] : [(false, true)]
+        let found = asks.lazy.compactMap { slanted, weighted -> NSFont? in
+            var traits: [NSFontDescriptor.TraitKey: Any] = [
+                .symbolic: slanted ? NSFontDescriptor.SymbolicTraits.italic.rawValue : 0
             ]
+            if weighted { traits[.weight] = weight.rawValue }
             let descriptor = NSFontDescriptor(fontAttributes: [.family: family, .traits: traits])
-            guard let font = NSFont(descriptor: descriptor, size: points), font.familyName == family else {
-                return nil
-            }
+            guard let font = NSFont(descriptor: descriptor, size: points), font.familyName == family,
+                !slanted || font.fontDescriptor.symbolicTraits.contains(.italic)
+            else { return nil }
             return font
         }.first
         guard let found else {
