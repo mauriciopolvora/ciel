@@ -128,6 +128,28 @@ struct OnboardingTests {
         }
     }
 
+    @Test func theSpotlightNoteShowsWholeAndContinueSitsBelowIt() {
+        Typography.load(fonts: TypographyTests.fonts)
+        defer { Typography.load(fonts: nil) }
+        withOnboarding { onboarding, _, _ in
+            onboarding.spotlightGuide.choose(SpotlightShortcuts.commandSpace)
+            onboarding.window?.contentView?.layoutSubtreeIfNeeded()
+            let note = onboarding.spotlightGuide.note
+            #expect(note.stringValue.contains("turn off Show Spotlight search. Ciel switches when"))
+            let needed =
+                note.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: note.frame.width, height: 400))
+                .height
+                ?? .infinity
+            #expect(note.frame.height >= needed)
+            let page = note.superview
+            let next = page?.subviews.compactMap { $0 as? TextButton }.first { $0.text == "Continue" }
+            guard let page, let next else { return Issue.record("no Continue below the note") }
+            #expect(next.frame.minY >= note.frame.maxY + 12)
+            #expect(page.bounds.height >= next.frame.maxY)
+            onboarding.spotlightGuide.dismiss()
+        }
+    }
+
     private func withOnboarding(_ body: (OnboardingController, HotKeys, FakeSystem) -> Void) {
         withEmptyDefaults { defaults in
             let system = FakeSystem()

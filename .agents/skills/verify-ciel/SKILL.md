@@ -12,9 +12,9 @@ Every command below runs from the repo root on a Mac. Agent hosts run Linux: the
 ## Launch
 
 1. Build once: `bash scripts/build.sh`. It writes `dist/Ciel.app`. Rebuild after each source change.
-2. Start the copy: `bash .agents/skills/verify-ciel/scripts/ciel-verify.sh launch`. Add `--fresh` to see onboarding, or `--updated` to see What's New after an update.
+2. Start the copy: `bash .agents/skills/verify-ciel/scripts/ciel-verify.sh launch`. Add `--fresh` to see onboarding.
 
-`launch` copies `dist/Ciel.app` to `.build/verify/CielVerify.app` with the bundle id from `Resources/Info.plist` plus `.verify` (`app.mauriciopolvora.ciel.verify`), so it reads and writes its own defaults and caches, never the installed Ciel's. It turns off Sparkle's update checks and, without `--fresh`, marks onboarding done, so the launcher opens at launch. It is ready when the accessibility tree shows the `Search apps and commands` field (or `Set Up Ciel` with `--fresh`, or the `What's New in Ciel` window with `--updated`), and it prints `PASS launch pid <pid>, evidence in <dir>`.
+`launch` copies `dist/Ciel.app` to `.build/verify/CielVerify.app` with the bundle id from `Resources/Info.plist` plus `.verify` (`app.mauriciopolvora.ciel.verify`), so it reads and writes its own defaults and caches, never the installed Ciel's. It turns off Sparkle's update checks and, without `--fresh`, marks onboarding done, so the launcher opens at launch. It is ready when the accessibility tree shows the `Search apps and commands` field (or `Set Up Ciel` with `--fresh`), and it prints `PASS launch pid <pid>, evidence in <dir>`.
 
 `launch` refuses to start while another Ciel runs or another run of this script holds the lock on `.build/verify/run.lock`, and a refused `launch` or `journey` leaves the running copy alone. Two copies fight over Control-Option-Space and the later one shows `Launcher shortcut unavailable`. Ask the operator to quit their Ciel. Never quit it for them.
 

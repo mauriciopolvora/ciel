@@ -213,8 +213,7 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
             allowAccessButton.frame = NSRect(
                 x: fileLine.frame.maxX + 12, y: fileLine.frame.minY, width: allow, height: 22)
             allowAccessButton.frame.origin.y +=
-                fileLine.firstBaselineOffsetFromTop
-                - allowAccessButton.firstBaselineOffsetFromTop
+                (fileLine.firstBaselineOffsetFromTop - allowAccessButton.titleBaseline).rounded()
         } else {
             allowAccessButton.frame = NSRect(
                 x: margin - 2, y: emptyDetail.frame.maxY + 8, width: allow, height: 22)

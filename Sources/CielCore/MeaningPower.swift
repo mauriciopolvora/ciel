@@ -95,7 +95,8 @@ public struct ModelLife: Equatable, Sendable {
         let milliseconds = SearchLog.milliseconds(readyIn)
         let time =
             milliseconds < 1000
-            ? "\(milliseconds) ms" : String(format: "%.1f s", Double(milliseconds) / 1000)
+            ? FilesText.quantity("\(milliseconds)", "ms")
+            : FilesText.quantity(String(format: "%.1f", Double(milliseconds) / 1000), "s")
         return "\(wake.text), ready in \(time)"
     }
 }

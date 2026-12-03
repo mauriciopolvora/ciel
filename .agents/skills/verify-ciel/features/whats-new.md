@@ -18,7 +18,7 @@ After an update to a version with an entry in `Resources/WhatsNew/whats-new.json
 
 Preconditions:
 
-- `ciel-verify.sh launch --updated` printed `PASS launch`. The copy runs as the first version in `whats-new.json`, and its defaults say the built version was the last one seen.
+- No other Ciel runs. Only `journey whats-new` sets up the update, inside its own launch: the copy runs as the first version in `whats-new.json`, its defaults say the built version was the last one seen, and the launch is ready when the What's New in Ciel window shows.
 
 - **Launch.** The tree shows `AXWindow title="What's New in Ciel"`. Run `ciel-verify.sh close "What's New in Ciel"`.
 - **Row.** Run `ciel-verify.sh press ctrl+opt+space`, then `ciel-verify.sh wait-for "AXCell description=\"What's New in Ciel 0\.8\.0, Ciel\"" 5` with the version of the copy. The list has one row, and it is selected.

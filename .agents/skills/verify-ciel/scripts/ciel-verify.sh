@@ -22,9 +22,6 @@ usage() {
 Usage: ciel-verify.sh <command>
   launch [--fresh]        copy dist/Ciel.app as $bundle_id and start it.
                           --fresh keeps onboarding; without it the launcher opens at launch.
-                          --type-fixture also writes the typography folder and searches only it.
-                          --updated runs the copy as the newest version in whats-new.json, updated from
-                          the built version, so What's New opens at launch and the launcher offers it.
   doctor                  check that the instance is ours, alive and driveable.
   press <key>             press a key: ctrl+opt+space, escape, return, tab, down, up, cmd+comma.
   close <title>           click the close button of Ciel's window with that title.
@@ -104,8 +101,8 @@ launch() {
     local fresh=0 fixture=0 updated=0 others seen
     case "${1:-}" in
     --fresh) fresh=1 ;;
-    --type-fixture) fixture=1 ;;
-    --updated) updated=1 ;;
+    typography) fixture=1 ;;
+    whats-new) updated=1 ;;
     esac
     take_lock launch
     if ciel_pid >/dev/null; then fail "launch: an instance from this script is still running. Run cleanup first."; fi
@@ -986,8 +983,8 @@ journey() {
     esac
     case "$feature" in
     onboarding) launch --fresh ;;
-    typography) launch --type-fixture ;;
-    whats-new) launch --updated ;;
+    typography) launch typography ;;
+    whats-new) launch whats-new ;;
     *) launch ;;
     esac
     doctor
@@ -1000,6 +997,7 @@ command="$1"
 shift
 case "$command" in
 launch)
+    [[ $# -eq 0 || ($# -eq 1 && "$1" == --fresh) ]] || usage
     launch "$@"
     owned=0
     ;;

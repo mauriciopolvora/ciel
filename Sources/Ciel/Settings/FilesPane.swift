@@ -530,14 +530,18 @@ final class TipView: SurfaceView {
                             > min(widths[column], Self.cellLimit)
                 }
             }
-        if cells.isEmpty { cells = [[[Self.quiet("No searches yet", detail: "No searches yet")]]] }
+        if cells.isEmpty {
+            let none = Theme.title("No searches yet", size: 15, color: Theme.idle)
+            none.toolTip = none.stringValue
+            cells = [[[none]]]
+        }
         for row in cells {
             var bottom: CGFloat = y + Self.logRowHeight
             var frames: [(NSView, NSRect)] = []
             for (column, parts) in row.enumerated() {
                 let width = column == 0 ? widths[0] : min(widths[column], Self.cellLimit)
                 let x = column == 0 ? starts[0] : starts[column] + widths[column] - width
-                for (part, frame) in Self.cell(parts, x: x, width: width, stacked: stacked) {
+                for (part, frame) in Self.cell(parts, x: x, width: width, stacked: column > 0 && stacked) {
                     frames.append((part, frame))
                     bottom = max(bottom, y + frame.maxY + 16)
                 }
@@ -552,8 +556,8 @@ final class TipView: SurfaceView {
             y = bottom
             logBox.addSubview(Divider(frame: NSRect(x: 0, y: y - 1, width: inner, height: 1)))
         }
-        let foot = Theme.title("Stays on this Mac. Clears when Ciel quits.", size: 15, color: Theme.idle)
-        foot.frame = NSRect(x: 0, y: y + 12, width: inner, height: 20)
+        let foot = Theme.wrapping("Stays on this Mac. Clears when Ciel quits.", size: 12, color: Theme.idle)
+        foot.frame = NSRect(x: 0, y: y + 12, width: inner, height: Self.height(of: foot, width: inner))
         logBox.addSubview(foot)
         logBox.frame = NSRect(
             x: margin, y: card.frame.maxY + Self.gap + 8, width: inner, height: foot.frame.maxY)
@@ -566,6 +570,7 @@ final class TipView: SurfaceView {
         else {
             return parts.compactMap { part in
                 guard let label = part as? NSTextField else { return nil }
+                label.alignment = stacked ? .right : .left
                 return (
                     label, NSRect(x: x, y: 0, width: width, height: ceil(label.cell?.cellSize.height ?? 17))
                 )
@@ -602,15 +607,14 @@ final class TipView: SurfaceView {
         count.toolTip = pass.text
         count.setAccessibilityLabel("\(column), \(pass.files), \(pass.time)")
         let time = mono(12)
-        time.stringValue = pass.time
-        time.textColor = Theme.idle
+        time.attributedStringValue = readout(pass.time, color: Theme.idle)
         time.toolTip = pass.text
         time.setAccessibilityElement(false)
         return [count, time]
     }
 
-    private static func quiet(_ text: String, detail: String, column: String = "") -> NSTextField {
-        let label = Theme.title(text, size: 15, color: Theme.idle)
+    private static func quiet(_ text: String, detail: String, column: String) -> NSTextField {
+        let label = Theme.label(text, size: 14, color: Theme.idle)
         label.toolTip = detail
         label.setAccessibilityLabel(column + detail)
         return label
@@ -688,9 +692,9 @@ final class TipView: SurfaceView {
         let stats = meaningStats()
         meaningCount.stringValue = FilesText.count(stats.embedded)
         meaningCount.textColor = on ? Theme.text : Theme.secondary
-        meaningCaption.stringValue = stats.caption
+        meaningCaption.attributedStringValue = Self.readout(stats.caption, color: Theme.secondary)
         meaningMeter.fraction = stats.fraction
-        meaningSize.stringValue = stats.sizeText ?? ""
+        meaningSize.attributedStringValue = Self.readout(stats.sizeText ?? "", color: Theme.secondary)
         powerNote.stringValue = stats.paceNote ?? ""
         if ready {
             modelText.attributedStringValue = Self.life(stats.model)
@@ -713,9 +717,8 @@ final class TipView: SurfaceView {
         let text = NSMutableAttributedString(
             string: life.text, attributes: [.font: font, .foregroundColor: Theme.text])
         if let detail = life.detail {
-            text.append(
-                NSAttributedString(
-                    string: "\n" + detail, attributes: [.font: font, .foregroundColor: Theme.secondary]))
+            text.append(NSAttributedString(string: "\n", attributes: [.font: font]))
+            text.append(readout(detail, color: Theme.secondary))
         }
         return text
     }
@@ -995,15 +998,22 @@ final class TipView: SurfaceView {
 
     static func caption(scope: String, updated: String?, milliseconds: Int?) -> NSAttributedString {
         let plain: [NSAttributedString.Key: Any] = [.font: Theme.body(12), .foregroundColor: Theme.secondary]
-        let text = NSMutableAttributedString(
-            string: ([scope] + [updated].compactMap { $0 }).joined(separator: ", "), attributes: plain)
-        guard let milliseconds else { return text }
-        text.append(NSAttributedString(string: ", last search ", attributes: plain))
-        text.append(
-            NSAttributedString(
-                string: "\(milliseconds) ms",
-                attributes: [.font: Theme.mono(12), .foregroundColor: Theme.secondary]))
+        let text = NSMutableAttributedString(string: scope, attributes: plain)
+        let search = milliseconds.map { "last search " + FilesText.quantity("\($0)", "ms") }
+        for part in [updated, search].compactMap({ $0 }) {
+            text.append(NSAttributedString(string: ", ", attributes: plain))
+            text.append(readout(part, color: Theme.secondary))
+        }
         return text
+    }
+
+    static func readout(_ text: String, color: NSColor) -> NSAttributedString {
+        let styled = NSMutableAttributedString(
+            string: text, attributes: [.font: Theme.body(12), .foregroundColor: color])
+        for number in text.matches(of: #/[0-9]+([,.:][0-9]+)*/#) {
+            styled.addAttribute(.font, value: Theme.mono(12), range: NSRange(number.range, in: text))
+        }
+        return styled
     }
 
     private func save(_ settings: FileSettings, focus: Focus) {
