@@ -24,7 +24,7 @@ Preconditions:
 - **Row.** Run `ciel-verify.sh press ctrl+opt+space`, then `ciel-verify.sh wait-for "AXCell description=\"What's New in Ciel 0\.8\.0, Ciel\"" 5` with the version of the copy. The list has one row, and it is selected.
 - **Open.** Run `ciel-verify.sh press return`. `What's New in Ciel` opens and the launcher closes.
 - **Gone.** Close What's New in Ciel, open the launcher, then `wait-gone` on the same row.
-- **Proof.** `journey whats-new` saves `whats-new-launcher.ax.txt`, `whats-new-launcher.png` (the launcher with the row), `whats-new-window.ax.txt`, `whats-new-window.png` and `whats-new-gone.ax.txt`.
+- **Proof.** `journey whats-new` saves `whats-new-launcher.ax.txt`, `whats-new-launcher.png` (the launcher with the row), `whats-new-window.ax.txt`, `whats-new-window.png`, `whats-new-gone.ax.txt` and `whats-new-gone.png` (the empty launcher with no row).
 
 ## Gotchas
 

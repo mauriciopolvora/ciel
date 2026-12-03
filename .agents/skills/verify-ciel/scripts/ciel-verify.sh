@@ -966,6 +966,7 @@ journey_whats_new() {
     wait_for 'Search apps and commands' 5 || fail "whats-new: Control-Option-Space did not open the launcher."
     wait_gone "$row" 5 || fail_with_evidence whats-new-gone "whats-new: the launcher still offers What's New after it was opened from there."
     snapshot whats-new-gone >/dev/null
+    shot_window whats-new-gone Ciel >/dev/null
     step "whats-new: after that, the launcher no longer offers What's New"
     press escape
     wait_gone 'Search apps and commands' 5 || fail "whats-new: Escape did not close the launcher."
