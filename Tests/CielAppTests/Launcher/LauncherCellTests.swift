@@ -132,7 +132,7 @@ struct LauncherCellTests {
         #expect(middle < gray(Theme.selection), "the selected row draws a fill, \(middle)")
     }
 
-    @Test func aShortFolderLeavesItsSpareWidthToTheFileName() {
+    @Test func aShortFolderOrAShortNameLeavesItsSpareWidthToTheOther() {
         let icons = IconCache(loader: { _ in nil })
         let name = String(repeating: "quarterly report draft ", count: 6) + ".txt"
         let cell = ResultCell(frame: NSRect(x: 0, y: 0, width: 600, height: 44))
@@ -152,6 +152,24 @@ struct LauncherCellTests {
         #expect(cell.titleLabel.frame.width == room - ResultCell.folderWidth - 8)
         #expect(cell.folderLabel.frame.maxX == ResultCell.textEdge + room)
         #expect(cell.folderLabel.alignment == .right)
+        let finance = "/Users/ana/Documents/Finance/Statements/2026/"
+        cell.configure(
+            FileMatch.entry(path: finance + "march.pdf", home: "/Users/ana"), index: 0, icons: icons,
+            selected: false, showKeys: false)
+        cell.layoutSubtreeIfNeeded()
+        #expect(cell.folderLabel.intrinsicContentSize.width > ResultCell.folderWidth)
+        #expect(cell.folderLabel.frame.width >= cell.folderLabel.intrinsicContentSize.width)
+        #expect(cell.titleLabel.frame.width >= cell.titleLabel.intrinsicContentSize.width)
+        #expect(cell.folderLabel.frame.maxX == ResultCell.textEdge + room)
+        let deeper = finance + String(repeating: "Archive/", count: 12)
+        cell.configure(
+            FileMatch.entry(path: deeper + "march.pdf", home: "/Users/ana"), index: 0, icons: icons,
+            selected: false, showKeys: false)
+        cell.layoutSubtreeIfNeeded()
+        #expect(cell.titleLabel.frame.width >= cell.titleLabel.intrinsicContentSize.width)
+        #expect(cell.folderLabel.frame.width < cell.folderLabel.intrinsicContentSize.width)
+        #expect(cell.folderLabel.lineBreakMode == .byTruncatingHead)
+        #expect(cell.toolTip == deeper + "march.pdf")
     }
 
     @Test func anIdleRowGraysOnlyAFileIconAndAnAppKeepsItsColors() {
