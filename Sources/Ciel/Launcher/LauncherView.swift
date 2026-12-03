@@ -144,7 +144,7 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
             x: 0, y: Self.listTop, width: bounds.width,
             height: max(0, bounds.height - Self.listChrome - indicator))
         table.tableColumns.first?.width = scroll.contentSize.width
-        let below = Self.listTop + CGFloat(min(results.count, 7)) * Theme.rowHeight
+        let below = Self.listTop + CGFloat(shownRows) * Theme.rowHeight
         let width = bounds.width - margin * 2
         let blocked = lineText != nil && lineText == accessNote
         let inline = blocked && !allowAccessButton.isHidden
@@ -335,11 +335,12 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
         }
     }
     private var lineText: String? {
-        showsIndicator ? "Searching files…" : results.isEmpty || results.count >= 7 ? nil : accessNote
+        showsIndicator ? "Searching files…" : results.isEmpty ? nil : accessNote
     }
+    private var shownRows: Int { min(results.count, lineText == nil ? 7 : 6) }
 
     private func resize() {
-        let rows = CGFloat(min(results.count, 7)) * Theme.rowHeight
+        let rows = CGFloat(shownRows) * Theme.rowHeight
         let indicator = lineText == nil ? 0 : Theme.rowHeight
         let lineBlocked = lineText != nil && lineText == accessNote
         let canAllow = accessNote != nil && onAllowAccess != nil

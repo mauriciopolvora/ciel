@@ -601,6 +601,52 @@ struct LauncherFileSearchTests {
         #expect(view.filter == .application)
     }
 
+    @Test(arguments: [6, 7, 8])
+    func theAccessNoteAndOptionReturnStayBelowAnyNumberOfResults(count: Int) async throws {
+        let source = CheckFileSource(held: false)
+        let view = launcher(source)
+        view.update(
+            entries: (1...count).map {
+                SearchEntry(
+                    id: "note\($0)", title: "Note \($0)", subtitle: "Applications", kind: .application)
+            }, usage: Usage())
+        var height = LauncherView.initialHeight
+        view.onHeightChange = {
+            height = $0
+            view.setFrameSize(NSSize(width: LauncherView.width, height: $0))
+        }
+        var asked = 0
+        var opened: [String] = []
+        view.onAllowAccess = { asked += 1 }
+        view.onExecute = { entry, _ in opened.append(entry.id) }
+        view.folderAccess = { FolderAccess(denied: ["Downloads"]) }
+        type("no", in: view)
+        try await waitUntil { view.fileLine.stringValue == "No access to Downloads" }
+        view.layoutSubtreeIfNeeded()
+        #expect(view.results.count == count)
+        #expect(!view.fileLine.isHidden)
+        #expect(!view.allowAccessButton.isHidden)
+        let list = try #require(view.table.enclosingScrollView).frame
+        #expect(list.height == CGFloat(min(count, 6)) * Theme.rowHeight)
+        #expect(view.fileLine.frame.minY >= list.maxY)
+        #expect(view.allowAccessButton.frame.maxY <= height)
+        #expect(height <= LauncherView.listChrome + 7 * Theme.rowHeight)
+        let field = NSTextView()
+        let first = try #require(view.results.first).id
+        #expect(
+            view.control(
+                view.searchField, textView: field, doCommandBy: #selector(NSResponder.insertNewline(_:))))
+        #expect(opened == [first])
+        #expect(asked == 0)
+        let option = #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:))
+        #expect(view.control(view.searchField, textView: field, doCommandBy: option))
+        #expect(asked == 1)
+        #expect(
+            view.control(view.searchField, textView: field, doCommandBy: #selector(NSResponder.insertTab(_:)))
+        )
+        #expect(view.filter == .application)
+    }
+
     @Test func anEmptyAnswerWithEveryFolderOpenShowsNoNote() async throws {
         let source = CheckFileSource(held: false)
         let view = launcher(source)

@@ -724,6 +724,22 @@ import UniformTypeIdentifiers
             exit(1)
         }
         allowed = false
+        launcher.searchField.stringValue = "window"
+        launcher.updateResults()
+        await waitFor("Allow Access below seven or more results") {
+            launcher.results.count >= 7 && launcher.fileLine.stringValue == "No access to Downloads"
+                && !launcher.allowAccessButton.isHidden
+                && launcher.bounds.contains(launcher.allowAccessButton.frame)
+        }
+        capture(launcher, "file-search-no-access-many", output: output)
+        _ = launcher.control(
+            launcher.searchField, textView: NSTextView(),
+            doCommandBy: #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)))
+        guard allowed else {
+            print("FAIL file search: Option-Return below seven results did not allow access")
+            exit(1)
+        }
+        allowed = false
         launcher.searchField.stringValue = "qzxv"
         launcher.updateResults()
         await waitFor("the Allow Access button") { !launcher.allowAccessButton.isHidden }
