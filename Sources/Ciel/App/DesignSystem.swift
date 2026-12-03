@@ -11,7 +11,6 @@ import QuartzCore
     static let note = NSColor(white: 0.8, alpha: 1)
     static let blocked = NSColor.systemRed
     static let surface = NSColor(white: 0.035, alpha: 1)
-    static let group = NSColor(white: 0.075, alpha: 1)
     static let selection = NSColor(white: 0.14, alpha: 1)
     static let selectedText = NSColor(white: 0.07, alpha: 1)
     static let border = NSColor(white: 0.30, alpha: 1)
@@ -19,7 +18,6 @@ import QuartzCore
     static let rowHeight: CGFloat = 44
     static let rule: CGFloat = 2
     static let panelRadius: CGFloat = 16
-    static let groupRadius: CGFloat = 10
     static let statusRadius: CGFloat = 12
     static let hoverDuration: CFTimeInterval = 0.12
     static let easeOut = CAMediaTimingFunction(controlPoints: 0.23, 1, 0.32, 1)
