@@ -46,6 +46,18 @@ $xctest
 LOG
 expect issue-only 1 0 'caught: 1 test(s) fail, including `recordingAShortcutSpotlightHoldsKeepsTheOldOneUntilSpotlightLetsGo()`'
 
+cat >"$scratch/issue-text.log" <<LOG
+$xctest
+✘ Test skip() skipped: "Updater recorded an issue"
+✘ Test known() recorded a known issue with 1 argument x → "Updater recorded an issue" at Example.swift:10:5: Expectation failed
+✘ Test "A job recorded an issue" recorded an issue at Example.swift:10:5: Expectation failed
+✘ Test "A job recorded an issue" failed after 0.001 seconds with 1 issue.
+✘ Test foo(x:) recorded an issue with 1 argument x → "operation failed after timeout" at Example.swift:10:5: Expectation failed
+✘ Test foo(x:) failed after 0.001 seconds with 1 issue.
+✘ Test run with 4 tests failed after 0.002 seconds with 2 issues.
+LOG
+expect issue-text 1 0 'caught: 2 test(s) fail, including `"A job recorded an issue"`'
+
 cat >"$scratch/passed.log" <<LOG
 $xctest
 ◇ Test everyShippedEntryIDStillResolves() started.

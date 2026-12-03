@@ -43,6 +43,6 @@ if ((status == 0)); then
     exit 3
 fi
 ((status == 1)) || not_tested "the run exited $status, not the 1 of a failed test"
-failed="$(sed -nE '/^✘ Test run with /d; s/^✘ Test (.*) failed after .*/\1/p; /^✘ Test .* recorded an issue/{s/^✘ Test //; s/ recorded an issue.*//; p;}' <<<"$plain" | sort -u)"
+failed="$(sed -nE 's/^✘ Test ([^ "]+\)|"[^"]*") (failed after|recorded an issue) .*/\1/p' <<<"$plain" | sort -u)"
 [[ "$state" == failed && -n "$failed" ]] || not_tested "the run exited 1 but no test of a failed test run failed"
 printf 'caught: %s test(s) fail, including `%s`\n' "$(wc -l <<<"$failed" | tr -d ' ')" "$(head -1 <<<"$failed")"
