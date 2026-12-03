@@ -721,7 +721,6 @@ main > section {
   cursor: default;
 }
 
-/* Ink: the selected row is brighter and has a 2 point rule in the margin, never a fill */
 .row[aria-selected="true"] {
   color: var(--text);
 }
@@ -1297,8 +1296,6 @@ main > .tagline {
   width: 20px;
   height: 20px;
 }
-
-/* File search, a clip recorded from the app */
 
 .clips {
   display: grid;
