@@ -265,23 +265,14 @@ for index in "${!mutants[@]}"; do
     elif run_tests "$logs/$id.log"; then
         result="SURVIVED"
         failures=$((failures + 1))
-    else
-        plain="$(sed $'s/\x1b\\[[0-9;]*m//g' "$logs/$id.log")"
-        error="$(grep -m1 -oE '[A-Za-z]+\.swift:[0-9]+:[0-9]+: error: .*' <<<"$plain" || true)"
-        failed="$(sed -nE '/^✘ Test run with /d; s/^✘ Test (.*) failed after .*/\1/p' <<<"$plain" | sort -u)"
-        if [[ -n "$error" ]]; then
-            result="caught: compile fail \`$error\`"
-        elif [[ -n "$failed" ]]; then
-            result="caught: $(wc -l <<<"$failed" | tr -d ' ') test(s) fail, including \`$(head -1 <<<"$failed")\`"
-        else
-            result="caught: test run failed, see .build/mutants/$id.log"
-        fi
+    elif ! result="$(bash "$root/scripts/mutant-result.sh" "$id" "$logs/$id.log")"; then
+        failures=$((failures + 1))
     fi
     for file in ${touched[@]+"${touched[@]}"}; do cp "$root/$file" "$work/$file"; done
     printf '| %s | %s | %s |\n' "$id" "${entry#*|}" "$result"
 done
 
 if ((failures > 0)); then
-    printf '%d mutant(s) survived or failed to apply. For SURVIVED, add or fix a test that fails on that mistake. For FAILED TO APPLY, update its pattern in scripts/mutants.sh. Logs are in .build/mutants.\n' "$failures" >&2
+    printf '%d mutant(s) survived, failed to apply or were not tested. For SURVIVED, add or fix a test that fails on that mistake. For FAILED TO APPLY, update its pattern in scripts/mutants.sh. For NOT TESTED, read its log and make the run reach the tests. Logs are in .build/mutants.\n' "$failures" >&2
     exit 1
 fi
