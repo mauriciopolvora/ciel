@@ -399,15 +399,15 @@ struct FilesPaneTests {
         ),
         (
             ModelLife(phase: .ready, wake: .embedding, readyIn: .milliseconds(640)), .paused(.lowPower),
-            "Model ready\nWoke to read file names, ready in 640 ms", "Paused in Low Power Mode"
+            "Model ready\nWoke to read file names, ready in 640\u{202F}ms", "Paused in Low Power Mode"
         ),
         (
             ModelLife(phase: .asleep, wake: .settings, readyIn: .milliseconds(2310)), .paused(.hot),
-            "Model asleep\nWoke for Settings, ready in 2.3 s", "Paused while the Mac cools down"
+            "Model asleep\nWoke for Settings, ready in 2.3\u{202F}s", "Paused while the Mac cools down"
         ),
         (
             ModelLife(phase: .ready, wake: .search, readyIn: .milliseconds(90)), .full,
-            "Model ready\nWoke for a search, ready in 90 ms", ""
+            "Model ready\nWoke for a search, ready in 90\u{202F}ms", ""
         ),
     ])
     func theMeaningCardSaysWhatTheModelDoesAndWhyEmbeddingIsSlowOrPaused(
@@ -462,7 +462,9 @@ struct FilesPaneTests {
         try await waitUntil { files.modelText.stringValue == "Model warming up…\nWoke for Settings" }
         #expect(abs(try Self.firstLineTop(of: files.modelText) - top) <= 1)
         await embedder.preparing.release()
-        try await waitUntil { files.modelText.stringValue == "Model ready\nWoke for Settings, ready in 0 ms" }
+        try await waitUntil {
+            files.modelText.stringValue == "Model ready\nWoke for Settings, ready in 0\u{202F}ms"
+        }
         #expect(abs(try Self.firstLineTop(of: files.modelText) - top) <= 1)
         files.observeModel(false)
         await model.unload()
@@ -563,21 +565,62 @@ struct FilesPaneTests {
         withFiles(FileSettings(folders: [Self.home]), history: history) { files, _ in
             let texts = Self.texts(in: files.logBox)
             for text in [
-                "QUERY", "BY NAME", "BY MEANING", "tax papers", "0 files", "4 ms", "3 files", "38 ms",
-                "safari", "1 file", "2 ms", "off",
+                "QUERY", "BY NAME", "BY MEANING", "tax papers", "0 files", "4\u{202F}ms", "3 files",
+                "38\u{202F}ms",
+                "safari", "1 file", "2\u{202F}ms", "off",
             ] {
                 #expect(texts.contains(text), "\(texts)")
             }
             #expect(!texts.contains("No searches yet"))
-            #expect(files.fileCaption.stringValue.hasSuffix(", last search 2 ms"))
+            #expect(files.fileCaption.stringValue.hasSuffix(", last search 2\u{202F}ms"))
             let caption = files.fileCaption.attributedStringValue
-            let font = caption.attribute(.font, at: caption.length - 1, effectiveRange: nil) as? NSFont
-            #expect(font?.isFixedPitch == true)
+            let font = { (index: Int) in caption.attribute(.font, at: index, effectiveRange: nil) as? NSFont }
+            #expect(font(caption.length - 4)?.isFixedPitch == true)
+            #expect(font(caption.length - 1)?.isFixedPitch == false)
             #expect(files.fileCaption.frame.maxX <= files.rebuildButton.frame.minX)
             #expect(Self.baselineGap(files.fileCaption, files.rebuildButton) <= 1)
             let cell = Self.fields(in: files.logBox).first { $0.stringValue == "3 files" }
-            #expect(cell?.accessibilityLabel() == "By meaning, 3 files, 38 ms")
-            #expect(cell?.toolTip == "3 files · 38 ms")
+            #expect(cell?.accessibilityLabel() == "By meaning, 3 files, 38\u{202F}ms")
+            #expect(cell?.toolTip == "3 files · 38\u{202F}ms")
+        }
+    }
+
+    @Test func eachReadoutSetsItsNumbersInMonoAndJoinsItsUnitWithANarrowSpace() {
+        let life = ModelLife(phase: .ready, wake: .embedding, readyIn: .milliseconds(640))
+        let stats = MeaningStats(embedded: 31_420, total: 48_210, bytes: 94_371_840, model: life)
+        let history = SearchHistory()
+        history.record(
+            SearchLog.Entry(query: "tax", name: .init(count: 2, milliseconds: 1_250), meaning: .off))
+        withFiles(FileSettings(folders: [Self.home]), history: history, meaningStats: stats) {
+            files, preferences in
+            files.meaning.showForCheck(.ready)
+            preferences.fileSearchEnabled = true
+            files.refresh()
+            let time = Self.fields(in: files.logBox).first { $0.stringValue == "1250\u{202F}ms" }
+            let readouts: [(NSAttributedString?, String, String)] = [
+                (files.fileCaption.attributedStringValue, "1250", "\u{202F}ms"),
+                (time?.attributedStringValue, "1250", "\u{202F}ms"),
+                (files.meaningCaption.attributedStringValue, "48,210", " file names ready"),
+                (files.meaningSize.attributedStringValue, "90.0", "\u{202F}MB on disk"),
+                (files.modelText.attributedStringValue, "640", "\u{202F}ms"),
+            ]
+            for (readout, number, unit) in readouts {
+                guard let readout else {
+                    Issue.record("no \(number) readout")
+                    continue
+                }
+                let text = readout.string as NSString
+                let range = text.range(of: number + unit, options: .backwards)
+                #expect(range.location != NSNotFound, "\(readout.string)")
+                guard range.location != NSNotFound else { continue }
+                let font = { (index: Int) in
+                    readout.attribute(.font, at: index, effectiveRange: nil) as? NSFont
+                }
+                for index in range.location..<range.location + (number as NSString).length {
+                    #expect(font(index)?.isFixedPitch == true, "\(readout.string) at \(index)")
+                }
+                #expect(font(NSMaxRange(range) - 1)?.isFixedPitch == false, "\(readout.string)")
+            }
         }
     }
 
@@ -589,7 +632,7 @@ struct FilesPaneTests {
                 meaning: .ran(.init(count: 999, milliseconds: 999))))
         withFiles(FileSettings(folders: [Self.home]), history: history) { files, _ in
             let cells = Self.fields(in: files.logBox).filter {
-                ["999 files", "999 ms"].contains($0.stringValue)
+                ["999 files", "999\u{202F}ms"].contains($0.stringValue)
             }
             #expect(cells.count == 4)
             for cell in cells {
@@ -653,7 +696,8 @@ struct FilesPaneTests {
                 PreferencesController.minWidth - SettingsSidebar.narrow
                 - NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy)
             files.layout(width: width, margin: 24)
-            #expect(files.modelText.stringValue == "Model ready\nWoke to read file names, ready in 640 ms")
+            #expect(
+                files.modelText.stringValue == "Model ready\nWoke to read file names, ready in 640\u{202F}ms")
             let needed =
                 files.modelText.cell?.cellSize(
                     forBounds: NSRect(x: 0, y: 0, width: files.modelText.frame.width, height: 2000)
@@ -666,7 +710,7 @@ struct FilesPaneTests {
             }
             #expect(files.fileCaption.frame.maxY <= files.divider.frame.minY)
             let cells = Self.fields(in: files.logBox).filter {
-                ["1204 files", "1250 ms", "999 files", "9999 ms"].contains($0.stringValue)
+                ["1204 files", "1250\u{202F}ms", "999 files", "9999\u{202F}ms"].contains($0.stringValue)
             }
             #expect(cells.count == 4, "\(Self.texts(in: files.logBox))")
             for cell in cells {
@@ -674,7 +718,7 @@ struct FilesPaneTests {
                 #expect(cell.frame.width >= shown, "\(cell.stringValue) \(cell.frame)")
                 #expect(cell.frame.maxX <= files.column + 0.5)
             }
-            for (count, time) in [("1204 files", "1250 ms"), ("999 files", "9999 ms")] {
+            for (count, time) in [("1204 files", "1250\u{202F}ms"), ("999 files", "9999\u{202F}ms")] {
                 let below = cells.first { $0.stringValue == time }?.frame.minY ?? 0
                 let above = cells.first { $0.stringValue == count }?.frame.maxY ?? .infinity
                 #expect(below >= above, "the time goes under the count at 480 pt")

@@ -607,8 +607,7 @@ final class TipView: SurfaceView {
         count.toolTip = pass.text
         count.setAccessibilityLabel("\(column), \(pass.files), \(pass.time)")
         let time = mono(12)
-        time.stringValue = pass.time
-        time.textColor = Theme.idle
+        time.attributedStringValue = readout(pass.time, color: Theme.idle)
         time.toolTip = pass.text
         time.setAccessibilityElement(false)
         return [count, time]
@@ -693,9 +692,9 @@ final class TipView: SurfaceView {
         let stats = meaningStats()
         meaningCount.stringValue = FilesText.count(stats.embedded)
         meaningCount.textColor = on ? Theme.text : Theme.secondary
-        meaningCaption.stringValue = stats.caption
+        meaningCaption.attributedStringValue = Self.readout(stats.caption, color: Theme.secondary)
         meaningMeter.fraction = stats.fraction
-        meaningSize.stringValue = stats.sizeText ?? ""
+        meaningSize.attributedStringValue = Self.readout(stats.sizeText ?? "", color: Theme.secondary)
         powerNote.stringValue = stats.paceNote ?? ""
         if ready {
             modelText.attributedStringValue = Self.life(stats.model)
@@ -718,9 +717,8 @@ final class TipView: SurfaceView {
         let text = NSMutableAttributedString(
             string: life.text, attributes: [.font: font, .foregroundColor: Theme.text])
         if let detail = life.detail {
-            text.append(
-                NSAttributedString(
-                    string: "\n" + detail, attributes: [.font: font, .foregroundColor: Theme.secondary]))
+            text.append(NSAttributedString(string: "\n", attributes: [.font: font]))
+            text.append(readout(detail, color: Theme.secondary))
         }
         return text
     }
@@ -1000,15 +998,22 @@ final class TipView: SurfaceView {
 
     static func caption(scope: String, updated: String?, milliseconds: Int?) -> NSAttributedString {
         let plain: [NSAttributedString.Key: Any] = [.font: Theme.body(12), .foregroundColor: Theme.secondary]
-        let text = NSMutableAttributedString(
-            string: ([scope] + [updated].compactMap { $0 }).joined(separator: ", "), attributes: plain)
-        guard let milliseconds else { return text }
-        text.append(NSAttributedString(string: ", last search ", attributes: plain))
-        text.append(
-            NSAttributedString(
-                string: "\(milliseconds) ms",
-                attributes: [.font: Theme.mono(12), .foregroundColor: Theme.secondary]))
+        let text = NSMutableAttributedString(string: scope, attributes: plain)
+        let search = milliseconds.map { "last search " + FilesText.quantity("\($0)", "ms") }
+        for part in [updated, search].compactMap({ $0 }) {
+            text.append(NSAttributedString(string: ", ", attributes: plain))
+            text.append(readout(part, color: Theme.secondary))
+        }
         return text
+    }
+
+    static func readout(_ text: String, color: NSColor) -> NSAttributedString {
+        let styled = NSMutableAttributedString(
+            string: text, attributes: [.font: Theme.body(12), .foregroundColor: color])
+        for number in text.matches(of: #/[0-9]+([,.:][0-9]+)*/#) {
+            styled.addAttribute(.font, value: Theme.mono(12), range: NSRange(number.range, in: text))
+        }
+        return styled
     }
 
     private func save(_ settings: FileSettings, focus: Focus) {
