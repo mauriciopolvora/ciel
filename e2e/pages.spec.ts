@@ -44,4 +44,28 @@ test.describe("at phone width", () => {
     await expect(page.locator("#menu")).toBeHidden();
     await expect(burger).toHaveAttribute("aria-expanded", "false");
   });
+
+  test("a menu link reached with Tab shows its whole focus ring", { tag: ["@verify", "@pages"] }, async ({ page }) => {
+    await page.goto("/");
+    await page.locator(".burger").click();
+    const links = page.locator("#menu a");
+    await expect(links.last()).toHaveCSS("transform", "none");
+    for (let tab = 0; tab < 20 && !(await page.evaluate(() => Boolean(document.activeElement?.closest("#menu")))); tab++) {
+      await page.keyboard.press("Tab");
+    }
+    const ring = await page.evaluate(() => {
+      const link = document.activeElement;
+      const item = link?.closest("#menu li");
+      if (!link || link.tagName !== "A" || !item) return null;
+      const style = getComputedStyle(link);
+      const reach = Number.parseFloat(style.outlineWidth) + Number.parseFloat(style.outlineOffset);
+      const outer = link.getBoundingClientRect();
+      const clip = item.getBoundingClientRect();
+      return {
+        shown: style.outlineStyle !== "none" && reach > 0,
+        inside: outer.left - reach >= clip.left && outer.right + reach <= clip.right && outer.top - reach >= clip.top && outer.bottom + reach <= clip.bottom,
+      };
+    });
+    expect(ring).toEqual({ shown: true, inside: true });
+  });
 });

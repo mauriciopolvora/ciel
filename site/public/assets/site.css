@@ -357,6 +357,8 @@ kbd {
 
 .menu li {
   overflow: hidden;
+  margin: calc(-1 * var(--s-50));
+  padding: var(--s-50);
 }
 
 .menu a {
