@@ -84,20 +84,32 @@ struct LauncherNoticesTests {
     @Test func aFoundUpdateShowsUntilSparkleClearsIt() {
         withEmptyDefaults { defaults in
             let notices = make(defaults, running: "0.7.0")
-            notices.found("0.8.0")
+            notices.found("0.8.0", at: launchDay)
             let shown = notices.current(at: launchDay)
             #expect(shown?.notice == .update)
             #expect(shown?.title == "Update to Ciel 0.8.0")
             notices.opened(.update)
             #expect(notices.current(at: launchDay)?.notice == .update)
-            notices.found(nil)
+            notices.found(nil, at: launchDay)
             #expect(notices.current(at: launchDay) == nil)
+        }
+    }
+
+    @Test func aFoundUpdateThatNoCheckConfirmsFor3DaysIsDropped() {
+        withEmptyDefaults { defaults in
+            let notices = make(defaults, running: "0.7.0")
+            notices.found("0.8.0", at: launchDay)
+            #expect(notices.current(at: launchDay.addingTimeInterval(2 * 86_400))?.notice == .update)
+            notices.found("0.8.0", at: launchDay.addingTimeInterval(2 * 86_400))
+            #expect(notices.current(at: launchDay.addingTimeInterval(4 * 86_400))?.notice == .update)
+            #expect(notices.current(at: launchDay.addingTimeInterval(5 * 86_400)) == nil)
+            #expect(notices.current(at: launchDay.addingTimeInterval(4 * 86_400)) == nil)
         }
     }
 
     @Test func anUpdateFoundBeforeTheInstallIsGoneOnceItRuns() {
         withEmptyDefaults { defaults in
-            make(defaults, running: "0.7.0").found("0.8.0")
+            make(defaults, running: "0.7.0").found("0.8.0", at: launchDay)
             let updated = make(defaults)
             updated.launched(launch("0.8.0", lastSeen: "0.7.0"), at: launchDay)
             #expect(updated.current(at: launchDay)?.notice == .whatsNew)

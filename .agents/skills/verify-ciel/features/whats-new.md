@@ -1,6 +1,6 @@
 # What's New
 
-After an update to a version with an entry in `Resources/WhatsNew/whats-new.json`, Ciel opens What's New in Ciel once at launch. For 7 days after that launch, the empty launcher shows one row, `What's New in Ciel <version>`, selected. Return opens What's New in Ciel again, and after that the row is gone for that version. While the row shows, typing `what's new` or `new` also finds it. When Sparkle finds a newer version in the background, the row reads `Update to Ciel <version>` instead, and Return opens Sparkle's update window.
+After an update to a version with an entry in `Resources/WhatsNew/whats-new.json`, Ciel opens What's New in Ciel once at launch. For 7 days after that launch, the empty launcher shows one row, `What's New in Ciel <version>`, selected. Return opens What's New in Ciel again, and after that the row is gone for that version. While the row shows, typing `what's new` or `new` also finds it. When a Sparkle check in the last 3 days found a newer version, the row reads `Update to Ciel <version>` instead, and Return opens Sparkle's update window. A check that finds no update, or a feed that answers HTTP 404 or 410, removes it.
 
 ## Sub-features
 

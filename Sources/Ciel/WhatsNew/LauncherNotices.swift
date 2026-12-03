@@ -17,6 +17,9 @@ struct LauncherNotices {
         {
             preferences.recentUpdate = nil
         }
+        if let offer = preferences.availableUpdate, !offer.isFresh(at: now, days: LauncherNotice.offerDays) {
+            preferences.availableUpdate = nil
+        }
         return LauncherNotice.current(
             running: running, updated: preferences.recentUpdate, available: preferences.availableUpdate,
             entries: entries, now: now)
@@ -26,7 +29,9 @@ struct LauncherNotices {
         if notice == .whatsNew { preferences.recentUpdate = nil }
     }
 
-    func found(_ version: String?) { preferences.availableUpdate = version }
+    func found(_ version: String?, at now: Date) {
+        preferences.availableUpdate = version.map { DatedVersion(version: $0, date: now) }
+    }
 
     var whatsNew: WhatsNew? { entries.first { $0.version == running } }
 }

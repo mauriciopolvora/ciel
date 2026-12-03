@@ -82,7 +82,8 @@ struct WhatsNewTests {
     ) -> SearchEntry? {
         LauncherNotice.current(
             running: running, updated: updated.map { DatedVersion(version: $0, date: launchDay) },
-            available: available, entries: entries, now: launchDay.addingTimeInterval(daysLater * 86_400))
+            available: available.map { DatedVersion(version: $0, date: launchDay) }, entries: entries,
+            now: launchDay.addingTimeInterval(daysLater * 86_400))
     }
 
     @Test func theLauncherOffersWhatsNewForAWeekAfterAnUpdate() {
@@ -104,6 +105,12 @@ struct WhatsNewTests {
         #expect(update?.title == "Update to Ciel 0.8.1")
         #expect(update?.notice == .update)
         #expect(notice(updated: nil, available: "0.10.0")?.notice == .update)
+    }
+
+    @Test func aFoundVersionNotConfirmedFor3DaysIsIgnored() {
+        #expect(notice(daysLater: 2.9, available: "0.8.1")?.notice == .update)
+        #expect(notice(daysLater: 3, available: "0.8.1")?.notice == .whatsNew)
+        #expect(notice(daysLater: -0.1, available: "0.8.1") == nil)
     }
 
     @Test func aFoundVersionThatIsNotNewerIsIgnored() {

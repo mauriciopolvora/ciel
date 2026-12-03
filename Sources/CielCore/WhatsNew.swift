@@ -66,12 +66,15 @@ public enum LauncherNotice: String, CaseIterable, Sendable {
     case update = "notice.update"
 
     public static let whatsNewDays = 7
+    public static let offerDays = 3
 
     public static func current(
-        running: String, updated: DatedVersion?, available: String?, entries: [WhatsNew], now: Date
+        running: String, updated: DatedVersion?, available: DatedVersion?, entries: [WhatsNew], now: Date
     ) -> SearchEntry? {
-        if let available, available.compare(running, options: .numeric) == .orderedDescending {
-            return update.entry(version: available)
+        if let available, available.isFresh(at: now, days: offerDays),
+            available.version.compare(running, options: .numeric) == .orderedDescending
+        {
+            return update.entry(version: available.version)
         }
         guard let updated, updated.version == running, updated.isFresh(at: now, days: whatsNewDays),
             entries.contains(where: { $0.version == running })

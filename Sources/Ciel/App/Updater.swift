@@ -38,6 +38,21 @@ import Sparkle
         return button
     }
 
+    /// Sparkle reports an HTTP failure only in the message, as `... Not Found (404)`.
+    nonisolated static func isGone(_ error: Error) -> Bool {
+        let downloadError = 2001
+        var next: NSError? = error as NSError
+        while let error = next {
+            if error.domain == SUSparkleErrorDomain, error.code == downloadError,
+                ["(404)", "(410)"].contains(where: { error.localizedDescription.hasSuffix($0) })
+            {
+                return true
+            }
+            next = error.userInfo[NSUnderlyingErrorKey] as? NSError
+        }
+        return false
+    }
+
     /// Sparkle changes `canCheckForUpdates` on the main thread.
     func observeCanCheck(_ change: @escaping @MainActor @Sendable (Bool) -> Void) -> NSKeyValueObservation {
         controller.updater.observe(\.canCheckForUpdates) { updater, _ in
@@ -56,6 +71,10 @@ import Sparkle
     }
 
     func updaterDidNotFindUpdate(_ updater: SPUUpdater) { found(nil) }
+
+    func updater(_ updater: SPUUpdater, didAbortWithError error: Error) {
+        if Updater.isGone(error) { found(nil) }
+    }
 
     func updater(_ updater: SPUUpdater, willInstallUpdate item: SUAppcastItem) { found(nil) }
 
