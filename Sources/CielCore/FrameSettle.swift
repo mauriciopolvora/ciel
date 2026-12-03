@@ -13,7 +13,7 @@ public struct FrameSettle {
     public static let settleInterval: TimeInterval = 0.12
     public static let unchangedRetryDelay: TimeInterval = 0.2
     public static let visibilityCorrectionReserve: TimeInterval = 0.05
-    static let tolerance: CGFloat = 2
+    static let tolerance: CGFloat = 3
 
     private let original: CGRect
     private let desired: CGRect
