@@ -492,7 +492,7 @@ final class TipView: SurfaceView {
             query.toolTip = entry.query
             let meaning: [NSTextField] =
                 if case .ran(let pass) = entry.meaning { Self.pass(pass, column: "By meaning") } else {
-                    [Self.quiet(entry.meaning.text, detail: "By meaning, " + entry.meaning.detail)]
+                    [Self.quiet(entry.meaning.text, detail: entry.meaning.detail, column: "By meaning, ")]
                 }
             return [query] + Self.pass(entry.name, column: "By name") + meaning
         }
@@ -589,10 +589,10 @@ final class TipView: SurfaceView {
         return [count, time]
     }
 
-    private static func quiet(_ text: String, detail: String) -> NSTextField {
+    private static func quiet(_ text: String, detail: String, column: String = "") -> NSTextField {
         let label = Theme.title(text, size: 15, italic: true, color: Theme.idle)
         label.toolTip = detail
-        label.setAccessibilityLabel(detail)
+        label.setAccessibilityLabel(column + detail)
         return label
     }
 

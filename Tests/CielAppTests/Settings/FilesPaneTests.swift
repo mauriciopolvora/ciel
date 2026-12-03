@@ -1046,7 +1046,10 @@ struct FilesPaneTests {
             let title = window.frame.height - window.contentRect(forFrameRect: window.frame).height
             for (width, height) in [
                 (PreferencesController.minWidth, PreferencesController.minHeight), (620, 460), (621, 460),
-                (SettingsSidebar.wide + SettingsController.width, SettingsController.height),
+                (
+                    SettingsSidebar.wide + SettingsController.width,
+                    min(SettingsController.height, screen.height - title)
+                ),
                 (min(1400, screen.width), min(900, screen.height - title)),
             ] {
                 window.setContentSize(NSSize(width: width, height: height))
