@@ -78,11 +78,15 @@ struct WhatsNewTests {
     private let launchDay = Date(timeIntervalSinceReferenceDate: 800_000_000)
 
     private func notice(
-        running: String = "0.8.0", updated: String? = "0.8.0", daysLater: Double = 1, available: String? = nil
+        running: String = "0.8.0", updated: String? = "0.8.0", daysLater: Double = 1,
+        available: String? = nil,
+        availableBuild: String = "900"
     ) -> SearchEntry? {
         LauncherNotice.current(
-            running: running, updated: updated.map { DatedVersion(version: $0, date: launchDay) },
-            available: available.map { DatedVersion(version: $0, date: launchDay) }, entries: entries,
+            running: running, build: "800",
+            updated: updated.map { DatedVersion(version: $0, date: launchDay) },
+            available: available.map { UpdateOffer(build: availableBuild, version: $0, date: launchDay) },
+            entries: entries,
             now: launchDay.addingTimeInterval(daysLater * 86_400))
     }
 
@@ -113,10 +117,15 @@ struct WhatsNewTests {
         #expect(notice(daysLater: -0.1, available: "0.8.1") == nil)
     }
 
-    @Test func aFoundVersionThatIsNotNewerIsIgnored() {
-        #expect(notice(available: "0.8.0")?.notice == .whatsNew)
-        #expect(notice(available: "0.7.9")?.notice == .whatsNew)
-        #expect(notice(updated: nil, available: "0.8.0") == nil)
+    @Test func aFoundBuildThatIsNotNewerIsIgnored() {
+        #expect(notice(available: "0.8.1", availableBuild: "800")?.notice == .whatsNew)
+        #expect(notice(available: "0.8.1", availableBuild: "799")?.notice == .whatsNew)
+        #expect(notice(updated: nil, available: "0.8.1", availableBuild: "800") == nil)
+    }
+
+    @Test func aNewerBuildOfTheRunningVersionIsOffered() {
+        #expect(notice(available: "0.8.0", availableBuild: "801")?.title == "Update to Ciel 0.8.0")
+        #expect(notice(available: "0.8.0", availableBuild: "1000")?.notice == .update)
     }
 
     @Test(arguments: ["what's new", "whats new", "new", "release notes"])

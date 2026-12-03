@@ -4,6 +4,7 @@ import Foundation
 struct LauncherNotices {
     let preferences: Preferences
     let running: String
+    let build: String
     let entries: [WhatsNew]
 
     func launched(_ launch: WhatsNewLaunch, at now: Date) {
@@ -21,7 +22,7 @@ struct LauncherNotices {
             preferences.availableUpdate = nil
         }
         return LauncherNotice.current(
-            running: running, updated: preferences.recentUpdate,
+            running: running, build: build, updated: preferences.recentUpdate,
             available: canUpdate ? preferences.availableUpdate : nil,
             entries: entries, now: now)
     }
@@ -30,8 +31,8 @@ struct LauncherNotices {
         if notice == .whatsNew { preferences.recentUpdate = nil }
     }
 
-    func found(_ version: String?, at now: Date) {
-        preferences.availableUpdate = version.map { DatedVersion(version: $0, date: now) }
+    func found(_ offer: UpdateOffer?) {
+        preferences.availableUpdate = offer
     }
 
     var whatsNew: WhatsNew? { entries.first { $0.version == running } }

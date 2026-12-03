@@ -7,7 +7,9 @@ import Sparkle
     private let finder: FoundUpdate
     private let controller: SPUStandardUpdaterController
 
-    init(found: @escaping @MainActor (String?) -> Void = { _ in }) {
+    typealias Found = (build: String, version: String)
+
+    init(found: @escaping @MainActor (Found?) -> Void = { _ in }) {
         finder = FoundUpdate(found: found)
         controller = SPUStandardUpdaterController(
             startingUpdater: false, updaterDelegate: finder, userDriverDelegate: dock)
@@ -64,12 +66,12 @@ import Sparkle
 }
 
 @MainActor private final class FoundUpdate: NSObject, SPUUpdaterDelegate {
-    let found: @MainActor (String?) -> Void
+    let found: @MainActor (Updater.Found?) -> Void
 
-    init(found: @escaping @MainActor (String?) -> Void) { self.found = found }
+    init(found: @escaping @MainActor (Updater.Found?) -> Void) { self.found = found }
 
     func updater(_ updater: SPUUpdater, didFindValidUpdate item: SUAppcastItem) {
-        found(item.displayVersionString)
+        found((build: item.versionString, version: item.displayVersionString))
     }
 
     func updaterDidNotFindUpdate(_ updater: SPUUpdater) { found(nil) }

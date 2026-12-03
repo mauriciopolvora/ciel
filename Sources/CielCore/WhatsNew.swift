@@ -46,7 +46,18 @@ public struct WhatsNewLaunch: Equatable, Sendable {
     }
 }
 
-public struct DatedVersion: Equatable, Sendable {
+public protocol Dated {
+    var date: Date { get }
+}
+
+extension Dated {
+    public func isFresh(at now: Date, days: Int) -> Bool {
+        let elapsed = now.timeIntervalSince(date)
+        return elapsed >= 0 && elapsed < TimeInterval(days * 86_400)
+    }
+}
+
+public struct DatedVersion: Dated, Equatable, Sendable {
     public let version: String
     public let date: Date
 
@@ -54,10 +65,17 @@ public struct DatedVersion: Equatable, Sendable {
         self.version = version
         self.date = date
     }
+}
 
-    public func isFresh(at now: Date, days: Int) -> Bool {
-        let elapsed = now.timeIntervalSince(date)
-        return elapsed >= 0 && elapsed < TimeInterval(days * 86_400)
+public struct UpdateOffer: Dated, Equatable, Sendable {
+    public let build: String
+    public let version: String
+    public let date: Date
+
+    public init(build: String, version: String, date: Date) {
+        self.build = build
+        self.version = version
+        self.date = date
     }
 }
 
@@ -69,10 +87,11 @@ public enum LauncherNotice: String, CaseIterable, Sendable {
     public static let offerDays = 3
 
     public static func current(
-        running: String, updated: DatedVersion?, available: DatedVersion?, entries: [WhatsNew], now: Date
+        running: String, build: String, updated: DatedVersion?, available: UpdateOffer?, entries: [WhatsNew],
+        now: Date
     ) -> SearchEntry? {
         if let available, available.isFresh(at: now, days: offerDays),
-            available.version.compare(running, options: .numeric) == .orderedDescending
+            available.build.compare(build, options: .numeric) == .orderedDescending
         {
             return update.entry(version: available.version)
         }

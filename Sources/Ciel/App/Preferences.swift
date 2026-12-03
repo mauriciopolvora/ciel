@@ -70,9 +70,20 @@ struct Preferences {
         nonmutating set { set(newValue, forKey: "recentUpdate") }
     }
 
-    var availableUpdate: DatedVersion? {
-        get { datedVersion(forKey: "availableUpdate") }
-        nonmutating set { set(newValue, forKey: "availableUpdate") }
+    var availableUpdate: UpdateOffer? {
+        get {
+            guard let offer = datedVersion(forKey: "availableUpdate"),
+                let build = defaults.dictionary(forKey: "availableUpdate")?["build"] as? String
+            else { return nil }
+            return UpdateOffer(build: build, version: offer.version, date: offer.date)
+        }
+        nonmutating set {
+            defaults.set(
+                newValue.map {
+                    ["build": $0.build, "version": $0.version, "date": $0.date] as [String: Any]
+                },
+                forKey: "availableUpdate")
+        }
     }
 
     func dropRetiredKeys() {

@@ -10,10 +10,13 @@ import CielCore
     private let speech = ModelStore()
     private let meaningModel = ModelStore(model: .embeddingGemma2)
     private lazy var meaning = MeaningSetup(model: meaningModel)
-    private lazy var updater = Updater { [weak self] version in self?.notices.found(version, at: Date()) }
+    private lazy var updater = Updater { [weak self] found in
+        self?.notices.found(found.map { UpdateOffer(build: $0.build, version: $0.version, date: Date()) })
+    }
     private let notices = LauncherNotices(
         preferences: Preferences(),
         running: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "",
+        build: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "",
         entries: WhatsNewController.folder.map(WhatsNew.load) ?? [])
     private var transcriber: TranscribeCppTranscriber?
     private lazy var hotKeys = HotKeys(

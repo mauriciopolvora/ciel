@@ -14,7 +14,13 @@ struct LauncherNoticesTests {
     private let launchDay = Date(timeIntervalSinceReferenceDate: 800_000_000)
 
     private func make(_ defaults: UserDefaults, running: String = "0.8.0") -> LauncherNotices {
-        LauncherNotices(preferences: Preferences(defaults: defaults), running: running, entries: entries)
+        LauncherNotices(
+            preferences: Preferences(defaults: defaults), running: running,
+            build: running.replacingOccurrences(of: ".", with: ""), entries: entries)
+    }
+
+    private func offer(_ version: String, at date: Date) -> UpdateOffer {
+        UpdateOffer(build: version.replacingOccurrences(of: ".", with: ""), version: version, date: date)
     }
 
     private func launch(_ running: String, lastSeen: String?) -> WhatsNewLaunch {
@@ -84,13 +90,13 @@ struct LauncherNoticesTests {
     @Test func aFoundUpdateShowsUntilSparkleClearsIt() {
         withEmptyDefaults { defaults in
             let notices = make(defaults, running: "0.7.0")
-            notices.found("0.8.0", at: launchDay)
+            notices.found(offer("0.8.0", at: launchDay))
             let shown = notices.current(at: launchDay)
             #expect(shown?.notice == .update)
             #expect(shown?.title == "Update to Ciel 0.8.0")
             notices.opened(.update)
             #expect(notices.current(at: launchDay)?.notice == .update)
-            notices.found(nil, at: launchDay)
+            notices.found(nil)
             #expect(notices.current(at: launchDay) == nil)
         }
     }
@@ -99,7 +105,7 @@ struct LauncherNoticesTests {
         withEmptyDefaults { defaults in
             let notices = make(defaults)
             notices.launched(launch("0.8.0", lastSeen: "0.7.0"), at: launchDay)
-            notices.found("0.8.1", at: launchDay)
+            notices.found(offer("0.8.1", at: launchDay))
             #expect(notices.current(at: launchDay, canUpdate: false)?.notice == .whatsNew)
             #expect(make(defaults, running: "0.7.0").current(at: launchDay, canUpdate: false) == nil)
             #expect(notices.current(at: launchDay, canUpdate: true)?.notice == .update)
@@ -109,9 +115,9 @@ struct LauncherNoticesTests {
     @Test func aFoundUpdateThatNoCheckConfirmsFor3DaysIsDropped() {
         withEmptyDefaults { defaults in
             let notices = make(defaults, running: "0.7.0")
-            notices.found("0.8.0", at: launchDay)
+            notices.found(offer("0.8.0", at: launchDay))
             #expect(notices.current(at: launchDay.addingTimeInterval(2 * 86_400))?.notice == .update)
-            notices.found("0.8.0", at: launchDay.addingTimeInterval(2 * 86_400))
+            notices.found(offer("0.8.0", at: launchDay.addingTimeInterval(2 * 86_400)))
             #expect(notices.current(at: launchDay.addingTimeInterval(4 * 86_400))?.notice == .update)
             #expect(notices.current(at: launchDay.addingTimeInterval(5 * 86_400)) == nil)
             #expect(notices.current(at: launchDay.addingTimeInterval(4 * 86_400)) == nil)
@@ -120,7 +126,7 @@ struct LauncherNoticesTests {
 
     @Test func anUpdateFoundBeforeTheInstallIsGoneOnceItRuns() {
         withEmptyDefaults { defaults in
-            make(defaults, running: "0.7.0").found("0.8.0", at: launchDay)
+            make(defaults, running: "0.7.0").found(offer("0.8.0", at: launchDay))
             let updated = make(defaults)
             updated.launched(launch("0.8.0", lastSeen: "0.7.0"), at: launchDay)
             #expect(updated.current(at: launchDay)?.notice == .whatsNew)
