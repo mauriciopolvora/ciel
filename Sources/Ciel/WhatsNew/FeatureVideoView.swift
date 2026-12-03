@@ -44,9 +44,7 @@ final class FeatureVideoView: NSView {
         looper = AVPlayerLooper(player: player, templateItem: AVPlayerItem(url: clip.url))
         playerLayer.player = player
         playerLayer.videoGravity = .resizeAspect
-        playerLayer.frame = bounds.insetBy(dx: 1, dy: 1)
-        playerLayer.cornerRadius = Theme.groupRadius - 1
-        playerLayer.masksToBounds = true
+        playerLayer.frame = bounds
         layer?.addSublayer(playerLayer)
         self.player = player
         player.play()
@@ -54,18 +52,7 @@ final class FeatureVideoView: NSView {
     required init?(coder: NSCoder) { fatalError() }
 
     override func draw(_ dirtyRect: NSRect) {
-        let outline = NSBezierPath(
-            roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: Theme.groupRadius,
-            yRadius: Theme.groupRadius)
-        NSGraphicsContext.saveGraphicsState()
-        outline.addClip()
-        Theme.group.setFill()
-        bounds.fill()
         NSImage(cgImage: clip.poster, size: bounds.size).draw(in: bounds)
-        NSGraphicsContext.restoreGraphicsState()
-        Theme.hairline.setStroke()
-        outline.lineWidth = 1
-        outline.stroke()
     }
 
     func stop() {

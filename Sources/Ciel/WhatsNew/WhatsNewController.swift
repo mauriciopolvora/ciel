@@ -7,14 +7,15 @@ final class WhatsNewController: NSWindowController, NSWindowDelegate {
     private static let inset: CGFloat = 24
 
     let content: SurfaceView
+    let continueButton: TextButton
     let videos: [FeatureVideoView]
     var onClose: (() -> Void)?
     private var reduceMotionObserver: Cleanup?
     private var animationsObserver: Cleanup?
 
-    static func make(_ entry: WhatsNew, videos folder: URL, still: Bool? = nil) async
-        -> WhatsNewController
-    {
+    static func make(
+        _ entry: WhatsNew, videos folder: URL, still: Bool? = nil, visibleHeight: CGFloat? = nil
+    ) async -> WhatsNewController {
         var clips: [FeatureClip?] = []
         for feature in entry.features {
             guard let video = feature.video else {
@@ -23,10 +24,12 @@ final class WhatsNewController: NSWindowController, NSWindowDelegate {
             }
             clips.append(await FeatureClip.load(folder.appendingPathComponent(video)))
         }
-        return WhatsNewController(entry, clips: clips, still: still ?? Theme.reduceMotion)
+        return WhatsNewController(
+            entry, clips: clips, still: still ?? Theme.reduceMotion,
+            visibleHeight: visibleHeight ?? NSScreen.main?.visibleFrame.height ?? .greatestFiniteMagnitude)
     }
 
-    private init(_ entry: WhatsNew, clips: [FeatureClip?], still: Bool) {
+    private init(_ entry: WhatsNew, clips: [FeatureClip?], still: Bool, visibleHeight: CGFloat) {
         let inset = Self.inset
         let column = Self.width - inset * 2
         content = SurfaceView(frame: NSRect(x: 0, y: 0, width: Self.width, height: 0))
@@ -39,15 +42,6 @@ final class WhatsNewController: NSWindowController, NSWindowDelegate {
         var videos: [FeatureVideoView] = []
         var y: CGFloat = 92
         for (feature, clip) in zip(entry.features, clips) {
-            if let clip {
-                let height = (column * clip.size.height / clip.size.width).rounded()
-                let video = FeatureVideoView(
-                    clip, frame: NSRect(x: inset, y: y, width: column, height: height), plays: !still)
-                video.setAccessibilityLabel(feature.title)
-                videos.append(video)
-                views.append(video)
-                y += height + 14
-            }
             let title = Theme.label(feature.title, size: 14, weight: .medium)
             title.frame = NSRect(x: inset, y: y, width: column, height: 18)
             let detail = Theme.label(feature.detail, size: 12, color: Theme.secondary)
@@ -58,34 +52,46 @@ final class WhatsNewController: NSWindowController, NSWindowDelegate {
             let detailHeight = (fit?.height ?? 16).rounded(.up)
             detail.frame = NSRect(x: inset, y: y + 22, width: column, height: detailHeight)
             views += [title, detail]
-            y += 22 + detailHeight + 24
+            y += 22 + detailHeight
+            if let clip {
+                let height = (column * clip.size.height / clip.size.width).rounded()
+                let video = FeatureVideoView(
+                    clip, frame: NSRect(x: inset, y: y + 12, width: column, height: height), plays: !still)
+                video.setAccessibilityLabel(feature.title)
+                videos.append(video)
+                views.append(video)
+                y += 12 + height
+            }
+            y += 24
         }
+        content.frame.size.height = y - 16
+        self.videos = videos
         let button = TextButton.link("Continue")
         button.keyEquivalent = "\r"
         button.sizeToFit()
-        button.frame.origin = NSPoint(x: Self.width - inset - button.frame.width, y: y - 8)
-        views.append(button)
-        content.frame.size.height = button.frame.maxY + 20
-        self.videos = videos
+        let footerHeight = (button.frame.height + 28).rounded(.up)
         let style: NSWindow.StyleMask = [.titled, .closable]
         let chrome = NSWindow.frameRect(forContentRect: .zero, styleMask: style).height
-        let room = ((NSScreen.main?.visibleFrame.height ?? .greatestFiniteMagnitude) - chrome - inset * 2)
-            .rounded(.down)
-        var root: NSView = content
-        if content.frame.height > room {
-            let scroll = NSScrollView()
-            scroll.drawsBackground = false
-            scroll.hasVerticalScroller = true
-            scroll.autohidesScrollers = true
-            scroll.verticalScrollElasticity = .none
-            scroll.horizontalScrollElasticity = .none
-            scroll.documentView = content
-            let gutter =
-                scroll.scrollerStyle == .legacy
-                ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0
-            scroll.frame = NSRect(x: 0, y: 0, width: Self.width + gutter, height: room)
-            root = scroll
-        }
+        let room = (visibleHeight - chrome - inset * 2 - footerHeight).rounded(.down)
+        let scroll = NSScrollView()
+        scroll.drawsBackground = false
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        scroll.verticalScrollElasticity = .none
+        scroll.horizontalScrollElasticity = .none
+        scroll.documentView = content
+        let gutter =
+            content.frame.height > room && scroll.scrollerStyle == .legacy
+            ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0
+        let width = Self.width + gutter
+        scroll.frame = NSRect(x: 0, y: 0, width: width, height: min(content.frame.height, room))
+        let bar = SurfaceView(frame: NSRect(x: 0, y: scroll.frame.maxY, width: width, height: footerHeight))
+        button.frame.origin = NSPoint(x: Self.width - inset - button.frame.width, y: 8)
+        bar.addSubview(button)
+        let root = SurfaceView(frame: NSRect(x: 0, y: 0, width: width, height: bar.frame.maxY))
+        root.addSubview(scroll)
+        root.addSubview(bar)
+        continueButton = button
         let window = NSWindow(contentRect: root.frame, styleMask: style, backing: .buffered, defer: false)
         window.title = "What's New in Ciel"
         window.titleVisibility = .hidden
