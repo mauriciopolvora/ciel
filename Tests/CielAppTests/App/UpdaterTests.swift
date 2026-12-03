@@ -27,10 +27,14 @@ struct UpdaterTests {
     @Test func aDownloadThatIsGoneAfterTheFeedLoadedKeepsTheOffer() {
         var cycle = UpdateCycle()
         cycle.loadedAppcast()
-        #expect(!cycle.withdrawsOffer(endingWith: feed("not found (404)")))
-        #expect(cycle.withdrawsOffer(endingWith: feed("not found (404)")))
-        #expect(!cycle.withdrawsOffer(endingWith: nil))
-        #expect(!cycle.withdrawsOffer(endingWith: feed("internal server error (500)")))
+        let download = cycle.withdrawsOffer(endingWith: feed("not found (404)"))
+        let nextFeed = cycle.withdrawsOffer(endingWith: feed("not found (404)"))
+        let clean = cycle.withdrawsOffer(endingWith: nil)
+        let server = cycle.withdrawsOffer(endingWith: feed("internal server error (500)"))
+        #expect(!download)
+        #expect(nextFeed)
+        #expect(!clean)
+        #expect(!server)
     }
 
     @Test func aFailureThatCanPassKeepsTheOffer() {
