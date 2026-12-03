@@ -65,12 +65,12 @@ struct Preferences {
         nonmutating set { defaults.set(newValue, forKey: "lastSeenVersion") }
     }
 
-    var recentUpdate: RecentUpdate? {
+    var recentUpdate: DatedVersion? {
         get {
             guard let stored = defaults.dictionary(forKey: "recentUpdate"),
                 let version = stored["version"] as? String, let date = stored["date"] as? Date
             else { return nil }
-            return RecentUpdate(version: version, date: date)
+            return DatedVersion(version: version, date: date)
         }
         nonmutating set {
             let stored: [String: Any]? = newValue.map { ["version": $0.version, "date": $0.date] }

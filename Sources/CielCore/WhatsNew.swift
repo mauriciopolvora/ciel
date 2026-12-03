@@ -46,13 +46,18 @@ public struct WhatsNewLaunch: Equatable, Sendable {
     }
 }
 
-public struct RecentUpdate: Equatable, Sendable {
+public struct DatedVersion: Equatable, Sendable {
     public let version: String
     public let date: Date
 
     public init(version: String, date: Date) {
         self.version = version
         self.date = date
+    }
+
+    public func isFresh(at now: Date, days: Int) -> Bool {
+        let elapsed = now.timeIntervalSince(date)
+        return elapsed >= 0 && elapsed < TimeInterval(days * 86_400)
     }
 }
 
@@ -63,13 +68,13 @@ public enum LauncherNotice: String, CaseIterable, Sendable {
     public static let whatsNewDays = 7
 
     public static func current(
-        running: String, updated: RecentUpdate?, available: String?, entries: [WhatsNew], now: Date
+        running: String, updated: DatedVersion?, available: String?, entries: [WhatsNew], now: Date
     ) -> SearchEntry? {
         if let available, available.compare(running, options: .numeric) == .orderedDescending {
             return update.entry(version: available)
         }
-        guard let updated, updated.version == running, entries.contains(where: { $0.version == running }),
-            now.timeIntervalSince(updated.date) < TimeInterval(whatsNewDays * 24 * 60 * 60)
+        guard let updated, updated.version == running, updated.isFresh(at: now, days: whatsNewDays),
+            entries.contains(where: { $0.version == running })
         else { return nil }
         return whatsNew.entry(version: running)
     }

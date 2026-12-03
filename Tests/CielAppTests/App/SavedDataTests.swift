@@ -70,14 +70,14 @@ struct SavedDataTests {
         withEmptyDefaults { defaults in
             let preferences = Preferences(defaults: defaults)
             let date = Date(timeIntervalSinceReferenceDate: 800_000_000)
-            preferences.recentUpdate = RecentUpdate(version: "0.8.0", date: date)
+            preferences.recentUpdate = DatedVersion(version: "0.8.0", date: date)
             preferences.availableUpdate = "0.8.1"
             let stored = defaults.dictionary(forKey: "recentUpdate")
             #expect(stored?["version"] as? String == "0.8.0")
             #expect(stored?["date"] as? Date == date)
             #expect(defaults.string(forKey: "availableUpdate") == "0.8.1")
             #expect(
-                Preferences(defaults: defaults).recentUpdate == RecentUpdate(version: "0.8.0", date: date))
+                Preferences(defaults: defaults).recentUpdate == DatedVersion(version: "0.8.0", date: date))
             preferences.recentUpdate = nil
             preferences.availableUpdate = nil
             #expect(defaults.object(forKey: "recentUpdate") == nil)

@@ -81,7 +81,7 @@ struct WhatsNewTests {
         running: String = "0.8.0", updated: String? = "0.8.0", daysLater: Double = 1, available: String? = nil
     ) -> SearchEntry? {
         LauncherNotice.current(
-            running: running, updated: updated.map { RecentUpdate(version: $0, date: launchDay) },
+            running: running, updated: updated.map { DatedVersion(version: $0, date: launchDay) },
             available: available, entries: entries, now: launchDay.addingTimeInterval(daysLater * 86_400))
     }
 
@@ -90,6 +90,7 @@ struct WhatsNewTests {
         #expect(notice(daysLater: 6.9)?.notice == .whatsNew)
         #expect(notice(daysLater: 7) == nil)
         #expect(notice(daysLater: 30) == nil)
+        #expect(notice(daysLater: -0.1) == nil)
     }
 
     @Test func theLauncherOffersNothingForAVersionWithoutAnEntryOrAnotherUpdate() {

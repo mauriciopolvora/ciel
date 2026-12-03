@@ -44,6 +44,22 @@ struct LauncherNoticesTests {
         }
     }
 
+    @Test func anExpiredRowStaysGoneAfterTheClockGoesBack() {
+        withEmptyDefaults { defaults in
+            let notices = make(defaults)
+            notices.launched(launch("0.8.0", lastSeen: "0.7.0"), at: launchDay)
+            #expect(notices.current(at: launchDay.addingTimeInterval(8 * 86_400)) == nil)
+            #expect(notices.current(at: launchDay.addingTimeInterval(86_400)) == nil)
+        }
+    }
+
+    @Test func aRowDatedAfterTheClockIsNotOffered() {
+        withEmptyDefaults { defaults in
+            make(defaults).launched(launch("0.8.0", lastSeen: "0.7.0"), at: launchDay)
+            #expect(make(defaults).current(at: launchDay.addingTimeInterval(-60)) == nil)
+        }
+    }
+
     @Test func aLaunchThatShowsNoWhatsNewOffersNone() {
         withEmptyDefaults { defaults in
             make(defaults).launched(launch("0.8.0", lastSeen: "0.8.0"), at: launchDay)
