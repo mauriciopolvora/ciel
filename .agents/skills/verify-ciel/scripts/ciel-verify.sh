@@ -387,22 +387,23 @@ journey_launcher_search() {
     wait_for 'Search apps and commands' 5 || fail "launcher-search: Control-Option-Space did not open the launcher."
     step "launcher-search: Control-Option-Space opens the launcher"
     type_text "left half"
-    wait_for 'AXRow description="Left Half, ' 5 || fail "launcher-search: typing \"left half\" showed no Left Half row."
+    wait_for 'AXCell description="Left Half, ' 5 ||
+        fail_with_evidence launcher-search-left-half "launcher-search: typing \"left half\" showed no Left Half row."
     snapshot launcher-search >/dev/null
     shot launcher-search >/dev/null
     step "launcher-search: \"left half\" lists the Left Half window command"
     press tab
     wait_for 'description="Search category: Apps"' 5 || fail "launcher-search: Tab did not switch the category to Apps."
-    wait_gone 'AXRow description="Left Half, ' 5 || fail "launcher-search: the Apps category still lists the Left Half window command."
+    wait_gone 'AXCell description="Left Half, ' 5 || fail "launcher-search: the Apps category still lists the Left Half window command."
     step "launcher-search: Tab switches to Apps, which hides the Left Half window command"
     press tab
     wait_for 'description="Search category: Windows"' 5 || fail "launcher-search: a second Tab did not switch the category to Windows."
-    wait_for 'AXRow description="Left Half, ' 5 || fail "launcher-search: the Windows category does not list Left Half."
+    wait_for 'AXCell description="Left Half, ' 5 || fail "launcher-search: the Windows category does not list Left Half."
     snapshot launcher-search-windows >/dev/null
     step "launcher-search: a second Tab switches to Windows, which lists Left Half again"
     press tab
     wait_for 'description="Search category: All"' 5 || fail "launcher-search: a third Tab did not switch the category back to All."
-    wait_for 'AXRow description="Left Half, ' 5 || fail "launcher-search: the All category does not list Left Half."
+    wait_for 'AXCell description="Left Half, ' 5 || fail "launcher-search: the All category does not list Left Half."
     step "launcher-search: a third Tab switches back to All, which lists Left Half"
     type_text "zzqx"
     wait_for 'value="No matches"' 5 || fail "launcher-search: a query with no match does not say No matches."
@@ -421,7 +422,7 @@ journey_open_app() {
         fail "open-app: TextEdit is already running, so the journey cannot prove that Return opens it. Quit TextEdit first."
     reopen_launcher open-app
     type_text "textedit"
-    wait_for 'AXRow description="TextEdit, ' 10 || fail "open-app: typing \"textedit\" showed no TextEdit row."
+    wait_for 'AXCell description="TextEdit, ' 10 || fail "open-app: typing \"textedit\" showed no TextEdit row."
     snapshot open-app-results >/dev/null
     step "open-app: \"textedit\" lists TextEdit"
     [[ -z "$(app_pid TextEdit)" ]] || fail "open-app: TextEdit started before Return, so the journey cannot prove that Return opens it."
@@ -440,7 +441,7 @@ journey_open_app() {
     press ctrl+opt+space
     wait_for 'Search apps and commands' 5 || fail "open-app: Control-Option-Space did not open the launcher over TextEdit."
     type_text "rescan applications"
-    wait_for 'AXRow description="Rescan Applications, ' 5 || fail "open-app: typing \"rescan applications\" showed no Rescan Applications row."
+    wait_for 'AXCell description="Rescan Applications, ' 5 || fail "open-app: typing \"rescan applications\" showed no Rescan Applications row."
     press return
     wait_for 'value="Refreshing applications"' 3 || fail "open-app: Return on Rescan Applications showed no Refreshing applications message."
     wait_gone 'Search apps and commands' 5 || fail "open-app: Return on Rescan Applications did not close the launcher."
@@ -504,14 +505,14 @@ journey_file_search_readme() {
     reopen_launcher file-search
     begin="$(now_ms)"
     type_text readme
-    wait_for "AXRow description=\"README, ~/Developer/ciel-verify-$id/app\"" 15 ||
+    wait_for "AXCell description=\"README, ~/Developer/ciel-verify-$id/app\"" 15 ||
         fail_with_evidence file-search-readme-missing \
             "file-search: typing \"readme\" showed no README row for ~/Developer/ciel-verify-$id/app."
     found="$(now_ms)"
     tree="$(evidence_dir)/file-search-readme.ax.txt"
     for _ in {1..10}; do
         if snapshot file-search-readme >/dev/null 2>&1 && ! grep -q 'AXReadError' "$tree" &&
-            ! grep -qE '^ *AXRow( description="table row")?$' "$tree" &&
+            ! grep -E '^ *AXCell( |$)' "$tree" | grep -vq 'description="' &&
             grep -qF "ciel-verify-$id/app" "$tree"; then
             complete=1
             break
@@ -549,7 +550,7 @@ journey_file_search_relaunch() {
         fail "file-search: the relaunch log has no catch-up line. See $(evidence_dir)/ciel-relaunch.log."
     step "file-search: after the relaunch, $line"
     type_text "$word"
-    wait_for "AXRow description=\"$word\\.txt, ~/Developer/ciel-verify-$id/app\"" 15 ||
+    wait_for "AXCell description=\"$word\\.txt, ~/Developer/ciel-verify-$id/app\"" 15 ||
         fail_with_evidence file-search-relaunch-missing \
             "file-search: after the relaunch, typing \"$word\" showed no row for the file written while Ciel was not running."
     shot_window file-search-relaunch Ciel >/dev/null
@@ -579,7 +580,7 @@ journey_file_search() {
     reopen_launcher file-search
     typed="not ${fixture_word:0:${#fixture_word}-2}"
     type_text "$typed"
-    wait_for "AXRow description=\"$fixture_word notes\\.txt, ~/Ciel Verify " 15 ||
+    wait_for "AXCell description=\"$fixture_word notes\\.txt, ~/Ciel Verify " 15 ||
         fail_with_evidence file-search-missing "file-search: typing \"$typed\" showed no $fixture_name row."
     tree="$(evidence_dir)/file-search.ax.txt"
     for _ in {1..10}; do
@@ -647,7 +648,7 @@ journey_window_commands() {
     press ctrl+opt+space
     wait_for 'Search apps and commands' 5 || fail "window-commands: Control-Option-Space did not open the launcher."
     type_text "left half"
-    wait_for 'AXRow description="Left Half, ' 5 || fail "window-commands: typing \"left half\" showed no Left Half row."
+    wait_for 'AXCell description="Left Half, ' 5 || fail "window-commands: typing \"left half\" showed no Left Half row."
     press return
     wait_gone 'Search apps and commands' 5 || fail "window-commands: Return did not close the launcher."
     for _ in {1..20}; do
@@ -747,7 +748,7 @@ run_window_command() {
     press ctrl+opt+space
     wait_for 'Search apps and commands' 5 || fail "window-commands: Control-Option-Space did not open the launcher."
     type_text "$query"
-    wait_for "AXRow description=\"$title, " 5 || fail "window-commands: typing \"$query\" showed no $title row."
+    wait_for "AXCell description=\"$title, " 5 || fail "window-commands: typing \"$query\" showed no $title row."
     press return
     wait_gone 'Search apps and commands' 5 || fail "window-commands: Return on $title did not close the launcher."
     [[ "$owner" == Finder ]] || snapshot "window-commands-${query// /-}-after" | grep -o 'value="[^"]*"' || true
@@ -792,7 +793,7 @@ journey_settings() {
     press ctrl+opt+space
     wait_for 'Search apps and commands' 5 || fail "settings: Control-Option-Space did not open the launcher."
     type_text "ciel settings"
-    wait_for 'AXRow description="Ciel Settings, ' 5 || fail "settings: typing \"ciel settings\" showed no Ciel Settings row."
+    wait_for 'AXCell description="Ciel Settings, ' 5 || fail "settings: typing \"ciel settings\" showed no Ciel Settings row."
     press return
     wait_for 'AXWindow title="Ciel Settings"' 5 || fail "settings: Return on Ciel Settings did not open Ciel Settings."
     wait_gone 'Search apps and commands' 5 || fail "settings: Return on Ciel Settings did not close the launcher."
@@ -878,7 +879,7 @@ type_fixture() {
 
 launcher_rows() {
     local read='return count rows'
-    [[ "$1" == selected ]] && read='return description of (first row whose selected is true)'
+    [[ "$1" == selected ]] && read='return description of UI element 1 of (first row whose selected is true)'
     osa -e 'on run argv' -e 'tell application "System Events" to tell (first process whose unix id is (item 1 of argv as integer))' \
         -e 'tell table 1 of scroll area 1 of window "Ciel"' -e "$read" -e 'end tell' -e 'end tell' -e 'end run' "$(ciel_pid)"
 }
@@ -905,7 +906,7 @@ journey_typography() {
     reopen_launcher typography
     type_text "ao"
     for name in "${type_names[@]}"; do
-        wait_for "AXRow description=\"${name//./\\.}, $shown\"" 30 ||
+        wait_for "AXCell description=\"${name//./\\.}, $shown\"" 30 ||
             fail_with_evidence typography-files "typography: typing \"ao\" showed no $name row."
     done
     snapshot typography-launcher >/dev/null
@@ -937,7 +938,7 @@ journey_typography() {
 journey_whats_new() {
     local version row rows selected labeled
     version="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist")"
-    row="AXRow description=\"What's New in Ciel ${version//./\\.}\""
+    row="AXCell description=\"What's New in Ciel ${version//./\\.}\""
     step "whats-new: the update to $version opens What's New in Ciel at launch"
     close_window "What's New in Ciel"
     wait_gone "AXWindow title=\"What's New in Ciel\"" 5 || fail "whats-new: the close button did not close What's New in Ciel."
@@ -951,7 +952,7 @@ journey_whats_new() {
     snapshot whats-new-launcher >/dev/null
     labeled="$(grep -cF "What's New in Ciel $version" "$(evidence_dir)/whats-new-launcher.ax.txt")" || labeled=0
     if [[ "$labeled" != 1 ]] || ! grep -qE "^ *$row\$" "$(evidence_dir)/whats-new-launcher.ax.txt"; then
-        fail_with_evidence whats-new-launcher "whats-new: the launcher tree names What's New in Ciel $version on $labeled elements, not once on its row."
+        fail_with_evidence whats-new-launcher "whats-new: the launcher tree names What's New in Ciel $version on $labeled elements, not once on its cell."
     fi
     shot_window whats-new-launcher Ciel >/dev/null
     step "whats-new: the empty launcher lists one row, What's New in Ciel $version, and selects it"

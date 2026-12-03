@@ -42,7 +42,6 @@ final class ResultRow: NSTableRowView {
     private var tracking: NSTrackingArea?
     let meaningRule = Divider()
     var opensMeaning = false { didSet { meaningRule.isHidden = !opensMeaning } }
-    override func accessibilityLabel() -> String? { (view(atColumn: 0) as? ResultCell)?.accessibleName }
     static func rule(in bounds: NSRect) -> NSRect {
         NSRect(x: 0, y: 9, width: Theme.rule, height: max(0, bounds.height - 18))
     }
@@ -112,7 +111,6 @@ final class ResultCell: NSTableCellView {
     let titleLabel = Theme.label("", size: 16)
     let hintLabel = Theme.label("", size: 14, color: Theme.secondary)
     let folderLabel = Theme.label("", size: 11.5, color: Theme.idle)
-    private(set) var accessibleName = ""
     private var representedID: String?
     private var currentIconPath: String?
     private var isFile = false
@@ -198,7 +196,7 @@ final class ResultCell: NSTableCellView {
             }
         }
         commandIcon.action = entry.action
-        accessibleName = entry.subtitle.isEmpty ? entry.title : entry.title + ", " + entry.subtitle
+        setAccessibilityLabel(entry.subtitle.isEmpty ? entry.title : entry.title + ", " + entry.subtitle)
     }
 }
 

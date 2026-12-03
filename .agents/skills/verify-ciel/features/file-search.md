@@ -21,7 +21,7 @@ Preconditions:
 
 - **First index.** The journey waits up to 180 s for the `Ciel: file index walked` (or `replayed`) line in `ciel.log` and prints it.
 - **Fixture.** The journey writes `<word> notes.txt` and the decoy `<word> draft.txt` with a unique word in `~/Ciel Verify <run id>/` while Ciel runs. `ciel-verify.sh fixture file-search` does only this step and prints the word and the path.
-- **Find.** Reopen the launcher and type `not` and the word without its last 2 characters. Run `ciel-verify.sh wait-for 'AXRow description="<word> notes\.txt, ~/Ciel Verify ' 15`. The tree lists the file row with its folder, and no row for the decoy.
+- **Find.** Reopen the launcher and type `not` and the word without its last 2 characters. Run `ciel-verify.sh wait-for 'AXCell description="<word> notes\.txt, ~/Ciel Verify ' 15`. The tree lists the file row with its folder, and no row for the decoy.
 - **Open.** Press Return. A new `TextEdit` process runs and the launcher closes. The journey checks the `AXDocument` of TextEdit's front window, then stops TextEdit by the pid it saved.
 - **README.** The journey writes `~/Developer/ciel-verify-<id>/app/README` and 1500 `node_modules` READMEs beside it, types `readme`, and checks that the README row shows and no `node_modules` row does.
 - **Relaunch.** The journey quits Ciel with a quit command (so it saves the index), writes `cielrelaunch<n>.txt`, starts Ciel again, prints the catch-up line from `ciel-relaunch.log`, and types the name to find the file.
