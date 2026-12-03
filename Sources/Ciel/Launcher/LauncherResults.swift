@@ -128,7 +128,11 @@ final class ResultCell: NSTableCellView {
     override var isFlipped: Bool { true }
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
-        for view in [appIcon, commandIcon, titleLabel, folderLabel, hintLabel] { addSubview(view) }
+        for view in [appIcon, commandIcon, titleLabel, folderLabel, hintLabel] {
+            addSubview(view)
+            view.setAccessibilityElement(false)
+            (view as? NSControl)?.cell?.setAccessibilityElement(false)
+        }
         appIcon.imageScaling = .scaleProportionallyUpOrDown
         appIcon.wantsLayer = true
         hintLabel.alignment = .right

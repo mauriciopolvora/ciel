@@ -213,6 +213,21 @@ struct LauncherCellTests {
         #expect(cell.appIcon.contentFilters.isEmpty)
         #expect(cell.appIcon.alphaValue == 1)
     }
+
+    @Test func aRowReadsItsTitleOnceThroughTheCell() {
+        let icons = IconCache(loader: { _ in nil })
+        let cell = ResultCell(frame: NSRect(x: 0, y: 0, width: 600, height: 44))
+        cell.configure(
+            LauncherNotice.whatsNew.entry(version: "0.8.0"), index: 0, icons: icons, selected: true,
+            showKeys: false)
+        #expect(cell.isAccessibilityElement())
+        #expect(cell.accessibilityLabel() == "What's New in Ciel 0.8.0, Ciel")
+        #expect(cell.appIcon.image != nil)
+        for view in cell.subviews {
+            #expect(!view.isAccessibilityElement(), "\(type(of: view)) reads apart from its row")
+            #expect((view as? NSControl)?.cell?.isAccessibilityElement() != true)
+        }
+    }
 }
 
 @MainActor
