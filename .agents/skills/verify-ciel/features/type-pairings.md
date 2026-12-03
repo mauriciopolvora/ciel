@@ -27,3 +27,4 @@ Preconditions:
 - A one-letter query lists up to 60 rows. In CI, no read of that tree ended within the 20 s limit of `osascript`, so keep the query at two letters. With two letters a full read can still take 20 s, so read the selected row with `launcher_rows`, not with a snapshot.
 - With the whole home folder, other files that contain `ao` (the CodeQL tools on a CI runner) push one of the three out of the 5 file rows.
 - The file names have accents and a cedilla on purpose: they show the kerning of each face on non-ASCII text.
+- `journey type-pairings` fails before it writes its fixture when a Ciel from this script or another Ciel still runs. Run `cleanup` or quit it first.

@@ -936,7 +936,7 @@ journey_type_pairing() {
 }
 
 journey() {
-    local feature="$1" others
+    local feature="$1" others pid
     case "$feature" in
     launcher-search | open-app | file-search | window-commands | settings | onboarding) ;;
     type-pairing)
@@ -945,6 +945,7 @@ journey() {
         ;;
     type-pairings)
         take_lock type-pairings
+        if pid="$(ciel_pid)"; then fail "journey: an instance from this script is still running (pid $pid). Run cleanup first."; fi
         others="$(other_ciel)"
         [[ -z "$others" ]] || fail "journey: another Ciel is running and holds the launcher shortcut. Quit it first: $others"
         type_fixture "$(date -u +%Y%m%dT%H%M%SZ)-$$"
