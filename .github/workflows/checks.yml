@@ -14,7 +14,8 @@ defaults:
     shell: bash
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}-${{ github.event_name }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # WARNING: an edit of the title or the body changes no file, so its run waits for the running run and then reuses its passes.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && (github.event.action != 'edited' || github.event.changes.base != null) }}
 jobs:
   # WARNING: a run reads only the cache entries of its own ref, of its base branch and of main, so a pass that a workflow_dispatch run saves on a branch does not reach the pull_request runs of that branch.
   # WARNING: each run of a pull request can write the cache of that pull request with its own workflow file, so a fork pull request never reads a pass.
@@ -28,6 +29,11 @@ jobs:
       coverage: ${{ steps.coverage.outputs.cache-hit }}
       dead_code: ${{ steps.dead_code.outputs.cache-hit }}
     steps:
+      - name: Fail on an edit of a closed pull request
+        if: github.event_name == 'pull_request' && github.event.pull_request.state != 'open'
+        run: |
+          echo "::error::This pull request is closed, so this run checks nothing. Reopen it to check it again."
+          exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false

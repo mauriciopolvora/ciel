@@ -23,6 +23,7 @@ if (!passed) {
   problems.push(`${file} has no passed job, which looks up the passes that a run can reuse.`);
 }
 const readTree = "tree=$(git rev-parse 'HEAD^{tree}')";
+const recordRun = `${readTree}\nmkdir -p ".build/passed/$JOB"\necho "$RUN" >".build/passed/$JOB/run"\necho "tree=$tree" >>"$GITHUB_OUTPUT"\n`;
 const checkout = /^actions\/checkout@[0-9a-f]{40}$/;
 const checksOut = (job, jobSteps) => {
   const first = jobSteps[0];
@@ -31,7 +32,10 @@ const checksOut = (job, jobSteps) => {
   }
 };
 if (passed) {
-  checksOut("passed", steps);
+  if (steps[0]?.if !== "github.event_name == 'pull_request' && github.event.pull_request.state != 'open'" || !/\bexit 1\b/.test(steps[0]?.run ?? "")) {
+    problems.push("the passed job does not start with a step that fails on a closed pull request, so an edit of a closed pull request could pass gate.");
+  }
+  checksOut("passed", steps.slice(1));
   const tree = steps.find((step) => step.id === "tree");
   if (tree?.run !== `${readTree}\necho "tree=$tree" >>"$GITHUB_OUTPUT"\n`) {
     problems.push(`the passed job has no step with the id tree that runs only ${readTree} and writes it to GITHUB_OUTPUT.`);
@@ -96,8 +100,8 @@ for (const [output, value] of Object.entries(outputs)) {
   } else if (last.with?.path !== `.build/passed/${job}` || last.with?.key !== `ciel-passed-${job}-\${{ steps.record.outputs.tree }}`) {
     problems.push(`job ${job} saves ${JSON.stringify(last.with)}, not the path .build/passed/${job} and the key of ${job} on the tree.`);
   }
-  if (record?.id !== "record" || record?.env?.JOB !== job || !String(record?.run ?? "").startsWith(`${readTree}\n`)) {
-    problems.push(`job ${job} has no step with the id record, JOB: ${job} and a first line ${readTree} before its save step.`);
+  if (record?.id !== "record" || record?.env?.JOB !== job || record?.run !== recordRun) {
+    problems.push(`job ${job} has no step with the id record, JOB: ${job} and the run ${JSON.stringify(recordRun)} before its save step.`);
   }
   checksOut(job, jobSteps);
 }
