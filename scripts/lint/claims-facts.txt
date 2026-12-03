@@ -1,8 +1,6 @@
 arch|.github/workflows/checks.yml: CIEL_ARCH: arm64
 arch|.github/workflows/checks.yml: [[ $archs == arm64 ]] || { echo "::error::$binary has the architectures $archs, not only arm64. Build with CIEL_ARCH=arm64 bash scripts/build.sh."; exit 1; }
 arch|.github/workflows/checks.yml: archs=$(lipo -archs "dist/Ciel.app/Contents/$binary")
-arch|.github/workflows/checks.yml: bash scripts/fetch.sh "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_darwin_arm64.tar.gz" "$GITLEAKS_SHA256" "$RUNNER_TEMP/gitleaks.tar.gz"
-arch|.github/workflows/checks.yml: bash scripts/fetch.sh "https://github.com/google/osv-scanner/releases/download/v${OSV_SCANNER_VERSION}/osv-scanner_darwin_arm64" "$OSV_SCANNER_SHA256" "$RUNNER_TEMP/osv-scanner"
 arch|.github/workflows/checks.yml: lipo dist/Ciel.app/Contents/Frameworks/Sparkle.framework/Sparkle -verify_arch arm64 || { echo "::error::Sparkle.framework has no arm64 slice. Pin a Sparkle release in Package.swift that ships one."; exit 1; }
 arch|.github/workflows/release.yml: "dist/Ciel-$VERSION-arm64.zip" "dist/Ciel-$VERSION-arm64.zip.sha256" \
 arch|.github/workflows/release.yml: CIEL_ARCH: arm64

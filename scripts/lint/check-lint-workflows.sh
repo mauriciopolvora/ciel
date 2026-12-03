@@ -15,7 +15,7 @@ expect() {
     case_number=$((case_number + 1))
     root="$scratch/$case_number"
     mkdir -p "$root/scripts/lint"
-    cp scripts/lint/check-workflows.mjs scripts/lint/check-dependabot.mjs scripts/lint/gate-forms.mjs scripts/lint/yaml.mjs "$root/scripts/lint/"
+    cp scripts/lint/check-workflows.mjs scripts/lint/check-dependabot.mjs scripts/lint/check-pass-reuse.mjs scripts/lint/gate-forms.mjs scripts/lint/yaml.mjs "$root/scripts/lint/"
     cp -R .github "$root/.github"
     ln -s "$PWD/node_modules" "$root/node_modules"
     (cd "$root" && eval "$5") ||
@@ -39,6 +39,15 @@ expect 1 "a step on sh" check-workflows.mjs "has the shell sh" \
     "printf 'on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - shell: sh\n        run: echo hi\n' >.github/workflows/sh.yml"
 expect 1 "a close and another event in one workflow" check-workflows.mjs "runs on a pull_request close and on other events" \
     "printf 'on:\n  pull_request:\n    types: [opened, closed]\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - shell: bash\n        run: echo hi\n' >.github/workflows/close.yml"
+expect 0 "the current pass reuse" check-pass-reuse.mjs "" ":"
+expect 1 "a lookup on a push run" check-pass-reuse.mjs "always runs mutants-1 in full" \
+    "perl -0pi -e 's/(        if: )github.event_name != .push.\n(        id: mutants_1)/\$1always()\n\$2/' $checks && grep -q 'if: always()' $checks"
+expect 1 "a macOS step that runs on a reused pass" check-pass-reuse.mjs "so a reused pass runs no step on Linux" \
+    "perl -0pi -e 's/(      - name: Check that the tests catch each recorded past mistake\n        if: )[^\n]*/\$1\\\$\\{\\{ !cancelled() \\}\\}/' $checks && grep -q 'if: \\\${{ !cancelled() }}' $checks"
+expect 1 "a pass saved before the last step" check-pass-reuse.mjs "does not end with an actions/cache/save step" \
+    "perl -0pi -e 's/(  coverage:\n(?:.*\n)*?)(      - uses: actions\/cache\/save[^\n]*\n(?:        [^\n]*\n)+)/\$1/' $checks"
+expect 1 "a macOS job with no lookup" check-pass-reuse.mjs "runs on macOS but has no output in the passed job" \
+    "perl -0pi -e 's/      dead_code: [^\n]*\n//' $checks"
 expect 0 "the current dependabot file" check-dependabot.mjs "" ":"
 expect 1 "no github-actions entry" check-dependabot.mjs "has no github-actions entry" \
     "sed -i.bak 's/package-ecosystem: github-actions/package-ecosystem: npm/' .github/dependabot.yml && rm .github/dependabot.yml.bak"

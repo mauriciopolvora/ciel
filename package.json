@@ -23,6 +23,7 @@
           "scripts/lint/check-docs.mjs",
           "scripts/lint/check-dotfolders.mjs",
           "scripts/lint/check-git-auth.mjs",
+          "scripts/lint/check-pass-reuse.mjs",
           "scripts/lint/check-root.mjs",
           "scripts/lint/check-types.mjs",
           "scripts/lint/check-whats-new.mjs",
