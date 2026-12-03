@@ -112,7 +112,8 @@ struct FilesTextTests {
 
     @Test func theModelLineSaysWhatTheMeaningModelNeedsOrDoes() {
         #expect(
-            FilesText.model(.notDownloaded, size: "295.5 MB") == "Needs a 295.5 MB model, on this Mac only.")
+            FilesText.model(.notDownloaded, size: "295.5\u{202F}MB")
+                == "Needs a 295.5\u{202F}MB model, on this Mac only.")
         #expect(FilesText.model(.downloading(fraction: 0.37), size: "") == "Downloading… 37%")
         #expect(FilesText.model(.downloading(fraction: 1), size: "") == "Checking…")
         #expect(FilesText.model(.verifying, size: "") == "Checking…")

@@ -573,10 +573,6 @@ struct FilesPaneTests {
             }
             #expect(!texts.contains("No searches yet"))
             #expect(files.fileCaption.stringValue.hasSuffix(", last search 2\u{202F}ms"))
-            let caption = files.fileCaption.attributedStringValue
-            let font = { (index: Int) in caption.attribute(.font, at: index, effectiveRange: nil) as? NSFont }
-            #expect(font(caption.length - 4)?.isFixedPitch == true)
-            #expect(font(caption.length - 1)?.isFixedPitch == false)
             #expect(files.fileCaption.frame.maxX <= files.rebuildButton.frame.minX)
             #expect(Self.baselineGap(files.fileCaption, files.rebuildButton) <= 1)
             let cell = Self.fields(in: files.logBox).first { $0.stringValue == "3 files" }
@@ -585,43 +581,66 @@ struct FilesPaneTests {
         }
     }
 
-    @Test func eachReadoutSetsItsNumbersInMonoAndJoinsItsUnitWithANarrowSpace() {
-        let life = ModelLife(phase: .ready, wake: .embedding, readyIn: .milliseconds(640))
+    @Test func onlyTheMeaningCounterAndTheLedgerTimesSetDigitsInMonoAndEachUnitStaysWithItsValue() {
+        let updated = Date(timeIntervalSince1970: 1_764_460_800)
+        let status = FileIndexStatus(
+            phase: .ready, count: 48_210, updated: updated,
+            access: FolderAccess(denied: ["Desktop", "Documents", "Downloads", "Music"]))
+        let life = ModelLife(phase: .ready, wake: .launcher, readyIn: .milliseconds(812))
         let stats = MeaningStats(embedded: 31_420, total: 48_210, bytes: 94_371_840, model: life)
         let history = SearchHistory()
         history.record(
-            SearchLog.Entry(query: "tax", name: .init(count: 2, milliseconds: 1_250), meaning: .off))
-        withFiles(FileSettings(folders: [Self.home]), history: history, meaningStats: stats) {
+            SearchLog.Entry(
+                query: "tax papers", name: .init(count: 1_204, milliseconds: 4),
+                meaning: .ran(.init(count: 3, milliseconds: 38))))
+        withFiles(FileSettings(folders: [Self.home]), status: status, history: history, meaningStats: stats) {
             files, preferences in
-            files.meaning.showForCheck(.ready)
             preferences.fileSearchEnabled = true
+            files.meaning.showForCheck(.ready)
             files.refresh()
-            let time = Self.fields(in: files.logBox).first { $0.stringValue == "1250\u{202F}ms" }
-            let readouts: [(NSAttributedString?, String, String)] = [
-                (files.fileCaption.attributedStringValue, "1250", "\u{202F}ms"),
-                (time?.attributedStringValue, "1250", "\u{202F}ms"),
-                (files.meaningCaption.attributedStringValue, "48,210", " file names ready"),
-                (files.meaningSize.attributedStringValue, "90.0", "\u{202F}MB on disk"),
-                (files.modelText.attributedStringValue, "640", "\u{202F}ms"),
+            let ledger = { (text: String) in Self.fields(in: files.logBox).first { $0.stringValue == text } }
+            let ready: [(NSTextField?, String, [String])] = [
+                (files.meaningCount, "31,420", ["31,420"]),
+                (
+                    files.fileCaption,
+                    "files in ~ (4 folders blocked), updated \(FilesPane.updatedText(updated)), last search 4\u{202F}ms",
+                    []
+                ),
+                (files.meaningCaption, "of 48,210 file names ready", []),
+                (files.meaningSize, "90.0\u{202F}MB on disk", []),
+                (files.modelText, "Model ready\nWoke for the launcher, ready in 812\u{202F}ms", []),
+                (ledger("1204 files"), "1204 files", []),
+                (ledger("4\u{202F}ms"), "4\u{202F}ms", ["4"]),
+                (ledger("3 files"), "3 files", []),
+                (ledger("38\u{202F}ms"), "38\u{202F}ms", ["38"]),
             ]
-            for (readout, number, unit) in readouts {
-                guard let readout else {
-                    Issue.record("no \(number) readout")
-                    continue
-                }
-                let text = readout.string as NSString
-                let range = text.range(of: number + unit, options: .backwards)
-                #expect(range.location != NSNotFound, "\(readout.string)")
-                guard range.location != NSNotFound else { continue }
-                let font = { (index: Int) in
-                    readout.attribute(.font, at: index, effectiveRange: nil) as? NSFont
-                }
-                for index in range.location..<range.location + (number as NSString).length {
-                    #expect(font(index)?.isFixedPitch == true, "\(readout.string) at \(index)")
-                }
-                #expect(font(NSMaxRange(range) - 1)?.isFixedPitch == false, "\(readout.string)")
+            for (field, text, mono) in ready {
+                #expect(field?.stringValue == text, "\(Self.texts(in: files.logBox))")
+                #expect(field.map { Self.monoRuns($0) } == mono, "\(text)")
+            }
+            for (state, text) in [
+                (ModelState.notDownloaded, "Needs a 295.5\u{202F}MB model, on this Mac only."),
+                (.downloading(fraction: 0.42), "Downloading… 42%"),
+            ] {
+                files.meaning.showForCheck(state)
+                files.refresh()
+                #expect(files.modelText.stringValue == text)
+                #expect(Self.monoRuns(files.modelText).isEmpty, "\(text)")
             }
         }
+    }
+
+    private static func monoRuns(_ field: NSTextField) -> [String] {
+        let text = field.attributedStringValue
+        var runs: [String] = []
+        text.enumerateAttribute(
+            .font, in: NSRange(location: 0, length: text.length), options: .longestEffectiveRange
+        ) {
+            font, range, _ in
+            guard (font as? NSFont)?.isFixedPitch == true else { return }
+            runs.append(text.attributedSubstring(from: range).string)
+        }
+        return runs
     }
 
     @Test func eachResultCellShowsItsWholeText() {
