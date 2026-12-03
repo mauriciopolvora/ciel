@@ -46,7 +46,7 @@ import Sparkle
     }
 }
 
-@MainActor private final class FoundUpdate: NSObject, @preconcurrency SPUUpdaterDelegate {
+@MainActor private final class FoundUpdate: NSObject, SPUUpdaterDelegate {
     let found: @MainActor (String?) -> Void
 
     init(found: @escaping @MainActor (String?) -> Void) { self.found = found }

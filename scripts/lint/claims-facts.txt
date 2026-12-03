@@ -96,7 +96,7 @@ network|Sources/Ciel/App/ModelStore.swift: private let configuration: URLSession
 network|Sources/Ciel/App/ModelStore.swift: var request = URLRequest(url: model.url)
 network|Sources/Ciel/App/OffMainCallbacks.swift: static func delegateTask(_ session: URLSession, with request: URLRequest) -> URLSessionDataTask {
 network|Sources/Ciel/App/Updater.swift: @MainActor private final class DockDuringUpdate: NSObject, @preconcurrency SPUStandardUserDriverDelegate {
-network|Sources/Ciel/App/Updater.swift: @MainActor private final class FoundUpdate: NSObject, @preconcurrency SPUUpdaterDelegate {
+network|Sources/Ciel/App/Updater.swift: @MainActor private final class FoundUpdate: NSObject, SPUUpdaterDelegate {
 network|Sources/Ciel/App/Updater.swift: _ handleShowingUpdate: Bool, forUpdate update: SUAppcastItem, state: SPUUserUpdateState
 network|Sources/Ciel/App/Updater.swift: _ updater: SPUUpdater, userDidMake choice: SPUUserUpdateChoice, forUpdate updateItem: SUAppcastItem,
 network|Sources/Ciel/App/Updater.swift: action: #selector(SPUStandardUpdaterController.checkForUpdates(_:)))
