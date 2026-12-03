@@ -117,7 +117,9 @@ import CielCore
         live.showWindow(nil)
         await until("the clip in view to play") { top.isPlaying }
         guard bottom.playback == .waiting, !bottom.isPlaying else {
-            fail("a clip below the fold played before it scrolled into view")
+            fail(
+                "a clip below the fold played before it scrolled into view: the clip is at \(bottom.frame), the list shows \(scroll.documentVisibleRect)"
+            )
         }
         scroll.contentView.scroll(to: NSPoint(x: 0, y: live.content.frame.height - scroll.contentSize.height))
         scroll.reflectScrolledClipView(scroll.contentView)

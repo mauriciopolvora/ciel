@@ -124,14 +124,23 @@ final class WhatsNewController: NSWindowController, NSWindowDelegate {
         scrollObserver = NotificationCenter.default.observe(NSView.boundsDidChangeNotification) {
             [weak self] sender in
             guard sender == clipView else { return }
-            for video in self?.videos ?? [] { video.playIfShown() }
+            self?.playShownClips()
         }
     }
     required init?(coder: NSCoder) { fatalError() }
 
     override func showWindow(_ sender: Any?) {
         super.showWindow(sender)
-        for video in videos { video.playIfShown() }
+        window?.layoutIfNeeded()
+        playShownClips()
+    }
+
+    private func playShownClips() {
+        guard window?.isVisible == true, let scroll = content.enclosingScrollView else { return }
+        let shown = scroll.documentVisibleRect
+        for video in videos where shown.intersection(video.frame).height * 2 >= video.frame.height {
+            video.play()
+        }
     }
 
     func present() {

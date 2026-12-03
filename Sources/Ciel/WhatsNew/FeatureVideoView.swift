@@ -61,10 +61,8 @@ final class FeatureVideoView: NSView {
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    func playIfShown() {
-        guard playback == .waiting, window?.isVisible == true, visibleRect.height * 2 >= bounds.height else {
-            return
-        }
+    func play() {
+        guard playback == .waiting else { return }
         playback = .playing
         player?.play()
     }
