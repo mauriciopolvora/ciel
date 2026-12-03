@@ -98,12 +98,9 @@ import CielCore
         launcher.fileSource = CheckFileSource(names, meanings: meanings, held: false)
         launcher.setFileSearch(enabled: true)
         launcher.setMeaning(enabled: !clip.meanings.isEmpty)
-        var tallest: CGFloat = 0
         for typed in 1...clip.query.count {
             enter(String(clip.query.prefix(typed)), in: launcher)
             await until("the icons for \(clip.query.prefix(typed))") { launcher.pendingIconCount == 0 }
-            launcher.layoutSubtreeIfNeeded()
-            tallest = max(tallest, launcher.bounds.height)
         }
         await until("the file rows") {
             launcher.results.filter { $0.kind == .file }.count == rows && launcher.fileLine.isHidden
@@ -117,8 +114,7 @@ import CielCore
         }
         await until("the icons") { launcher.pendingIconCount == 0 }
         launcher.layoutSubtreeIfNeeded()
-        tallest = max(tallest, launcher.bounds.height)
-        let canvas = CGSize(width: launcher.bounds.width + pad * 2, height: tallest + pad * 2)
+        let canvas = CGSize(width: launcher.bounds.width + pad * 2, height: launcher.bounds.height + pad * 2)
         let scale = min(2, 960 / canvas.width)
         let width = Int((canvas.width * scale / 2).rounded()) * 2
         let height = Int((canvas.height * scale / 2).rounded()) * 2
