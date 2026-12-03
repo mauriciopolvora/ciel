@@ -22,7 +22,6 @@ import QuartzCore
     static let panelRadius: CGFloat = 16
     static let groupRadius: CGFloat = 10
     static let statusRadius: CGFloat = 12
-    static let rowRadius: CGFloat = 8
     static let hoverDuration: CFTimeInterval = 0.12
     static let easeOut = CAMediaTimingFunction(controlPoints: 0.23, 1, 0.32, 1)
     static let spring = CAMediaTimingFunction(controlPoints: 0.34, 1.56, 0.64, 1)

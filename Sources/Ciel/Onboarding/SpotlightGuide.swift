@@ -146,6 +146,7 @@ final class SpotlightCard: SurfaceView {
     private static let boxFrame = NSRect(x: 10, y: 9, width: 14, height: 14)
     var state = State.turnOff(action: "", shortcut: "") { didSet { refresh() } }
     private let row = CALayer()
+    private let rules = [CALayer(), CALayer()]
     private let box = CALayer()
     private let fill = CALayer()
     private let tick = CAShapeLayer()
@@ -158,7 +159,10 @@ final class SpotlightCard: SurfaceView {
         super.init(frame: frame)
         isFloating = true
         row.frame = Self.rowFrame
-        row.cornerRadius = Theme.rowRadius
+        for (rule, y) in zip(rules, [0, Self.rowFrame.height - 1]) {
+            rule.frame = NSRect(x: 0, y: y, width: Self.rowFrame.width, height: 1)
+            row.addSublayer(rule)
+        }
         box.frame = Self.boxFrame
         box.cornerRadius = 4
         box.borderWidth = 1
@@ -198,7 +202,7 @@ final class SpotlightCard: SurfaceView {
     // WARNING: this runs when macOS display options such as Reduce Motion change, so refresh() re-reads them.
     override func refreshSurface() {
         super.refreshSurface()
-        row.backgroundColor = Theme.cg(Theme.group, in: self)
+        for rule in rules { rule.backgroundColor = Theme.cg(Theme.hairline, in: self) }
         box.borderColor = Theme.cg(Theme.border, in: self)
         fill.backgroundColor = Theme.cg(Theme.accent, in: self)
         tick.strokeColor = Theme.cg(Theme.selectedText, in: self)

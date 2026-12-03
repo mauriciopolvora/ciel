@@ -434,6 +434,9 @@ struct FilesPaneTests {
             #expect(files.meaningCaption.frame.maxX <= files.column)
             let tip = Self.texts(in: files.tip)
             #expect(tip.contains("It can find IRS 1040 2024.pdf"), "\(tip)")
+            #expect(
+                !Self.descendants(of: files.tip).contains { $0 is FillView }, "the example sits on a fill")
+            #expect(Self.descendants(of: files.tip).filter { $0 is Divider }.count == 2)
         }
     }
 
@@ -486,7 +489,7 @@ struct FilesPaneTests {
         }
     }
 
-    @Test(arguments: Typography.pairings)
+    @Test(arguments: [TypePairing.system, .didone, .grotesk, .plex])
     func theModelStatusAndTheLedgerFitTheNarrowestWindowInEachPairing(_ pairing: TypePairing) throws {
         let fonts = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Resources/Fonts")

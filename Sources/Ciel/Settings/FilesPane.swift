@@ -368,9 +368,7 @@ final class TipView: SurfaceView {
                     + " It reads names and folders, not what is inside files.",
                 attributes: [.font: Theme.body(12), .foregroundColor: Theme.text]))
         lead.attributedStringValue = about
-        let example = FillView()
-        example.fill = Theme.group
-        example.radius = Theme.rowRadius
+        let example = FlippedView()
         let lines = [("You type ", "tax papers"), ("It can find ", "IRS 1040 2024.pdf")].map { said, shown in
             let line = Theme.label("", size: 12)
             let text = NSMutableAttributedString(
@@ -392,8 +390,11 @@ final class TipView: SurfaceView {
         }
         lead.frame = NSRect(x: 16, y: 14, width: width, height: height(lead))
         example.frame = NSRect(x: 16, y: lead.frame.maxY + 10, width: width, height: 52)
+        for y in [0, example.frame.height - 1] {
+            example.addSubview(Divider(frame: NSRect(x: 0, y: y, width: width, height: 1)))
+        }
         for (index, line) in lines.enumerated() {
-            line.frame = NSRect(x: 12, y: 8 + CGFloat(index) * 19, width: width - 24, height: 17)
+            line.frame = NSRect(x: 0, y: 8 + CGFloat(index) * 19, width: width, height: 17)
             example.addSubview(line)
         }
         after.frame = NSRect(x: 16, y: example.frame.maxY + 10, width: width, height: height(after))

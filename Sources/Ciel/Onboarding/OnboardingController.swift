@@ -2,7 +2,7 @@ import AppKit
 
 final class OnboardingController: PreferencesController {
     enum Step: Int { case shortcut, access }
-    private static let heights: [Step: CGFloat] = [.shortcut: 240, .access: 204]
+    private var heights: [Step: CGFloat] = [.shortcut: 240, .access: 204]
 
     var onFinish: (() -> Void)?
     private(set) var step = Step.shortcut
@@ -24,7 +24,7 @@ final class OnboardingController: PreferencesController {
         self.isTrusted = isTrusted
         self.open = open
         super.init(
-            title: "Set Up Ciel", size: NSSize(width: 480, height: Self.heights[.shortcut]!), hotKeys: hotKeys
+            title: "Set Up Ciel", size: NSSize(width: 480, height: 240), hotKeys: hotKeys
         )
         spotlightGuide.owner = self
         if let current = hotKeys.shortcut(for: .launcher), spotlight.owns(current) {
@@ -39,33 +39,37 @@ final class OnboardingController: PreferencesController {
             control.widthAnchor.constraint(equalToConstant: SettingsController.controlWidth).isActive = true
         }
 
-        let shortcut = page("Choose a shortcut", "Press it in any app to open Ciel.")
-        var y: CGFloat = 92
+        let (shortcut, top) = page("Choose a shortcut", "Press it in any app to open Ciel.")
+        var y = top
         column("Launcher shortcut", [launcher, spotlightGuide.caption], at: &y, in: shortcut)
         spotlightGuide.note.frame = NSRect(x: 36, y: y + 16, width: 408, height: 32)
         shortcut.addSubview(spotlightGuide.note)
-        footer("Continue", #selector(advance), top: 188, in: shortcut)
+        footer("Continue", #selector(advance), top: y + 60, in: shortcut)
+        heights[.shortcut] = y + 112
 
-        let access = page(
+        let (access, below) = page(
             "Allow window control", "Ciel needs Accessibility access to move windows and paste dictation.")
-        y = 92
+        y = below
         column("Accessibility", [accessStatus, accessButton], at: &y, in: access)
         footer("Not Now", #selector(NSWindowController.close), top: y + 24, in: access)
+        heights[.access] = y + 76
+        resize(toHeight: heights[.shortcut]!)
         refresh()
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    private func page(_ title: String, _ subtitle: String) -> FlippedView {
+    private func page(_ title: String, _ subtitle: String) -> (FlippedView, CGFloat) {
         let page = FlippedView(frame: content.bounds)
         page.autoresizingMask = [.width, .height]
         let heading = Theme.title(title, size: 28)
         heading.frame = NSRect(x: 36, y: 18, width: 408, height: 36)
-        let detail = Theme.label(subtitle, size: 13, color: Theme.secondary)
-        detail.frame = NSRect(x: 36, y: 58, width: 408, height: 18)
+        let detail = Theme.wrapping(subtitle, size: 13, color: Theme.secondary)
+        let fits = detail.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: 408, height: 400)).height ?? 18
+        detail.frame = NSRect(x: 36, y: 58, width: 408, height: max(ceil(fits), 18))
         for label in [heading, detail] { page.addSubview(label) }
         content.addSubview(page)
         pages.append(page)
-        return page
+        return (page, detail.frame.maxY + 16)
     }
 
     override func refresh() {
@@ -98,7 +102,7 @@ final class OnboardingController: PreferencesController {
 
     func show(_ step: Step) {
         self.step = step
-        resize(toHeight: Self.heights[step]!)
+        resize(toHeight: heights[step]!)
         refresh()
     }
 

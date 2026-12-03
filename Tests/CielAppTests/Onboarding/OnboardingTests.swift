@@ -92,9 +92,40 @@ struct OnboardingTests {
         }
     }
 
-    @Test func theDragCardCarriesTheAppBundle() {
-        let item = DragCard(frame: NSRect(origin: .zero, size: DragCard.size)).draggingItem()
+    @Test func theDragCardCarriesTheAppBundleAndGivesVoiceOverTheKeyboardPath() {
+        let card = DragCard(frame: NSRect(origin: .zero, size: DragCard.size))
+        let item = card.draggingItem()
         #expect((item.item as? NSURL) as URL? == Bundle.main.bundleURL)
+        #expect(card.accessibilityRole() == .staticText)
+        #expect(card.accessibilityHelp()?.contains("add button") == true)
+        #expect(
+            card.accessibilityHelp()?.hasSuffix(Bundle.main.bundleURL.deletingLastPathComponent().path)
+                == true)
+    }
+
+    @Test func eachSubtitleShowsWholeAndTheRowsSitBelowIt() {
+        withOnboarding { onboarding, _, _ in
+            for step in [OnboardingController.Step.shortcut, .access] {
+                onboarding.show(step)
+                onboarding.window?.contentView?.layoutSubtreeIfNeeded()
+                let page = onboarding.content.subviews.filter { !$0.isHidden }
+                let labels = page.flatMap(\.subviews).compactMap { $0 as? NSTextField }
+                let detail = labels.first {
+                    $0.stringValue.hasPrefix("Press it") || $0.stringValue.hasPrefix("Ciel needs")
+                }
+                guard let detail else {
+                    Issue.record("no subtitle on \(step)")
+                    continue
+                }
+                let needed =
+                    detail.cell?.cellSize(
+                        forBounds: NSRect(x: 0, y: 0, width: detail.frame.width, height: 400)
+                    ).height ?? .infinity
+                #expect(detail.frame.height >= needed, "\(step)")
+                let rows = page.flatMap(\.subviews).filter { !($0 is NSTextField) }
+                for row in rows { #expect(row.frame.minY >= detail.frame.maxY, "\(step) \(row)") }
+            }
+        }
     }
 
     private func withOnboarding(_ body: (OnboardingController, HotKeys, FakeSystem) -> Void) {
