@@ -530,14 +530,18 @@ final class TipView: SurfaceView {
                             > min(widths[column], Self.cellLimit)
                 }
             }
-        if cells.isEmpty { cells = [[[Self.quiet("No searches yet", detail: "No searches yet")]]] }
+        if cells.isEmpty {
+            let none = Theme.title("No searches yet", size: 15, color: Theme.idle)
+            none.toolTip = none.stringValue
+            cells = [[[none]]]
+        }
         for row in cells {
             var bottom: CGFloat = y + Self.logRowHeight
             var frames: [(NSView, NSRect)] = []
             for (column, parts) in row.enumerated() {
                 let width = column == 0 ? widths[0] : min(widths[column], Self.cellLimit)
                 let x = column == 0 ? starts[0] : starts[column] + widths[column] - width
-                for (part, frame) in Self.cell(parts, x: x, width: width, stacked: stacked) {
+                for (part, frame) in Self.cell(parts, x: x, width: width, stacked: column > 0 && stacked) {
                     frames.append((part, frame))
                     bottom = max(bottom, y + frame.maxY + 16)
                 }
@@ -566,6 +570,7 @@ final class TipView: SurfaceView {
         else {
             return parts.compactMap { part in
                 guard let label = part as? NSTextField else { return nil }
+                label.alignment = stacked ? .right : .left
                 return (
                     label, NSRect(x: x, y: 0, width: width, height: ceil(label.cell?.cellSize.height ?? 17))
                 )
@@ -609,8 +614,8 @@ final class TipView: SurfaceView {
         return [count, time]
     }
 
-    private static func quiet(_ text: String, detail: String, column: String = "") -> NSTextField {
-        let label = Theme.title(text, size: 15, color: Theme.idle)
+    private static func quiet(_ text: String, detail: String, column: String) -> NSTextField {
+        let label = Theme.label(text, size: 14, color: Theme.idle)
         label.toolTip = detail
         label.setAccessibilityLabel(column + detail)
         return label

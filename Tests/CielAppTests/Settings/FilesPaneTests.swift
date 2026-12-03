@@ -726,6 +726,11 @@ struct FilesPaneTests {
             let cell = Self.fields(in: files.logBox).first { $0.stringValue == "skipped" }
             #expect(cell?.toolTip == "skipped, the query is shorter than 3 characters")
             #expect(cell?.accessibilityLabel() == "By meaning, " + (cell?.toolTip ?? ""))
+            let count = Self.fields(in: files.logBox).first { $0.stringValue == "2 files" }
+            #expect(cell?.font == count?.font)
+            #expect(cell?.font?.pointSize == 14)
+            #expect(cell?.textColor == Theme.idle)
+            #expect(cell?.alignment == count?.alignment)
         }
     }
 
