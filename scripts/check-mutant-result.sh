@@ -54,9 +54,11 @@ $xctest
 ✘ Test "A job recorded an issue" failed after 0.001 seconds with 1 issue.
 ✘ Test foo(x:) recorded an issue with 1 argument x → "operation failed after timeout" at Example.swift:10:5: Expectation failed
 ✘ Test foo(x:) failed after 0.001 seconds with 1 issue.
-✘ Test run with 4 tests failed after 0.002 seconds with 2 issues.
+✘ Test "Opens "Settings"" recorded an issue at Example.swift:10:5: Expectation failed
+✘ Test "Opens "Settings"" failed after 0.001 seconds with 2 issues (including 1 known issue).
+✘ Test run with 5 tests failed after 0.002 seconds with 3 issues.
 LOG
-expect issue-text 1 0 'caught: 2 test(s) fail, including `"A job recorded an issue"`'
+expect issue-text 1 0 'caught: 3 test(s) fail, including `"A job recorded an issue"`'
 
 cat >"$scratch/passed.log" <<LOG
 $xctest
