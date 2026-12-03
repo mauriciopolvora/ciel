@@ -634,7 +634,7 @@ struct FilesPaneTests {
         let text = field.attributedStringValue
         var runs: [String] = []
         text.enumerateAttribute(
-            .font, in: NSRange(location: 0, length: text.length), options: .longestEffectiveRange
+            .font, in: NSRange(location: 0, length: text.length), options: []
         ) {
             font, range, _ in
             guard (font as? NSFont)?.isFixedPitch == true else { return }
