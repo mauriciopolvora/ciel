@@ -307,12 +307,15 @@ import CielCore
         guard !panel.isDragging else { return }
         MeaningStore.shared.wake(.launcher)
         session = windows.capture(.frontmost)
-        panel.launcher.setNotice(notices.current(at: Date()))
+        panel.launcher.setNotice(currentNotice())
         panel.present()
     }
 
+    private func currentNotice() -> SearchEntry? { notices.current(at: Date(), canUpdate: updater.canCheck) }
+
     private func execute(_ entry: SearchEntry, query: String) {
         if let notice = entry.notice {
+            if notice == .update, !updater.canCheck { return panel.launcher.setNotice(currentNotice()) }
             panel.dismiss()
             notices.opened(notice)
             switch notice {

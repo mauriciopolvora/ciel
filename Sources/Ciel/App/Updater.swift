@@ -20,6 +20,8 @@ import Sparkle
 
     func start() { controller.startUpdater() }
 
+    var canCheck: Bool { controller.updater.canCheckForUpdates }
+
     func showUpdate() { controller.checkForUpdates(nil) }
 
     /// Sparkle enables the item only while the updater can check.

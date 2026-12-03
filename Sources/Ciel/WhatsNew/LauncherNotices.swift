@@ -11,7 +11,7 @@ struct LauncherNotices {
         preferences.recentUpdate = DatedVersion(version: running, date: now)
     }
 
-    func current(at now: Date) -> SearchEntry? {
+    func current(at now: Date, canUpdate: Bool = true) -> SearchEntry? {
         if let updated = preferences.recentUpdate,
             !updated.isFresh(at: now, days: LauncherNotice.whatsNewDays)
         {
@@ -21,7 +21,8 @@ struct LauncherNotices {
             preferences.availableUpdate = nil
         }
         return LauncherNotice.current(
-            running: running, updated: preferences.recentUpdate, available: preferences.availableUpdate,
+            running: running, updated: preferences.recentUpdate,
+            available: canUpdate ? preferences.availableUpdate : nil,
             entries: entries, now: now)
     }
 

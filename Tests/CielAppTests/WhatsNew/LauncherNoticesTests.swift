@@ -95,6 +95,17 @@ struct LauncherNoticesTests {
         }
     }
 
+    @Test func aBusyUpdaterHidesTheUpdateRowAndKeepsTheOffer() {
+        withEmptyDefaults { defaults in
+            let notices = make(defaults)
+            notices.launched(launch("0.8.0", lastSeen: "0.7.0"), at: launchDay)
+            notices.found("0.8.1", at: launchDay)
+            #expect(notices.current(at: launchDay, canUpdate: false)?.notice == .whatsNew)
+            #expect(make(defaults, running: "0.7.0").current(at: launchDay, canUpdate: false) == nil)
+            #expect(notices.current(at: launchDay, canUpdate: true)?.notice == .update)
+        }
+    }
+
     @Test func aFoundUpdateThatNoCheckConfirmsFor3DaysIsDropped() {
         withEmptyDefaults { defaults in
             let notices = make(defaults, running: "0.7.0")
