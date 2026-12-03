@@ -36,6 +36,16 @@ expect 0 "a version with no entry" "$install" "$two" 0.8.1
 expect 0 "an empty list" "$install" "[]" 0.8.0
 expect 64 "no version" "Usage: release-notes.mjs <version x.y.z>"$'\n'"Prints the GitHub release notes: the features of the Resources/WhatsNew/whats-new.json entry for the version, then how to install." "$two"
 expect 64 "a tag instead of a version" "Usage: release-notes.mjs <version x.y.z>"$'\n'"Prints the GitHub release notes: the features of the Resources/WhatsNew/whats-new.json entry for the version, then how to install." "$two" v0.8.0
+marks='[{"version":"0.8.0","features":[{"title":"Bold **title**","detail":"Line one\nline *two* with `code`, [a link](x), <b>, a_b, ~old~ & a\\path | pipe."}]}]'
+escaped='- **Bold \*\*title\*\*.** Line one line \*two\* with \`code\`, \[a link\](x), \<b\>, a\_b, \~old\~ \& a\\path \| pipe.'
+expect 0 "Markdown punctuation and a newline" "## What's new
+
+$escaped
+
+$install" "$marks" 0.8.0
+expect 1 "an object instead of a list" "release-notes: Resources/WhatsNew/whats-new.json is not a list of entries" "{}" 0.8.0
+expect 1 "a feature with no detail" "release-notes: Resources/WhatsNew/whats-new.json is not a list of entries" '[{"version":"0.8.0","features":[{"title":"File search"}]}]' 0.8.1
+expect 1 "an entry with no features" "release-notes: Resources/WhatsNew/whats-new.json is not a list of entries" '[{"version":"0.8.0"}]' 0.8.0
 expect 1 "a list that is not JSON" "release-notes: cannot read Resources/WhatsNew/whats-new.json: " "[{" 0.8.0
 
 if [[ "$failures" -gt 0 ]]; then

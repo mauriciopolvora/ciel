@@ -20,6 +20,21 @@ try {
   process.exit(1);
 }
 
-const features = (Array.isArray(entries) ? entries : []).find((entry) => entry?.version === version)?.features ?? [];
-const lines = features.map((feature) => `- **${feature.title}.** ${feature.detail}`);
+const text = (value) => typeof value === "string" && value.trim() !== "";
+const valid =
+  Array.isArray(entries) &&
+  entries.every(
+    (entry) =>
+      text(entry?.version) &&
+      Array.isArray(entry.features) &&
+      entry.features.every((feature) => text(feature?.title) && text(feature?.detail)),
+  );
+if (!valid) {
+  console.error(`release-notes: ${list} is not a list of entries, each with a version and features with a title and a detail.`);
+  process.exit(1);
+}
+
+const inline = (value) => value.replaceAll(/\s+/g, " ").trim().replaceAll(/[\\`*_[\]<>~&|]/g, String.raw`\$&`);
+const features = entries.find((entry) => entry.version === version)?.features ?? [];
+const lines = features.map((feature) => `- **${inline(feature.title)}.** ${inline(feature.detail)}`);
 process.stdout.write(lines.length ? `## What's new\n\n${lines.join("\n")}\n\n${install}\n` : `${install}\n`);
