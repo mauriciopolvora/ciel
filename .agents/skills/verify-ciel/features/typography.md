@@ -1,6 +1,6 @@
 # Typography
 
-Ciel draws its text in the bundled Mona Sans: Mona Sans VF for text, light at `wdth 125` for the voice and the large numbers, and Mona Sans Mono VF with `ss08` for the readouts. When a bundled face does not load, that role falls back to the system font. There is no control for it in the app.
+Ciel draws its text in the bundled Mona Sans: Mona Sans VF for text, light at `wdth 125` for the voice and the large numbers, and Mona Sans Mono VF for the readouts. When a bundled face does not load, that role falls back to the system font. There is no control for it in the app.
 
 ## Sub-features
 

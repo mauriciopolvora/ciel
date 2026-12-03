@@ -15,7 +15,7 @@ enum TypeRole: CaseIterable {
         case .body: TypeFace()
         case .key: TypeFace(tracking: 0.02)
         case .heading: TypeFace(weight: .medium, tracking: 0.07)
-        case .mono: TypeFace(family: "Mona Sans Mono VF", features: ["ss08"])
+        case .mono: TypeFace(family: "Mona Sans Mono VF")
         }
     }
 }
@@ -25,7 +25,6 @@ struct TypeFace {
     var weight: NSFont.Weight?
     var tracking: CGFloat = 0
     var width: CGFloat = 100
-    var features: [String] = []
 }
 
 @MainActor enum Typography {
@@ -78,16 +77,11 @@ struct TypeFace {
                 ? .monospacedSystemFont(ofSize: size, weight: weight)
                 : .systemFont(ofSize: size, weight: weight)
         }
-        var attributes: [String: Any] = [
+        let attributes: [String: Any] = [
             kCTFontVariationAttribute as String: [
                 axis("wght"): wght(weight), axis("opsz"): size, axis("wdth"): face.width,
             ]
         ]
-        if !face.features.isEmpty {
-            attributes[kCTFontFeatureSettingsAttribute as String] = face.features.map {
-                [kCTFontOpenTypeFeatureTag as String: $0, kCTFontOpenTypeFeatureValue as String: 1]
-            }
-        }
         let tuned = CTFontDescriptorCreateWithAttributes(attributes as CFDictionary)
         return CTFontCreateCopyWithAttributes(font as CTFont, size, nil, tuned) as NSFont
     }
