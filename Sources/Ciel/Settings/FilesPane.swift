@@ -552,8 +552,8 @@ final class TipView: SurfaceView {
             y = bottom
             logBox.addSubview(Divider(frame: NSRect(x: 0, y: y - 1, width: inner, height: 1)))
         }
-        let foot = Theme.title("Stays on this Mac. Clears when Ciel quits.", size: 15, color: Theme.idle)
-        foot.frame = NSRect(x: 0, y: y + 12, width: inner, height: 20)
+        let foot = Theme.wrapping("Stays on this Mac. Clears when Ciel quits.", size: 12, color: Theme.idle)
+        foot.frame = NSRect(x: 0, y: y + 12, width: inner, height: Self.height(of: foot, width: inner))
         logBox.addSubview(foot)
         logBox.frame = NSRect(
             x: margin, y: card.frame.maxY + Self.gap + 8, width: inner, height: foot.frame.maxY)

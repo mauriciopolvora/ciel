@@ -679,6 +679,18 @@ struct FilesPaneTests {
                 let above = cells.first { $0.stringValue == count }?.frame.maxY ?? .infinity
                 #expect(below >= above, "the time goes under the count at 480 pt")
             }
+            let foot = Self.fields(in: files.logBox).first { $0.stringValue.hasPrefix("Stays on this Mac") }
+            guard let foot else { return Issue.record("no privacy note under the ledger") }
+            #expect(foot.stringValue == "Stays on this Mac. Clears when Ciel quits.")
+            #expect(foot.font?.pointSize == 12)
+            #expect(foot.textColor == Theme.idle)
+            let footNeeded =
+                foot.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: foot.frame.width, height: 2000))
+                .height
+                ?? .infinity
+            #expect(foot.frame.height >= footNeeded)
+            #expect(foot.frame.maxX <= files.column + 0.5)
+            #expect(files.logBox.frame.height >= foot.frame.maxY)
         }
     }
 
