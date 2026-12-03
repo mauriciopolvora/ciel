@@ -45,9 +45,7 @@ import QuartzCore
         view.effectiveAppearance.performAsCurrentDrawingAppearance { result = color.cgColor }
         return result
     }
-    static func serif(_ size: CGFloat, weight: NSFont.Weight = .regular, italic: Bool = false) -> NSFont {
-        Typography.font(.voice, size: size, weight: weight, italic: italic)
-    }
+    static func voice(_ size: CGFloat) -> NSFont { Typography.font(.voice, size: size) }
     static func mono(_ size: CGFloat, weight: NSFont.Weight = .regular) -> NSFont {
         Typography.font(.mono, size: size, weight: weight)
     }
@@ -63,11 +61,9 @@ import QuartzCore
         label.lineBreakMode = .byTruncatingTail
         return label
     }
-    static func title(_ text: String, size: CGFloat, italic: Bool = false, color: NSColor = Theme.text)
-        -> NSTextField
-    {
+    static func title(_ text: String, size: CGFloat, color: NSColor = Theme.text) -> NSTextField {
         let label = Self.label(text, size: size, color: color)
-        label.font = serif(size, italic: italic)
+        label.font = voice(size)
         return label
     }
     static func heading(_ text: String) -> NSTextField {

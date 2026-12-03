@@ -132,8 +132,7 @@ final class TipView: SurfaceView {
     private let meaningModel: @MainActor () -> MeaningModel?
     private let history: SearchHistory
     private var shownLog: SearchLog?
-    private(set) var logFoot: NSTextField?
-    private var loggedFonts: String?
+    private var loggedFont: String?
     private var bannerHeight: CGFloat = 64
     private var tipPinned = false
     private var outsideClicks: Any?
@@ -195,16 +194,13 @@ final class TipView: SurfaceView {
         layoutForm()
         buildLog()
         refresh()
-        let fonts = drawnFonts
-        guard fonts != loggedFonts else { return }
-        loggedFonts = fonts
-        NSLog("Ciel: type drawn: %@", fonts)
+        let font = drawnFont
+        guard font != loggedFont else { return }
+        loggedFont = font
+        NSLog("Ciel: type drawn: files count %@", font)
     }
 
-    var drawnFonts: String {
-        let fonts = [("files count", fileCount.font), ("files note", logFoot?.font)]
-        return fonts.map { "\($0.0) \($0.1.map(Typography.describe) ?? "none")" }.joined(separator: ", ")
-    }
+    var drawnFont: String { fileCount.font.map(Typography.describe) ?? "none" }
 
     var observesModel: Bool { modelChanges != nil }
 
@@ -231,7 +227,7 @@ final class TipView: SurfaceView {
         banner.layer?.masksToBounds = true
         banner.isHidden = true
         bannerRule.fill = Theme.blocked
-        bannerText.font = Theme.serif(16, italic: true)
+        bannerText.font = Theme.voice(16)
         bannerText.maximumNumberOfLines = 2
         allowButton.target = self
         allowButton.action = #selector(allowAccess)
@@ -556,11 +552,9 @@ final class TipView: SurfaceView {
             y = bottom
             logBox.addSubview(Divider(frame: NSRect(x: 0, y: y - 1, width: inner, height: 1)))
         }
-        let foot = Theme.title(
-            "Stays on this Mac. Clears when Ciel quits.", size: 15, italic: true, color: Theme.idle)
+        let foot = Theme.title("Stays on this Mac. Clears when Ciel quits.", size: 15, color: Theme.idle)
         foot.frame = NSRect(x: 0, y: y + 12, width: inner, height: 20)
         logBox.addSubview(foot)
-        logFoot = foot
         logBox.frame = NSRect(
             x: margin, y: card.frame.maxY + Self.gap + 8, width: inner, height: foot.frame.maxY)
     }
@@ -616,7 +610,7 @@ final class TipView: SurfaceView {
     }
 
     private static func quiet(_ text: String, detail: String, column: String = "") -> NSTextField {
-        let label = Theme.title(text, size: 15, italic: true, color: Theme.idle)
+        let label = Theme.title(text, size: 15, color: Theme.idle)
         label.toolTip = detail
         label.setAccessibilityLabel(column + detail)
         return label

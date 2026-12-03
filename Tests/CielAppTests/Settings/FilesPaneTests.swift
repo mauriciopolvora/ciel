@@ -598,20 +598,9 @@ struct FilesPaneTests {
         }
     }
 
-    @Test(arguments: [TypePairing.system, .didone, .grotesk, .plex])
-    func aSevenDigitFileCountFitsEitherSideOfTheSidebarBreakpointInEachPairing(_ pairing: TypePairing) throws
-    {
-        let fonts = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Resources/Fonts")
-        let suite = "FilesPaneTests.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer {
-            defaults.removePersistentDomain(forName: suite)
-            _ = Typography.load(defaults: defaults, fonts: fonts)
-        }
-        defaults.set(pairing.name, forKey: Typography.key)
-        #expect(Typography.load(defaults: defaults, fonts: fonts).name == pairing.name)
-        defaults.removeObject(forKey: Typography.key)
+    @Test func aSevenDigitFileCountFitsEitherSideOfTheSidebarBreakpoint() {
+        Typography.load(fonts: TypographyTests.fonts)
+        defer { Typography.load(fonts: nil) }
         let scroller = NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy)
         let windows: [(CGFloat, CGFloat)] = [(621, 32), (620, 24), (PreferencesController.minWidth, 24)]
         for (window, margin) in windows {
@@ -621,7 +610,7 @@ struct FilesPaneTests {
                     files.layout(
                         width: window - SettingsSidebar.width(for: window) - scroller, margin: margin)
                     let label = files.fileCount
-                    let shown = "\(pairing.name) at \(window) pt"
+                    let shown = "\(window) pt"
                     #expect(label.stringValue == FilesText.count(count), "\(shown)")
                     #expect(label.frame.width == files.column, "\(shown)")
                     #expect(ceil(label.cell?.cellSize.width ?? .infinity) <= label.frame.width, "\(shown)")
@@ -637,48 +626,19 @@ struct FilesPaneTests {
         }
     }
 
-    @Test(arguments: [
-        (TypePairing.didone, "files count Bodoni Moda 84 pt", "files note Bodoni Moda italic 15 pt"),
-        (.grotesk, "files count Mona Sans VF 84 pt", "files note Mona Sans VF 15 pt"),
-        (.plex, "files count IBM Plex Mono 72 pt", "files note IBM Plex Mono "),
-    ])
-    func theDrawnFontsNameTheFaceOfTheFilesCountAndTheItalicNote(
-        _ pairing: TypePairing, _ count: String, _ note: String
-    ) throws {
-        let fonts = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Resources/Fonts")
-        let suite = "FilesPaneTests.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer {
-            defaults.removePersistentDomain(forName: suite)
-            _ = Typography.load(defaults: defaults, fonts: fonts)
-        }
-        defaults.set(pairing.name, forKey: Typography.key)
-        #expect(Typography.load(defaults: defaults, fonts: fonts).name == pairing.name)
-        defaults.removeObject(forKey: Typography.key)
+    @Test func theDrawnFontNamesTheFaceAndAxesOfTheFilesCount() {
+        Typography.load(fonts: TypographyTests.fonts)
+        defer { Typography.load(fonts: nil) }
         withFiles(FileSettings(folders: [Self.home]), status: FileIndexStatus(phase: .ready, count: 1_204)) {
             files, _ in
             files.layout(width: 520, margin: 32)
-            let drawn = files.drawnFonts
-            #expect(drawn.hasPrefix(count), "\(drawn)")
-            #expect(drawn.contains(", " + note), "\(drawn)")
-            if pairing.name == "grotesk" { #expect(drawn.contains("wdth 125 wght 300"), "\(drawn)") }
+            #expect(files.drawnFont == "Mona Sans VF 84 pt opsz 84 wdth 125 wght 300")
         }
     }
 
-    @Test(arguments: [TypePairing.system, .didone, .grotesk, .plex])
-    func theModelStatusAndTheLedgerFitTheNarrowestWindowInEachPairing(_ pairing: TypePairing) throws {
-        let fonts = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Resources/Fonts")
-        let suite = "FilesPaneTests.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer {
-            defaults.removePersistentDomain(forName: suite)
-            _ = Typography.load(defaults: defaults, fonts: fonts)
-        }
-        defaults.set(pairing.name, forKey: Typography.key)
-        #expect(Typography.load(defaults: defaults, fonts: fonts).name == pairing.name)
-        defaults.removeObject(forKey: Typography.key)
+    @Test func theModelStatusAndTheLedgerFitTheNarrowestWindow() {
+        Typography.load(fonts: TypographyTests.fonts)
+        defer { Typography.load(fonts: nil) }
         let history = SearchHistory()
         history.record(
             SearchLog.Entry(
@@ -698,11 +658,11 @@ struct FilesPaneTests {
                 files.modelText.cell?.cellSize(
                     forBounds: NSRect(x: 0, y: 0, width: files.modelText.frame.width, height: 2000)
                 ).height ?? .infinity
-            #expect(files.modelText.frame.height >= needed, "\(pairing.name)")
+            #expect(files.modelText.frame.height >= needed)
             #expect(files.modelText.frame.maxX <= files.modelButton.frame.minX)
-            #expect(Self.baselineGap(files.modelText, files.modelButton) <= 1, "\(pairing.name)")
+            #expect(Self.baselineGap(files.modelText, files.modelButton) <= 1)
             for label in [files.meaningCount, files.meaningCaption, files.meaningSize, files.powerNote] {
-                #expect(label.frame.maxX <= files.column + 0.5, "\(pairing.name) \(label.stringValue)")
+                #expect(label.frame.maxX <= files.column + 0.5, "\(label.stringValue)")
             }
             #expect(files.fileCaption.frame.maxY <= files.divider.frame.minY)
             let cells = Self.fields(in: files.logBox).filter {
@@ -711,7 +671,7 @@ struct FilesPaneTests {
             #expect(cells.count == 4, "\(Self.texts(in: files.logBox))")
             for cell in cells {
                 let shown = ceil(cell.attributedStringValue.size().width)
-                #expect(cell.frame.width >= shown, "\(pairing.name) \(cell.stringValue) \(cell.frame)")
+                #expect(cell.frame.width >= shown, "\(cell.stringValue) \(cell.frame)")
                 #expect(cell.frame.maxX <= files.column + 0.5)
             }
             for (count, time) in [("1204 files", "1250 ms"), ("999 files", "9999 ms")] {

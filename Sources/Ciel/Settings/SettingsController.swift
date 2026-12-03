@@ -502,7 +502,7 @@ final class SettingsController: PreferencesController {
         let compact = sidebarWidth < SettingsSidebar.wide
         margin = compact ? 24 : 32
         let column = min(Self.groupWidth, max(width - margin * 2, 0))
-        sectionTitle.font = Theme.serif(compact ? 30 : 36)
+        sectionTitle.font = Theme.voice(compact ? 30 : 36)
         sectionTitle.frame = NSRect(x: margin, y: 24, width: max(width - margin * 2, 0), height: 48)
         for case let group as RowGroup in blocks.values.joined() { group.reflow(width: column) }
         files.layout(width: width, margin: margin)

@@ -136,20 +136,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-Bodoni Moda (bundled in Fonts/didone)
-https://github.com/indestructible-type/Bodoni
-Copyright 2020 The Bodoni Moda Project Authors
-SIL Open Font License, Version 1.1. The full licence is in Fonts/didone/OFL.txt.
-
-Mona Sans and Mona Sans Mono 2.0.27 (bundled in Fonts/grotesk)
+Mona Sans and Mona Sans Mono 2.0.27 (bundled in Fonts)
 https://github.com/github/mona-sans
 Copyright (c) 2023, GitHub, with Reserved Font Name "Mona Sans"
-SIL Open Font License, Version 1.1. The full licence is in Fonts/grotesk/LICENSE.txt.
-
-IBM Plex Sans and IBM Plex Mono (bundled in Fonts/plex)
-https://github.com/IBM/plex
-Copyright 2017 IBM Corp., with Reserved Font Name "Plex"
-SIL Open Font License, Version 1.1. The full licence is in Fonts/plex/OFL.txt.
+SIL Open Font License, Version 1.1. The full licence is in Fonts/LICENSE.txt.
 
 
 EmbeddingGemma 2 model (downloaded on request, not bundled)

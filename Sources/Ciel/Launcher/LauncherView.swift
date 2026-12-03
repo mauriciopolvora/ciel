@@ -24,7 +24,7 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
     private let scroll = NSScrollView()
     private let icons = IconCache()
     let scopeButton = NSButton()
-    let emptyTitle = Theme.title("No matches", size: 17, italic: true, color: Theme.secondary)
+    let emptyTitle = Theme.title("No matches", size: 17, color: Theme.secondary)
     let emptyDetail = Theme.label(
         "Try another name, or switch to All.", size: 13, color: Theme.idle)
     let fileLine = Theme.label("", size: 13, color: Theme.idle)
@@ -427,7 +427,7 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
     }
 
     private func style(_ label: NSTextField, blocked: Bool) {
-        label.font = blocked ? Theme.serif(15, italic: true) : Theme.body(13)
+        label.font = blocked ? Theme.voice(15) : Theme.body(13)
         label.textColor = blocked ? Theme.note : Theme.idle
     }
 

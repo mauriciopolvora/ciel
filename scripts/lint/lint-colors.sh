@@ -34,7 +34,7 @@ BEGIN {
     rule[++rules] = "NSSwitch\\(|NSButton\\(checkboxWithTitle:"
     fix[rules] = "use MonochromeSwitch from " tokens ", which draws without the system accent color."
     rule[++rules] = "(systemFont|monospacedSystemFont|monospacedDigitSystemFont|boldSystemFont)\\(ofSize:|NSFont\\((name|descriptor):|withDesign\\("
-    fix[rules] = "use a Theme font from " tokens " or a Typography role from " type ", so a type pairing can replace it."
+    fix[rules] = "use a Theme font from " tokens " or a Typography role from " type ", which draws the bundled Mona Sans."
     rule[++rules] = "bezelStyle|bezelColor|NSButton\\(title:"
     fix[rules] = "use TextButton.link from " tokens ". Ink draws no bezeled or filled buttons."
     rule[++rules] = "orderFrontStandardAboutPanel"

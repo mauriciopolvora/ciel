@@ -16,8 +16,8 @@ const docLineCaps = {
   ".agents/skills/verify-ciel/features/open-app.md": 35,
   ".agents/skills/verify-ciel/features/settings.md": 35,
   ".agents/skills/verify-ciel/features/site.md": 40,
-  ".agents/skills/verify-ciel/features/type-pairings.md": 30,
-  ".agents/skills/verify-ciel/features/window-commands.md": 35,
+  ".agents/skills/verify-ciel/features/typography.md": 30,
+    ".agents/skills/verify-ciel/features/window-commands.md": 35,
   ".github/ISSUE_TEMPLATE.md": 15,
   "AGENTS.md": 45,
   "CONTRIBUTING.md": 30,
@@ -323,11 +323,7 @@ if (stale.length) {
   }
 }
 
-const fontLicences = [
-  "Resources/Fonts/didone/OFL.txt",
-  "Resources/Fonts/grotesk/LICENSE.txt",
-  "Resources/Fonts/plex/OFL.txt",
-];
+const fontLicences = ["Resources/Fonts/LICENSE.txt"];
 
 try {
   const lines = execFileSync(
