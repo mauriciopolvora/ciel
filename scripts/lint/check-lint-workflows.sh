@@ -48,6 +48,8 @@ expect 1 "a record of another tree" check-pass-reuse.mjs "has no step with the i
     "perl -0pi -e 's/(JOB: mutants-2\n(?:.*\n)*?          echo \"tree=)\\\$tree/\$1HEAD/' $checks && grep -q 'echo \"tree=HEAD' $checks"
 expect 1 "no stop on a closed pull request" check-pass-reuse.mjs "fails on a closed pull request" \
     "perl -0pi -e 's/state != .open./state == \x27draft\x27/' $checks && grep -q \"state == 'draft'\" $checks"
+expect 1 "a closed pull request step that only prints exit 1" check-pass-reuse.mjs "fails on a closed pull request" \
+    "perl -0pi -e 's/\n          exit 1\n/\n          echo exit 1\n/' $checks && grep -q '          echo exit 1' $checks"
 expect 1 "a step that goes on after a failure" check-pass-reuse.mjs "has continue-on-error" \
     "perl -0pi -e 's/(          SHARD: 1\/2\n)/\$1        continue-on-error: true\n/' $checks && grep -q 'continue-on-error: true' $checks"
 expect 1 "a macOS step that runs on a reused pass" check-pass-reuse.mjs "so a reused pass runs no step on Linux" \

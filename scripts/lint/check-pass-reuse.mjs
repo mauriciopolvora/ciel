@@ -32,7 +32,8 @@ const checksOut = (job, jobSteps) => {
   }
 };
 if (passed) {
-  if (steps[0]?.if !== "github.event_name == 'pull_request' && github.event.pull_request.state != 'open'" || !/\bexit 1\b/.test(steps[0]?.run ?? "")) {
+  const closedRun = 'echo "::error::This pull request is closed, so this run checks nothing. Reopen it to check it again."\nexit 1\n';
+  if (steps[0]?.if !== "github.event_name == 'pull_request' && github.event.pull_request.state != 'open'" || steps[0]?.run !== closedRun) {
     problems.push("the passed job does not start with a step that fails on a closed pull request, so an edit of a closed pull request could pass gate.");
   }
   checksOut("passed", steps.slice(1));
