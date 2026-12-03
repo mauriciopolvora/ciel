@@ -96,16 +96,22 @@ network|Sources/Ciel/App/ModelStore.swift: private let configuration: URLSession
 network|Sources/Ciel/App/ModelStore.swift: var request = URLRequest(url: model.url)
 network|Sources/Ciel/App/OffMainCallbacks.swift: static func delegateTask(_ session: URLSession, with request: URLRequest) -> URLSessionDataTask {
 network|Sources/Ciel/App/Updater.swift: @MainActor private final class DockDuringUpdate: NSObject, @preconcurrency SPUStandardUserDriverDelegate {
+network|Sources/Ciel/App/Updater.swift: @MainActor private final class FoundUpdate: NSObject, @preconcurrency SPUUpdaterDelegate {
 network|Sources/Ciel/App/Updater.swift: _ handleShowingUpdate: Bool, forUpdate update: SUAppcastItem, state: SPUUserUpdateState
+network|Sources/Ciel/App/Updater.swift: _ updater: SPUUpdater, userDidMake choice: SPUUserUpdateChoice, forUpdate updateItem: SUAppcastItem,
 network|Sources/Ciel/App/Updater.swift: action: #selector(SPUStandardUpdaterController.checkForUpdates(_:)))
 network|Sources/Ciel/App/Updater.swift: button.isEnabled = controller.updater.canCheckForUpdates
 network|Sources/Ciel/App/Updater.swift: controller = SPUStandardUpdaterController(
 network|Sources/Ciel/App/Updater.swift: controller.updater.observe(\.canCheckForUpdates) { updater, _ in
+network|Sources/Ciel/App/Updater.swift: func updater(_ updater: SPUUpdater, didFindValidUpdate item: SUAppcastItem) {
+network|Sources/Ciel/App/Updater.swift: func updater(_ updater: SPUUpdater, willInstallUpdate item: SUAppcastItem) { found(nil) }
+network|Sources/Ciel/App/Updater.swift: func updaterDidNotFindUpdate(_ updater: SPUUpdater) { found(nil) }
 network|Sources/Ciel/App/Updater.swift: get { controller.updater.automaticallyChecksForUpdates }
 network|Sources/Ciel/App/Updater.swift: import Sparkle
 network|Sources/Ciel/App/Updater.swift: item.action = #selector(SPUStandardUpdaterController.checkForUpdates(_:))
 network|Sources/Ciel/App/Updater.swift: private let controller: SPUStandardUpdaterController
 network|Sources/Ciel/App/Updater.swift: set { controller.updater.automaticallyChecksForUpdates = newValue }
+network|Sources/Ciel/App/Updater.swift: state: SPUUserUpdateState
 network|Sources/Ciel/Diagnostics/SmokeCheck.swift: import Sparkle
 network|Sources/Ciel/Diagnostics/SmokeCheck.swift: settings.updateButton.action == #selector(SPUStandardUpdaterController.checkForUpdates(_:))
 network|Sources/Ciel/Settings/SettingsController.swift: case .download: meaning.download()

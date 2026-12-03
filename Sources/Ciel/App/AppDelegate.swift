@@ -10,7 +10,11 @@ import CielCore
     private let speech = ModelStore()
     private let meaningModel = ModelStore(model: .embeddingGemma2)
     private lazy var meaning = MeaningSetup(model: meaningModel)
-    private let updater = Updater()
+    private lazy var updater = Updater { [weak self] version in self?.notices.found(version) }
+    private let notices = LauncherNotices(
+        preferences: Preferences(),
+        running: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "",
+        entries: WhatsNewController.folder.map(WhatsNew.load) ?? [])
     private var transcriber: TranscribeCppTranscriber?
     private lazy var hotKeys = HotKeys(
         registrar: SystemHotKeyRegistrar(),
@@ -131,10 +135,11 @@ import CielCore
             name: Notification.Name("com.apple.accessibility.api"),
             object: nil, suspensionBehavior: .deliverImmediately)
         let whatsNewLaunch = WhatsNewLaunch(
-            running: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "",
-            lastSeen: Preferences().lastSeenVersion, onboarded: Preferences().onboarded,
-            checking: pendingCheck != nil, entries: WhatsNewController.folder.map(WhatsNew.load) ?? [])
+            running: notices.running, lastSeen: Preferences().lastSeenVersion,
+            onboarded: Preferences().onboarded,
+            checking: pendingCheck != nil, entries: notices.entries)
         if let version = whatsNewLaunch.remember { Preferences().lastSeenVersion = version }
+        notices.launched(whatsNewLaunch, at: Date())
         guard pendingCheck == nil else { return }
         FileIndexStore.shared.observe { [weak self] in self?.fileIndexChanged() }
         meaningLive = true
@@ -160,6 +165,7 @@ import CielCore
     }
 
     private func showWhatsNew(_ entry: WhatsNew) {
+        if let whatsNew { return whatsNew.present() }
         guard let folder = WhatsNewController.folder else { return }
         Task {
             let controller = await WhatsNewController.make(entry, videos: folder)
@@ -301,10 +307,20 @@ import CielCore
         guard !panel.isDragging else { return }
         MeaningStore.shared.wake(.launcher)
         session = windows.capture(.frontmost)
+        panel.launcher.setNotice(notices.current(at: Date()))
         panel.present()
     }
 
     private func execute(_ entry: SearchEntry, query: String) {
+        if let notice = entry.notice {
+            panel.dismiss()
+            notices.opened(notice)
+            switch notice {
+            case .whatsNew: if let entry = notices.whatsNew { showWhatsNew(entry) }
+            case .update: updater.showUpdate()
+            }
+            return
+        }
         if let action = entry.action {
             run(action, query: query)
             return

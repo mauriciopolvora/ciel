@@ -184,8 +184,8 @@ final class ResultCell: NSTableCellView {
                 self.appIcon.image = image
             }
         } else {
-            appIcon.image = entry.utility.flatMap {
-                NSImage(systemSymbolName: $0.symbolName, accessibilityDescription: nil)
+            appIcon.image = (entry.utility?.symbolName ?? entry.notice?.symbolName).flatMap {
+                NSImage(systemSymbolName: $0, accessibilityDescription: nil)
             }
         }
         commandIcon.action = entry.action
@@ -199,6 +199,15 @@ extension UtilityCommand {
         switch self {
         case .settings: "slider.horizontal.3"
         case .rescan: "arrow.clockwise"
+        }
+    }
+}
+
+extension LauncherNotice {
+    var symbolName: String {
+        switch self {
+        case .whatsNew: "sparkles"
+        case .update: "arrow.down.circle"
         }
     }
 }

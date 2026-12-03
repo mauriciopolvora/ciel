@@ -245,6 +245,9 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
     func updateEntries(_ entries: [SearchEntry]) {
         render(state.updateEntries(entries))
     }
+    func setNotice(_ notice: SearchEntry?) {
+        render(state.setNotice(notice))
+    }
     func setFileSearch(enabled: Bool) {
         render(state.setFilesEnabled(enabled))
     }
@@ -403,8 +406,8 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
         let allows = results.isEmpty && canAllow
         let empty: CGFloat = allows ? 184 : 144
         let height =
-            !state.hasQuery
-            ? Self.initialHeight : results.isEmpty ? empty : Self.listChrome + rows + indicator
+            !results.isEmpty
+            ? Self.listChrome + rows + indicator : state.hasQuery ? empty : Self.initialHeight
         let waiting = state.fileSearch.isSearching || state.meaningPending
         let holdsNote = results.isEmpty && waiting && !showsIndicator && accessNote != nil
         let noMatches = !state.hasQuery || !results.isEmpty || waiting

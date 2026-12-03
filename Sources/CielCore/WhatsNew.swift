@@ -40,3 +40,49 @@ public struct WhatsNewLaunch: Equatable, Sendable {
         show = entries.first { $0.version == running }
     }
 }
+
+public struct RecentUpdate: Equatable, Sendable {
+    public let version: String
+    public let date: Date
+
+    public init(version: String, date: Date) {
+        self.version = version
+        self.date = date
+    }
+}
+
+public enum LauncherNotice: String, CaseIterable, Sendable {
+    case whatsNew = "notice.whatsNew"
+    case update = "notice.update"
+
+    public static let whatsNewDays = 7
+
+    public static func current(
+        running: String, updated: RecentUpdate?, available: String?, entries: [WhatsNew], now: Date
+    ) -> SearchEntry? {
+        if let available, available.compare(running, options: .numeric) == .orderedDescending {
+            return update.entry(version: available)
+        }
+        guard let updated, updated.version == running, entries.contains(where: { $0.version == running }),
+            now.timeIntervalSince(updated.date) < TimeInterval(whatsNewDays * 24 * 60 * 60)
+        else { return nil }
+        return whatsNew.entry(version: running)
+    }
+
+    public func entry(version: String) -> SearchEntry {
+        switch self {
+        case .whatsNew:
+            SearchEntry(
+                id: rawValue, title: "What's New in Ciel \(version)", subtitle: "Ciel", kind: .utility,
+                keywords: "whats new release notes update version")
+        case .update:
+            SearchEntry(
+                id: rawValue, title: "Update to Ciel \(version)", subtitle: "Ciel", kind: .utility,
+                keywords: "what's new whats new release notes install version")
+        }
+    }
+}
+
+extension SearchEntry {
+    public var notice: LauncherNotice? { kind == .utility ? LauncherNotice(rawValue: id) : nil }
+}

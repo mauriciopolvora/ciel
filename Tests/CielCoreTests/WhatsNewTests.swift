@@ -64,4 +64,57 @@ struct WhatsNewTests {
         #expect(feature.detail == "Turn on Search files in Settings. Files show below apps.")
         #expect(feature.video == "file-search.mp4")
     }
+
+    private let launchDay = Date(timeIntervalSinceReferenceDate: 800_000_000)
+
+    private func notice(
+        running: String = "0.8.0", updated: String? = "0.8.0", daysLater: Double = 1, available: String? = nil
+    ) -> SearchEntry? {
+        LauncherNotice.current(
+            running: running, updated: updated.map { RecentUpdate(version: $0, date: launchDay) },
+            available: available, entries: entries, now: launchDay.addingTimeInterval(daysLater * 86_400))
+    }
+
+    @Test func theLauncherOffersWhatsNewForAWeekAfterAnUpdate() {
+        #expect(notice(daysLater: 0)?.title == "What's New in Ciel 0.8.0")
+        #expect(notice(daysLater: 6.9)?.notice == .whatsNew)
+        #expect(notice(daysLater: 7) == nil)
+        #expect(notice(daysLater: 30) == nil)
+    }
+
+    @Test func theLauncherOffersNothingForAVersionWithoutAnEntryOrAnotherUpdate() {
+        #expect(notice(running: "0.8.1", updated: "0.8.1") == nil)
+        #expect(notice(running: "0.8.1", updated: "0.8.0") == nil)
+        #expect(notice(updated: nil) == nil)
+    }
+
+    @Test func aFoundUpdateTakesThePlaceOfWhatsNew() {
+        let update = notice(available: "0.8.1")
+        #expect(update?.title == "Update to Ciel 0.8.1")
+        #expect(update?.notice == .update)
+        #expect(notice(updated: nil, available: "0.10.0")?.notice == .update)
+    }
+
+    @Test func aFoundVersionThatIsNotNewerIsIgnored() {
+        #expect(notice(available: "0.8.0")?.notice == .whatsNew)
+        #expect(notice(available: "0.7.9")?.notice == .whatsNew)
+        #expect(notice(updated: nil, available: "0.8.0") == nil)
+    }
+
+    @Test(arguments: ["what's new", "whats new", "new", "release notes"])
+    func aTypedQueryFindsTheNotice(_ query: String) throws {
+        let whatsNew = try #require(notice())
+        let update = try #require(notice(available: "0.8.1"))
+        let other = SearchEntry(id: "news", title: "Newsreader", subtitle: "Applications", kind: .application)
+        #expect(
+            SearchEngine.search(query, entries: [other, whatsNew], kind: nil, usage: Usage()).contains(
+                whatsNew))
+        #expect(
+            SearchEngine.search(query, entries: [other, update], kind: nil, usage: Usage()).contains(update))
+    }
+
+    @Test func onlyAUtilityRowWithANoticeIDIsANotice() {
+        #expect(SearchEntry(id: "notice.update", title: "", subtitle: "", kind: .application).notice == nil)
+        #expect(SearchEntry(id: "settings", title: "", subtitle: "", kind: .utility).notice == nil)
+    }
 }

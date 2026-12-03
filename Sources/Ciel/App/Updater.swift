@@ -4,11 +4,13 @@ import Sparkle
 /// Sparkle saves the automatic check setting itself, under `SUEnableAutomaticChecks`.
 @MainActor final class Updater {
     private let dock = DockDuringUpdate()
+    private let finder: FoundUpdate
     private let controller: SPUStandardUpdaterController
 
-    init() {
+    init(found: @escaping @MainActor (String?) -> Void = { _ in }) {
+        finder = FoundUpdate(found: found)
         controller = SPUStandardUpdaterController(
-            startingUpdater: false, updaterDelegate: nil, userDriverDelegate: dock)
+            startingUpdater: false, updaterDelegate: finder, userDriverDelegate: dock)
     }
 
     var automaticallyChecks: Bool {
@@ -17,6 +19,8 @@ import Sparkle
     }
 
     func start() { controller.startUpdater() }
+
+    func showUpdate() { controller.checkForUpdates(nil) }
 
     /// Sparkle enables the item only while the updater can check.
     func menuItem() -> NSMenuItem {
@@ -39,6 +43,27 @@ import Sparkle
         controller.updater.observe(\.canCheckForUpdates) { updater, _ in
             MainActor.assumeIsolated { change(updater.canCheckForUpdates) }
         }
+    }
+}
+
+@MainActor private final class FoundUpdate: NSObject, @preconcurrency SPUUpdaterDelegate {
+    let found: @MainActor (String?) -> Void
+
+    init(found: @escaping @MainActor (String?) -> Void) { self.found = found }
+
+    func updater(_ updater: SPUUpdater, didFindValidUpdate item: SUAppcastItem) {
+        found(item.displayVersionString)
+    }
+
+    func updaterDidNotFindUpdate(_ updater: SPUUpdater) { found(nil) }
+
+    func updater(_ updater: SPUUpdater, willInstallUpdate item: SUAppcastItem) { found(nil) }
+
+    func updater(
+        _ updater: SPUUpdater, userDidMake choice: SPUUserUpdateChoice, forUpdate updateItem: SUAppcastItem,
+        state: SPUUserUpdateState
+    ) {
+        if choice == .skip { found(nil) }
     }
 }
 

@@ -1,0 +1,78 @@
+import CielCore
+import Foundation
+import Testing
+
+@testable import CielApp
+
+@MainActor @Suite("Launcher notices")
+struct LauncherNoticesTests {
+    private let entries = [
+        WhatsNew(
+            version: "0.8.0",
+            features: [WhatsNew.Feature(title: "File search", detail: "Files.", video: "file-search.mp4")])
+    ]
+    private let launchDay = Date(timeIntervalSinceReferenceDate: 800_000_000)
+
+    private func make(_ defaults: UserDefaults, running: String = "0.8.0") -> LauncherNotices {
+        LauncherNotices(preferences: Preferences(defaults: defaults), running: running, entries: entries)
+    }
+
+    private func launch(_ running: String, lastSeen: String?) -> WhatsNewLaunch {
+        WhatsNewLaunch(
+            running: running, lastSeen: lastSeen, onboarded: true, checking: false, entries: entries)
+    }
+
+    @Test func anUpdateShowsWhatsNewInTheLauncherUntilItIsOpenedThere() {
+        withEmptyDefaults { defaults in
+            let notices = make(defaults)
+            notices.launched(launch("0.8.0", lastSeen: "0.7.0"), at: launchDay)
+            let shown = notices.current(at: launchDay.addingTimeInterval(3 * 86_400))
+            #expect(shown?.notice == .whatsNew)
+            #expect(notices.whatsNew == entries[0])
+            notices.opened(.whatsNew)
+            #expect(notices.current(at: launchDay.addingTimeInterval(3 * 86_400)) == nil)
+            #expect(make(defaults).current(at: launchDay) == nil)
+        }
+    }
+
+    @Test func theLauncherStopsOfferingWhatsNewAfterAWeek() {
+        withEmptyDefaults { defaults in
+            let notices = make(defaults)
+            notices.launched(launch("0.8.0", lastSeen: "0.7.0"), at: launchDay)
+            #expect(notices.current(at: launchDay.addingTimeInterval(7 * 86_400 - 1)) != nil)
+            #expect(notices.current(at: launchDay.addingTimeInterval(7 * 86_400)) == nil)
+        }
+    }
+
+    @Test func aLaunchThatShowsNoWhatsNewOffersNone() {
+        withEmptyDefaults { defaults in
+            make(defaults).launched(launch("0.8.0", lastSeen: "0.8.0"), at: launchDay)
+            #expect(make(defaults).current(at: launchDay) == nil)
+            make(defaults, running: "0.8.1").launched(launch("0.8.1", lastSeen: "0.8.0"), at: launchDay)
+            #expect(make(defaults, running: "0.8.1").current(at: launchDay) == nil)
+        }
+    }
+
+    @Test func aFoundUpdateShowsUntilSparkleClearsIt() {
+        withEmptyDefaults { defaults in
+            let notices = make(defaults, running: "0.7.0")
+            notices.found("0.8.0")
+            let shown = notices.current(at: launchDay)
+            #expect(shown?.notice == .update)
+            #expect(shown?.title == "Update to Ciel 0.8.0")
+            notices.opened(.update)
+            #expect(notices.current(at: launchDay)?.notice == .update)
+            notices.found(nil)
+            #expect(notices.current(at: launchDay) == nil)
+        }
+    }
+
+    @Test func anUpdateFoundBeforeTheInstallIsGoneOnceItRuns() {
+        withEmptyDefaults { defaults in
+            make(defaults, running: "0.7.0").found("0.8.0")
+            let updated = make(defaults)
+            updated.launched(launch("0.8.0", lastSeen: "0.7.0"), at: launchDay)
+            #expect(updated.current(at: launchDay)?.notice == .whatsNew)
+        }
+    }
+}

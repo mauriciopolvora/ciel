@@ -160,4 +160,26 @@ struct LauncherStateTests {
         #expect(state.selectedIndex == nil)
         #expect(state.reset().isEmpty)
     }
+
+    @Test func aNoticeIsTheOneRowOfAnEmptyLauncherAndIsSelected() {
+        let state = LauncherState()
+        state.updateEntries(applications + SearchEntry.commands)
+        let notice = LauncherNotice.whatsNew.entry(version: "0.8.0")
+        let change = state.setNotice(notice)
+        #expect(change.resultsChanged)
+        #expect(state.results == [notice])
+        #expect(state.selectedEntry == notice)
+        state.setQuery("cal")
+        #expect(!state.results.contains(notice))
+        state.setQuery("what's new")
+        #expect(state.selectedEntry == notice)
+        state.reset()
+        #expect(state.selectedEntry == notice)
+        state.selectFilter(1)
+        #expect(state.results.isEmpty)
+        state.reset()
+        state.setNotice(nil)
+        #expect(state.results.isEmpty)
+        #expect(state.selectedEntry == nil)
+    }
 }

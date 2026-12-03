@@ -51,6 +51,7 @@ import Foundation
     private(set) var meaningPending = false
     private(set) var usage = Usage()
     private(set) var filesEnabled = false
+    private(set) var notice: SearchEntry?
     private var apps: [SearchEntry] = []
     private var entries: [SearchEntry] = []
     private var keepsNoSelection = false
@@ -84,6 +85,12 @@ import Foundation
     func setFilesEnabled(_ enabled: Bool) -> Change {
         guard filesEnabled != enabled else { return Change() }
         return transition(preserveSelection: true) { filesEnabled = enabled }
+    }
+
+    @discardableResult
+    func setNotice(_ notice: SearchEntry?) -> Change {
+        guard self.notice != notice else { return Change() }
+        return transition(preserveSelection: true) { self.notice = notice }
     }
 
     @discardableResult
@@ -187,9 +194,10 @@ import Foundation
             apps =
                 hasQuery
                 ? PerformanceTrace.measure("Search") {
-                    SearchEngine.search(query, entries: entries, kind: filter, usage: usage)
+                    SearchEngine.search(
+                        query, entries: entries + [notice].compactMap { $0 }, kind: filter, usage: usage)
                 }
-                : []
+                : filter == nil ? [notice].compactMap { $0 } : []
             let key = SearchEngine.queryKey(query)
             if !FileMatch.runs(for: key, filter: filter, enabled: filesEnabled) {
                 fileSearch = .off
