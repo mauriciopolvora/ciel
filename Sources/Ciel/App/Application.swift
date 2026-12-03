@@ -37,7 +37,7 @@ public enum CielApplication {
     let fieldEditor: MonochromeFieldEditor
     let catalog: AppCatalog
     let hotKeys: HotKeys
-    let speech: SpeechModelStore
+    let speech: ModelStore
     let hud: StatusHUD
     let loadSpeech: (URL) -> TranscribeCppTranscriber
     let menu: NSMenu?

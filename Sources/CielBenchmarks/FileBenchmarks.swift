@@ -3,7 +3,7 @@ import Foundation
 
 enum FileBenchmarks {
     static let commands: [String: @Sendable ([String]) throws -> Bool] = [
-        "files": files, "index": index, "watch": watch,
+        "files": files, "index": index, "watch": watch, "meaning": MeaningBenchmark.run,
     ]
 
     static let usage = """
@@ -12,10 +12,14 @@ enum FileBenchmarks {
                CielBenchmarks index <home> [--lister bulk|posix] [--protected] [--queries FILE]
                                     [--output FILE]
                CielBenchmarks watch <home> [--samples 50] [--idle-seconds 60] [--protected] [--output FILE]
+               CielBenchmarks meaning [--rows 500000] [--budget-prune-ms 3000] [--output FILE]
 
         files measures a seeded synthetic index. index walks a real home folder. watch needs macOS: it
         measures the time from a file change under a new <home>/ciel-sweep-probe-<uuid> folder to a search that finds it.
-        Each prints JSON and writes it to --output. files exits 1 when a case is over a budget.
+        meaning drops every other row of a synthetic meaning index, as when a folder leaves the scope, then
+        times nearest searches and eight queries where each new one cancels the one before, as typing does,
+        with their CPU time as a multiple of one search. Each prints JSON and writes it to --output. files
+        and meaning exit 1 when a case is over a budget.
         """
 
     static let queries = [

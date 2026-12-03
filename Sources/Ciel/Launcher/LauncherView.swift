@@ -28,8 +28,9 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
     var folderAccess: () -> FolderAccess = { FileIndexStore.shared.status.access }
     private var fileTask: Task<Void, Never>?
     private var fileTaskKey: String?
+    private(set) var meaningEnabled = false
     private var graceTask: Task<Void, Never>?
-    private var indicatorShownAt: ContinuousClock.Instant?
+    private(set) var indicatorShownAt: ContinuousClock.Instant?
     private var heldNote: String?
     private let tint = LauncherDragSurface()
     private var displayObserver: Cleanup?
@@ -143,6 +144,13 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
     }
     func setFileSearch(enabled: Bool) {
         render(state.setFilesEnabled(enabled))
+    }
+    func setMeaning(enabled: Bool) {
+        guard meaningEnabled != enabled else { return }
+        meaningEnabled = enabled
+        guard !enabled else { return }
+        if case .done(let key, _) = state.fileSearch, key == fileTaskKey { fileTask?.cancel() }
+        render(state.dropMeaning())
     }
     func searchFilesAgain() {
         let change = state.searchFilesAgain()
@@ -259,7 +267,7 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
     private var showsIndicator: Bool { indicatorShownAt != nil && results.count < 7 }
     private var accessNote: String? {
         switch state.fileSearch {
-        case .done(_, let files) where files.isEmpty: folderAccess().note
+        case .done(_, let files) where files.isEmpty && state.meaning.isEmpty: folderAccess().note
         case .searching(_, let carried) where carried.isEmpty && heldNote == folderAccess().note: heldNote
         default: nil
         }
@@ -272,9 +280,9 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
         let rows = CGFloat(min(results.count, 7)) * Theme.rowHeight + (results.count > 7 ? 20 : 0)
         let indicator = lineText == nil ? 0 : Theme.rowHeight
         let height = !state.hasQuery ? Self.initialHeight : results.isEmpty ? 140 : 76 + rows + indicator
-        let holdsNote =
-            results.isEmpty && state.fileSearch.isSearching && !showsIndicator && accessNote != nil
-        let noMatches = !state.hasQuery || !results.isEmpty || state.fileSearch.isSearching
+        let waiting = state.fileSearch.isSearching || state.meaningPending
+        let holdsNote = results.isEmpty && waiting && !showsIndicator && accessNote != nil
+        let noMatches = !state.hasQuery || !results.isEmpty || waiting
         emptyTitle.isHidden = noMatches
         emptyDetail.isHidden = noMatches && !holdsNote
         let kinds = state.fileSearch == .off ? "app name or window command" : "app, file or window command"
@@ -291,7 +299,11 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
 
     private func followFileSearch() {
         guard case .searching(let key, _) = state.fileSearch else {
-            cancelFileSearch()
+            if fileTaskKey != nil, state.fileSearch.key == fileTaskKey {
+                if !state.meaningPending { stopIndicator() }
+            } else {
+                cancelFileSearch()
+            }
             return
         }
         if graceTask == nil {
@@ -311,17 +323,29 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
             try? await Task.sleep(for: .milliseconds(40))
             guard !Task.isCancelled else { return }
             let files = await source.files(for: key, usage: usage)
-            if let view = self, view.showsIndicator, let shown = view.indicatorShownAt {
-                try? await Task.sleep(until: shown + .milliseconds(300), clock: .continuous)
-            }
+            await self?.holdIndicator()
             guard !Task.isCancelled, let self else { return }
-            render(state.receiveFiles(files, for: key))
+            render(state.receiveFiles(files, for: key, meaningFollows: meaningEnabled))
+            guard meaningEnabled else { return }
+            let blended = await source.meaning(for: key, names: files)
+            await holdIndicator()
+            guard !Task.isCancelled, meaningEnabled else { return }
+            render(state.receiveMeaning(blended, for: key))
         }
+    }
+
+    private func holdIndicator() async {
+        guard showsIndicator, let shown = indicatorShownAt else { return }
+        try? await Task.sleep(until: shown + .milliseconds(300), clock: .continuous)
     }
 
     func cancelFileSearch() {
         fileTask?.cancel()
         fileTaskKey = nil
+        stopIndicator()
+    }
+
+    private func stopIndicator() {
         graceTask?.cancel()
         graceTask = nil
         indicatorShownAt = nil

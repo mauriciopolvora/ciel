@@ -1,0 +1,202 @@
+import CielCore
+import Foundation
+import os
+
+private let logger = Logger(subsystem: AppIdentity.bundleIdentifier, category: "Meaning")
+
+actor MeaningStore {
+    static let shared = MeaningStore()
+    static let chunk = 16
+    private struct Shared {
+        var index: MeaningIndex?
+        var embedder: (any Embedder)?
+        var files: FileIndex?
+        var generation = 0
+        var dirty = false
+    }
+    private nonisolated let shared = OSAllocatedUnfairLock(initialState: Shared())
+    private nonisolated let file: URL?
+    private let model: String
+    private var version = 0
+    private var pruned = -1
+    private var onAC = false
+    private var runs = 0
+    private var worker: Task<Void, Never>?
+    private var saving: Task<Void, Never>?
+
+    init(file: URL? = MeaningStore.defaultFile, model: ModelFile = .embeddingGemma2) {
+        self.file = file
+        self.model = model.sha256
+    }
+
+    static var defaultFile: URL {
+        FileIndexStore.defaultFile.deletingLastPathComponent().appendingPathComponent("meaning.index")
+    }
+
+    nonisolated func search(
+        _ query: String, names: [SearchEntry], files: @Sendable () -> FileIndex?,
+        home: String = NSHomeDirectory()
+    ) async -> [SearchEntry] {
+        guard MeaningSearch.wanted(query: query, names: names.count), !Task.isCancelled else { return names }
+        let (generation, index, embedder) = shared.withLock { ($0.generation, $0.index, $0.embedder) }
+        guard let index, let embedder, let listed = files(), index.count > 0,
+            let vector = try? await embedder.embed([MeaningSearch.query(query)]).first,
+            current(generation)
+        else { return names }
+        let found = await index.nearest(to: vector, limit: FileMatch.rowLimit * 2) { listed.lists(path: $0) }
+        guard current(generation), Self.same(listed, files()) else { return names }
+        let shown = found.filter {
+            $0.score >= MeaningSearch.threshold && FileManager.default.fileExists(atPath: $0.path)
+        }
+        return MeaningSearch.blend(names: names, meaning: shown, home: home)
+    }
+
+    private nonisolated func current(_ generation: Int) -> Bool {
+        !Task.isCancelled && shared.withLock { $0.generation == generation }
+    }
+
+    private static func same(_ files: FileIndex?, _ other: FileIndex?) -> Bool {
+        files?.updated == other?.updated && files?.count == other?.count && files?.scope == other?.scope
+    }
+
+    func start(_ embedder: any Embedder) {
+        guard shared.withLock({ $0.embedder == nil }) else { return }
+        let index = load() ?? MeaningIndex(model: model)
+        shared.withLock {
+            $0.index = index
+            $0.embedder = embedder
+        }
+        version += 1
+        run()
+    }
+
+    func turnOff() {
+        stop()
+        saving?.cancel()
+        saving = nil
+        pruned = -1
+        shared.withLock { $0 = Shared(generation: $0.generation + 1) }
+        if let file { try? FileManager.default.removeItem(at: file) }
+    }
+
+    func sync(_ files: FileIndex?, onAC: Bool) {
+        let changed = shared.withLock { state -> Bool in
+            guard !Self.same(files, state.files) else { return false }
+            state.files = files
+            return true
+        }
+        if changed { version += 1 }
+        let lost = files == nil || (self.onAC && !onAC)
+        self.onAC = onAC
+        if lost { stop() }
+        run()
+    }
+
+    nonisolated func saveForQuit() {
+        let index = shared.withLock { state -> MeaningIndex? in
+            guard state.dirty else { return nil }
+            state.dirty = false
+            return state.index
+        }
+        if let index { write(index) }
+    }
+
+    private func stop() {
+        worker?.cancel()
+        worker = nil
+    }
+
+    private func run() {
+        guard worker == nil, onAC || pruned != version,
+            let embedder = shared.withLock({ $0.files == nil ? nil : $0.embedder })
+        else { return }
+        runs += 1
+        let run = runs
+        worker = Task(priority: .utility) { await self.work(embedder, run: run) }
+    }
+
+    private func work(_ embedder: any Embedder, run: Int) async {
+        let begin = ContinuousClock.now
+        var seen = -1
+        var prunedAt = begin
+        var pending: [String] = []
+        var added = 0
+        while !Task.isCancelled {
+            if seen != version, pending.isEmpty || ContinuousClock.now - prunedAt > .seconds(60) {
+                seen = version
+                prunedAt = .now
+                pending = prune()
+            }
+            guard onAC, !pending.isEmpty else { break }
+            let batch = Array(pending.suffix(Self.chunk).reversed())
+            pending.removeLast(batch.count)
+            let vectors: [[Float]]
+            do {
+                vectors = try await embedder.embed(batch.map(MeaningSearch.document))
+            } catch {
+                let reason = error.localizedDescription
+                if !Task.isCancelled { logger.error("embedding stopped: \(reason, privacy: .public)") }
+                break
+            }
+            guard !Task.isCancelled else { break }
+            shared.withLock { state in
+                guard state.index != nil else { return }
+                for (path, vector) in zip(batch, vectors) { state.index?.insert(path, vector: vector) }
+                state.dirty = true
+            }
+            added += batch.count
+            scheduleSave()
+        }
+        if added > 0 {
+            let seconds = (ContinuousClock.now - begin).components.seconds
+            logger.log("embedded \(added) file names in \(seconds) s")
+        }
+        saving?.cancel()
+        saving = nil
+        saveForQuit()
+        if run == runs { worker = nil }
+    }
+
+    private func prune() -> [String] {
+        pruned = version
+        guard var index = shared.withLock({ $0.index }), let paths = shared.withLock({ $0.files?.paths })
+        else { return [] }
+        let kept = Set(paths)
+        if index.paths.contains(where: { !kept.contains($0) }) {
+            index.keep { kept.contains($0) }
+            let compacted = index
+            shared.withLock { state in
+                guard state.index != nil else { return }
+                state.index = compacted
+                state.dirty = true
+            }
+        }
+        return paths.reversed().filter { !index.contains($0) }
+    }
+
+    private func scheduleSave() {
+        guard saving == nil else { return }
+        saving = Task(priority: .utility) { [weak self] in
+            try? await Task.sleep(for: .seconds(300))
+            guard !Task.isCancelled else { return }
+            await self?.saveNow()
+        }
+    }
+
+    private func saveNow() {
+        saving = nil
+        saveForQuit()
+    }
+
+    private nonisolated func write(_ index: MeaningIndex) {
+        guard let file else { return }
+        try? FileManager.default.createDirectory(
+            at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? index.encoded().write(to: file, options: .atomic)
+    }
+
+    private func load() -> MeaningIndex? {
+        guard let file, let data = try? Data(contentsOf: file) else { return nil }
+        return try? MeaningIndex(decoding: data, model: model)
+    }
+}

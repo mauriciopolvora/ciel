@@ -18,3 +18,6 @@ if [[ -n "${CIEL_FILE_MAX_LOAD_MS:-}" ]]; then
     file_args+=(--max-load-ms "$CIEL_FILE_MAX_LOAD_MS")
 fi
 swift run "${run_args[@]}" CielBenchmarks files "${file_args[@]}"
+swift run "${run_args[@]}" CielBenchmarks meaning \
+    --budget-prune-ms "${CIEL_MEANING_PRUNE_MS:-3000}" \
+    --output "${CIEL_MEANING_BENCHMARK_OUTPUT:-$PWD/.build/performance/meaning-index.json}"

@@ -727,7 +727,7 @@ journey_settings() {
         fail "settings: the Launcher shortcut recorder is not in the Ciel Settings window."
     shot settings >/dev/null
     step "settings: Command-Comma opens Ciel Settings with the Launcher shortcut recorder set to Control-Option-Space"
-    ! grep -qE '^ *AXButton title="(Launch at login|Search files)"' "$(evidence_dir)/settings.ax.txt" ||
+    ! grep -qE '^ *AXButton title="(Launch at login|Search files|Meaning search)"' "$(evidence_dir)/settings.ax.txt" ||
         fail "settings: a switch name is a second accessibility element next to its switch."
     step "settings: each switch name is part of its switch, not a second button"
     local version commit

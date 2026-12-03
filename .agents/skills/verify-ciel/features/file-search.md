@@ -3,16 +3,15 @@
 Under All, a query of 2 or more characters also searches file names in Ciel's own index of the home folder. Ciel walks the folders once, keeps the index on disk and keeps it current with file system events. It never uses Spotlight. App and command rows show at once. Up to 5 file rows land below them, each with its folder in gray, and the selection stays where it was. While files are pending, a quiet `Searching files…` line shows below the rows. Return on a file row opens it with its default app.
 
 ## Sub-features
-
 - `file-search-match` lists a file whose name has a word that starts with each typed word, with its folder (`~` for home).
 - `file-search-open` opens the selected file with its default app with Return and closes the launcher.
-- `file-search-scope` runs only under All, never under Apps or Windows or for 1 character. The index leaves out hidden folders, `~/Library` (except iCloud Drive with access), `node_modules` and other dependency folders, package contents and the exclusions in Settings > Files. Desktop, Documents, Downloads and iCloud Drive need Full Disk Access, or a chosen folder inside them.
+- `file-search-scope` runs only under All, never under Apps or Windows or for 1 character. The index leaves out hidden folders, `~/Library` (except iCloud Drive with access), `node_modules` and other dependency folders, package contents and the exclusions set with Files… in Settings. Desktop, Documents, Downloads and iCloud Drive need Full Disk Access, or a chosen folder inside them.
 - `file-search-catch-up` finds a file written while Ciel was not running. After a relaunch, Ciel replays the file events it missed when the saved index matches, else it walks again. The log line `Ciel: file index replayed ...` or `Ciel: file index walked ...` says which.
 
 ## How to get to it (user POV)
-
 - Open the launcher under All and type the start of a word in a file name, then press Return.
-- Settings > Files > Files… shows the access mode, the folders, the exclusions and the index.
+- Files… in Settings opens the Files window: the access mode, the folders, the exclusions and the index, each as a group of rows.
+- The Meaning search row in the Files section of Settings has the switch, a short status (the model size, the download percent, Checking…, Ready or Failed, with the full text in the tooltip) and Download, Cancel or Remove. A click on the row name turns the switch on or off. The switch and its name are dimmed, and the switch keeps its state, while Search files is off. The smoke check takes each state as `settings-meaning-*`.
 
 ## Driving it with ciel-verify.sh
 
@@ -29,7 +28,6 @@ Preconditions:
 - **Proof.** `journey file-search` saves `spotlight.txt`, `file-search.ax.txt`, `file-search.png`, `file-search.document.txt`, `file-search-readme.png` and `file-search-relaunch.png`.
 
 ## Gotchas
-
 - File events reach Ciel about 0.5 s after a write, so a fixture row can take a second to show (the waits allow 15 s). A search during the first walk waits up to 10 s, then searches what the walk has so far.
 - The journey keeps the fixture folder, as `window-commands` keeps its Finder folder. Delete old `~/Ciel Verify *` folders by hand.
 - The `Searching files…` line comes and goes too fast to catch through System Events. `--smoke-test` captures it with a file source that holds its answer, in `.build/smoke/file-search-searching.png`.

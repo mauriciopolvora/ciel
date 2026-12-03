@@ -14,9 +14,10 @@ arch|scripts/build.sh: *) printf 'CIEL_ARCH must be native or arm64.\n' >&2; exi
 arch|scripts/build.sh: arm64) build_args+=(--arch arm64) ;;
 arch|scripts/build.sh: case "${CIEL_ARCH:-native}" in
 arch|scripts/build.sh: if [[ "$(lipo -archs "$staged_app/Contents/MacOS/Ciel")" != arm64 ]]; then
-arch|scripts/build.sh: lipo "$framework/Versions/A/CTranscribe" -thin arm64 -output "$staging_dir/CTranscribe"
+arch|scripts/build.sh: lipo "$engine/Versions/A/$name" -thin arm64 -output "$staging_dir/$name"
 arch|scripts/build.sh: lipo -archs "$app_path/Contents/Frameworks/CTranscribe.framework/CTranscribe"
 arch|scripts/build.sh: lipo -archs "$app_path/Contents/Frameworks/Sparkle.framework/Sparkle"
+arch|scripts/build.sh: lipo -archs "$app_path/Contents/Frameworks/llama.framework/llama"
 arch|scripts/build.sh: lipo -archs "$app_path/Contents/MacOS/Ciel"
 arch|scripts/build.sh: printf 'Ciel builds for Apple Silicon only. Build on an Apple Silicon Mac or set CIEL_ARCH=arm64.\n' >&2
 arch|scripts/release.sh: archive="$PWD/dist/Ciel-${version}-${CIEL_ARCH}.zip"
@@ -77,12 +78,21 @@ fullscreen|Sources/Ciel/Windows/WindowOperationEngine.swift: var lastFullScreen 
 fullscreen|Sources/CielCore/FrameSettle.swift: guard fullScreen == false, let frame else {
 fullscreen|Sources/CielCore/FrameSettle.swift: public mutating func observe(fullScreen: Bool?, frame: CGRect?, at now: TimeInterval) -> Bool {
 fullscreen|Sources/CielCore/FrameSettle.swift: public struct FullScreenExit {
+network|Package.swift: "https://github.com/ggml-org/llama.cpp/releases/download/b12897/llama-b12897-xcframework.zip",
 network|Package.swift: "https://github.com/handy-computer/transcribe.cpp/releases/download/v*/TranscribeCpp.xcframework.zip",
 network|Package.swift: .package(url: "https://github.com/sparkle-project/Sparkle", exact: "*")
 network|Resources/Info.plist: <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST *//EN" "http://www.apple.com/DTDs/PropertyList-*.dtd">
 network|Resources/Info.plist: <key>SUEnableAutomaticChecks</key><true/>
 network|Resources/Info.plist: <key>SUFeedURL</key><string>https://github.com/mauriciopolvora/ciel/releases/latest/download/appcast.xml</string>
 network|Resources/Info.plist: <key>SUPublicEDKey</key><string>pj+OdMDGmclTCwEn4vf29Yn02ok+/hz/D+zk3F5tcV0=</string>
+network|Sources/Ciel/App/ModelStore.swift: _ model: ModelFile, to file: URL, session: URLSession,
+network|Sources/Ciel/App/ModelStore.swift: configuration: URLSessionConfiguration = .default,
+network|Sources/Ciel/App/ModelStore.swift: final class Delegate: NSObject, URLSessionDataDelegate, Sendable {
+network|Sources/Ciel/App/ModelStore.swift: func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+network|Sources/Ciel/App/ModelStore.swift: func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?)
+network|Sources/Ciel/App/ModelStore.swift: let session = URLSession(
+network|Sources/Ciel/App/ModelStore.swift: private let configuration: URLSessionConfiguration
+network|Sources/Ciel/App/ModelStore.swift: var request = URLRequest(url: model.url)
 network|Sources/Ciel/App/OffMainCallbacks.swift: static func delegateTask(_ session: URLSession, with request: URLRequest) -> URLSessionDataTask {
 network|Sources/Ciel/App/Updater.swift: @MainActor private final class DockDuringUpdate: NSObject, @preconcurrency SPUStandardUserDriverDelegate {
 network|Sources/Ciel/App/Updater.swift: _ handleShowingUpdate: Bool, forUpdate update: SUAppcastItem, state: SPUUserUpdateState
@@ -97,16 +107,10 @@ network|Sources/Ciel/App/Updater.swift: private let controller: SPUStandardUpdat
 network|Sources/Ciel/App/Updater.swift: set { controller.updater.automaticallyChecksForUpdates = newValue }
 network|Sources/Ciel/Diagnostics/SmokeCheck.swift: import Sparkle
 network|Sources/Ciel/Diagnostics/SmokeCheck.swift: settings.updateButton.action == #selector(SPUStandardUpdaterController.checkForUpdates(_:))
-network|Sources/Ciel/Dictation/SpeechModelStore.swift: _ model: SpeechModel, to file: URL, session: URLSession,
-network|Sources/Ciel/Dictation/SpeechModelStore.swift: configuration: URLSessionConfiguration = .default
-network|Sources/Ciel/Dictation/SpeechModelStore.swift: final class Delegate: NSObject, URLSessionDataDelegate, Sendable {
-network|Sources/Ciel/Dictation/SpeechModelStore.swift: func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
-network|Sources/Ciel/Dictation/SpeechModelStore.swift: func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?)
-network|Sources/Ciel/Dictation/SpeechModelStore.swift: let session = URLSession(
-network|Sources/Ciel/Dictation/SpeechModelStore.swift: private let configuration: URLSessionConfiguration
-network|Sources/Ciel/Dictation/SpeechModelStore.swift: var request = URLRequest(url: model.url)
+network|Sources/Ciel/Settings/SettingsController.swift: case .download: meaning.download()
 network|Sources/Ciel/Settings/SettingsController.swift: case .download: speech.download()
 network|Sources/CielCore/Speech.swift: private static let huggingFace = "https://huggingface.co/handy-computer/parakeet-ultra-gguf/resolve/"
+network|Sources/CielCore/Speech.swift: string: "https://huggingface.co/ggml-org/embeddinggemma-2-GGUF/resolve/"
 network|scripts/release/appcast.sh: <enclosure url="https://github.com/mauriciopolvora/ciel/releases/download/v$short_version/$(basename "$archive")" length="$(wc -c <"$archive" | tr -d ' ')" type="application/octet-stream" sparkle:edSignature="$signature"/>
 network|scripts/release/appcast.sh: <rss version="*" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
 network|scripts/release/appcast.sh: if ! swift "$(dirname "$0")/VerifyUpdate.swift" "$(plutil -extract SUPublicEDKey raw "$plist")" "$signature" "$archive"; then

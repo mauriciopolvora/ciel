@@ -25,12 +25,16 @@ if [[ "$(lipo -archs "$staged_app/Contents/MacOS/Ciel")" != arm64 ]]; then
     printf 'Ciel builds for Apple Silicon only. Build on an Apple Silicon Mac or set CIEL_ARCH=arm64.\n' >&2
     exit 1
 fi
-framework="$staged_app/Contents/Frameworks/CTranscribe.framework"
 mkdir -p "$staged_app/Contents/Frameworks"
-ditto "$binary_dir/CTranscribe.framework" "$framework"
-lipo "$framework/Versions/A/CTranscribe" -thin arm64 -output "$staging_dir/CTranscribe"
-mv "$staging_dir/CTranscribe" "$framework/Versions/A/CTranscribe"
-rm -rf "$framework/Headers" "$framework/Modules" "$framework/Versions/A/Headers" "$framework/Versions/A/Modules"
+engines=()
+for name in CTranscribe llama; do
+    engine="$staged_app/Contents/Frameworks/$name.framework"
+    ditto "$binary_dir/$name.framework" "$engine"
+    lipo "$engine/Versions/A/$name" -thin arm64 -output "$staging_dir/$name"
+    mv "$staging_dir/$name" "$engine/Versions/A/$name"
+    rm -rf "$engine/Headers" "$engine/Modules" "$engine/Versions/A/Headers" "$engine/Versions/A/Modules"
+    engines+=("$engine")
+done
 sparkle="$staged_app/Contents/Frameworks/Sparkle.framework"
 ditto "$binary_dir/Sparkle.framework" "$sparkle"
 # WARNING: Sparkle uses its XPC services only in sandboxed apps, and its sandboxing guide allows removing them.
@@ -59,14 +63,14 @@ else
     sign=(codesign --force --sign "$SIGN_IDENTITY" --options runtime --timestamp)
 fi
 # WARNING: codesign must sign nested code before the bundle that seals it.
-"${sign[@]}" "$framework"
+for engine in "${engines[@]}"; do "${sign[@]}" "$engine"; done
 "${sign[@]}" "$sparkle/Versions/B/Autoupdate"
 "${sign[@]}" "$sparkle/Versions/B/Updater.app"
 "${sign[@]}" "$sparkle"
 "${sign[@]}" --entitlements Resources/Ciel.entitlements "$staged_app"
 codesign --verify --strict --deep "$staged_app"
 # WARNING: library validation loads a framework only when it shares the app's Team ID, and ad-hoc code has none.
-for code in "$staged_app" "$framework" "$sparkle" "$sparkle/Versions/B/Autoupdate" "$sparkle/Versions/B/Updater.app"; do
+for code in "$staged_app" "${engines[@]}" "$sparkle" "$sparkle/Versions/B/Autoupdate" "$sparkle/Versions/B/Updater.app"; do
     details="$(codesign -dv "$code" 2>&1)"
     flags="$(sed -nE 's/.*flags=0x[0-9a-f]+\(([^)]*)\).*/,\1,/p' <<<"$details")"
     team="$(sed -n 's/^TeamIdentifier=//p' <<<"$details")"
@@ -86,5 +90,6 @@ mv "$staged_app" "$app_path"
 printf 'Built %s\n' "$app_path"
 lipo -archs "$app_path/Contents/MacOS/Ciel"
 lipo -archs "$app_path/Contents/Frameworks/CTranscribe.framework/CTranscribe"
+lipo -archs "$app_path/Contents/Frameworks/llama.framework/llama"
 lipo -archs "$app_path/Contents/Frameworks/Sparkle.framework/Sparkle"
 du -sh "$app_path"

@@ -160,9 +160,11 @@ struct FilesWindowTests {
             let store = FileIndexStore(file: nil)
             let folder = FileManager.default.temporaryDirectory.appending(
                 path: "ciel-settings-" + UUID().uuidString)
-            let speech = SpeechModelStore(folder: folder)
+            let speech = ModelStore(folder: folder)
+            let meaning = ModelStore(model: .embeddingGemma2, folder: folder)
             let settings = SettingsController(
-                hotKeys: hotKeys(defaults), speech: speech, updater: Updater(), fileStore: store)
+                hotKeys: hotKeys(defaults), speech: speech, meaning: meaning, updater: Updater(),
+                fileStore: store)
             let content = settings.content
             var fileEdges: Set<CGFloat> = []
             for status in [
@@ -180,22 +182,33 @@ struct FilesWindowTests {
                 fileEdges.insert(button.convert(button.bounds, to: content).minX)
             }
             #expect(fileEdges.count == 1, "\(fileEdges)")
-            var modelEdges: Set<CGFloat> = []
-            for state in [
-                ModelState.notDownloaded, .downloading(fraction: 0.37), .ready,
-                .failed(ModelDownloadError.mismatch.localizedDescription),
-            ] {
-                speech.showForCheck(state)
-                settings.refresh()
-                content.layoutSubtreeIfNeeded()
-                let label = settings.modelStatus
-                #expect(Self.leading(of: label, in: content) == SettingsController.controlEdge)
-                #expect(label.alignment == .left)
-                let button = settings.modelButton
-                modelEdges.insert(button.convert(button.bounds, to: content).minX)
+            let rows: [(ModelStore, NSTextField, NSButton, NSView?)] = [
+                (speech, settings.modelStatus, settings.modelButton, nil),
+                (meaning, settings.meaningStatus, settings.meaningButton, settings.meaningSwitch),
+            ]
+            for (model, label, button, toggle) in rows {
+                var edges: Set<CGFloat> = []
+                for state in [
+                    ModelState.notDownloaded, .downloading(fraction: 0.07), .downloading(fraction: 0.37),
+                    .downloading(fraction: 1), .verifying, .ready,
+                    .failed(ModelDownloadError.incomplete.localizedDescription),
+                    .failed(ModelDownloadError.mismatch.localizedDescription),
+                ] {
+                    model.showForCheck(state)
+                    settings.refresh()
+                    content.layoutSubtreeIfNeeded()
+                    let fits = label.intrinsicContentSize.width <= label.frame.width + 0.5
+                    #expect(fits, "\(label.stringValue)")
+                    let start = toggle.flatMap { Self.trailing(of: $0, in: content) }.map { $0 + 8 }
+                    #expect(Self.leading(of: toggle ?? label, in: content) == SettingsController.controlEdge)
+                    #expect(Self.leading(of: label, in: content) == start ?? SettingsController.controlEdge)
+                    #expect(label.alignment == .left)
+                    let names = [settings.modelButton, settings.meaningButton].map { $0.accessibilityLabel() }
+                    #expect(names[0] != names[1], "\(names)")
+                    edges.insert(button.convert(button.bounds, to: content).minX)
+                }
+                #expect(edges == fileEdges, "\(edges)")
             }
-            #expect(modelEdges.count == 1, "\(modelEdges)")
-            #expect(modelEdges == fileEdges)
         }
     }
 
@@ -204,7 +217,8 @@ struct FilesWindowTests {
             let folder = FileManager.default.temporaryDirectory.appending(
                 path: "ciel-settings-" + UUID().uuidString)
             let settings = SettingsController(
-                hotKeys: hotKeys(defaults), speech: SpeechModelStore(folder: folder), updater: Updater(),
+                hotKeys: hotKeys(defaults), speech: ModelStore(folder: folder),
+                meaning: ModelStore(model: .embeddingGemma2, folder: folder), updater: Updater(),
                 fileStore: FileIndexStore(file: nil))
             #expect(settings.content.enclosingScrollView === settings.window?.contentView)
             let full = settings.fittedSize(in: nil)
@@ -230,6 +244,11 @@ struct FilesWindowTests {
     private static func leading(of view: NSView, in content: NSView) -> CGFloat? {
         let rect = view.alignmentRect(forFrame: view.frame)
         return view.superview.map { $0.convert(rect, to: content).minX }
+    }
+
+    private static func trailing(of view: NSView, in content: NSView) -> CGFloat? {
+        let rect = view.alignmentRect(forFrame: view.frame)
+        return view.superview.map { $0.convert(rect, to: content).maxX }
     }
 
     private static func alpha(of button: NSButton) -> CGFloat? {

@@ -7,7 +7,9 @@ import CielCore
     private let hud = StatusHUD()
     private let pill = DictationPill()
     private let history = UsageHistory()
-    private let speech = SpeechModelStore()
+    private let speech = ModelStore()
+    private let meaningModel = ModelStore(model: .embeddingGemma2)
+    private lazy var meaning = MeaningSetup(model: meaningModel)
     private let updater = Updater()
     private var transcriber: TranscribeCppTranscriber?
     private lazy var hotKeys = HotKeys(
@@ -44,6 +46,7 @@ import CielCore
     private var pendingCheck: (@MainActor (CheckHandles) -> Void)?
     private var fileStatus = FileIndexStatus()
     private var configuring: Task<Void, Never>?
+    private var meaningLive = false
 
     init(check: (@MainActor (CheckHandles) -> Void)?) {
         pendingCheck = check
@@ -60,11 +63,22 @@ import CielCore
         }
         panel.launcher.setFileSearch(enabled: preferences.fileSearchEnabled)
         panel.launcher.searchFilesAgain()
+        meaningChanged()
+    }
+
+    private func meaningChanged() {
+        settings?.refresh()
+        guard meaningLive else { return }
+        let preferences = Preferences()
+        meaning.update(
+            wanted: preferences.fileSearchEnabled && preferences.meaningSearchEnabled,
+            files: FileIndexStore.shared.readyIndex, onAC: PowerSource.onAC)
+        panel.launcher.setMeaning(enabled: meaning.isOn)
     }
 
     private func fileIndexChanged() {
         let status = FileIndexStore.shared.status
-        settings?.refresh()
+        meaningChanged()
         let previous = fileStatus
         fileStatus = status
         guard status.changesResults(since: previous) else { return }
@@ -88,6 +102,7 @@ import CielCore
         catalog.onUpdate = { [weak self] update in self?.catalogUpdated(update) }
         speech.onChange = { [weak self] in self?.speechChanged() }
         speechChanged()
+        meaningModel.onChange = { [weak self] in self?.meaningChanged() }
         reloadEntries()
         catalog.refresh()
         observers = [
@@ -120,6 +135,10 @@ import CielCore
         if let version = whatsNewLaunch.remember { Preferences().lastSeenVersion = version }
         guard pendingCheck == nil else { return }
         FileIndexStore.shared.observe { [weak self] in self?.fileIndexChanged() }
+        meaningLive = true
+        PowerSource.start()
+        observers.append(
+            NotificationCenter.default.observe(PowerSource.changed) { [weak self] in self?.meaningChanged() })
         fileSearchChanged()
         updater.start()
         Preferences().dropRetiredKeys()
@@ -154,6 +173,7 @@ import CielCore
     /// queue until the reply arrives.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         FileIndexStore.shared.saveForQuit()
+        MeaningStore.shared.saveForQuit()
         guard let transcriber else { return .terminateNow }
         Task.detached {
             await transcriber.close()
@@ -349,10 +369,12 @@ import CielCore
             ?? NSScreen.screens.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) }
         panel.dismiss()
         if settings == nil {
-            settings = SettingsController(hotKeys: hotKeys, speech: speech, updater: updater)
+            settings = SettingsController(
+                hotKeys: hotKeys, speech: speech, meaning: meaningModel, updater: updater)
             settings?.onMenuBarIconChange = { [weak self] in self?.updateMenuBarIcon() }
             settings?.onSpeechChange = { [weak self] in self?.speechChanged() }
             settings?.onFileSearchChange = { [weak self] in self?.fileSearchChanged() }
+            settings?.onMeaningChange = { [weak self] in self?.meaningChanged() }
             settings?.onGuide = { [weak self] in self?.showGuide() }
             settings?.onAbout = { [weak self] in self?.showAbout() }
         }

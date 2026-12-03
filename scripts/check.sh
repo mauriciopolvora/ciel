@@ -16,6 +16,9 @@ if [[ "$(plutil -extract SUFeedURL raw Resources/Info.plist)" != https://* ]] ||
     ! plutil -extract SUPublicEDKey raw Resources/Info.plist | grep -qE '^[A-Za-z0-9+/]{43}=$'; then
     printf 'Info.plist needs an https SUFeedURL and a base64 Ed25519 SUPublicEDKey for updates. Set both in Resources/Info.plist.\n' >&2; exit 1
 fi
+if [[ -n "${CI:-}" && ! -f "${CIEL_MEANING_MODEL:-}" ]]; then
+    printf 'CI runs the meaning reference test, so set CIEL_MEANING_MODEL to the pinned embeddinggemma-2-Q8_0.gguf that checks.yml downloads.\n' >&2; exit 1
+fi
 swift format lint --strict --recursive Sources Tests scripts/GenerateIcon.swift scripts/release/GenerateDMGBackground.swift scripts/release/VerifyUpdate.swift Package.swift
 bash scripts/test.sh -c release -Xswiftc -warnings-as-errors
 bash scripts/benchmark.sh

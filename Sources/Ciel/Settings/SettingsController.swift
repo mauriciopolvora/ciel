@@ -213,6 +213,11 @@ final class SettingsController: PreferencesController {
     let fileStatus = SettingsController.status()
     let filesButton = NSButton(title: "Files…", target: nil, action: nil)
     private(set) var files: FilesController?
+    let meaningSwitch = MonochromeSwitch(frame: .zero)
+    private(set) lazy var meaningName = Self.switchLabel(
+        meaningSwitch, "Meaning search", color: Theme.secondary)
+    let meaningStatus = SettingsController.status()
+    let meaningButton = NSButton(title: "", target: nil, action: nil)
     let modelStatus = SettingsController.status()
     let modelButton = NSButton(title: "", target: nil, action: nil)
     let guideButton = NSButton(title: "Keyboard Guide…", target: nil, action: nil)
@@ -220,7 +225,8 @@ final class SettingsController: PreferencesController {
     let updateButton: NSButton
     let dictationRecorder: ShortcutRecorder
     private var canCheckObservation: NSKeyValueObservation?
-    private let speech: SpeechModelStore
+    private let speech: ModelStore
+    let meaning: ModelStore
     private let updater: Updater
     private let open: @MainActor (URL) -> Void
     let spotlightGuide: SpotlightGuide
@@ -234,14 +240,16 @@ final class SettingsController: PreferencesController {
     var onMenuBarIconChange: (() -> Void)?
     var onSpeechChange: (() -> Void)?
     var onFileSearchChange: (() -> Void)?
+    var onMeaningChange: (() -> Void)?
     private let fileStore: FileIndexStore
 
     init(
-        hotKeys: HotKeys, speech: SpeechModelStore, updater: Updater, spotlight: SpotlightShortcuts = .system,
-        fileStore: FileIndexStore = .shared,
+        hotKeys: HotKeys, speech: ModelStore, meaning: ModelStore = ModelStore(model: .embeddingGemma2),
+        updater: Updater, spotlight: SpotlightShortcuts = .system, fileStore: FileIndexStore = .shared,
         open: @escaping @MainActor (URL) -> Void = { _ = NSWorkspace.shared.open($0) }
     ) {
         self.speech = speech
+        self.meaning = meaning
         self.fileStore = fileStore
         self.open = open
         self.updater = updater
@@ -257,6 +265,7 @@ final class SettingsController: PreferencesController {
             (updateChecks, "Automatically check for updates", #selector(toggleUpdateChecks)),
             (speechSwitch, "Speech to text", #selector(toggleSpeech)),
             (fileSwitch, "Search files", #selector(toggleFileSearch)),
+            (meaningSwitch, "Meaning search", #selector(toggleMeaning)),
         ] {
             toggle.target = self
             toggle.action = action
@@ -266,7 +275,7 @@ final class SettingsController: PreferencesController {
         for (button, action) in [
             (permissionButton, #selector(requestPermission)), (modelButton, #selector(modelAction)),
             (guideButton, #selector(openGuide)), (aboutButton, #selector(openAbout)),
-            (filesButton, #selector(openFiles)),
+            (filesButton, #selector(openFiles)), (meaningButton, #selector(meaningAction)),
         ] {
             button.bezelStyle = .rounded
             button.font = .systemFont(ofSize: 12)
@@ -277,14 +286,16 @@ final class SettingsController: PreferencesController {
         dictationRecorder.acceptsModifierKey = true
         let launcher = recorder(.launcher, label: "Launcher shortcut", style: MenuRecorder.self)
         launcher.onRecord = { [weak self] shortcut in self?.spotlightGuide.choose(shortcut) }
-        for control in [launcher, dictationRecorder, permissionButton, modelButton, filesButton] {
+        let controls = [launcher, dictationRecorder, permissionButton, modelButton, filesButton]
+        for control in controls + [meaningButton] {
             control.widthAnchor.constraint(equalToConstant: Self.controlWidth).isActive = true
         }
         let widest = Self.status()
         widest.stringValue = FileIndexStatus(phase: .indexing, count: 99_999_999).summary
         let room = Self.lineEdge - Self.controlEdge - Self.controlWidth - 8
         let fileWidth = max(room, ceil(widest.intrinsicContentSize.width))
-        for (status, width) in [(fileStatus, fileWidth), (modelStatus, room)] {
+        let meaningRoom = room - meaningSwitch.intrinsicContentSize.width - 8
+        for (status, width) in [(fileStatus, fileWidth), (meaningStatus, meaningRoom), (modelStatus, room)] {
             status.alignment = .left
             status.lineBreakMode = .byTruncatingTail
             let slot = status.widthAnchor.constraint(equalToConstant: width)
@@ -317,6 +328,9 @@ final class SettingsController: PreferencesController {
         rule(at: &y)
         column("Files", [switchLine(fileSwitch, "Search files")], at: &y)
         column("Index", [fileStatus, filesButton], at: &y)
+        let meaningLine = stack([meaningSwitch, meaningStatus, meaningButton])
+        meaningLine.alignment = .centerY
+        column("", [meaningLine], at: &y, label: meaningName)
         rule(at: &y)
         column("Dictation", [switchLine(speechSwitch, "Speech to text")], at: &y)
         column("Shortcut", [dictationRecorder], at: &y)
@@ -402,21 +416,34 @@ final class SettingsController: PreferencesController {
         let speechEnabled = Preferences().speechEnabled
         speechSwitch.state = speechEnabled ? .on : .off
         dictationRecorder.isEnabled = speechEnabled
-        let status = speech.state.status
-        modelStatus.stringValue = status.text
-        modelStatus.toolTip = status.text
-        modelStatus.textColor =
+        Self.show(speech.state.status, in: modelStatus, modelButton)
+        modelButton.setAccessibilityLabel("\(modelButton.title) speech model")
+        refreshFileSearch()
+    }
+    private static func show(_ status: ModelStatus, in label: NSTextField, _ button: NSButton) {
+        label.stringValue = status.text
+        label.toolTip = status.text
+        label.textColor =
             switch status.tone {
             case .quiet: Theme.secondary
             case .ready: Theme.success
             case .error: Theme.error
             }
-        modelButton.title = status.action.rawValue
-        refreshFileSearch()
+        button.title = status.action.rawValue
+        button.isEnabled = status.actionEnabled
     }
     private func refreshFileSearch() {
         let status = fileStore.status
-        fileSwitch.state = Preferences().fileSearchEnabled ? .on : .off
+        let preferences = Preferences()
+        fileSwitch.state = preferences.fileSearchEnabled ? .on : .off
+        meaningSwitch.state = preferences.meaningSearchEnabled ? .on : .off
+        meaningSwitch.isEnabled = preferences.fileSearchEnabled
+        meaningName.isEnabled = preferences.fileSearchEnabled
+        let model = meaning.state.status(for: meaning.model)
+        Self.show(model, in: meaningStatus, meaningButton)
+        meaningStatus.stringValue = Self.brief(meaning.state, size: meaning.model.size)
+        meaningStatus.setAccessibilityLabel(model.text)
+        meaningButton.setAccessibilityLabel("\(meaningButton.title) meaning model")
         fileStatus.stringValue = status.summary
         let blocked = !status.access.denied.isEmpty
         fileStatus.toolTip = blocked ? status.access.note : nil
@@ -428,6 +455,27 @@ final class SettingsController: PreferencesController {
         Preferences().fileSearchEnabled = fileSwitch.state == .on
         onFileSearchChange?()
         refresh()
+    }
+    static func brief(_ state: ModelState, size: String) -> String {
+        switch state {
+        case .notDownloaded: size
+        case .downloading(let fraction) where fraction < 1: "\(Int(fraction * 100))%"
+        case .downloading, .verifying: "Checking…"
+        case .ready: "Ready"
+        case .failed: "Failed"
+        }
+    }
+    @objc private func toggleMeaning() {
+        Preferences().meaningSearchEnabled = meaningSwitch.state == .on
+        onMeaningChange?()
+        refresh()
+    }
+    @objc private func meaningAction() {
+        switch meaning.state.status.action {
+        case .download: meaning.download()
+        case .cancel: meaning.cancel()
+        case .remove: meaning.remove()
+        }
     }
     @objc func openFiles() {
         if files == nil {

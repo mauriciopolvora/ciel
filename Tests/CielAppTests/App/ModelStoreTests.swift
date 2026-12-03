@@ -8,10 +8,17 @@ import os
 
 @Suite(.timeLimit(.minutes(1)))
 @MainActor
-struct SpeechModelStoreTests {
+struct ModelStoreTests {
     /// URLSession holds back the first 512 bytes of a reply to sniff its type, so every reply that
     /// breaks off sends more than that.
     private let body = Data((0..<4000).map { UInt8($0 % 251) })
+
+    @Test func theFetchStopsShortOf100SoOnlyTheChecksumStepSaysChecking() {
+        #expect(ModelDownload.percent(0, of: 200) == 0)
+        #expect(ModelDownload.percent(100, of: 200) == 50)
+        #expect(ModelDownload.percent(199, of: 200) == 99)
+        #expect(ModelDownload.percent(200, of: 200) == 99)
+    }
 
     @Test func aVerifiedDownloadIsReady() async throws {
         try await withStore(replies: [.init(status: 200, body: body)]) { store in
@@ -22,9 +29,67 @@ struct SpeechModelStoreTests {
             let saved = try Data(contentsOf: store.fileURL)
             #expect(saved == body)
             #expect(!FileManager.default.fileExists(atPath: store.partialURL.path))
-            let reopened = SpeechModelStore(
+            let reopened = ModelStore(
                 model: store.model, folder: store.fileURL.deletingLastPathComponent())
+            #expect(reopened.state != .ready)
+            await reopened.idle()
             #expect(reopened.state == .ready)
+        }
+    }
+
+    @Test func aFileOfTheRightSizeWithTheWrongDigestFailsOnLaunch() async throws {
+        try await withStore(replies: []) { store in
+            let folder = store.fileURL.deletingLastPathComponent()
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try Data(repeating: 0, count: body.count).write(to: store.fileURL)
+            let reopened = ModelStore(model: store.model, folder: folder)
+            #expect(reopened.state != .ready)
+            await reopened.idle()
+            #expect(reopened.state == .failed(ModelDownloadError.mismatch.localizedDescription))
+            #expect(reopened.state.status(for: reopened.model).action == .download)
+        }
+    }
+
+    @Test func anInstalledModelIsCheckedBeforeItIsReadyAndCannotBeRemovedMeanwhile() async throws {
+        let gate = VerifyGate()
+        let verify: @Sendable (URL, ModelFile) async -> Bool = { await gate.verify($0, $1) }
+        try await withStore(replies: [], verify: verify) { store in
+            let folder = store.fileURL.deletingLastPathComponent()
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try body.write(to: store.fileURL)
+            let reopened = ModelStore(model: store.model, folder: folder, verify: verify)
+            try await waitFor { await gate.entered == 1 }
+            #expect(reopened.state == .verifying)
+            #expect(reopened.state.status(for: reopened.model).text == "Checking…")
+            #expect(!reopened.state.status(for: reopened.model).actionEnabled)
+            reopened.download()
+            reopened.cancel()
+            #expect(reopened.state == .verifying)
+            await gate.open()
+            await reopened.idle()
+            #expect(reopened.state == .ready)
+            #expect(FileManager.default.fileExists(atPath: reopened.fileURL.path))
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func cancelWhileTheDownloadIsVerifiedKeepsItOut(downloadAgain: Bool) async throws {
+        let gate = VerifyGate()
+        let replies = [StubURLProtocol.Reply](repeating: .init(status: 200, body: body), count: 2)
+        let verify: @Sendable (URL, ModelFile) async -> Bool = { await gate.verify($0, $1) }
+        try await withStore(replies: replies, verify: verify) { store in
+            store.download()
+            try await waitFor { await gate.entered == 1 }
+            #expect(store.state == .downloading(fraction: 1))
+            #expect(store.state.status(for: store.model).text == "Checking…")
+            store.cancel()
+            #expect(store.state == .notDownloaded)
+            if downloadAgain { store.download() }
+            await gate.open()
+            await store.idle()
+            #expect(store.state == (downloadAgain ? .ready : .notDownloaded))
+            #expect(FileManager.default.fileExists(atPath: store.fileURL.path) == downloadAgain)
+            #expect(!FileManager.default.fileExists(atPath: store.partialURL.path))
         }
     }
 
@@ -124,33 +189,66 @@ struct SpeechModelStoreTests {
             path: "ciel-speech-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: folder) }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let model = SpeechModel(
+        let model = ModelFile(
             fileName: "model.gguf", url: URL(string: "https://example.invalid/model.gguf")!,
             byteCount: Int64(body.count), sha256: hex(body))
         try body.write(to: ModelDownload.partialURL(for: folder.appending(path: model.fileName)))
-        #expect(SpeechModelStore(model: model, folder: folder).state == .notDownloaded)
+        #expect(ModelStore(model: model, folder: folder).state == .notDownloaded)
         try body.prefix(10).write(to: folder.appending(path: model.fileName))
-        #expect(SpeechModelStore(model: model, folder: folder).state == .notDownloaded)
+        #expect(ModelStore(model: model, folder: folder).state == .notDownloaded)
+    }
+
+    private func waitFor(_ condition: () async -> Bool) async throws {
+        for _ in 0..<3000 {
+            if await condition() { return }
+            try await Task.sleep(for: .milliseconds(1))
+        }
+        throw WaitTimedOut()
     }
 
     private func withStore(
         replies: [StubURLProtocol.Reply], sha256: String? = nil,
-        _ run: (SpeechModelStore) async throws -> Void
+        verify: @escaping @Sendable (URL, ModelFile) async -> Bool = ModelDownload.matches,
+        _ run: (ModelStore) async throws -> Void
     ) async throws {
         let folder = FileManager.default.temporaryDirectory.appending(
             path: "ciel-speech-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: folder) }
         let url = URL(string: "https://example.invalid/\(UUID().uuidString)/model.gguf")!
         StubURLProtocol.queue(replies, for: url)
-        let model = SpeechModel(
+        let model = ModelFile(
             fileName: "model.gguf", url: url, byteCount: Int64(body.count), sha256: sha256 ?? hex(body))
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [StubURLProtocol.self]
-        try await run(SpeechModelStore(model: model, folder: folder, configuration: configuration))
+        try await run(ModelStore(model: model, folder: folder, configuration: configuration, verify: verify))
     }
 
     private func hex(_ data: Data) -> String {
         SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+}
+
+actor VerifyGate {
+    private(set) var entered = 0
+    private var opened = false
+    private var waiting: [CheckedContinuation<Void, Never>] = []
+
+    nonisolated func verify(_ file: URL, _ model: ModelFile) async -> Bool {
+        let matches = await ModelDownload.matches(file, model)
+        await pass()
+        return matches
+    }
+
+    func open() {
+        opened = true
+        for continuation in waiting { continuation.resume() }
+        waiting = []
+    }
+
+    private func pass() async {
+        entered += 1
+        guard !opened else { return }
+        await withCheckedContinuation { waiting.append($0) }
     }
 }
 

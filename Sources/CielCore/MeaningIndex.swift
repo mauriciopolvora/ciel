@@ -1,0 +1,246 @@
+import Foundation
+
+public struct MeaningMatch: Equatable, Sendable {
+    public let path: String
+    public let score: Float
+
+    public init(path: String, score: Float) {
+        self.path = path
+        self.score = score
+    }
+}
+
+public enum MeaningSearch {
+    public static let dimensions = 256
+    public static let minimumQueryLength = 3
+    public static let threshold: Float = 0.7
+
+    public static func document(path: String) -> String {
+        let parts = path.split(separator: "/")
+        let name = parts.last.map(String.init) ?? path
+        let folders = parts.dropLast().suffix(2).joined(separator: " / ")
+        return "title: \(name) | text: \(folders)"
+    }
+
+    public static func query(_ text: String) -> String {
+        "task: search result | query: \(text.trimmingCharacters(in: .whitespacesAndNewlines))"
+    }
+
+    public static func reduce(_ embedding: [Float]) -> [Float] {
+        let head = Array(embedding.prefix(dimensions))
+        let norm = head.reduce(0) { $0 + $1 * $1 }.squareRoot()
+        guard head.count == dimensions, norm > 0, norm.isFinite else { return [] }
+        return head.map { $0 / norm }
+    }
+
+    public static func wanted(query: String, names: Int) -> Bool {
+        names < FileMatch.rowLimit
+            && query.trimmingCharacters(in: .whitespacesAndNewlines).count >= minimumQueryLength
+    }
+
+    public static func blend(names: [SearchEntry], meaning: [MeaningMatch], home: String) -> [SearchEntry] {
+        var seen = Set(names.map(\.id))
+        var rows = Array(names.prefix(FileMatch.rowLimit))
+        for match in meaning where rows.count < FileMatch.rowLimit && match.score >= threshold {
+            let entry = FileMatch.entry(path: match.path, home: home)
+            if seen.insert(entry.id).inserted { rows.append(entry) }
+        }
+        return rows
+    }
+}
+
+extension FileIndex {
+    public var paths: [String] {
+        flags.indices.compactMap { node in
+            flags[node].isDisjoint(with: Flags.unlisted) ? path(of: UInt32(node)) : nil
+        }
+    }
+
+    public func lists(path: String) -> Bool {
+        guard let found = nearest(FileScope.trim(path)), found.exact else { return false }
+        return flags[Int(found.node)].isDisjoint(with: Flags.unlisted)
+    }
+}
+
+public struct MeaningIndex: Equatable, Sendable {
+    public enum FormatError: Error, Equatable { case header, truncated }
+
+    public let model: String
+    public private(set) var paths: [String] = []
+    private var codes: [Int8] = []
+    private var scales: [Float] = []
+    private var rows: [String: Int] = [:]
+
+    private static let magic: UInt32 = 0x4349_4d58
+    private static let version: UInt32 = 1
+    private static let width = MeaningSearch.dimensions
+    private static let parallelRows = 8192
+    private static let cancelRows = 4096
+    private typealias Lane = SIMD16<Int8>
+
+    public init(model: String) { self.model = model }
+
+    public var count: Int { paths.count }
+
+    public func contains(_ path: String) -> Bool { rows[path] != nil }
+
+    public mutating func insert(_ path: String, vector: [Float]) {
+        guard vector.count == Self.width else { return }
+        let (code, scale) = Self.quantize(vector)
+        if let row = rows[path] {
+            codes.replaceSubrange(row * Self.width..<(row + 1) * Self.width, with: code)
+            scales[row] = scale
+        } else {
+            rows[path] = paths.count
+            paths.append(path)
+            codes.append(contentsOf: code)
+            scales.append(scale)
+        }
+    }
+
+    public mutating func keep(where kept: (String) -> Bool) {
+        var count = 0
+        for row in paths.indices {
+            let path = paths[row]
+            guard kept(path) else {
+                rows[path] = nil
+                continue
+            }
+            if row != count {
+                paths[count] = path
+                scales[count] = scales[row]
+                rows[path] = count
+                codes.withUnsafeMutableBufferPointer { codes in
+                    let base = codes.baseAddress!
+                    (base + count * Self.width).update(from: base + row * Self.width, count: Self.width)
+                }
+            }
+            count += 1
+        }
+        paths.removeLast(paths.count - count)
+        scales.removeLast(scales.count - count)
+        codes.removeLast(codes.count - count * Self.width)
+    }
+
+    public func nearest(
+        to query: [Float], limit: Int, where listed: @escaping @Sendable (String) -> Bool = { _ in true }
+    ) async -> [MeaningMatch] {
+        guard query.count == Self.width, limit > 0, !paths.isEmpty, !Task.isCancelled else { return [] }
+        let (code, scale) = Self.quantize(query)
+        let parts = count < Self.parallelRows ? 1 : max(1, ProcessInfo.processInfo.activeProcessorCount)
+        let size = (count + parts - 1) / parts
+        let best = await withTaskGroup(of: [(row: Int, score: Float)].self) { group in
+            for start in stride(from: 0, to: count, by: size) {
+                group.addTask {
+                    self.best(in: start..<min(start + size, count), query: code, limit: limit, where: listed)
+                }
+            }
+            var all: [(row: Int, score: Float)] = []
+            for await part in group { all += part }
+            return all
+        }
+        guard !Task.isCancelled else { return [] }
+        return best.sorted { $0.score > $1.score || ($0.score == $1.score && $0.row < $1.row) }
+            .prefix(limit).map { MeaningMatch(path: paths[$0.row], score: $0.score * scale) }
+    }
+
+    private static func quantize(_ vector: [Float]) -> (code: [Int8], scale: Float) {
+        let peak = vector.reduce(0) { max($0, abs($1)) }
+        let scale = peak > 0 && peak.isFinite ? peak / 127 : 0
+        return (vector.map { scale > 0 ? Int8(max(-127, min(127, ($0 / scale).rounded()))) : 0 }, scale)
+    }
+
+    private func best(
+        in range: Range<Int>, query: [Int8], limit: Int, where listed: (String) -> Bool
+    ) -> [(row: Int, score: Float)] {
+        var top: [(row: Int, score: Float)] = []
+        codes.withUnsafeBytes { codes in
+            query.withUnsafeBytes { query in
+                scales.withUnsafeBufferPointer { scales in
+                    for row in range {
+                        if row % Self.cancelRows == 0, Task.isCancelled { return }
+                        let base = row * Self.width
+                        var sum = SIMD16<Int32>()
+                        for offset in stride(from: 0, to: Self.width, by: 16) {
+                            let one = codes.loadUnaligned(fromByteOffset: base + offset, as: Lane.self)
+                            let two = query.loadUnaligned(fromByteOffset: offset, as: Lane.self)
+                            sum &+= SIMD16(truncatingIfNeeded: one) &* SIMD16(truncatingIfNeeded: two)
+                        }
+                        let score = Float(sum.wrappedSum()) * scales[row]
+                        guard top.count < limit || score > top[top.count - 1].score, listed(paths[row]) else {
+                            continue
+                        }
+                        let at = top.firstIndex { $0.score < score } ?? top.count
+                        top.insert((row, score), at: at)
+                        if top.count > limit { top.removeLast() }
+                    }
+                }
+            }
+        }
+        return top
+    }
+
+    public func encoded() -> Data {
+        var data = Data()
+        let modelBytes = Array(model.utf8)
+        for value in [Self.magic, Self.version, UInt32(Self.width), UInt32(modelBytes.count), UInt32(count)] {
+            append(value, to: &data)
+        }
+        data.append(contentsOf: modelBytes)
+        for (row, path) in paths.enumerated() {
+            let bytes = Array(path.utf8)
+            append(UInt32(bytes.count), to: &data)
+            data.append(contentsOf: bytes)
+            append(scales[row].bitPattern, to: &data)
+            codes[row * Self.width..<(row + 1) * Self.width].withUnsafeBytes { data.append(contentsOf: $0) }
+        }
+        return data
+    }
+
+    public init(decoding data: Data, model: String) throws {
+        var reader = Reader(bytes: [UInt8](data))
+        let header = try (0..<5).map { _ in try reader.word() }
+        guard header[0] == Self.magic, header[1] == Self.version, header[2] == UInt32(Self.width) else {
+            throw FormatError.header
+        }
+        guard try reader.text(Int(header[3])) == model else { throw FormatError.header }
+        self.init(model: model)
+        for _ in 0..<header[4] {
+            let path = try reader.text(Int(try reader.word()))
+            let scale = Float(bitPattern: try reader.word())
+            let code = try reader.take(Self.width).map { Int8(bitPattern: $0) }
+            guard rows[path] == nil, scale.isFinite else { throw FormatError.header }
+            rows[path] = paths.count
+            paths.append(path)
+            scales.append(scale)
+            codes.append(contentsOf: code)
+        }
+        guard reader.atEnd else { throw FormatError.truncated }
+    }
+
+    private func append(_ value: UInt32, to data: inout Data) {
+        withUnsafeBytes(of: value.littleEndian) { data.append(contentsOf: $0) }
+    }
+
+    private struct Reader {
+        let bytes: [UInt8]
+        var offset = 0
+
+        var atEnd: Bool { offset == bytes.count }
+
+        mutating func take(_ count: Int) throws -> ArraySlice<UInt8> {
+            guard count >= 0, bytes.count - offset >= count else { throw FormatError.truncated }
+            defer { offset += count }
+            return bytes[offset..<offset + count]
+        }
+
+        mutating func word() throws -> UInt32 {
+            try take(4).reversed().reduce(0) { $0 << 8 | UInt32($1) }
+        }
+
+        mutating func text(_ count: Int) throws -> String {
+            guard let text = String(bytes: try take(count), encoding: .utf8) else { throw FormatError.header }
+            return text
+        }
+    }
+}

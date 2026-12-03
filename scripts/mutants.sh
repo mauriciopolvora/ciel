@@ -80,6 +80,9 @@ mutants=(
     "M65|Put a folder before a file at equal score"
     "M66|Give a folder named like the query the exact-name bonus of a file"
     "M67|Score a typo at the first letter like a scattered subsequence"
+    "M68|Show No matches while the meaning search is still running"
+    "M69|Hide Searching files when the name pass ends while the meaning search still runs"
+    "M70|Select the first row of a meaning answer after a dropped pick emptied the list"
 )
 
 mutate() {
@@ -136,7 +139,7 @@ mutate() {
             swap Sources/Ciel/Launcher/IconCache.swift \
                 's/\n(\s+)loadsInFlight -= 1\n(\s+defer \{ startQueuedLoads\(\) \}\n\s+guard loads\[path\] === load else \{ return \}\n)/\n$2$1loadsInFlight -= 1\n/'
             ;;
-        M23) swap Sources/Ciel/Dictation/SpeechModelStore.swift 's/guard digest == model\.sha256 else/guard !digest.isEmpty else/' ;;
+        M23) swap Sources/Ciel/App/ModelStore.swift 's/return digest == model\.sha256/return !digest.isEmpty/' ;;
         M24) swap Sources/Ciel/Onboarding/SpotlightGuide.swift 's/if spotlight\.owns\(shortcut\) \{/if false {/' ;;
         M25)
             swap Sources/Ciel/Shortcuts/SpotlightShortcuts.swift \
@@ -178,16 +181,16 @@ mutate() {
         M38) swap Sources/Ciel/Windows/WindowOperationEngine.swift 's/try budget\.pause\(Self\.lookupRetryInterval\)/throw WindowError.timedOut/' ;;
         M39) swap Sources/Ciel/Windows/WindowOperationEngine.swift 's/\n\s+if try window\.isMinimized\(timeout: budget\.timeout\(\)\) \{ return nil \}//' ;;
         M40) swap Sources/Ciel/Launcher/LauncherState.swift 's/\n\s+guard fileSearch\.key == key else \{ return Change\(\) \}//' ;;
-        M41) swap Sources/Ciel/Launcher/LauncherState.swift 's/var change = commit\(preserveSelection: true\) \{ fileSearch = \.done/var change = commit(preserveSelection: false) { fileSearch = .done/' ;;
+        M41) swap Sources/Ciel/Launcher/LauncherState.swift 's/var change = commit\(preserveSelection: true, update: update\)/var change = commit(preserveSelection: false, update: update)/' ;;
         M42) swap Sources/Ciel/Launcher/LauncherState.swift 's/results = apps \+ fileSearch\.rows/results = fileSearch.isSearching ? [] : apps + fileSearch.rows/' ;;
-        M43) swap Sources/Ciel/Launcher/LauncherView.swift 's/ \|\| !results\.isEmpty \|\| state\.fileSearch\.isSearching/ || !results.isEmpty/' ;;
+        M43) swap Sources/Ciel/Launcher/LauncherView.swift 's/let waiting = state\.fileSearch\.isSearching \|\| /let waiting = /' ;;
         M44) swap Sources/Ciel/Windows/WindowOperationEngine.swift 's/for owner in accessibility\.windowOwners\(\) \{/for owner in accessibility.windowOwners().prefix(0) {/' ;;
         M45) swap Sources/Ciel/Windows/WindowOperationEngine.swift 's/if try isWindow\(focused, budget: budget, busy: &roleBusy\) \{/if try isWindow(focused, budget: budget, busy: &roleBusy) || true {/' ;;
         M46) swap Sources/Ciel/Windows/WindowOperationEngine.swift 's/\n\s+if try !window\.isWindow\(timeout: budget\.timeout\(\)\) \{ return nil \}//' ;;
         M47) swap Sources/Ciel/Windows/WindowOperationEngine.swift 's/\n\s+if roleBusy \{ throw LookupBusy\(\) \}//' ;;
         M48) swap Sources/CielCore/FileMatch.swift 's/enabled && filter == nil/filter == nil/' ;;
         M49) swap Sources/CielCore/FileSettings.swift 's/return fullDiskAllowed \? Set\(protected\) : \[\]/return Set(protected)/' ;;
-        M50) swap Sources/Ciel/Launcher/LauncherView.swift 's/where files\.isEmpty: folderAccess\(\)\.note/where files.isEmpty: nil/' ;;
+        M50) swap Sources/Ciel/Launcher/LauncherView.swift 's/where files\.isEmpty && state\.meaning\.isEmpty: folderAccess\(\)\.note/where files.isEmpty && state.meaning.isEmpty: nil/' ;;
         M51) swap Sources/CielCore/WhatsNew.swift 's/remember = running/remember = lastSeen/' ;;
         M52) swap Sources/Ciel/Launcher/FileIndexStore.swift 's/\n\s+walking\?\.cancel\(\)//' ;;
         M53) swap Sources/CielCore/FileScope.swift 's/\n\s+if Self\.skippedFolders\.contains\(item\.name\) \{ return \.skip \}//' ;;
@@ -214,6 +217,9 @@ mutate() {
         M65) swap Sources/CielCore/FileIndex.swift 's/if one\.file != other\.file \{ return one\.file \}/if one.file != other.file { return other.file }/' ;;
         M66) swap Sources/CielCore/NameMatch.swift 's/Tier\.exact \+ \(file \? Tier\.fileName : 0\)/Tier.exact + Tier.fileName/' ;;
         M67) swap Sources/CielCore/NameMatch.swift 's/return Tier\.anchoredTypo \+/return Tier.subsequence +/' ;;
+        M68) swap Sources/Ciel/Launcher/LauncherView.swift 's/ \|\| state\.meaningPending\n/\n/' ;;
+        M69) swap Sources/Ciel/Launcher/LauncherView.swift 's/if !state\.meaningPending \{ stopIndicator\(\) \}/stopIndicator()/' ;;
+        M70) swap Sources/Ciel/Launcher/LauncherState.swift 's/ \|\| keepsNoSelection\)/)/' ;;
     esac
 }
 

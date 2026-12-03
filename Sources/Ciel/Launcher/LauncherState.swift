@@ -47,10 +47,13 @@ import Foundation
     private(set) var results: [SearchEntry] = []
     private(set) var selectedIndex: Int?
     private(set) var fileSearch = FileSearch.off
+    private(set) var meaning: [SearchEntry] = []
+    private(set) var meaningPending = false
     private(set) var usage = Usage()
     private(set) var filesEnabled = false
     private var apps: [SearchEntry] = []
     private var entries: [SearchEntry] = []
+    private var keepsNoSelection = false
 
     var hasQuery: Bool { !SearchEngine.tokens(in: query).isEmpty }
     var selectedEntry: SearchEntry? { selectedIndex.map { results[$0] } }
@@ -117,6 +120,7 @@ import Foundation
         let nextIndex = index.flatMap { results.indices.contains($0) ? $0 : nil }
         guard selectedIndex != nextIndex else { return Change() }
         selectedIndex = nextIndex
+        keepsNoSelection = false
         return Change(selectionChanged: true)
     }
 
@@ -127,19 +131,50 @@ import Foundation
     }
 
     @discardableResult
-    func receiveFiles(_ files: [SearchEntry], for key: String) -> Change {
+    func receiveFiles(_ files: [SearchEntry], for key: String, meaningFollows: Bool = false) -> Change {
         guard fileSearch.key == key else { return Change() }
-        let lost = selectedEntry.map { entry in entry.kind == .file && !files.contains { $0.id == entry.id } }
-        var change = commit(preserveSelection: true) { fileSearch = .done(key: key, files: files) }
-        if lost == true {
-            selectedIndex = nil
-            change.selectionChanged = true
+        let names = Set(files.map(\.id))
+        let kept = meaningFollows ? meaning.filter { !names.contains($0.id) } : []
+        return keepingLostFileUnselected(files + kept) {
+            fileSearch = .done(key: key, files: files)
+            meaning = kept
+            meaningPending = meaningFollows
         }
-        return change
+    }
+
+    @discardableResult
+    func receiveMeaning(_ blended: [SearchEntry], for key: String) -> Change {
+        guard case .done(let current, let files) = fileSearch, current == key else { return Change() }
+        let names = Set(files.map(\.id))
+        let fresh = blended.filter { !names.contains($0.id) }
+        return keepingLostFileUnselected(files + fresh) {
+            meaning = fresh
+            meaningPending = false
+        }
+    }
+
+    @discardableResult
+    func dropMeaning() -> Change {
+        guard !meaning.isEmpty || meaningPending else { return Change() }
+        return keepingLostFileUnselected(fileSearch.rows) {
+            meaning = []
+            meaningPending = false
+        }
     }
 
     func entry(at index: Int) -> SearchEntry? {
         results.indices.contains(index) ? results[index] : nil
+    }
+
+    private func keepingLostFileUnselected(_ files: [SearchEntry], update: () -> Void) -> Change {
+        let lost = selectedEntry.map { entry in entry.kind == .file && !files.contains { $0.id == entry.id } }
+        var change = commit(preserveSelection: true, update: update)
+        if lost == true {
+            selectedIndex = nil
+            keepsNoSelection = true
+            change.selectionChanged = true
+        }
+        return change
     }
 
     private func transition(preserveSelection: Bool, update: () -> Void) -> Change {
@@ -159,6 +194,11 @@ import Foundation
                 fileSearch = .searching(
                     key: key, carried: previous.rows.filter { FileMatch.matches($0, query: key) })
             }
+            if fileSearch.key != previous.key {
+                meaning = []
+                meaningPending = false
+                keepsNoSelection = false
+            }
         }
     }
 
@@ -169,19 +209,22 @@ import Foundation
         let previousResults = results
         let previousIndex = selectedIndex
         let previousFileSearch = fileSearch
+        let previousPending = meaningPending
         let selectedID = preserveSelection ? selectedEntry?.id : nil
         update()
-        results = apps + fileSearch.rows
-        let keepsNone = preserveSelection && previousIndex == nil && !previousResults.isEmpty
+        results = apps + fileSearch.rows + meaning
+        let keepsNone =
+            preserveSelection && previousIndex == nil && (!previousResults.isEmpty || keepsNoSelection)
         selectedIndex =
             results.isEmpty
             ? nil : selectedID.flatMap { id in results.firstIndex { $0.id == id } } ?? (keepsNone ? nil : 0)
+        if selectedIndex != nil { keepsNoSelection = false }
         return Change(
             queryChanged: previousQuery != query,
             hasQueryChanged: previousHasQuery != hasQuery,
             filterChanged: previousFilter != filter,
             resultsChanged: previousResults != results,
             selectionChanged: previousIndex != selectedIndex,
-            fileSearchChanged: previousFileSearch != fileSearch)
+            fileSearchChanged: previousFileSearch != fileSearch || previousPending != meaningPending)
     }
 }

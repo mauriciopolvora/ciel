@@ -2,7 +2,7 @@ import AppKit
 
 final class AboutController: NSWindowController {
     init() {
-        let content = SurfaceView(frame: NSRect(x: 0, y: 0, width: 420, height: 426))
+        let content = SurfaceView(frame: NSRect(x: 0, y: 0, width: 420, height: 460))
         let window = NSWindow(
             contentRect: content.frame, styleMask: [.titled, .closable],
             backing: .buffered, defer: false)
@@ -37,10 +37,12 @@ final class AboutController: NSWindowController {
         label(AppIdentity.version(), y: 140, height: 20, color: Theme.secondary, centered: true)
         label("App launcher, window controls and dictation for macOS.", y: 188, height: 38)
         label(
-            "Made by Mauricio Polvora.\nOriginal generated cloud artwork, inspired by Monet.\nSpeech uses Parakeet Ultra by Moondream (CC BY 4.0) and transcribe.cpp 0.4.1 (MIT).",
-            y: 244, height: 114, color: Theme.secondary)
+            "Made by Mauricio Polvora.\nOriginal generated cloud artwork, inspired by Monet.\n"
+                + "Speech uses Parakeet Ultra by Moondream (CC BY 4.0) and transcribe.cpp 0.4.1 (MIT).\n"
+                + "Meaning search uses EmbeddingGemma 2 by Google DeepMind (Apache 2.0) and llama.cpp (MIT).",
+            y: 244, height: 148, color: Theme.secondary)
         let copyright = Bundle.main.infoDictionary?["NSHumanReadableCopyright"] as? String ?? ""
-        label(copyright, y: 378, height: 20, size: 11, centered: true)
+        label(copyright, y: 412, height: 20, size: 11, centered: true)
         window.center()
     }
 
