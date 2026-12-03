@@ -90,7 +90,14 @@ import Foundation
     @discardableResult
     func setNotice(_ notice: SearchEntry?) -> Change {
         guard self.notice != notice else { return Change() }
-        return transition(preserveSelection: true) { self.notice = notice }
+        let hadNotice = selectedEntry?.notice != nil
+        var change = transition(preserveSelection: true) { self.notice = notice }
+        if hadNotice, let selected = selectedEntry, selected.notice == nil {
+            selectedIndex = nil
+            keepsNoSelection = true
+            change.selectionChanged = true
+        }
+        return change
     }
 
     @discardableResult

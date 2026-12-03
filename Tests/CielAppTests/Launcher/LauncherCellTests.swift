@@ -230,6 +230,31 @@ struct LauncherCellTests {
         #expect(cell.hintLabel.stringValue == "⌘1")
     }
 
+    @Test func aSelectedNoticeThatGoesAwayLeavesNoRowSelectedAndReturnRunsNothing() throws {
+        let view = LauncherView(
+            frame: NSRect(x: 0, y: 0, width: LauncherView.width, height: LauncherView.initialHeight))
+        let checker = SearchEntry(
+            id: "updatechecker", title: "Update Checker", subtitle: "Applications", kind: .application)
+        view.update(entries: [checker], usage: Usage())
+        let update = LauncherNotice.update.entry(version: "0.8.1")
+        view.setNotice(update)
+        var ran: [SearchEntry] = []
+        view.onExecute = { entry, _ in ran.append(entry) }
+        view.searchField.stringValue = "update"
+        view.updateResults()
+        let row = try #require(view.results.firstIndex(of: update))
+        let down = #selector(NSResponder.moveDown(_:))
+        for _ in 0..<row {
+            #expect(view.control(view.searchField, textView: NSTextView(), doCommandBy: down))
+        }
+        #expect(view.table.selectedRow == row)
+        view.setNotice(nil)
+        #expect(view.results == [checker])
+        #expect(view.table.selectedRow == -1)
+        view.executeSelected()
+        #expect(ran.isEmpty)
+    }
+
     @Test func aRowReadsItsNameOnceThroughItsCell() throws {
         let view = LauncherView(
             frame: NSRect(x: 0, y: 0, width: LauncherView.width, height: LauncherView.initialHeight))

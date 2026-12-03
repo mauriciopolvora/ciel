@@ -203,6 +203,25 @@ struct LauncherStateTests {
         #expect(state.selectedEntry == whatsNew)
     }
 
+    @Test func aSelectedNoticeThatGoesAwayUnderAQueryLeavesNoRowSelected() {
+        let state = LauncherState()
+        let checker = SearchEntry(
+            id: "updatechecker", title: "Update Checker", subtitle: "Applications", kind: .application)
+        state.updateEntries(applications + [checker])
+        let update = LauncherNotice.update.entry(version: "0.8.1")
+        state.setNotice(update)
+        state.setQuery("update")
+        state.select(index: state.results.firstIndex(of: update))
+        #expect(state.selectedEntry == update)
+        let change = state.setNotice(nil)
+        #expect(change.selectionChanged)
+        #expect(state.results.contains(checker))
+        #expect(state.selectedEntry == nil)
+        state.setNotice(update)
+        #expect(state.results.contains(update))
+        #expect(state.selectedEntry == nil)
+    }
+
     @Test func clearingTheQueryReturnsToAll() {
         let state = LauncherState()
         state.updateEntries(applications)
