@@ -183,7 +183,7 @@ import UniformTypeIdentifiers
             files.bannerHint.stringValue == FileAccessMode.fullDisk.allowHint,
             files.fileCount.stringValue == "48,210",
             files.fileCaption.stringValue
-                == "files in ~ (4 folders blocked), updated \(FilesPane.updatedText(updated)), last search 4 ms",
+                == "files in ~ (4 folders blocked), updated \(FilesPane.updatedText(updated)), last search 4\u{202F}ms",
             settings.sidebar.row(.files).accessibilityLabel() == "Files, needs access",
             files.modelText.stringValue == "Needs a \(model.model.size) model, on this Mac only.",
             files.modelButton.title == "Download", files.accessStatus.stringValue == "Not allowed"
@@ -221,9 +221,9 @@ import UniformTypeIdentifiers
         await waitFor("the banner to collapse") { !files.showsBanner && files.banner.isHidden }
         guard files.meaningCount.stringValue == "31,420",
             files.meaningCaption.stringValue == "of 48,210 file names ready",
-            files.meaningSize.stringValue == "90.0 MB on disk",
+            files.meaningSize.stringValue == "90.0\u{202F}MB on disk",
             files.powerNote.stringValue == "Slower on battery",
-            files.modelText.stringValue == "Model ready\nWoke for the launcher, ready in 812 ms",
+            files.modelText.stringValue == "Model ready\nWoke for the launcher, ready in 812\u{202F}ms",
             files.modelButton.title == "Remove", settings.sidebar.row(.files).accessibilityLabel() == "Files",
             files.accessStatus.stringValue == "Allowed",
             files.fileCaption.stringValue.hasPrefix("files in ~, updated ")

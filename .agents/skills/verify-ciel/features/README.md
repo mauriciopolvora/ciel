@@ -35,4 +35,5 @@ Each feature file starts with an H1 and one paragraph on what the user sees. The
 - [Settings](./settings.md): Command-Comma or the Ciel Settings command opens Ciel Settings, which opens the guide and About.
 - [Onboarding](./onboarding.md): the first launch opens Set Up Ciel, and finishing it opens the launcher.
 - [Typography](./typography.md): each role draws Mona Sans, in the launcher and Settings, with file names that have accents.
+- [What's New](./whats-new.md): after an update, the empty launcher offers What's New for a week, and Return opens it.
 - [Site](./site.md): the site's pages, demo and Download links, as tagged Playwright specs on Linux.

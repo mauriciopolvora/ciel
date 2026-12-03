@@ -213,6 +213,70 @@ struct LauncherCellTests {
         #expect(cell.appIcon.contentFilters.isEmpty)
         #expect(cell.appIcon.alphaValue == 1)
     }
+
+    @Test func aNoticeShowsNoReturnOrCommandHintAndAReusedCellShowsThemAgain() {
+        let icons = IconCache(loader: { _ in nil })
+        let cell = ResultCell(frame: NSRect(x: 0, y: 0, width: 600, height: 44))
+        cell.configure(
+            LauncherNotice.whatsNew.entry(version: "0.8.0"), index: 0, icons: icons, selected: true,
+            showKeys: false)
+        #expect(cell.hintLabel.stringValue == "")
+        cell.mark(index: 0, selected: true, showKeys: true)
+        #expect(cell.hintLabel.stringValue == "")
+        let settings = SearchEntry(id: "settings", title: "Settings", subtitle: "Ciel", kind: .utility)
+        cell.configure(settings, index: 0, icons: icons, selected: true, showKeys: false)
+        #expect(cell.hintLabel.stringValue == "↵")
+        cell.mark(index: 0, selected: true, showKeys: true)
+        #expect(cell.hintLabel.stringValue == "⌘1")
+    }
+
+    @Test func aSelectedNoticeThatGoesAwayLeavesNoRowSelectedAndReturnRunsNothing() throws {
+        let view = LauncherView(
+            frame: NSRect(x: 0, y: 0, width: LauncherView.width, height: LauncherView.initialHeight))
+        let checker = SearchEntry(
+            id: "updatechecker", title: "Update Checker", subtitle: "Applications", kind: .application)
+        view.update(entries: [checker], usage: Usage())
+        let update = LauncherNotice.update.entry(version: "0.8.1")
+        view.setNotice(update)
+        var ran: [SearchEntry] = []
+        view.onExecute = { entry, _ in ran.append(entry) }
+        view.searchField.stringValue = "update"
+        view.updateResults()
+        let row = try #require(view.results.firstIndex(of: update))
+        let down = #selector(NSResponder.moveDown(_:))
+        for _ in 0..<row {
+            #expect(view.control(view.searchField, textView: NSTextView(), doCommandBy: down))
+        }
+        #expect(view.table.selectedRow == row)
+        view.setNotice(nil)
+        #expect(view.results == [checker])
+        #expect(view.table.selectedRow == -1)
+        view.executeSelected()
+        #expect(ran.isEmpty)
+    }
+
+    @Test func aRowReadsItsNameOnceThroughItsCell() throws {
+        let view = LauncherView(
+            frame: NSRect(x: 0, y: 0, width: LauncherView.width, height: LauncherView.initialHeight))
+        view.update(entries: SearchEntry.utilities, usage: Usage())
+        view.setNotice(LauncherNotice.whatsNew.entry(version: "0.8.0"))
+        view.layoutSubtreeIfNeeded()
+        let row = try #require(view.table.rowView(atRow: 0, makeIfNecessary: true))
+        let cell = try #require(row.view(atColumn: 0) as? ResultCell)
+        #expect(!cell.isAccessibilityElement())
+        #expect(cell.accessibilityLabel() == "What's New in Ciel 0.8.0")
+        #expect(cell.appIcon.image != nil)
+        view.searchField.stringValue = "ciel settings"
+        view.updateResults()
+        view.layoutSubtreeIfNeeded()
+        let settings = try #require(view.table.rowView(atRow: 0, makeIfNecessary: true))
+        #expect(
+            (settings.view(atColumn: 0) as? ResultCell)?.accessibilityLabel() == "Ciel Settings, Preferences")
+        for view in cell.subviews {
+            #expect(!view.isAccessibilityElement(), "\(type(of: view)) reads apart from its row")
+            #expect((view as? NSControl)?.cell?.isAccessibilityElement() != true)
+        }
+    }
 }
 
 @MainActor

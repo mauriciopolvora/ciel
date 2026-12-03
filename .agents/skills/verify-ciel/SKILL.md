@@ -32,7 +32,7 @@ One feature end to end, with launch, doctor and cleanup included:
 bash .agents/skills/verify-ciel/scripts/ciel-verify.sh journey launcher-search
 ```
 
-The app features are `launcher-search`, `open-app`, `file-search`, `window-commands`, `settings`, `onboarding` and `typography`. `journey all` runs each one in a new instance. Every step prints a `PASS` line. The first failure prints one `FAIL` line, exits 1, and still cleans up.
+The app features are `launcher-search`, `open-app`, `file-search`, `window-commands`, `settings`, `onboarding`, `typography` and `whats-new`. `journey all` runs each one in a new instance. Every step prints a `PASS` line. The first failure prints one `FAIL` line, exits 1, and still cleans up.
 
 To drive by hand, launch, then use the same commands the journeys use. `press`, `type` and `close` refuse to send input when the copy is not running or another Ciel runs, so the keys never drive the installed Ciel:
 
@@ -48,7 +48,7 @@ To drive by hand, launch, then use the same commands the journeys use. `press`, 
 | `shot <name>` | Saves a screenshot of the whole screen |
 | `fixture file-search` | Writes a file with a unique word under `~/Documents/Ciel Verify <run id>/` and waits up to 150 s for Spotlight to list it |
 
-Assert on the accessibility labels Ciel sets, never on coordinates or row order. The search field is `Search apps and commands`, the result list is `Search results`, each result row is `<title>, <subtitle>`, and the category button is `Search category: <name>`. Window titles are `Ciel` (the launcher), `Ciel Settings`, `Ciel Keyboard Guide`, `About Ciel` and `Set Up Ciel`. [features/README.md](features/README.md) maps each feature to its recipe.
+Assert on the accessibility labels Ciel sets, never on coordinates or row order. The search field is `Search apps and commands`, the result list is `Search results`, each result row is an `AXCell` named `<title>, <subtitle>` (a notice row has only its title), and the category button is `Search category: <name>`. Window titles are `Ciel` (the launcher), `Ciel Settings`, `Ciel Keyboard Guide`, `About Ciel`, `Set Up Ciel` and `What's New in Ciel`. [features/README.md](features/README.md) maps each feature to its recipe.
 
 ## Evidence
 

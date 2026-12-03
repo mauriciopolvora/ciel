@@ -11,7 +11,7 @@ public struct SearchLog: Equatable, Sendable {
         }
 
         public var files: String { "\(count) \(count == 1 ? "file" : "files")" }
-        public var time: String { "\(milliseconds) ms" }
+        public var time: String { FilesText.quantity("\(milliseconds)", "ms") }
         public var text: String { "\(files) · \(time)" }
     }
 
@@ -153,11 +153,13 @@ public struct MeaningStats: Equatable, Sendable {
 
     public var sizeText: String? {
         guard let bytes, bytes > 0 else { return nil }
-        return String(format: "%.1f MB on disk", Double(bytes) / 1_048_576)
+        return FilesText.quantity(String(format: "%.1f", Double(bytes) / 1_048_576), "MB") + " on disk"
     }
 }
 
 public enum FilesText {
+    public static func quantity(_ value: String, _ unit: String) -> String { value + "\u{202F}" + unit }
+
     public static func count(_ value: Int) -> String {
         let digits = String(max(value, 0))
         var grouped = ""

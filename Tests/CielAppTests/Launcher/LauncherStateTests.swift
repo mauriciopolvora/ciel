@@ -160,4 +160,77 @@ struct LauncherStateTests {
         #expect(state.selectedIndex == nil)
         #expect(state.reset().isEmpty)
     }
+
+    @Test func aNoticeIsTheOneRowOfAnEmptyLauncherAndIsSelected() {
+        let state = LauncherState()
+        state.updateEntries(applications + SearchEntry.commands)
+        let notice = LauncherNotice.whatsNew.entry(version: "0.8.0")
+        let change = state.setNotice(notice)
+        #expect(change.resultsChanged)
+        #expect(state.results == [notice])
+        #expect(state.selectedEntry == notice)
+        state.setQuery("cal")
+        #expect(!state.results.contains(notice))
+        state.setQuery("what's new")
+        #expect(state.selectedEntry == notice)
+        state.reset()
+        #expect(state.selectedEntry == notice)
+        #expect(state.selectFilter(1).isEmpty)
+        #expect(state.filter == nil)
+        #expect(state.results == [notice])
+        state.setQuery("x")
+        state.selectFilter(1)
+        #expect(state.filter == .application)
+        state.setQuery("")
+        #expect(state.filter == nil)
+        #expect(state.results == [notice])
+        #expect(state.selectedEntry == notice)
+        state.reset()
+        state.setNotice(nil)
+        #expect(state.results.isEmpty)
+        #expect(state.selectedEntry == nil)
+    }
+
+    @Test func aWithdrawnUpdateGivesWayToWhatsNewInAnOpenLauncher() {
+        let state = LauncherState()
+        state.updateEntries(applications)
+        let update = LauncherNotice.update.entry(version: "0.8.1")
+        let whatsNew = LauncherNotice.whatsNew.entry(version: "0.8.0")
+        state.setNotice(update)
+        #expect(state.selectedEntry == update)
+        state.setNotice(whatsNew)
+        #expect(state.results == [whatsNew])
+        #expect(state.selectedEntry == whatsNew)
+    }
+
+    @Test func aSelectedNoticeThatGoesAwayUnderAQueryLeavesNoRowSelected() {
+        let state = LauncherState()
+        let checker = SearchEntry(
+            id: "updatechecker", title: "Update Checker", subtitle: "Applications", kind: .application)
+        state.updateEntries(applications + [checker])
+        let update = LauncherNotice.update.entry(version: "0.8.1")
+        state.setNotice(update)
+        state.setQuery("update")
+        state.select(index: state.results.firstIndex(of: update))
+        #expect(state.selectedEntry == update)
+        let change = state.setNotice(nil)
+        #expect(change.selectionChanged)
+        #expect(state.results.contains(checker))
+        #expect(state.selectedEntry == nil)
+        state.setNotice(update)
+        #expect(state.results.contains(update))
+        #expect(state.selectedEntry == nil)
+    }
+
+    @Test func clearingTheQueryReturnsToAll() {
+        let state = LauncherState()
+        state.updateEntries(applications)
+        state.setQuery("cal")
+        state.selectFilter(2)
+        let change = state.setQuery(" ")
+        #expect(change.filterChanged)
+        #expect(state.filter == nil)
+        state.setQuery("cal")
+        #expect(state.results.count == 3)
+    }
 }

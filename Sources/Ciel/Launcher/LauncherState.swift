@@ -51,6 +51,7 @@ import Foundation
     private(set) var meaningPending = false
     private(set) var usage = Usage()
     private(set) var filesEnabled = false
+    private(set) var notice: SearchEntry?
     private var apps: [SearchEntry] = []
     private(set) var entries: [SearchEntry] = []
     private var keepsNoSelection = false
@@ -87,6 +88,19 @@ import Foundation
     }
 
     @discardableResult
+    func setNotice(_ notice: SearchEntry?) -> Change {
+        guard self.notice != notice else { return Change() }
+        let hadNotice = selectedEntry?.notice != nil
+        var change = transition(preserveSelection: true) { self.notice = notice }
+        if hadNotice, let selected = selectedEntry, selected.notice == nil {
+            selectedIndex = nil
+            keepsNoSelection = true
+            change.selectionChanged = true
+        }
+        return change
+    }
+
+    @discardableResult
     func searchFilesAgain() -> Change {
         guard case .done(let key, let files) = fileSearch else { return Change() }
         return commit(preserveSelection: true) { fileSearch = .searching(key: key, carried: files) }
@@ -95,7 +109,10 @@ import Foundation
     @discardableResult
     func setQuery(_ query: String, preserveSelection: Bool = false) -> Change {
         guard self.query != query else { return Change() }
-        return transition(preserveSelection: preserveSelection) { self.query = query }
+        return transition(preserveSelection: preserveSelection) {
+            if hasQuery && SearchEngine.tokens(in: query).isEmpty { filter = nil }
+            self.query = query
+        }
     }
 
     @discardableResult
@@ -103,6 +120,9 @@ import Foundation
         let kind: SearchEntry.Kind? = index == 1 ? .application : index == 2 ? .window : nil
         let nextQuery = query ?? self.query
         guard filter != kind || self.query != nextQuery else { return Change() }
+        guard notice == nil || filter != nil || !SearchEngine.tokens(in: nextQuery).isEmpty else {
+            return Change()
+        }
         return transition(preserveSelection: false) {
             filter = kind
             self.query = nextQuery
@@ -187,9 +207,10 @@ import Foundation
             apps =
                 hasQuery
                 ? PerformanceTrace.measure("Search") {
-                    SearchEngine.search(query, entries: entries, kind: filter, usage: usage)
+                    SearchEngine.search(
+                        query, entries: entries + [notice].compactMap { $0 }, kind: filter, usage: usage)
                 }
-                : []
+                : filter == nil ? [notice].compactMap { $0 } : []
             let key = SearchEngine.queryKey(query)
             if !FileMatch.runs(for: key, filter: filter, enabled: filesEnabled) {
                 fileSearch = .off
