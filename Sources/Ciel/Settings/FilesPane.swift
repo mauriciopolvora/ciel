@@ -878,7 +878,9 @@ final class TipView: SurfaceView {
         refresh()
     }
 
-    private func refuseMeaning() {
+    func refuseMeaning(
+        style: MotionStyle = Theme.motion(pointer: NSApp.currentEvent?.type == .leftMouseUp)
+    ) {
         let fetching: Bool =
             switch meaning.state {
             case .downloading, .verifying: true
@@ -888,11 +890,10 @@ final class TipView: SurfaceView {
             fetching
                 ? FilesText.model(meaning.state, size: meaning.model.size)
                 : "Download the meaning model first")
-        let point = modelButton.isEnabled && !fetching
-        if point { modelButton.scrollToVisible(modelButton.bounds.insetBy(dx: -8, dy: -8)) }
-        guard NSApp.currentEvent?.type == .leftMouseUp, !Theme.reduceMotion else {
+        if offersDownload { modelButton.scrollToVisible(modelButton.bounds.insetBy(dx: -8, dy: -8)) }
+        guard style == .full else {
             meaningSwitch.state = .off
-            if point { Motion.ring(around: modelButton) }
+            if offersDownload { Motion.ring(around: modelButton, style: style) }
             return
         }
         bounce = Task { [weak self] in
@@ -900,10 +901,15 @@ final class TipView: SurfaceView {
             guard let self, !Task.isCancelled else { return }
             bounce = nil
             meaningSwitch.springBack()
-            guard point else { return }
+            guard offersDownload else { return }
             Motion.nudge(modelButton)
-            Motion.ring(around: modelButton)
+            Motion.ring(around: modelButton, style: style)
         }
+    }
+
+    private var offersDownload: Bool {
+        let status = meaning.state.status(for: meaning.model)
+        return status.action == .download && status.actionEnabled && modelButton.isEnabled
     }
 
     @objc private func allowAccess() { open(FullDiskAccess.settings(for: preferences.fileSettings.access)) }

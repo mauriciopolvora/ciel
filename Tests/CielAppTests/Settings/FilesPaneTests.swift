@@ -243,6 +243,66 @@ struct FilesPaneTests {
         }
     }
 
+    @Test func aRefusalFromTheKeyboardRingsDownloadAtOnceAndRemovesTheRingWithoutAFade() async throws {
+        let suite = "FilesPaneTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let files = pane(Preferences(defaults: defaults))
+        files.meaningSwitch.state = .on
+        let card = try #require(files.modelButton.superview)
+        let before = card.subviews.count
+        files.refuseMeaning(style: .still)
+        #expect(files.meaningSwitch.state == .off)
+        let ring = try #require(card.subviews.last as? FillView)
+        #expect(card.subviews.count == before + 1)
+        #expect(ring.layer?.animationKeys() == nil)
+        #expect(ring.layer?.opacity == 1)
+        #expect(files.modelButton.layer?.animation(forKey: "nudge") == nil)
+        try await waitUntil { ring.superview == nil }
+        files.meaningSwitch.state = .on
+        files.refuseMeaning(style: .fade)
+        let faded = try #require(card.subviews.last as? FillView)
+        #expect(faded.layer?.animation(forKey: "ring") != nil)
+        #expect(files.modelButton.layer?.animation(forKey: "nudge") == nil)
+    }
+
+    @Test(arguments: [ModelState.notDownloaded, .downloading(fraction: 0.2), .ready])
+    func theDelayedNudgeLandsOnlyOnAStillOfferedDownload(_ next: ModelState) async throws {
+        let suite = "FilesPaneTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let preferences = Preferences(defaults: defaults)
+        let files = pane(preferences)
+        files.meaningSwitch.state = .on
+        let card = try #require(files.modelButton.superview)
+        let before = card.subviews.count
+        files.refuseMeaning(style: .full)
+        #expect(files.meaningSwitch.state == .on)
+        files.meaning.showForCheck(next)
+        files.refresh()
+        try await waitUntil { files.meaningSwitch.state == .off }
+        let rang = card.subviews.count > before
+        let nudged = files.modelButton.layer?.animation(forKey: "nudge") != nil
+        #expect(rang == (next == .notDownloaded), "\(next) rang \(rang)")
+        #expect(nudged == (next == .notDownloaded), "\(next) nudged \(nudged)")
+        #expect(files.modelButton.title == next.status(for: files.meaning.model).action.rawValue)
+        #expect(!preferences.meaningSearchEnabled)
+    }
+
+    private func pane(_ preferences: Preferences) -> FilesPane {
+        preferences.fileSettings = FileSettings(folders: [Self.home])
+        preferences.fileSearchEnabled = true
+        let folder = FileManager.default.temporaryDirectory.appending(path: "ciel-files-" + UUID().uuidString)
+        let files = FilesPane(
+            store: FileIndexStore(file: nil), meaning: ModelStore(model: .embeddingGemma2, folder: folder),
+            preferences: preferences, home: Self.home, history: SearchHistory(),
+            meaningStats: { MeaningStats() },
+            open: { _ in })
+        files.announce = { _ in }
+        files.refresh()
+        return files
+    }
+
     @Test func meaningSearchTurnsOnOnlyWithTheModelReady() throws {
         try withFiles(FileSettings(folders: [Self.home])) { files, preferences in
             var said: [String] = []

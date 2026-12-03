@@ -416,7 +416,7 @@ enum MotionStyle: Sendable {
         layer.add(nudge, forKey: "nudge")
     }
 
-    static func ring(around view: NSView) {
+    static func ring(around view: NSView, style: MotionStyle = Theme.motion()) {
         guard let parent = view.superview else { return }
         let ring = FillView(frame: drawn(view).insetBy(dx: -3, dy: -3))
         ring.takesClicks = false
@@ -425,12 +425,14 @@ enum MotionStyle: Sendable {
         ring.ringWidth = 1.5
         ring.radius = 8
         parent.addSubview(ring)
-        ring.layer?.opacity = 0
-        let flash = CAKeyframeAnimation(keyPath: "opacity")
-        flash.values = [0, 1, 0]
-        flash.keyTimes = [0, 0.15, 1]
-        flash.duration = 0.9
-        ring.layer?.add(flash, forKey: "ring")
+        if style != .still {
+            ring.layer?.opacity = 0
+            let flash = CAKeyframeAnimation(keyPath: "opacity")
+            flash.values = [0, 1, 0]
+            flash.keyTimes = [0, 0.15, 1]
+            flash.duration = 0.9
+            ring.layer?.add(flash, forKey: "ring")
+        }
         Task {
             try? await Task.sleep(for: .milliseconds(900))
             ring.removeFromSuperview()
