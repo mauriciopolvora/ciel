@@ -1,0 +1,25 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+process.chdir(fileURLToPath(new URL("../..", import.meta.url)));
+const list = "Resources/WhatsNew/whats-new.json";
+const install =
+  "Signed with Developer ID and notarized by Apple. Requires an Apple Silicon Mac. Download Ciel.dmg, open it, and drag Ciel to Applications.";
+const [version] = process.argv.slice(2);
+if (!version || !/^\d+\.\d+\.\d+$/.test(version)) {
+  console.error("Usage: release-notes.mjs <version x.y.z>");
+  console.error("Prints the GitHub release notes: the features of the " + list + " entry for the version, then how to install.");
+  process.exit(64);
+}
+
+let entries;
+try {
+  entries = JSON.parse(readFileSync(list, "utf8"));
+} catch (error) {
+  console.error(`release-notes: cannot read ${list}: ${error instanceof Error ? error.message : error}`);
+  process.exit(1);
+}
+
+const features = (Array.isArray(entries) ? entries : []).find((entry) => entry?.version === version)?.features ?? [];
+const lines = features.map((feature) => `- **${feature.title}.** ${feature.detail}`);
+process.stdout.write(lines.length ? `## What's new\n\n${lines.join("\n")}\n\n${install}\n` : `${install}\n`);

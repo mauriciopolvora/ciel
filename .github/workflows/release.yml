@@ -132,9 +132,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          node scripts/release/release-notes.mjs "$VERSION" > "$RUNNER_TEMP/notes.md"
           gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
             --title "Ciel $VERSION" \
-            --notes 'Signed with Developer ID and notarized by Apple. Requires an Apple Silicon Mac. Download Ciel.dmg, open it, and drag Ciel to Applications.' \
+            --notes-file "$RUNNER_TEMP/notes.md" \
             "dist/Ciel-$VERSION-arm64.zip" "dist/Ciel-$VERSION-arm64.zip.sha256" \
             dist/Ciel.zip dist/Ciel.zip.sha256 dist/appcast.xml dist/Ciel.dmg dist/Ciel.dmg.sha256
       - name: Check the published release
