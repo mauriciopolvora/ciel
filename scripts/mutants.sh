@@ -241,6 +241,28 @@ run_tests() {
     (cd "$work" && bash scripts/test.sh) >"$1" 2>&1
 }
 
+test_mutant() {
+    if run_tests "$logs/$id.log"; then
+        echo SURVIVED
+        return 1
+    fi
+    local result code=0
+    if result="$(bash "$root/scripts/mutant-result.sh" "$id" "$logs/$id.log")"; then
+        echo "$result"
+        return
+    fi
+    # WARNING: an incremental build that recompiles SettingsController.swift and OnboardingController.swift can fail to link PreferencesController.announce, which a clean build links.
+    mv "$logs/$id.log" "$logs/$id.incremental.log"
+    (cd "$work" && swift package clean) >/dev/null
+    if run_tests "$logs/$id.log"; then
+        echo "SURVIVED after a clean build"
+        return 1
+    fi
+    result="$(bash "$root/scripts/mutant-result.sh" "$id" "$logs/$id.log")" || code=$?
+    printf '%s, after a clean build\n' "$result"
+    return "$code"
+}
+
 work="$(mktemp -d "${TMPDIR:-/tmp}/ciel-mutants.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
 logs="$root/.build/mutants"
@@ -262,17 +284,10 @@ for index in "${!mutants[@]}"; do
     if ! mutate "$id"; then
         result="FAILED TO APPLY"
         failures=$((failures + 1))
-    elif run_tests "$logs/$id.log"; then
-        result="SURVIVED"
-        failures=$((failures + 1))
-    elif ! result="$(bash "$root/scripts/mutant-result.sh" "$id" "$logs/$id.log")"; then
+    elif ! result="$(test_mutant)"; then
         failures=$((failures + 1))
     fi
     for file in ${touched[@]+"${touched[@]}"}; do cp "$root/$file" "$work/$file"; done
-    # WARNING: after a failed CielApp build, the next incremental build links an object that references a getter no object defines.
-    if [[ "$result" == "caught: compile fail"* || "$result" == "NOT TESTED"* ]]; then
-        (cd "$work" && swift package clean)
-    fi
     printf '| %s | %s | %s |\n' "$id" "${entry#*|}" "$result"
 done
 
