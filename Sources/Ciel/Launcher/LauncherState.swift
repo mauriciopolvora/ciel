@@ -102,7 +102,10 @@ import Foundation
     @discardableResult
     func setQuery(_ query: String, preserveSelection: Bool = false) -> Change {
         guard self.query != query else { return Change() }
-        return transition(preserveSelection: preserveSelection) { self.query = query }
+        return transition(preserveSelection: preserveSelection) {
+            if hasQuery && SearchEngine.tokens(in: query).isEmpty { filter = nil }
+            self.query = query
+        }
     }
 
     @discardableResult

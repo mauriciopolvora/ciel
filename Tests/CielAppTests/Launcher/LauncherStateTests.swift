@@ -180,13 +180,26 @@ struct LauncherStateTests {
         #expect(state.results == [notice])
         state.setQuery("x")
         state.selectFilter(1)
+        #expect(state.filter == .application)
         state.setQuery("")
-        #expect(state.results.isEmpty)
-        state.selectFilter(0)
+        #expect(state.filter == nil)
         #expect(state.results == [notice])
+        #expect(state.selectedEntry == notice)
         state.reset()
         state.setNotice(nil)
         #expect(state.results.isEmpty)
         #expect(state.selectedEntry == nil)
+    }
+
+    @Test func clearingTheQueryReturnsToAll() {
+        let state = LauncherState()
+        state.updateEntries(applications)
+        state.setQuery("cal")
+        state.selectFilter(2)
+        let change = state.setQuery(" ")
+        #expect(change.filterChanged)
+        #expect(state.filter == nil)
+        state.setQuery("cal")
+        #expect(state.results.count == 3)
     }
 }
