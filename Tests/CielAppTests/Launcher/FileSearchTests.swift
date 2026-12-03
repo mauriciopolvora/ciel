@@ -686,6 +686,29 @@ struct LauncherFileSearchTests {
         #expect(view.filter == .application)
     }
 
+    @Test func theSelectedRowStaysInViewWhenTheAccessNoteTakesARow() async throws {
+        let source = CheckFileSource()
+        let view = launcher(source)
+        view.update(
+            entries: (1...8).map {
+                SearchEntry(
+                    id: "note\($0)", title: "Note \($0)", subtitle: "Applications", kind: .application)
+            }, usage: Usage())
+        view.onHeightChange = { view.setFrameSize(NSSize(width: LauncherView.width, height: $0)) }
+        view.folderAccess = { FolderAccess(denied: ["Downloads"]) }
+        type("no", in: view)
+        try await waitForQueries(source, ["no"])
+        let down = #selector(NSResponder.moveDown(_:))
+        for _ in 0..<6 { #expect(view.control(view.searchField, textView: NSTextView(), doCommandBy: down)) }
+        #expect(view.table.selectedRow == 6)
+        await source.release()
+        try await waitUntil { view.fileLine.stringValue == "No access to Downloads" }
+        view.layoutSubtreeIfNeeded()
+        let clip = try #require(view.table.enclosingScrollView).contentView.bounds
+        #expect(view.table.selectedRow == 6)
+        #expect(clip.contains(view.table.rect(ofRow: 6)), "clip \(clip)")
+    }
+
     @Test func anEmptyAnswerWithEveryFolderOpenShowsNoNote() async throws {
         let source = CheckFileSource(held: false)
         let view = launcher(source)

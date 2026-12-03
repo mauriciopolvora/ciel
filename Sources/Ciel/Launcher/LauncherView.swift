@@ -378,6 +378,8 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
                 table.deselectAll(nil)
             }
             updateHints(rows: change.resultsChanged ? nil : [previous, table.selectedRow])
+        } else if change.fileSearchChanged, let index = state.selectedIndex {
+            table.scrollRowToVisible(index)
         }
     }
     private var showsIndicator: Bool { indicatorShownAt != nil && results.count < 7 }
