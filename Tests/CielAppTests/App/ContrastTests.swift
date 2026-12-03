@@ -6,11 +6,12 @@ import Testing
 
 @MainActor @Suite
 struct ContrastTests {
-    @Test(arguments: [
-        ("text", Theme.text), ("secondary", Theme.secondary), ("idle", Theme.idle), ("note", Theme.note),
-    ])
-    func eachTextGrayReadsAtLeastFourAndAHalfToOneOnTheSurface(name: String, color: NSColor) {
-        let ratio = contrast(color, Theme.surface)
+    @Test(arguments: ["text", "secondary", "idle", "note"])
+    func eachTextGrayReadsAtLeastFourAndAHalfToOneOnTheSurface(name: String) throws {
+        let grays = [
+            "text": Theme.text, "secondary": Theme.secondary, "idle": Theme.idle, "note": Theme.note,
+        ]
+        let ratio = contrast(try #require(grays[name]), Theme.surface)
         #expect(ratio >= 4.5, "\(name) is \(ratio):1")
     }
 
