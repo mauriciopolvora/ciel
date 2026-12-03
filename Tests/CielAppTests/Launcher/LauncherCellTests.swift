@@ -172,6 +172,29 @@ struct LauncherCellTests {
         #expect(cell.toolTip == deeper + "march.pdf")
     }
 
+    @Test func eachLabelOfAFileRowDrawsWholeWhenTheRowHasRoomForIt() throws {
+        let icons = IconCache(loader: { _ in nil })
+        let cell = ResultCell(frame: NSRect(x: 0, y: 0, width: LauncherView.width, height: Theme.rowHeight))
+        let tools = "/Users/runner/hostedtoolcache/go/1.27.4/arm64/"
+        let rows = [
+            ("/Users/runner/Documents/Finance/Calc budget 2026.csv", true),
+            (tools + "test/codegen/README", true),
+            (tools + "src/internal/zstd/testdata/README", false),
+            (tools + "src/image/png/testdata/pngsuite/README", false),
+        ]
+        for (path, folderFits) in rows {
+            cell.configure(
+                FileMatch.entry(path: path, home: "/Users/runner"), index: 0, icons: icons, selected: false,
+                showKeys: false)
+            cell.layoutSubtreeIfNeeded()
+            #expect(try drawsWhole(cell.titleLabel), "\(path)")
+            if folderFits { #expect(try drawsWhole(cell.folderLabel), "\(path)") }
+        }
+        let fitted = cell.titleLabel.frame
+        cell.titleLabel.setFrameSize(NSSize(width: fitted.width - 20, height: fitted.height))
+        #expect(try !drawsWhole(cell.titleLabel))
+    }
+
     @Test func anIdleRowGraysOnlyAFileIconAndAnAppKeepsItsColors() {
         let icons = IconCache(loader: { _ in nil })
         let cell = ResultCell(frame: NSRect(x: 0, y: 0, width: 600, height: 44))
@@ -224,6 +247,25 @@ private func iconInk(in view: LauncherView, rows: Int) throws -> [(CGFloat, CGFl
         }
         return (darkest, brightest)
     }
+}
+
+@MainActor
+private func drawsWhole(_ label: NSTextField) throws -> Bool {
+    let shown = try inkWidth(of: label)
+    let frame = label.frame
+    defer { label.frame = frame }
+    label.setFrameSize(NSSize(width: frame.width + 200, height: frame.height))
+    return try abs(inkWidth(of: label) - shown) <= 1
+}
+
+@MainActor
+private func inkWidth(of label: NSTextField) throws -> Int {
+    let bitmap = try #require(label.bitmapImageRepForCachingDisplay(in: label.bounds))
+    label.cacheDisplay(in: label.bounds, to: bitmap)
+    let inked = (0..<bitmap.pixelsWide).filter { x in
+        (0..<bitmap.pixelsHigh).contains { y in (bitmap.colorAt(x: x, y: y)?.alphaComponent ?? 0) > 0.3 }
+    }
+    return (inked.last ?? 0) - (inked.first ?? 0)
 }
 
 private func gray(_ color: NSColor) -> CGFloat {

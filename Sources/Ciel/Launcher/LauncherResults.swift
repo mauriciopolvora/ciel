@@ -123,6 +123,7 @@ final class ResultCell: NSTableCellView {
     static let margin: CGFloat = 26
     static let textEdge: CGFloat = 62
     static let hintWidth: CGFloat = 32
+    static let drawingSlack: CGFloat = 8
     static func room(in width: CGFloat) -> CGFloat { max(0, width - textEdge - margin - hintWidth - 8) }
     override var isFlipped: Bool { true }
     override init(frame frameRect: NSRect) {
@@ -141,10 +142,9 @@ final class ResultCell: NSTableCellView {
         appIcon.frame = NSRect(x: Self.margin, y: 11, width: 22, height: 22)
         commandIcon.frame = NSRect(x: Self.margin - 1, y: 10, width: 24, height: 24)
         let room = Self.room(in: bounds.width)
-        let spare = room - ceil(titleLabel.intrinsicContentSize.width) - 8
-        let folder =
-            folderLabel.isHidden
-            ? 0 : min(room, ceil(folderLabel.intrinsicContentSize.width), max(Self.folderWidth, spare))
+        let spare = room - ceil(titleLabel.intrinsicContentSize.width) - Self.drawingSlack - 8
+        let natural = ceil(folderLabel.intrinsicContentSize.width) + Self.drawingSlack
+        let folder = folderLabel.isHidden ? 0 : min(room, natural, max(Self.folderWidth, spare))
         let title = folderLabel.isHidden ? room : max(0, room - folder - 8)
         titleLabel.frame = NSRect(x: Self.textEdge, y: 11, width: title, height: 22)
         folderLabel.frame = NSRect(x: Self.textEdge + room - folder, y: 14, width: folder, height: 16)
