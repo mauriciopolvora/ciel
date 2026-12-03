@@ -12,7 +12,9 @@ import CielCore
     private lazy var meaning = MeaningSetup(model: meaningModel)
     private lazy var updater = Updater { [weak self] found in
         self?.notices.found(found.map { UpdateOffer(build: $0.build, version: $0.version, date: Date()) })
+        self?.refreshNotice()
     }
+    private var canCheckObservation: NSKeyValueObservation?
     private let notices = LauncherNotices(
         preferences: Preferences(),
         running: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "",
@@ -149,6 +151,7 @@ import CielCore
         observers += PowerSource.observe { [weak self] in self?.meaningChanged() }
         fileSearchChanged()
         updater.start()
+        canCheckObservation = updater.observeCanCheck { [weak self] _ in self?.refreshNotice() }
         Preferences().dropRetiredKeys()
         let accessLost = Preferences().windowAccessLost(trusted: WindowController.isTrusted)
         if !hotKeys.isLive(.launcher) {
@@ -315,9 +318,13 @@ import CielCore
 
     private func currentNotice() -> SearchEntry? { notices.current(at: Date(), canUpdate: updater.canCheck) }
 
+    private func refreshNotice() { panel.launcher.setNotice(currentNotice()) }
+
     private func execute(_ entry: SearchEntry, query: String) {
-        if let notice = entry.notice {
-            if notice == .update, !updater.canCheck { return panel.launcher.setNotice(currentNotice()) }
+        if entry.notice != nil {
+            guard let notice = notices.confirmed(entry, at: Date(), canUpdate: updater.canCheck) else {
+                return refreshNotice()
+            }
             panel.dismiss()
             notices.opened(notice)
             switch notice {

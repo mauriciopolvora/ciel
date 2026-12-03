@@ -31,6 +31,11 @@ struct LauncherNotices {
         if notice == .whatsNew { preferences.recentUpdate = nil }
     }
 
+    func confirmed(_ entry: SearchEntry, at now: Date, canUpdate: Bool = true) -> LauncherNotice? {
+        guard let current = current(at: now, canUpdate: canUpdate), current == entry else { return nil }
+        return current.notice
+    }
+
     func found(_ offer: UpdateOffer?) {
         preferences.availableUpdate = offer
     }

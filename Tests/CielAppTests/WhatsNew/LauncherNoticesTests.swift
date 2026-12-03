@@ -112,6 +112,20 @@ struct LauncherNoticesTests {
         }
     }
 
+    @Test func onlyTheNoticeThatIsStillCurrentRuns() throws {
+        try withEmptyDefaults { defaults in
+            let notices = make(defaults, running: "0.7.0")
+            notices.found(offer("0.8.0", at: launchDay))
+            let shown = try #require(notices.current(at: launchDay))
+            #expect(notices.confirmed(shown, at: launchDay) == .update)
+            #expect(notices.confirmed(shown, at: launchDay, canUpdate: false) == nil)
+            notices.found(offer("0.8.1", at: launchDay))
+            #expect(notices.confirmed(shown, at: launchDay) == nil)
+            notices.found(nil)
+            #expect(notices.confirmed(shown, at: launchDay) == nil)
+        }
+    }
+
     @Test func aFoundUpdateThatNoCheckConfirmsFor3DaysIsDropped() {
         withEmptyDefaults { defaults in
             let notices = make(defaults, running: "0.7.0")

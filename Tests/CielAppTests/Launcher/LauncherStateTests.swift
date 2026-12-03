@@ -191,6 +191,18 @@ struct LauncherStateTests {
         #expect(state.selectedEntry == nil)
     }
 
+    @Test func aWithdrawnUpdateGivesWayToWhatsNewInAnOpenLauncher() {
+        let state = LauncherState()
+        state.updateEntries(applications)
+        let update = LauncherNotice.update.entry(version: "0.8.1")
+        let whatsNew = LauncherNotice.whatsNew.entry(version: "0.8.0")
+        state.setNotice(update)
+        #expect(state.selectedEntry == update)
+        state.setNotice(whatsNew)
+        #expect(state.results == [whatsNew])
+        #expect(state.selectedEntry == whatsNew)
+    }
+
     @Test func clearingTheQueryReturnsToAll() {
         let state = LauncherState()
         state.updateEntries(applications)
