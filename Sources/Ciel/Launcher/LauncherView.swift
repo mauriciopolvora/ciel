@@ -16,6 +16,7 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
     var fileSource: any FileSearching = IndexFileSource()
     private let state = LauncherState()
     var results: [SearchEntry] { state.results }
+    var entries: [SearchEntry] { state.entries }
     var filter: SearchEntry.Kind? { state.filter }
     var pendingIconCount: Int { icons.pendingCount }
     private(set) var resultReloadCount = 0

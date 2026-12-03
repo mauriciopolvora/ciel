@@ -19,9 +19,18 @@ import CielCore
             video: "meaning-search.mp4", query: "receipts", folder: "Documents/Finance",
             names: ["Receipts March.pdf"], meanings: ["Invoice 2026-031.pdf", "Expenses Q1.xlsx"]),
     ]
-    private static let pad: CGFloat = 24
+    private static let apps = ["Notes", "Calendar", "Reminders", "Preview"].map {
+        SearchEntry(
+            id: "app.whats-new.\($0)", title: $0, subtitle: "Application", kind: .application,
+            path: "/System/Applications/\($0).app")
+    }
+    private static let pad: CGFloat = 12
     private static let fps: Int32 = 30
-    private static let seconds: Int32 = 5
+    private static let seconds: Int32 = 4
+    private static let typingStarts = 0.25
+    private static let letterTakes = 0.12
+    private static let filesTake = 0.3
+    private static let laptopHeight: CGFloat = 800 - 25
 
     static func run(_ launcher: LauncherView, output: String) async {
         guard let bundled = WhatsNewController.folder, !WhatsNew.load(from: bundled).isEmpty else {
@@ -30,6 +39,8 @@ import CielCore
         if let target = ProcessInfo.processInfo.environment["CIEL_RECORD_WHATS_NEW"] {
             let folder = URL(fileURLWithPath: target, isDirectory: true)
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let shipped = launcher.entries
+            launcher.updateEntries(apps)
             for clip in clips {
                 let recorded = folder.appendingPathComponent(clip.video)
                 await record(clip, in: launcher, home: output + "/whats-new-home", to: recorded)
@@ -37,6 +48,7 @@ import CielCore
                     fail("the recorded \(clip.video) does not load")
                 }
             }
+            launcher.updateEntries(shipped)
         }
         await checkWindows(WhatsNew.load(from: bundled), videos: bundled, output: output)
     }
@@ -51,6 +63,7 @@ import CielCore
                 fail("a video of \(entry.version) did not load from \(videos.path), or a still window plays")
             }
             save(still.content, "whats-new-" + entry.version, output: output)
+            await checkLaptop(entry, videos: videos, output: output)
             let live = await WhatsNewController.make(entry, videos: videos, still: false)
             guard live.videos.count == shown, live.videos.allSatisfy({ $0.isPlaying }) else {
                 fail("the videos of \(entry.version) do not play")
@@ -73,8 +86,31 @@ import CielCore
         else { fail("a list of 40 features does not scroll") }
         tall.close()
         print(
-            "PASS What's New window: every clip loads, a still frame, playback, players stopped on close, and a long list scrolls inside the screen"
+            "PASS What's New window: every clip loads, a still frame, playback, players stopped on close, a long list scrolls inside the screen, and Continue stays in view at the top and bottom of the list on a laptop screen"
         )
+    }
+
+    private static func checkLaptop(_ entry: WhatsNew, videos: URL, output: String) async {
+        let laptop = await WhatsNewController.make(
+            entry, videos: videos, still: true, visibleHeight: laptopHeight)
+        laptop.showWindow(nil)
+        guard let window = laptop.window, let root = window.contentView,
+            let scroll = laptop.content.enclosingScrollView, window.frame.height <= laptopHeight
+        else { fail("the \(entry.version) window does not fit a screen \(laptopHeight) pt tall") }
+        let bottom = max(0, laptop.content.frame.height - scroll.contentSize.height)
+        for (name, offset) in [("top", 0), ("bottom", bottom)] {
+            scroll.contentView.scroll(to: NSPoint(x: 0, y: offset))
+            scroll.reflectScrolledClipView(scroll.contentView)
+            root.layoutSubtreeIfNeeded()
+            let button = laptop.continueButton.convert(laptop.continueButton.bounds, to: root)
+            guard !laptop.continueButton.isHidden, root.bounds.contains(button),
+                !scroll.frame.intersects(button)
+            else {
+                fail("Continue is not in view at the \(name) of the \(entry.version) list on a laptop screen")
+            }
+            save(root, "whats-new-\(entry.version)-laptop-\(name)", output: output)
+        }
+        laptop.close()
     }
 
     private static func fits(_ controller: WhatsNewController, _ what: String) {
@@ -114,7 +150,8 @@ import CielCore
         }
         await until("the icons") { launcher.pendingIconCount == 0 }
         launcher.layoutSubtreeIfNeeded()
-        let canvas = CGSize(width: launcher.bounds.width + pad * 2, height: launcher.bounds.height + pad * 2)
+        let tallest = launcher.bounds.height
+        let canvas = CGSize(width: launcher.bounds.width + pad * 2, height: tallest + pad * 2)
         let scale = min(2, 960 / canvas.width)
         let width = Int((canvas.width * scale / 2).rounded()) * 2
         let height = Int((canvas.height * scale / 2).rounded()) * 2
@@ -161,13 +198,19 @@ import CielCore
         for frame in 0..<(fps * seconds) {
             let elapsed = Double(frame) / Double(fps)
             try? await Task.sleep(until: start + .seconds(elapsed), clock: .continuous)
-            while typed < clip.query.count, elapsed >= 0.6 + Double(typed) * 0.14 {
+            while typed < clip.query.count, elapsed >= typingStarts + Double(typed) * letterTakes {
                 typed += 1
                 enter(String(clip.query.prefix(typed)), in: launcher)
             }
-            if !released, elapsed >= 2.4 {
+            if !released, elapsed >= typingStarts + Double(clip.query.count - 1) * letterTakes + filesTake {
                 released = true
                 await source.release()
+            }
+            launcher.layoutSubtreeIfNeeded()
+            guard launcher.bounds.height <= tallest else {
+                fail(
+                    "frame \(frame) of \(clip.video): the launcher is \(launcher.bounds.height) pt tall, over the \(tallest) pt that its canvas holds"
+                )
             }
             await until("the writer") { input.isReadyForMoreMediaData }
             guard let buffer = render(launcher, canvas: canvas, scale: scale, pool: adaptor.pixelBufferPool),
@@ -225,7 +268,7 @@ import CielCore
                 bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue
                     | CGBitmapInfo.byteOrder32Little.rawValue)
         else { return nil }
-        context.setFillColor(Theme.cg(Theme.group, in: launcher))
+        context.setFillColor(Theme.cg(Theme.surface, in: launcher))
         context.fill(CGRect(x: 0, y: 0, width: context.width, height: context.height))
         context.scaleBy(x: scale, y: scale)
         context.draw(

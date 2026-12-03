@@ -52,7 +52,7 @@ import Foundation
     private(set) var usage = Usage()
     private(set) var filesEnabled = false
     private var apps: [SearchEntry] = []
-    private var entries: [SearchEntry] = []
+    private(set) var entries: [SearchEntry] = []
     private var keepsNoSelection = false
 
     var hasQuery: Bool { !SearchEngine.tokens(in: query).isEmpty }
