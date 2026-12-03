@@ -108,6 +108,48 @@ struct FilesPaneTests {
         }
     }
 
+    @Test(arguments: [false, true])
+    func theBannerCollapsesWithMotionOnlyForAPointerChangeOfAccessThatLandsLater(pointer: Bool) {
+        withEmptyDefaults { defaults in
+            let preferences = Preferences(defaults: defaults)
+            preferences.fileSettings = FileSettings(folders: [Self.home], access: .fullDisk)
+            let store = FileIndexStore(file: nil)
+            let denied = FileIndexStatus(
+                phase: .ready, access: FolderAccess(denied: ["Documents"], state: .denied))
+            let allowed = FileIndexStatus(phase: .ready, access: FolderAccess(state: .allowed))
+            store.showForCheck(denied)
+            let folder = FileManager.default.temporaryDirectory.appending(
+                path: "ciel-files-" + UUID().uuidString)
+            let files = FilesPane(
+                store: store, meaning: ModelStore(model: .embeddingGemma2, folder: folder),
+                preferences: preferences, home: Self.home, history: SearchHistory(),
+                meaningStats: { MeaningStats() }, open: { _ in })
+            let window = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: SettingsController.width, height: 900),
+                styleMask: .titled, backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView = files.view
+            files.pointerInput = { pointer }
+            files.refresh()
+            #expect(files.showsBanner)
+            store.showForCheck(FileIndexStatus(phase: .ready, fullDiskAllowed: true))
+            files.refresh()
+            #expect(files.banner.isHidden, "a refresh no action caused collapsed with motion")
+            store.showForCheck(denied)
+            files.refresh()
+            #expect(!files.banner.isHidden)
+            files.accessPopup.selectItem(at: 1)
+            click(files.accessPopup)
+            #expect(preferences.fileSettings.access == .folders)
+            #expect(files.showsBanner && !files.banner.isHidden)
+            store.showForCheck(allowed)
+            files.refresh()
+            let moves = pointer && Theme.motion() != .still
+            #expect(files.banner.isHidden == !moves, "pointer \(pointer)")
+            #expect(files.banner.alphaValue == 1 || moves)
+        }
+    }
+
     @Test func anAccessLineThatIsNotAllowedAlwaysShowsTheBanner() {
         var opened: [URL] = []
         let open: @MainActor (URL) -> Void = { opened.append($0) }

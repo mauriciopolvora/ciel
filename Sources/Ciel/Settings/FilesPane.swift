@@ -139,6 +139,8 @@ final class TipView: SurfaceView {
     private var hover: Task<Void, Never>?
     private var bounce: Task<Void, Never>?
     private var collapsing = false
+    private var intent: Intent?
+    var pointerInput: @MainActor () -> Bool = { ![.keyDown, .keyUp].contains(NSApp.currentEvent?.type) }
     private var modelChanges: Cleanup?
 
     init(
@@ -661,7 +663,9 @@ final class TipView: SurfaceView {
         accessStatus.toolTip = note
         accessStatus.setAccessibilityLabel([line.text, note].compactMap { $0 }.joined(separator: ". "))
         if history.log != shownLog { buildLog() }
-        refreshBanner(Self.banner(settings.access, status: status), hint: settings.access.allowHint)
+        refreshBanner(
+            Self.banner(settings.access, status: status), hint: settings.access.allowHint,
+            style: bannerStyle(status))
         arrange()
     }
 
@@ -710,7 +714,30 @@ final class TipView: SurfaceView {
         return text
     }
 
-    private func refreshBanner(_ text: String?, hint: String) {
+    private struct Intent {
+        let style: MotionStyle
+        let access: FolderAccess
+        let fullDisk: Bool
+        let at: TimeInterval
+    }
+
+    private func noteIntent() {
+        let status = store.status
+        intent = Intent(
+            style: Theme.motion(pointer: pointerInput()), access: status.access,
+            fullDisk: status.fullDiskAllowed, at: ProcessInfo.processInfo.systemUptime)
+    }
+
+    private func bannerStyle(_ status: FileIndexStatus) -> MotionStyle {
+        guard let intent, view.window != nil, ProcessInfo.processInfo.systemUptime - intent.at < 5 else {
+            intent = nil
+            return .still
+        }
+        if status.access != intent.access || status.fullDiskAllowed != intent.fullDisk { self.intent = nil }
+        return intent.style
+    }
+
+    private func refreshBanner(_ text: String?, hint: String, style: MotionStyle) {
         if let text {
             bannerText.stringValue = text
             bannerHint.stringValue = hint
@@ -719,8 +746,7 @@ final class TipView: SurfaceView {
         let shows = text != nil
         guard shows != showsBanner else { return }
         showsBanner = shows
-        let keyboard = [.keyDown, .keyUp].contains(NSApp.currentEvent?.type)
-        let style = view.window == nil ? MotionStyle.still : Theme.motion(pointer: !keyboard)
+        intent = nil
         guard !shows, style != .still else {
             banner.isHidden = !shows
             banner.alphaValue = 1
@@ -864,6 +890,7 @@ final class TipView: SurfaceView {
     }
 
     @objc private func toggleFiles() {
+        noteIntent()
         preferences.fileSearchEnabled = fileSwitch.state == .on
         onChange?()
         refresh()
@@ -974,6 +1001,7 @@ final class TipView: SurfaceView {
     }
 
     private func save(_ settings: FileSettings, focus: Focus) {
+        noteIntent()
         preferences.fileSettings = settings
         onChange?()
         buildForm()
