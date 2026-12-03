@@ -2,6 +2,18 @@ import AppKit
 import CielCore
 import ServiceManagement
 
+final class PreferencesWindow: NSWindow {
+    var onCancel: (() -> Void)?
+
+    override func cancelOperation(_ sender: Any?) {
+        guard let onCancel else {
+            _ = nextResponder?.tryToPerform(#selector(NSResponder.cancelOperation(_:)), with: sender)
+            return
+        }
+        onCancel()
+    }
+}
+
 class PreferencesController: NSWindowController, NSWindowDelegate {
     let hotKeys: HotKeys
     let content: SurfaceView
@@ -13,7 +25,7 @@ class PreferencesController: NSWindowController, NSWindowDelegate {
         self.hotKeys = hotKeys
         baseSize = size
         content = SurfaceView(frame: NSRect(origin: .zero, size: size))
-        let window = NSWindow(
+        let window = PreferencesWindow(
             contentRect: content.frame, styleMask: [.titled, .closable],
             backing: .buffered, defer: false)
         window.title = title
@@ -23,7 +35,15 @@ class PreferencesController: NSWindowController, NSWindowDelegate {
         window.delegate = self
         content.wantsLayer = true
         content.refreshSurface()
-        window.contentView = content
+        let scroll = NSScrollView(frame: content.frame)
+        scroll.drawsBackground = false
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        scroll.scrollerStyle = .overlay
+        scroll.verticalScrollElasticity = .none
+        scroll.horizontalScrollElasticity = .none
+        scroll.documentView = content
+        window.contentView = scroll
         errorLabel.frame = NSRect(x: 24, y: size.height - 6, width: size.width - 48, height: 40)
         errorLabel.maximumNumberOfLines = 2
         errorLabel.isHidden = true
@@ -47,12 +67,14 @@ class PreferencesController: NSWindowController, NSWindowDelegate {
         return label
     }
     func rows(_ rows: [(String, [NSView])], at y: CGFloat, in parent: NSView? = nil) -> NSView {
+        self.rows(rows.map { (Theme.label($0, size: 14) as NSView, $1) }, at: y, in: parent)
+    }
+    func rows(_ rows: [(NSView, [NSView])], at y: CGFloat, in parent: NSView? = nil) -> NSView {
         let box = group(
             NSRect(x: 20, y: y, width: 440, height: CGFloat(rows.count) * Theme.rowHeight), in: parent)
-        for (index, (name, controls)) in rows.enumerated() {
+        for (index, (label, controls)) in rows.enumerated() {
             let top = CGFloat(index) * Theme.rowHeight
             if index > 0 { box.addSubview(Divider(frame: NSRect(x: 16, y: top, width: 408, height: 1))) }
-            let label = Theme.label(name, size: 14)
             let stack = NSStackView(views: controls)
             stack.spacing = 8
             stack.setHuggingPriority(.defaultHigh, for: .horizontal)
@@ -122,12 +144,13 @@ class PreferencesController: NSWindowController, NSWindowDelegate {
         errorLabel.isHidden = message.isEmpty
         guard let window else { return }
         let height = baseSize.height + (message.isEmpty ? 0 : 48)
+        content.setFrameSize(NSSize(width: baseSize.width, height: height))
         var frame = window.frame
-        let size = window.frameRect(forContentRect: NSRect(x: 0, y: 0, width: baseSize.width, height: height))
-            .size
+        let size = fittedSize(in: nil)
         frame.origin.y = frame.maxY - size.height
         frame.size = size
-        window.setFrame(frame, display: true)
+        window.setFrame(fitted(frame, in: (window.screen ?? NSScreen.main)?.visibleFrame), display: true)
+        if !message.isEmpty { errorLabel.scrollToVisible(errorLabel.bounds) }
     }
     func resize(toHeight height: CGFloat) {
         baseSize.height = height
@@ -141,9 +164,21 @@ class PreferencesController: NSWindowController, NSWindowDelegate {
     }
     func present(on screen: NSScreen) {
         if let window, !(window.isVisible && window.screen?.frame == screen.frame) {
-            window.setFrame(Self.centered(window.frame.size, in: screen.visibleFrame), display: false)
+            let area = screen.visibleFrame
+            window.setFrame(Self.centered(fittedSize(in: area), in: area), display: false)
         }
         present()
+    }
+    func fittedSize(in area: NSRect?) -> NSSize {
+        let full = window?.frameRect(forContentRect: content.bounds).size ?? content.bounds.size
+        return NSSize(width: full.width, height: min(full.height, area?.height ?? full.height))
+    }
+    func fitted(_ frame: NSRect, in area: NSRect?) -> NSRect {
+        guard let area else { return frame }
+        var fitted = frame
+        fitted.size = fittedSize(in: area)
+        fitted.origin.y = min(max(frame.maxY - fitted.height, area.minY), area.maxY - fitted.height)
+        return fitted
     }
     static func centered(_ size: NSSize, in area: NSRect) -> NSRect {
         NSRect(
@@ -152,6 +187,10 @@ class PreferencesController: NSWindowController, NSWindowDelegate {
     }
     func present() {
         refresh()
+        if let window {
+            let area = (window.screen ?? NSScreen.main)?.visibleFrame
+            window.setFrame(fitted(window.frame, in: area), display: false)
+        }
         showWindow(nil)
         NSApp.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)
@@ -170,6 +209,10 @@ final class SettingsController: PreferencesController {
     let menuBarIcon = MonochromeSwitch(frame: .zero)
     let updateChecks = MonochromeSwitch(frame: .zero)
     let speechSwitch = MonochromeSwitch(frame: .zero)
+    let fileSwitch = MonochromeSwitch(frame: .zero)
+    let fileStatus = SettingsController.status()
+    let filesButton = NSButton(title: "Files…", target: nil, action: nil)
+    private(set) var files: FilesController?
     let modelStatus = SettingsController.status()
     let modelButton = NSButton(title: "", target: nil, action: nil)
     let guideButton = NSButton(title: "Keyboard Guide…", target: nil, action: nil)
@@ -179,6 +222,7 @@ final class SettingsController: PreferencesController {
     private var canCheckObservation: NSKeyValueObservation?
     private let speech: SpeechModelStore
     private let updater: Updater
+    private let open: @MainActor (URL) -> Void
     let spotlightGuide: SpotlightGuide
     private let spotlightSheet = NSWindow(
         contentRect: NSRect(x: 0, y: 0, width: 480, height: 222), styleMask: [.titled], backing: .buffered,
@@ -189,12 +233,17 @@ final class SettingsController: PreferencesController {
     var onAbout: (() -> Void)?
     var onMenuBarIconChange: (() -> Void)?
     var onSpeechChange: (() -> Void)?
+    var onFileSearchChange: (() -> Void)?
+    private let fileStore: FileIndexStore
 
     init(
         hotKeys: HotKeys, speech: SpeechModelStore, updater: Updater, spotlight: SpotlightShortcuts = .system,
+        fileStore: FileIndexStore = .shared,
         open: @escaping @MainActor (URL) -> Void = { _ = NSWorkspace.shared.open($0) }
     ) {
         self.speech = speech
+        self.fileStore = fileStore
+        self.open = open
         self.updater = updater
         spotlightGuide = SpotlightGuide(hotKeys: hotKeys, spotlight: spotlight, open: open)
         dictationRecorder = ShortcutRecorder(shortcut: hotKeys.shortcut(for: .dictation), onRecord: { _ in })
@@ -207,6 +256,7 @@ final class SettingsController: PreferencesController {
             (menuBarIcon, "Show menu bar icon", #selector(toggleMenuBarIcon)),
             (updateChecks, "Automatically check for updates", #selector(toggleUpdateChecks)),
             (speechSwitch, "Speech to text", #selector(toggleSpeech)),
+            (fileSwitch, "Search files", #selector(toggleFileSearch)),
         ] {
             toggle.target = self
             toggle.action = action
@@ -216,6 +266,7 @@ final class SettingsController: PreferencesController {
         for (button, action) in [
             (permissionButton, #selector(requestPermission)), (modelButton, #selector(modelAction)),
             (guideButton, #selector(openGuide)), (aboutButton, #selector(openAbout)),
+            (filesButton, #selector(openFiles)),
         ] {
             button.bezelStyle = .rounded
             button.font = .systemFont(ofSize: 12)
@@ -226,8 +277,19 @@ final class SettingsController: PreferencesController {
         dictationRecorder.acceptsModifierKey = true
         let launcher = recorder(.launcher, label: "Launcher shortcut", style: MenuRecorder.self)
         launcher.onRecord = { [weak self] shortcut in self?.spotlightGuide.choose(shortcut) }
-        for control in [launcher, dictationRecorder, permissionButton, modelButton] {
+        for control in [launcher, dictationRecorder, permissionButton, modelButton, filesButton] {
             control.widthAnchor.constraint(equalToConstant: Self.controlWidth).isActive = true
+        }
+        let widest = Self.status()
+        widest.stringValue = FileIndexStatus(phase: .indexing, count: 99_999_999).summary
+        let room = Self.lineEdge - Self.controlEdge - Self.controlWidth - 8
+        let fileWidth = max(room, ceil(widest.intrinsicContentSize.width))
+        for (status, width) in [(fileStatus, fileWidth), (modelStatus, room)] {
+            status.alignment = .left
+            status.lineBreakMode = .byTruncatingTail
+            let slot = status.widthAnchor.constraint(equalToConstant: width)
+            slot.priority = .init(999)
+            slot.isActive = true
         }
         canCheckObservation = updater.observeCanCheck { [weak self] can in
             self?.updateButton.isEnabled = can
@@ -252,6 +314,9 @@ final class SettingsController: PreferencesController {
         column("", [updateButton], at: &y)
         rule(at: &y)
         column("Accessibility", [permissionLabel, permissionButton], at: &y)
+        rule(at: &y)
+        column("Files", [switchLine(fileSwitch, "Search files")], at: &y)
+        column("Index", [fileStatus, filesButton], at: &y)
         rule(at: &y)
         column("Dictation", [switchLine(speechSwitch, "Speech to text")], at: &y)
         column("Shortcut", [dictationRecorder], at: &y)
@@ -347,6 +412,34 @@ final class SettingsController: PreferencesController {
             case .error: Theme.error
             }
         modelButton.title = status.action.rawValue
+        refreshFileSearch()
+    }
+    private func refreshFileSearch() {
+        let status = fileStore.status
+        fileSwitch.state = Preferences().fileSearchEnabled ? .on : .off
+        fileStatus.stringValue = status.summary
+        let blocked = !status.access.denied.isEmpty
+        fileStatus.toolTip = blocked ? status.access.note : nil
+        fileStatus.setAccessibilityLabel(
+            [status.summary, blocked ? status.access.note : nil].compactMap { $0 }.joined(separator: ". "))
+        files?.refresh()
+    }
+    @objc private func toggleFileSearch() {
+        Preferences().fileSearchEnabled = fileSwitch.state == .on
+        onFileSearchChange?()
+        refresh()
+    }
+    @objc func openFiles() {
+        if files == nil {
+            files = FilesController(hotKeys: hotKeys, store: fileStore, open: open)
+            files?.onChange = { [weak self] in self?.onFileSearchChange?() }
+            files?.onClose = { [weak self] in
+                guard let self, let window, window.isVisible else { return }
+                window.makeKeyAndOrderFront(nil)
+                window.makeFirstResponder(filesButton)
+            }
+        }
+        if let screen = window?.screen { files?.present(on: screen) } else { files?.present() }
     }
     @objc private func toggleSpeech() {
         Preferences().speechEnabled = speechSwitch.state == .on

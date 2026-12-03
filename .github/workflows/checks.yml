@@ -53,7 +53,7 @@ jobs:
           PATH="$RUNNER_TEMP:$PATH" bash scripts/scan-secrets.sh "$range" || { echo "::error::gitleaks found a secret in $range, or could not scan it (keep fetch-depth: 0 on the checkout of this job). Revoke a real secret first, then remove it from each commit and push again."; exit 1; }
       - name: Fail when Package.resolved does not match Package.swift
         if: ${{ !cancelled() }}
-        run: swift package resolve --force-resolved-versions || { echo "::error::Package.resolved does not match Package.swift. Run swift package resolve and commit Package.resolved."; exit 1; }
+        run: bash scripts/resolve-packages.sh
       - name: Fail on a high or critical advisory in a dependency
         if: ${{ !cancelled() }}
         env:
@@ -74,6 +74,8 @@ jobs:
         run: bash scripts/lint/check-lint-comments.sh
       - name: Check format, metadata, unit tests, search budgets, and native app
         if: ${{ !cancelled() }}
+        env:
+          CIEL_RECORD_WHATS_NEW: ${{ github.workspace }}/.build/whats-new
         run: bash scripts/check.sh --no-fast
       - name: Archive performance report
         if: always()
@@ -91,6 +93,14 @@ jobs:
           path: |
             .build/performance/native-ui.json
             .build/smoke
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Archive the What's New videos
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Ciel-whats-new-videos
+          path: .build/whats-new/*.mp4
           if-no-files-found: warn
           retention-days: 14
       - name: Build Apple Silicon app
@@ -141,8 +151,15 @@ jobs:
           kill -0 $! || { echo "::error::dist/Ciel.app quit in its first 5 s. Run dist/Ciel.app/Contents/MacOS/Ciel on a Mac to read why, then fix it."; exit 1; }
           kill $!
           wait $! || true
+      - name: Turn off Spotlight indexing, so file search proves it needs none
+        timeout-minutes: 2
+        run: |
+          sudo mdutil -a -i off
+          mdutil -s /System/Volumes/Data | tee /dev/stderr | grep -q 'Indexing disabled' || { echo "::error::mdutil did not turn off Spotlight indexing on the data volume."; exit 1; }
       - name: Drive the built app with verify-ciel
-        timeout-minutes: 5
+        timeout-minutes: 12
+        env:
+          CIEL_VERIFY_SPOTLIGHT_OFF: "1"
         run: bash .agents/skills/verify-ciel/scripts/ciel-verify.sh journey all
       - name: Archive the verify-ciel evidence
         if: always()
@@ -188,6 +205,8 @@ jobs:
         run: bash scripts/git-auth.sh
       - name: Select Swift 6 toolchain
         run: sudo xcode-select -s /Applications/Xcode_16.4.app/Contents/Developer
+      - name: Resolve Swift packages, and try again after a failed download
+        run: bash scripts/resolve-packages.sh
       - name: Check that the tests catch each recorded past mistake
         if: ${{ !cancelled() }}
         env:
@@ -214,6 +233,8 @@ jobs:
         run: bash scripts/git-auth.sh
       - name: Select Swift 6 toolchain
         run: sudo xcode-select -s /Applications/Xcode_16.4.app/Contents/Developer
+      - name: Resolve Swift packages, and try again after a failed download
+        run: bash scripts/resolve-packages.sh
       - name: Check that the tests catch each recorded past mistake
         if: ${{ !cancelled() }}
         env:
@@ -240,6 +261,8 @@ jobs:
         run: bash scripts/git-auth.sh
       - name: Select Swift 6 toolchain
         run: sudo xcode-select -s /Applications/Xcode_16.4.app/Contents/Developer
+      - name: Resolve Swift packages, and try again after a failed download
+        run: bash scripts/resolve-packages.sh
       - name: Measure unit test coverage
         run: bash scripts/coverage.sh
       - name: Archive the coverage report
@@ -266,6 +289,8 @@ jobs:
         run: bash scripts/git-auth.sh
       - name: Select Swift 6 toolchain
         run: sudo xcode-select -s /Applications/Xcode_16.4.app/Contents/Developer
+      - name: Resolve Swift packages, and try again after a failed download
+        run: bash scripts/resolve-packages.sh
       - name: Install periphery
         run: |
           bash scripts/fetch.sh "https://github.com/peripheryapp/periphery/releases/download/${PERIPHERY_VERSION}/periphery-${PERIPHERY_VERSION}.zip" "$PERIPHERY_SHA256" "$RUNNER_TEMP/periphery.zip"

@@ -17,12 +17,15 @@ import UniformTypeIdentifiers
                 ProcessInfo.processInfo.environment["CIEL_SMOKE_OUTPUT"] ?? NSTemporaryDirectory()
                 + "ciel-smoke"
             try? FileManager.default.createDirectory(atPath: output, withIntermediateDirectories: true)
+            launcher.fileSource = CheckFileSource(held: false)
             capture(launcher, "launcher-empty", output: output)
             launcher.searchField.stringValue = "calclator"
             launcher.updateResults()
             fieldEditor.setSelectedRange(NSRange(location: launcher.searchField.stringValue.count, length: 0))
             await settleIcons(in: launcher)
             capture(launcher, "launcher-search", output: output)
+            await captureFileSearch(launcher, output: output)
+            await WhatsNewCheck.run(launcher, output: output)
             launcher.searchField.stringValue = "half"
             launcher.selectFilter(2)
             capture(launcher, "launcher", output: output)
@@ -74,6 +77,7 @@ import UniformTypeIdentifiers
                 }
                 NSApp.appearance = NSAppearance(named: .darkAqua)
             }
+            captureFileSettings(preferences, output: output)
             checkSettings(preferences, speech: speech, output: output)
             captureSpeechStates(preferences, speech: speech, output: output)
             capturePillStates(output: output)
@@ -95,6 +99,106 @@ import UniformTypeIdentifiers
             }
             NSApp.terminate(nil)
         }
+    }
+
+    private static func captureFileSettings(_ settings: SettingsController, output: String) {
+        let preferences = Preferences()
+        let wasEnabled = preferences.fileSearchEnabled
+        let store = FileIndexStore.shared
+        let original = store.status
+        let updated = Date(timeIntervalSince1970: 1_796_000_000)
+        let blocked = FolderAccess(denied: ["Documents", "Downloads"])
+        let states: [(String, Bool, FileIndexStatus, String)] = [
+            ("off", false, FileIndexStatus(), "Off"),
+            ("indexing", true, FileIndexStatus(phase: .indexing, count: 482_915), "Indexing… 482,915"),
+            (
+                "ready", true,
+                FileIndexStatus(phase: .ready, count: 48_210, updated: updated, fullDiskAllowed: true),
+                "48,210 files"
+            ),
+            (
+                "blocked", true,
+                FileIndexStatus(phase: .ready, count: 31_002, updated: updated, access: blocked),
+                "31,002 files"
+            ),
+        ]
+        var buttonEdge: CGFloat?
+        for (name, enabled, status, text) in states {
+            preferences.fileSearchEnabled = enabled
+            store.showForCheck(status)
+            settings.refresh()
+            settings.content.layoutSubtreeIfNeeded()
+            let status = settings.fileStatus
+            let button = settings.filesButton
+            let edge = button.convert(button.bounds, to: settings.content).minX
+            buttonEdge = buttonEdge ?? edge
+            guard status.stringValue == text, (settings.fileSwitch.state == .on) == enabled,
+                status.intrinsicContentSize.width <= status.frame.width + 0.5, edge == buttonEdge
+            else {
+                print("FAIL file search settings: \(name) shows \(settings.fileStatus.stringValue)")
+                exit(1)
+            }
+            capture(settings.content, "settings-files-" + name, output: output)
+        }
+        settings.openFiles()
+        guard let files = settings.files, files.window?.isVisible == true else {
+            print("FAIL file search settings: the Files button opens no window")
+            exit(1)
+        }
+        let saved = preferences.fileSettings
+        let chosen = { (access: FolderAccess) in
+            FileIndexStatus(phase: .ready, count: 31_002, updated: updated, access: access)
+        }
+        let windowStates: [(String, FileAccessMode, FileIndexStatus, String)] = [
+            ("allowed", .fullDisk, states[2].2, "Allowed"),
+            ("not-allowed", .fullDisk, states[3].2, "Not allowed"),
+            ("folders-allowed", .folders, chosen(FolderAccess(state: .allowed)), "Allowed"),
+            ("folders-partly", .folders, chosen(FolderAccess(denied: ["Downloads"])), "Partly allowed"),
+            (
+                "folders-not-allowed", .folders, chosen(FolderAccess(denied: blocked.denied, state: .denied)),
+                "Not allowed"
+            ),
+        ]
+        for (name, mode, status, access) in windowStates {
+            preferences.fileSettings = FileSettings(
+                folders: saved.folders, exclusions: saved.exclusions, access: mode)
+            store.showForCheck(status)
+            files.refresh()
+            let note = access == "Allowed" ? nil : status.access.note
+            let label = [access, note].compactMap { $0 }.joined(separator: ". ")
+            guard files.accessStatus.stringValue == access, files.accessStatus.toolTip == note,
+                files.accessStatus.accessibilityLabel() == label,
+                files.accessButton.isHidden == (access == "Allowed"),
+                files.indexStatus.stringValue == status.summary
+            else {
+                print("FAIL Files window: \(name) shows \(files.accessStatus.stringValue)")
+                exit(1)
+            }
+            capture(files.content, "files-window-" + name, output: output)
+        }
+        preferences.fileSettings = saved
+        files.window?.makeKeyAndOrderFront(nil)
+        let responder: NSResponder? = files.window?.firstResponder ?? files.window
+        guard responder?.tryToPerform(#selector(NSResponder.cancelOperation(_:)), with: nil) == true,
+            files.window?.isVisible == false
+        else {
+            print("FAIL Files window: Escape from \(String(describing: responder)) leaves it open")
+            exit(1)
+        }
+        let focus = settings.window?.firstResponder
+        guard
+            !settings.filesButton.acceptsFirstResponder || settings.window?.isVisible != true
+                || focus === settings.filesButton
+        else {
+            print(
+                "FAIL Files window: after Escape, \(String(describing: focus)) has focus, not the Files button"
+            )
+            exit(1)
+        }
+        preferences.fileSearchEnabled = wasEnabled
+        store.showForCheck(original)
+        settings.refresh()
+        print("PASS file search settings: every index state, every Files window access state and Escape")
     }
 
     private static func captureSpeechStates(
@@ -444,6 +548,73 @@ import UniformTypeIdentifiers
             exit(1)
         }
         print("PASS Spotlight card states and untick animation")
+    }
+
+    private static func captureFileSearch(_ launcher: LauncherView, output: String) async {
+        let home = output + "/file-search"
+        let folder = home + "/Documents/Finance"
+        try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        let names = ["Calc budget 2026.csv", "Calculus notes.pdf"]
+        for name in names { FileManager.default.createFile(atPath: folder + "/" + name, contents: Data()) }
+        let files = names.map { FileMatch.entry(path: folder + "/" + $0, home: home) }
+        let source = CheckFileSource(["calc": files])
+        launcher.fileSource = source
+        launcher.searchField.stringValue = "calc"
+        launcher.updateResults()
+        try? await Task.sleep(for: .milliseconds(200))
+        guard await source.queries.isEmpty, launcher.results.allSatisfy({ $0.kind != .file }) else {
+            print("FAIL file search: the launcher searched files while Search files is off")
+            exit(1)
+        }
+        launcher.setFileSearch(enabled: true)
+        let apps = launcher.results
+        guard !apps.isEmpty, apps.allSatisfy({ $0.kind != .file }), launcher.fileLine.isHidden else {
+            print("FAIL file search: app rows wait on the file search")
+            exit(1)
+        }
+        capture(launcher, "file-search-apps", output: output)
+        await waitFor("the file search indicator") { !launcher.fileLine.isHidden }
+        capture(launcher, "file-search-searching", output: output)
+        let selected = launcher.table.selectedRow
+        await source.release()
+        await waitFor("the file rows") { launcher.results.count == apps.count + files.count }
+        await waitFor("the indicator to go") { launcher.fileLine.isHidden }
+        guard Array(launcher.results.prefix(apps.count)) == apps, launcher.table.selectedRow == selected
+        else {
+            print("FAIL file search: files moved the app rows or the selection")
+            exit(1)
+        }
+        await settleIcons(in: launcher)
+        for row in apps.count..<launcher.results.count {
+            let cell = launcher.table.view(atColumn: 0, row: row, makeIfNecessary: false) as? ResultCell
+            let title = cell?.titleLabel
+            let natural = title?.cell?.cellSize.width ?? .infinity
+            guard let title, title.frame.width >= natural.rounded(.down) else {
+                print("FAIL file search: the name of file row \(row) is cut although the row has room")
+                exit(1)
+            }
+        }
+        capture(launcher, "file-search-files", output: output)
+        launcher.fileSource = CheckFileSource(held: false)
+        launcher.folderAccess = { FolderAccess(denied: ["Downloads"]) }
+        launcher.searchField.stringValue = "calcu"
+        launcher.updateResults()
+        await waitFor("the folder access note") { launcher.fileLine.stringValue == "No access to Downloads" }
+        capture(launcher, "file-search-no-access", output: output)
+        launcher.folderAccess = { FileIndexStore.shared.status.access }
+        launcher.setFileSearch(enabled: false)
+        print("PASS file search: off makes no query, apps at once, indicator, files below, access note")
+    }
+
+    private static func waitFor(_ what: String, _ condition: () -> Bool) async {
+        let deadline = ProcessInfo.processInfo.systemUptime + 5
+        while !condition() {
+            guard ProcessInfo.processInfo.systemUptime < deadline else {
+                print("FAIL smoke wait for " + what + " timed out")
+                exit(1)
+            }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
     }
 
     private static func settleIcons(in launcher: LauncherView) async {

@@ -40,7 +40,9 @@ if ! otool -l "$staged_app/Contents/MacOS/Ciel" | grep -q 'path @executable_path
 fi
 cp Resources/ThirdPartyNotices.txt "$staged_app/Contents/Resources/ThirdPartyNotices.txt"
 cp LICENSE "$staged_app/Contents/Resources/LICENSE.txt"
+cp -R Resources/WhatsNew "$staged_app/Contents/Resources/WhatsNew"
 cp Resources/Info.plist "$staged_app/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Set :CFBundleVersion $(bash scripts/build-number.sh)" "$staged_app/Contents/Info.plist"
 if [[ "$(git rev-parse --show-toplevel 2>/dev/null)" == "$(pwd -P)" ]] &&
     commit="$(git rev-parse -q --verify --short=7 'HEAD^{commit}')"; then
     /usr/libexec/PlistBuddy -c "Add :CielGitCommit string $commit" "$staged_app/Contents/Info.plist"

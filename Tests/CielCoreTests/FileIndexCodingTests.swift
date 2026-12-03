@@ -1,0 +1,127 @@
+import CielCore
+import Foundation
+import Testing
+
+@Suite("File index coding")
+struct FileIndexCodingTests {
+    static let home = "/Users/ana"
+    static let scope = FileScope(home: home, protected: [home + "/Documents"])
+    static let paths = [
+        "Documents/Tax 2026.pdf", "code/site/README.md", "code/site/Ünïcode Notes.txt", "a/b/c/",
+    ]
+
+    static func sample() -> FileIndex {
+        var index = FileIndex(scope: scope)
+        _ = index.walk(
+            lister: MemoryLister(home: home, paths + ["gone/x.txt"], mtimes: ["code/site/README.md": 50]))
+        _ = index.reconcile(directory: home, lister: MemoryLister(home: home, paths))
+        index.lastEventID = 42
+        index.deviceUUID = "8A1C-F00D"
+        return index
+    }
+
+    @Test func anIndexWithTombstonesRoundTrips() throws {
+        let index = Self.sample()
+        let decoded = try FileIndex(decoding: index.encoded(), scope: Self.scope)
+        #expect(decoded.count == index.count)
+        #expect(
+            decoded.lastEventID == 42 && decoded.deviceUUID == "8A1C-F00D" && decoded.updated == index.updated
+        )
+        for query in ["tax", "readme", "unicode", "c", "x.txt"] {
+            #expect(decoded.search(query, usage: Usage()) == index.search(query, usage: Usage()), "\(query)")
+        }
+        #expect(!decoded.contains(path: Self.home + "/gone"))
+        #expect(try decoded.encoded() == index.encoded())
+    }
+
+    @Test func aDecodedIndexKeepsReconciling() throws {
+        var decoded = try FileIndex(decoding: Self.sample().encoded(), scope: Self.scope)
+        let lister = MemoryLister(home: Self.home, Self.paths + ["code/site/new.txt"])
+        _ = decoded.reconcile(directory: Self.home + "/code/site", lister: lister)
+        #expect(decoded.contains(path: Self.home + "/code/site/new.txt"))
+        #expect(decoded.contains(path: Self.home + "/code/site/README.md"))
+    }
+
+    @Test func aMissingDeviceUUIDRoundTrips() throws {
+        var index = Self.sample()
+        index.deviceUUID = nil
+        #expect(try FileIndex(decoding: index.encoded(), scope: Self.scope).deviceUUID == nil)
+    }
+
+    static func rejection(_ data: Data, scope: FileScope = scope) -> FileIndexError? {
+        do {
+            _ = try FileIndex(decoding: data, scope: scope)
+            return nil
+        } catch {
+            return error
+        }
+    }
+
+    @Test func decodeRejectsABadFile() throws {
+        let data = try Self.sample().encoded()
+        var version = data
+        version[8] &+= 1
+        #expect(Self.rejection(version) == .version)
+        #expect(Self.rejection(data, scope: FileScope(home: Self.home)) == .scope)
+        #expect(Self.rejection(data.prefix(data.count - 3)) == .truncated)
+        #expect(Self.rejection(data.prefix(30)) == .truncated)
+        #expect(Self.rejection(data.prefix(4)) == .truncated)
+        #expect(Self.rejection(data + [0]) == .corrupt)
+        var magic = data
+        magic[0] = UInt8(ascii: "X")
+        #expect(Self.rejection(magic) == .corrupt)
+    }
+
+    @Test func decodeRejectsABrokenTree() throws {
+        let data = try Self.sample().encoded()
+        let roots = data.count - 4
+        var broken = data
+        broken[roots] = 0xFF
+        #expect(Self.rejection(broken) == .corrupt)
+    }
+
+    static func saved(uuid: String? = "U1", id: UInt64 = 1_000) -> FileIndex {
+        var index = FileIndex(scope: scope)
+        index.deviceUUID = uuid
+        index.lastEventID = id
+        return index
+    }
+
+    static let decisions: [(FileIndex?, FileScope, String?, UInt64, CatchUp)] = [
+        (saved(), scope, "U1", 5_000, .replay(since: 1_000)),
+        (saved(), scope, "U1", 1_000, .replay(since: 1_000)),
+        (saved(), scope, "U1", 1_000 + CatchUp.maximumGap - 1, .replay(since: 1_000)),
+        (nil, scope, "U1", 5_000, .walk(reason: "no saved index")),
+        (saved(), FileScope(home: home), "U1", 5_000, .walk(reason: "the scope changed")),
+        (saved(uuid: nil), scope, "U1", 5_000, .walk(reason: "no device UUID")),
+        (saved(), scope, nil, 5_000, .walk(reason: "no device UUID")),
+        (saved(), scope, "U2", 5_000, .walk(reason: "the device UUID changed")),
+        (saved(id: 0), scope, "U1", 5_000, .walk(reason: "no saved event id")),
+        (saved(), scope, "U1", 999, .walk(reason: "the saved event id is ahead of the device")),
+        (saved(), scope, "U1", 1_000 + CatchUp.maximumGap, .walk(reason: "too many events since the save")),
+    ]
+
+    @Test(arguments: decisions.indices)
+    func catchUpReplaysOnlyAGapItCanTrust(row: Int) {
+        let (saved, scope, uuid, id, expected) = Self.decisions[row]
+        #expect(CatchUp.decide(saved: saved, scope: scope, currentUUID: uuid, currentEventID: id) == expected)
+    }
+
+    @Test func theScopeHashIsStableAndSeesEveryField() {
+        let base = FileScope(home: "/Users/ana/", roots: ["/Users/ana"], exclusions: ["/Users/ana/x"])
+        #expect(base.hash == FileScope(home: "/Users/ana", exclusions: ["/Users/ana/x/"]).hash)
+        let changed = [
+            FileScope(home: "/Users/bo", roots: ["/Users/ana"], exclusions: ["/Users/ana/x"]),
+            FileScope(home: "/Users/ana", roots: ["/Users"], exclusions: ["/Users/ana/x"]),
+            FileScope(home: "/Users/ana"),
+            FileScope(home: "/Users/ana", exclusions: ["/Users/ana/x"], protected: ["/Users/ana/Desktop"]),
+        ]
+        #expect(Set(changed.map(\.hash) + [base.hash]).count == 5)
+    }
+
+    @Test func reorderedRootsGetANewHashBecauseTheIndexNumbersRootsInOrder() {
+        let first = FileScope(home: "/Users/ana", roots: ["/Users/ana/a", "/Users/ana/b"])
+        let second = FileScope(home: "/Users/ana", roots: ["/Users/ana/b", "/Users/ana/a"])
+        #expect(first.hash != second.hash)
+    }
+}

@@ -202,6 +202,19 @@ func run(_ configuration: Configuration) throws -> Report {
                     withinBudget: p95 <= budget, correctResults: correct))
         }
     }
+    return Report(
+        schemaVersion: 1, kind: "search-engine", measuredAt: ISO8601DateFormatter().string(from: Date()),
+        runtime: runtime(),
+        parameters: .init(
+            applicationCounts: configuration.applicationCounts, iterations: configuration.iterations,
+            warmupIterations: configuration.warmupIterations,
+            budgetMillisecondsPerThousand: configuration.budgetMillisecondsPerThousand,
+            maximumRegressionFactor: configuration.maximumRegressionFactor,
+            baselinePath: configuration.baselinePath),
+        cases: measurements, passed: measurements.allSatisfy { $0.withinBudget && $0.correctResults })
+}
+
+func runtime() -> Report.Runtime {
     #if arch(arm64)
         let architecture = "arm64"
     #elseif arch(x86_64)
@@ -214,49 +227,60 @@ func run(_ configuration: Configuration) throws -> Report {
     #else
         let buildConfiguration = "release"
     #endif
-    return Report(
-        schemaVersion: 1, kind: "search-engine", measuredAt: ISO8601DateFormatter().string(from: Date()),
-        runtime: .init(
-            operatingSystem: ProcessInfo.processInfo.operatingSystemVersionString,
-            architecture: architecture, processorCount: ProcessInfo.processInfo.processorCount,
-            buildConfiguration: buildConfiguration),
-        parameters: .init(
-            applicationCounts: configuration.applicationCounts, iterations: configuration.iterations,
-            warmupIterations: configuration.warmupIterations,
-            budgetMillisecondsPerThousand: configuration.budgetMillisecondsPerThousand,
-            maximumRegressionFactor: configuration.maximumRegressionFactor,
-            baselinePath: configuration.baselinePath),
-        cases: measurements, passed: measurements.allSatisfy { $0.withinBudget && $0.correctResults })
+    return Report.Runtime(
+        operatingSystem: ProcessInfo.processInfo.operatingSystemVersionString,
+        architecture: architecture, processorCount: ProcessInfo.processInfo.processorCount,
+        buildConfiguration: buildConfiguration)
 }
 
-if CommandLine.arguments.dropFirst().contains("--help") {
-    print(Configuration.usage)
-    exit(0)
-}
+@main
+enum Benchmarks {
+    static func main() {
+        if let command = CommandLine.arguments.dropFirst().first, let tool = FileBenchmarks.commands[command]
+        {
+            let arguments = Array(CommandLine.arguments.dropFirst(2))
+            if arguments.contains("--help") {
+                print(FileBenchmarks.usage)
+                exit(0)
+            }
+            do {
+                exit(try tool(arguments) ? 0 : 1)
+            } catch {
+                FileHandle.standardError.write(Data("\(error)\n\(FileBenchmarks.usage)\n".utf8))
+                exit(2)
+            }
+        }
 
-do {
-    let configuration = try Configuration(arguments: Array(CommandLine.arguments.dropFirst()))
-    let report = try run(configuration)
-    let encoder = JSONEncoder()
-    encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-    let output = try encoder.encode(report)
-    if let path = configuration.outputPath {
-        let url = URL(fileURLWithPath: path)
-        try FileManager.default.createDirectory(
-            at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try output.write(to: url, options: .atomic)
+        if CommandLine.arguments.dropFirst().contains("--help") {
+            print(Configuration.usage + "\n\n" + FileBenchmarks.usage)
+            exit(0)
+        }
+
+        do {
+            let configuration = try Configuration(arguments: Array(CommandLine.arguments.dropFirst()))
+            let report = try run(configuration)
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+            let output = try encoder.encode(report)
+            if let path = configuration.outputPath {
+                let url = URL(fileURLWithPath: path)
+                try FileManager.default.createDirectory(
+                    at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try output.write(to: url, options: .atomic)
+            }
+            FileHandle.standardOutput.write(output)
+            FileHandle.standardOutput.write(Data("\n".utf8))
+            for measurement in report.cases where !measurement.withinBudget || !measurement.correctResults {
+                let message = String(
+                    format: "FAIL %d entries, %@: p95 %.3f ms, budget %.3f ms, valid results %@\n",
+                    measurement.catalogEntries, measurement.name, measurement.p95Milliseconds,
+                    measurement.budgetMilliseconds, measurement.correctResults ? "yes" : "no")
+                FileHandle.standardError.write(Data(message.utf8))
+            }
+            exit(report.passed ? 0 : 1)
+        } catch {
+            FileHandle.standardError.write(Data("\(error)\n\(Configuration.usage)\n".utf8))
+            exit(2)
+        }
     }
-    FileHandle.standardOutput.write(output)
-    FileHandle.standardOutput.write(Data("\n".utf8))
-    for measurement in report.cases where !measurement.withinBudget || !measurement.correctResults {
-        let message = String(
-            format: "FAIL %d entries, %@: p95 %.3f ms, budget %.3f ms, valid results %@\n",
-            measurement.catalogEntries, measurement.name, measurement.p95Milliseconds,
-            measurement.budgetMilliseconds, measurement.correctResults ? "yes" : "no")
-        FileHandle.standardError.write(Data(message.utf8))
-    }
-    exit(report.passed ? 0 : 1)
-} catch {
-    FileHandle.standardError.write(Data("\(error)\n\(Configuration.usage)\n".utf8))
-    exit(2)
 }

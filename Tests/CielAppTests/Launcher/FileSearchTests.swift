@@ -1,0 +1,574 @@
+import AppKit
+import CielCore
+import Testing
+import os
+
+@testable import CielApp
+
+private let applications = [
+    SearchEntry(id: "notes", title: "Notes", subtitle: "Applications", kind: .application),
+    SearchEntry(id: "notion", title: "Notion", subtitle: "Applications", kind: .application),
+]
+
+private func file(_ name: String) -> SearchEntry {
+    FileMatch.entry(path: "/Users/ana/Documents/" + name, home: "/Users/ana")
+}
+
+@MainActor @Suite("Launcher file phase")
+struct LauncherFileStateTests {
+    @Test func appResultsArePresentWhileFilesArePending() {
+        let state = LauncherState()
+        state.setFilesEnabled(true)
+        state.updateEntries(applications)
+        state.setQuery("no")
+        #expect(state.results.map(\.id) == ["notes", "notion"])
+        #expect(state.fileSearch == .searching(key: "no", carried: []))
+        state.receiveFiles([file("notes.txt")], for: "no")
+        #expect(state.results.map(\.id) == ["notes", "notion", file("notes.txt").id])
+    }
+
+    @Test func aStaleAnswerIsDropped() {
+        let state = LauncherState()
+        state.setFilesEnabled(true)
+        state.updateEntries(applications)
+        state.setQuery("no")
+        state.setQuery("not")
+        #expect(state.receiveFiles([file("notebook.txt")], for: "no").isEmpty)
+        #expect(state.results.map(\.id) == ["notes", "notion"])
+        #expect(state.fileSearch == .searching(key: "not", carried: []))
+    }
+
+    @Test func selectionStaysOnTheSameAppWhenFilesArrive() {
+        let state = LauncherState()
+        state.setFilesEnabled(true)
+        state.updateEntries(applications)
+        state.setQuery("no")
+        state.moveSelection(1)
+        let change = state.receiveFiles([file("notes.txt")], for: "no")
+        #expect(change.resultsChanged)
+        #expect(!change.selectionChanged)
+        #expect(state.selectedEntry?.id == "notion")
+    }
+
+    @Test func theFirstRowIsSelectedWhenFilesArriveWithNoAppMatch() {
+        let state = LauncherState()
+        state.setFilesEnabled(true)
+        state.updateEntries(applications)
+        state.setQuery("tax")
+        #expect(state.selectedIndex == nil)
+        state.receiveFiles([file("tax 2026.pdf")], for: "tax")
+        #expect(state.selectedEntry?.id == file("tax 2026.pdf").id)
+    }
+
+    @Test func aSelectedFileThatTheNewAnswerDropsClearsTheSelection() {
+        let state = LauncherState()
+        state.setFilesEnabled(true)
+        state.updateEntries(applications)
+        state.setQuery("tax")
+        state.receiveFiles([file("tax 2025.pdf"), file("tax 2026.pdf")], for: "tax")
+        state.setQuery("tax 2")
+        state.moveSelection(1)
+        #expect(state.selectedEntry?.id == file("tax 2026.pdf").id)
+        let change = state.receiveFiles([file("tax 2025.pdf")], for: "tax 2")
+        #expect(change.selectionChanged)
+        #expect(state.selectedIndex == nil)
+        state.updateEntries(applications + SearchEntry.commands)
+        #expect(state.selectedIndex == nil)
+        state.setQuery("tax 20")
+        #expect(state.selectedIndex == 0)
+    }
+
+    @Test func noFileSearchUnderAppsOrWindowsOrForOneCharacter() {
+        let state = LauncherState()
+        state.setFilesEnabled(true)
+        state.updateEntries(applications)
+        state.setQuery("n")
+        #expect(state.fileSearch == .off)
+        state.setQuery("no")
+        state.selectFilter(1)
+        #expect(state.fileSearch == .off)
+        state.selectFilter(2)
+        #expect(state.fileSearch == .off)
+        state.selectFilter(0)
+        #expect(state.fileSearch == .searching(key: "no", carried: []))
+    }
+
+    @Test func carriedRowsFilterByTheNewTokens() {
+        let state = LauncherState()
+        state.setFilesEnabled(true)
+        state.setQuery("re")
+        state.receiveFiles([file("report.txt"), file("readme.md"), file("tax-return.pdf")], for: "re")
+        state.setQuery("rep")
+        #expect(state.fileSearch == .searching(key: "rep", carried: [file("report.txt")]))
+        #expect(state.results == [file("report.txt")])
+        state.setQuery("rep 2026")
+        #expect(state.fileSearch == .searching(key: "rep 2026", carried: []))
+    }
+
+    @Test func rescansAndUsageUpdatesKeepTheFileRowsOfTheCurrentKey() {
+        let state = LauncherState()
+        state.setFilesEnabled(true)
+        state.updateEntries(applications)
+        state.setQuery("no")
+        state.receiveFiles([file("notes.txt")], for: "no")
+        state.updateEntries(applications + SearchEntry.commands)
+        state.updateUsage(Usage(counts: ["notion": 3]))
+        #expect(state.fileSearch == .done(key: "no", files: [file("notes.txt")]))
+        #expect(state.results.last == file("notes.txt"))
+    }
+}
+
+@MainActor @Suite("Launcher file search", .timeLimit(.minutes(1)))
+struct LauncherFileSearchTests {
+    private func launcher(_ source: CheckFileSource, enabled: Bool = true) -> LauncherView {
+        let view = LauncherView(
+            frame: NSRect(x: 0, y: 0, width: LauncherView.width, height: LauncherView.initialHeight))
+        view.fileSource = source
+        view.update(entries: applications, usage: Usage())
+        view.setFileSearch(enabled: enabled)
+        return view
+    }
+
+    private func type(_ text: String, in view: LauncherView) {
+        view.searchField.stringValue = text
+        view.updateResults()
+    }
+
+    private func waitForQueries(_ source: CheckFileSource, _ expected: [String]) async throws {
+        for _ in 0..<3000 {
+            if await source.queries == expected { return }
+            try await Task.sleep(for: .milliseconds(1))
+        }
+        throw WaitTimedOut()
+    }
+
+    @Test func appRowsShowAtOnceAndFilesLandBelowThemWithoutMovingSelection() async throws {
+        let source = CheckFileSource(["no": [file("notes.txt")]])
+        let view = launcher(source)
+        var heights: [CGFloat] = []
+        view.onHeightChange = { heights.append($0) }
+        type("no", in: view)
+        #expect(view.results.map(\.id) == ["notes", "notion"])
+        let down = #selector(NSResponder.moveDown(_:))
+        #expect(view.control(view.searchField, textView: NSTextView(), doCommandBy: down))
+        try await waitForQueries(source, ["no"])
+        #expect(view.results.count == 2)
+        await source.release()
+        try await waitUntil { view.results.count == 3 }
+        #expect(view.results.last?.id == file("notes.txt").id)
+        #expect(view.results[view.table.selectedRow].id == "notion")
+        #expect(view.fileLine.isHidden)
+        #expect(heights.last == 76 + 3 * Theme.rowHeight)
+    }
+
+    @Test func noMatchesWaitsForTheFileSearchAndTheIndicatorTakesItsPlace() async throws {
+        let source = CheckFileSource()
+        let view = launcher(source)
+        type("zq", in: view)
+        #expect(view.results.isEmpty)
+        #expect(view.emptyTitle.isHidden)
+        #expect(view.fileLine.isHidden)
+        try await waitUntil { !view.fileLine.isHidden }
+        #expect(view.emptyTitle.isHidden)
+        #expect(view.table.numberOfRows == 0)
+        await source.release()
+        try await waitUntil { !view.emptyTitle.isHidden }
+        #expect(view.fileLine.isHidden)
+    }
+
+    @Test func aReplacedSelectedFileLeavesNoRowSelectedAndReturnOpensNothing() async throws {
+        let source = CheckFileSource([
+            "tax": [file("tax 2025.pdf"), file("tax 2026.pdf")],
+            "tax 2": [file("tax 2025.pdf"), file("tax 2027.pdf")],
+        ])
+        let view = launcher(source)
+        var opened: [SearchEntry] = []
+        view.onExecute = { entry, _ in opened.append(entry) }
+        type("tax", in: view)
+        await source.release()
+        try await waitUntil { view.results.count == 2 }
+        type("tax 2", in: view)
+        let down = #selector(NSResponder.moveDown(_:))
+        #expect(view.control(view.searchField, textView: NSTextView(), doCommandBy: down))
+        try #require(view.table.selectedRow >= 0)
+        #expect(view.results[view.table.selectedRow].id == file("tax 2026.pdf").id)
+        try await waitUntil { view.results.last?.id == file("tax 2027.pdf").id }
+        #expect(view.table.selectedRow == -1)
+        view.executeSelected()
+        #expect(opened.isEmpty)
+    }
+
+    @Test func onlyTheLastKeyOfATypedRunIsSearched() async throws {
+        let source = CheckFileSource(["notes": [file("notes.txt")]])
+        let view = launcher(source)
+        for text in ["no", "not", "note", "notes"] { type(text, in: view) }
+        await source.release()
+        try await waitUntil { view.results.count == 2 }
+        #expect(await source.queries == ["notes"])
+        #expect(view.results.last?.id == file("notes.txt").id)
+    }
+
+    @Test func searchFilesOffRunsNoQueryAndShowsOnlyApps() async throws {
+        let source = CheckFileSource(["no": [file("notes.txt")]], held: false)
+        let view = launcher(source, enabled: false)
+        type("no", in: view)
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(await source.queries.isEmpty)
+        #expect(view.results.map(\.id) == ["notes", "notion"])
+        #expect(view.fileLine.isHidden)
+    }
+
+    @Test func turningSearchFilesOnSearchesTheTypedQuery() async throws {
+        let source = CheckFileSource(["no": [file("notes.txt")]], held: false)
+        let view = launcher(source, enabled: false)
+        type("no", in: view)
+        view.setFileSearch(enabled: true)
+        try await waitUntil { view.results.count == 3 }
+        #expect(await source.queries == ["no"])
+    }
+
+    @Test func newFolderAccessSearchesTheTypedQueryAgain() async throws {
+        let source = CheckFileSource(["no": [file("notes.txt")]], held: false)
+        let view = launcher(source)
+        type("no", in: view)
+        try await waitUntil { view.results.count == 3 }
+        view.searchFilesAgain()
+        try await waitForQueries(source, ["no", "no"])
+        #expect(view.results.count == 3)
+    }
+
+    @Test func theAccessNoteStaysWhileTheNextKeyIsSearched() async throws {
+        let source = CheckFileSource(held: false)
+        let view = launcher(source)
+        view.folderAccess = { FolderAccess(denied: ["Downloads"]) }
+        type("no", in: view)
+        try await waitUntil { view.fileLine.stringValue == "No access to Downloads" }
+        type("not", in: view)
+        #expect(view.fileLine.stringValue == "No access to Downloads")
+        #expect(!view.fileLine.isHidden)
+        #expect(view.emptyDetail.isHidden)
+    }
+
+    @Test func aHeldAccessNoteGoesWhenAccessChanges() async throws {
+        let source = CheckFileSource(held: false)
+        let view = launcher(source)
+        var access = FolderAccess(denied: ["Downloads"])
+        view.folderAccess = { access }
+        type("no", in: view)
+        try await waitUntil { view.fileLine.stringValue == "No access to Downloads" }
+        access = FolderAccess()
+        view.searchFilesAgain()
+        #expect(view.fileLine.isHidden)
+    }
+
+    @Test func aPendingSearchDropsItsNoteWhenAccessChanges() async throws {
+        let source = CheckFileSource(held: false)
+        let view = launcher(source)
+        var access = FolderAccess(denied: ["Downloads"])
+        view.folderAccess = { access }
+        type("no", in: view)
+        try await waitUntil { view.fileLine.stringValue == "No access to Downloads" }
+        type("not", in: view)
+        #expect(view.fileLine.stringValue == "No access to Downloads")
+        access = FolderAccess()
+        view.searchFilesAgain()
+        #expect(view.fileLine.isHidden)
+    }
+
+    @Test func theIndexStatusNamesThePhaseAndTheCount() {
+        #expect(FileIndexStatus().summary == "Off")
+        #expect(FileIndexStatus(phase: .indexing).summary == "Indexing…")
+        #expect(FileIndexStatus(phase: .indexing, count: 1200).summary == "Indexing… 1,200")
+        #expect(FileIndexStatus(phase: .ready, count: 1).summary == "1 file")
+        #expect(FileIndexStatus(phase: .ready, count: 48_210).summary == "48,210 files")
+    }
+
+    @Test func anOpenQueryIsSearchedAgainWhenTheIndexIsReadyOrChangesOrAccessChanges() {
+        let now = Date()
+        let indexing = FileIndexStatus(phase: .indexing, count: 10)
+        let ready = FileIndexStatus(phase: .ready, count: 10, updated: now)
+        #expect(!FileIndexStatus(phase: .indexing, count: 20).changesResults(since: indexing))
+        #expect(ready.changesResults(since: indexing))
+        #expect(!ready.changesResults(since: ready))
+        #expect(FileIndexStatus(phase: .ready, count: 11, updated: now + 1).changesResults(since: ready))
+        let denied = FileIndexStatus(
+            phase: .ready, count: 10, updated: now, access: FolderAccess(denied: ["Documents"]))
+        #expect(denied.changesResults(since: ready))
+        #expect(
+            !FileIndexStatus(phase: .ready, count: 10, updated: now, fullDiskAllowed: true).changesResults(
+                since: ready))
+    }
+
+    @Test func fullDiskAccessReadsAllowedOrNotAllowed() {
+        let allowed = FileIndexStatus(fullDiskAllowed: true)
+        let open = FilesController.accessLine(.fullDisk, status: allowed)
+        #expect(open.text == "Allowed" && open.state == .allowed)
+        let closed = FilesController.accessLine(.fullDisk, status: FileIndexStatus())
+        #expect(closed.text == "Not allowed" && closed.state == .denied)
+        #expect(FilesController.display("/Users/ana/Code", home: "/Users/ana") == "~/Code")
+        #expect(FilesController.display("/Volumes/Work", home: "/Users/ana") == "/Volumes/Work")
+    }
+
+    @Test func anEmptyAnswerWithADeniedFolderSaysSoBelowTheApps() async throws {
+        let source = CheckFileSource(held: false)
+        let view = launcher(source)
+        view.folderAccess = { FolderAccess(denied: ["Documents", "Downloads"]) }
+        type("no", in: view)
+        try await waitUntil { view.fileLine.stringValue == "No access to Documents and Downloads" }
+        #expect(!view.fileLine.isHidden)
+        #expect(view.results.map(\.id) == ["notes", "notion"])
+    }
+
+    @Test func anEmptyAnswerWithEveryFolderOpenShowsNoNote() async throws {
+        let source = CheckFileSource(held: false)
+        let view = launcher(source)
+        view.folderAccess = { FolderAccess() }
+        type("no", in: view)
+        try await waitForQueries(source, ["no"])
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(view.fileLine.isHidden)
+    }
+
+    @Test func noMatchesNamesTheDeniedFolders() async throws {
+        let source = CheckFileSource(held: false)
+        let view = launcher(source)
+        view.folderAccess = { FolderAccess(denied: ["Downloads"]) }
+        type("zq", in: view)
+        try await waitUntil { !view.emptyTitle.isHidden }
+        #expect(view.emptyDetail.stringValue == "No access to Downloads")
+    }
+
+    @Test(arguments: [
+        (true, "Try another app, file or window command."),
+        (false, "Try another app name or window command."),
+    ])
+    func noMatchesNamesFilesOnlyWhenAFileSearchRan(enabled: Bool, detail: String) async throws {
+        let source = CheckFileSource(held: false)
+        let view = launcher(source, enabled: enabled)
+        view.folderAccess = { FolderAccess() }
+        type("zq", in: view)
+        try await waitUntil { !view.emptyTitle.isHidden }
+        #expect(view.emptyDetail.stringValue == detail)
+        #expect(await source.queries == (enabled ? ["zq"] : []))
+    }
+
+    @Test func theNoMatchesNoteStaysWhileTheNextKeyIsSearched() async throws {
+        let source = CheckFileSource(held: false)
+        let view = launcher(source)
+        view.folderAccess = { FolderAccess(denied: ["Downloads"]) }
+        type("zq", in: view)
+        try await waitUntil { !view.emptyTitle.isHidden }
+        type("zqx", in: view)
+        #expect(view.emptyTitle.isHidden)
+        #expect(!view.emptyDetail.isHidden)
+        #expect(view.emptyDetail.stringValue == "No access to Downloads")
+    }
+
+    @Test func resetCancelsTheFileSearch() async throws {
+        let source = CheckFileSource(["no": [file("notes.txt")]])
+        let view = launcher(source)
+        type("no", in: view)
+        try await waitForQueries(source, ["no"])
+        view.reset()
+        await source.release()
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(view.results.isEmpty)
+        #expect(view.fileLine.isHidden)
+    }
+}
+
+@MainActor @Suite("File index store", .serialized, .timeLimit(.minutes(1)))
+struct FileIndexStoreTests {
+    private func home() throws -> URL {
+        let temporary = try #require(realpath(FileManager.default.temporaryDirectory.path, nil))
+        defer { free(temporary) }
+        let base = URL(fileURLWithPath: String(cString: temporary))
+            .appendingPathComponent("ciel-index-\(UUID().uuidString)")
+        for folder in ["Code/app", "Code/app/node_modules/left", ".hidden", "Library/Caches"] {
+            try FileManager.default.createDirectory(
+                at: base.appendingPathComponent(folder), withIntermediateDirectories: true)
+        }
+        for file in [
+            "Code/app/README.md", "Code/app/node_modules/left/README.md", ".hidden/README.md",
+            "Library/Caches/README.md", "notes.txt",
+        ] {
+            try Data("x".utf8).write(to: base.appendingPathComponent(file))
+        }
+        return base
+    }
+
+    private func ready(_ store: FileIndexStore) async throws {
+        try await waitUntil { store.status.phase == .ready }
+    }
+
+    @Test func aWalkFindsTheReadmeAndSkipsDependenciesHiddenFoldersAndLibrary() async throws {
+        let home = try home()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let store = FileIndexStore(file: home.appendingPathComponent("files.index"), lister: POSIXLister())
+        await store.configure(FileSettings.standard(home: home.path), fullDiskAllowed: true, home: home.path)
+        try await ready(store)
+        let found = store.search("readme", usage: Usage()).map(\.path)
+        #expect(found == [home.path + "/Code/app/README.md"])
+        #expect(store.search("notes", usage: Usage()).count == 1)
+        await store.configure(nil, fullDiskAllowed: true, home: home.path)
+    }
+
+    @Test func aRelaunchWithTheSavedIndexIsReadyAtOnceAndTurningOffDeletesIt() async throws {
+        let home = try home()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let file = home.appendingPathComponent(".ciel/files.index")
+        let settings = FileSettings.standard(home: home.path)
+        let first = FileIndexStore(file: file, lister: POSIXLister())
+        await first.configure(settings, fullDiskAllowed: true, home: home.path)
+        try await ready(first)
+        first.saveForQuit()
+        #expect(FileManager.default.fileExists(atPath: file.path))
+        await first.configure(nil, fullDiskAllowed: true, home: home.path)
+        #expect(first.status.phase == .off)
+        #expect(!FileManager.default.fileExists(atPath: file.path))
+        await first.configure(settings, fullDiskAllowed: true, home: home.path)
+        try await ready(first)
+        first.saveForQuit()
+        let second = FileIndexStore(file: file, lister: POSIXLister())
+        await second.configure(settings, fullDiskAllowed: true, home: home.path)
+        #expect(second.status.phase == .ready)
+        #expect(second.search("readme", usage: Usage()).count == 1)
+        await first.configure(nil, fullDiskAllowed: true, home: home.path)
+        await second.configure(nil, fullDiskAllowed: true, home: home.path)
+    }
+
+    @Test func fullDiskAccessIsRecordedWhileFileSearchIsOff() async throws {
+        let home = try home()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let store = FileIndexStore(file: home.appendingPathComponent("files.index"), lister: POSIXLister())
+        await store.configure(nil, fullDiskAllowed: true, home: home.path)
+        #expect(store.status.phase == .off)
+        #expect(store.status.fullDiskAllowed)
+        await store.configure(nil, fullDiskAllowed: false, home: home.path)
+        #expect(!store.status.fullDiskAllowed)
+    }
+
+    @Test func aNewFileIsFoundWithoutAWalk() async throws {
+        let home = try home()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let store = FileIndexStore(file: home.appendingPathComponent("files.index"), lister: POSIXLister())
+        await store.configure(FileSettings.standard(home: home.path), fullDiskAllowed: true, home: home.path)
+        try await ready(store)
+        try Data("x".utf8).write(to: home.appendingPathComponent("Code/app/CHANGELOG.md"))
+        try await waitUntil(polls: 10000) { !store.search("changelog", usage: Usage()).isEmpty }
+        await store.configure(nil, fullDiskAllowed: true, home: home.path)
+    }
+
+    @Test func turningOffStopsTheWalkAndPublishesNothing() async throws {
+        let home = try home()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let lister = HeldLister()
+        let store = FileIndexStore(file: home.appendingPathComponent("files.index"), lister: lister)
+        await store.configure(FileSettings.standard(home: home.path), fullDiskAllowed: true, home: home.path)
+        try await waitUntil { !lister.listed.isEmpty }
+        await store.configure(nil, fullDiskAllowed: true, home: home.path)
+        lister.release()
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(!lister.listed.contains { $0.hasPrefix(home.path + "/Code") })
+        #expect(store.status.phase == .off)
+        #expect(store.search("readme", usage: Usage()).isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: home.appendingPathComponent("files.index").path))
+    }
+
+    @Test func aRecheckListsAFolderThatAccessOpenedLater() async throws {
+        let home = try home()
+        defer { try? FileManager.default.removeItem(at: home) }
+        try FileManager.default.createDirectory(
+            at: home.appendingPathComponent("Documents"), withIntermediateDirectories: true)
+        try Data("x".utf8).write(to: home.appendingPathComponent("Documents/plan.txt"))
+        let lister = DenyingLister(denied: [home.path + "/Documents"])
+        let store = FileIndexStore(file: nil, lister: lister)
+        await store.configure(FileSettings.standard(home: home.path), fullDiskAllowed: true, home: home.path)
+        try await ready(store)
+        #expect(store.status.access.denied == ["Documents"])
+        #expect(store.search("plan", usage: Usage()).isEmpty)
+        lister.allow()
+        await store.recheck()
+        #expect(store.status.access.denied.isEmpty)
+        #expect(store.search("plan", usage: Usage()).count == 1)
+        await store.configure(nil, fullDiskAllowed: true, home: home.path)
+    }
+
+    @Test func aCanceledSearchReturnsNothingFromAReadyIndex() async throws {
+        let home = try home()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let store = FileIndexStore(file: nil, lister: POSIXLister())
+        await store.configure(FileSettings.standard(home: home.path), fullDiskAllowed: true, home: home.path)
+        try await ready(store)
+        let source = IndexFileSource(store: store)
+        #expect(await source.files(for: "readme", usage: Usage()).count == 1)
+        let task = Task { await source.files(for: "readme", usage: Usage()) }
+        task.cancel()
+        #expect(await task.value.isEmpty)
+        await store.configure(nil, fullDiskAllowed: true, home: home.path)
+    }
+
+    @Test func anExclusionLeavesItsFilesOut() async throws {
+        let home = try home()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let store = FileIndexStore(file: home.appendingPathComponent("files.index"), lister: POSIXLister())
+        let settings = FileSettings.standard(home: home.path).adding(exclusion: home.path + "/Code")
+        await store.configure(settings, fullDiskAllowed: true, home: home.path)
+        try await ready(store)
+        #expect(store.search("readme", usage: Usage()).isEmpty)
+        await store.configure(nil, fullDiskAllowed: true, home: home.path)
+    }
+}
+
+@Suite("Index file source", .timeLimit(.minutes(1)))
+struct IndexFileSourceTests {
+    @Test func aSearchDuringTheFirstWalkGivesUpAtTheLimit() async {
+        let store = FileIndexStore(file: nil, lister: POSIXLister())
+        store.showForCheck(FileIndexStatus(phase: .indexing))
+        let source = IndexFileSource(store: store, waitLimit: .milliseconds(300))
+        let start = ContinuousClock.now
+        #expect(await source.files(for: "readme", usage: Usage()).isEmpty)
+        #expect(ContinuousClock.now - start >= .milliseconds(300))
+    }
+
+    @Test func aCanceledSearchReturnsNothing() async {
+        let store = FileIndexStore(file: nil, lister: POSIXLister())
+        store.showForCheck(FileIndexStatus(phase: .indexing))
+        let source = IndexFileSource(store: store)
+        let task = Task { await source.files(for: "readme", usage: Usage()) }
+        task.cancel()
+        #expect(await task.value.isEmpty)
+    }
+}
+
+private final class HeldLister: DirectoryLister {
+    private let gate = DispatchSemaphore(value: 0)
+    private let paths = OSAllocatedUnfairLock(initialState: [String]())
+
+    var listed: [String] { paths.withLock { $0 } }
+
+    func release() { gate.signal() }
+
+    func list(_ path: String) throws(ListError) -> [DirectoryItem] {
+        if paths.withLock({ listed in
+            listed.append(path)
+            return listed.count == 1
+        }) {
+            gate.wait()
+        }
+        return try POSIXLister().list(path)
+    }
+}
+
+private final class DenyingLister: DirectoryLister {
+    private let denied: OSAllocatedUnfairLock<Set<String>>
+
+    init(denied: Set<String>) { self.denied = OSAllocatedUnfairLock(initialState: denied) }
+
+    func allow() { denied.withLock { $0 = [] } }
+
+    func list(_ path: String) throws(ListError) -> [DirectoryItem] {
+        if denied.withLock({ $0.contains(path) }) { throw .denied }
+        return try POSIXLister().list(path)
+    }
+}

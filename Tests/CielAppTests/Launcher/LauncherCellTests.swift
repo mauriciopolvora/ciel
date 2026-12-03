@@ -126,6 +126,26 @@ struct LauncherCellTests {
         let fill = try rowFill(of: row, in: view)
         #expect(fill > (gray(Theme.accent) + gray(Theme.selection)) / 2, "selected fill is \(fill)")
     }
+
+    @Test func aShortFolderLeavesItsSpareWidthToTheFileName() {
+        let icons = IconCache(loader: { _ in nil })
+        let name = String(repeating: "quarterly report draft ", count: 6) + ".txt"
+        let cell = ResultCell(frame: NSRect(x: 0, y: 0, width: 600, height: 44))
+        cell.configure(
+            FileMatch.entry(path: "/Users/ana/" + name, home: "/Users/ana"), index: 0, icons: icons,
+            selected: false, showKeys: false)
+        cell.layoutSubtreeIfNeeded()
+        let room = cell.bounds.width - 104
+        #expect(cell.titleLabel.frame.width > room - ResultCell.folderWidth - 8)
+        #expect(cell.folderLabel.frame.width >= cell.folderLabel.intrinsicContentSize.width)
+        let deep = "/Users/ana/Documents/Clients/Northwind/Quarterly Reports/2026/"
+        cell.configure(
+            FileMatch.entry(path: deep + name, home: "/Users/ana"), index: 0, icons: icons, selected: false,
+            showKeys: false)
+        cell.layoutSubtreeIfNeeded()
+        #expect(cell.folderLabel.frame.width == ResultCell.folderWidth)
+        #expect(cell.titleLabel.frame.width == room - ResultCell.folderWidth - 8)
+    }
 }
 
 @MainActor

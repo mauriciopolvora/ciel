@@ -3,6 +3,9 @@
 network|README.md|It makes two kinds of network request
 network|README.md|Ciel makes two kinds of network request
 network|README.md|Dictated audio stays in memory on your Mac and is never saved or sent anywhere.
+network|README.md|Ciel also searches file names in your home folder through its own index on your Mac
+network|README.md|The index holds file names and folders only, never file contents
+network|README.md|lists up to five files below the app results. Nothing leaves your Mac.
 network|site/public/index.html|your dictated audio never leaves your Mac
 network|site/public/index.html|Automatic update checks, which you can turn off
 network|site/public/index.html|No account, server, or analytics.

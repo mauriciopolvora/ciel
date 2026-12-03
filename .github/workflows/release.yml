@@ -47,7 +47,7 @@ jobs:
           fail() { printf '%s\n' "$1" >&2; exit 1; }
           version="$INPUT_VERSION"
           plist=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' Resources/Info.plist)
-          build=$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' Resources/Info.plist)
+          build=$(bash scripts/build-number.sh)
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$version" == "$plist" ]] ||
             fail "Version $version does not match CFBundleShortVersionString $plist in Resources/Info.plist."
           [[ "$build" =~ ^[0-9]+$ ]] || fail "CFBundleVersion $build is not a whole number."
@@ -69,15 +69,23 @@ jobs:
             IFS=. read -r a b c <<<"${latest_tag#v}"
             IFS=. read -r x y z <<<"$version"
             (( x * 1000000 + y * 1000 + z > a * 1000000 + b * 1000 + c )) || fail "Version $version is not newer than the latest release $latest_tag."
-            has_appcast=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq '[.assets[].name] | index("appcast.xml") != null')
+            node scripts/release/whats-new-version.mjs "${latest_tag#v}" "$version" ||
+              fail "Rename the What's New entry in Resources/WhatsNew/whats-new.json to $version, or release its version."
+            # WARNING: after a rollback with --latest, copies of a newer release keep its build, so compare with every release.
             # WARNING: releases before 0.6.0 have no appcast, so there is no build to compare.
-            if [[ "$has_appcast" == true ]]; then
-              latest_build=$(gh release download "$latest_tag" --repo "$GITHUB_REPOSITORY" --pattern appcast.xml --output - |
-                sed -n 's/.*<sparkle:version>\([0-9]*\)<\/sparkle:version>.*/\1/p')
-              [[ "$latest_build" =~ ^[0-9]+$ ]] || fail "Could not read the build from the appcast of $latest_tag."
-              (( build > latest_build )) ||
-                fail "CFBundleVersion $build is not higher than build $latest_build in the latest appcast, so Sparkle would not offer it."
-            fi
+            tags=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" \
+              --jq '.[] | select(.draft | not) | select([.assets[].name] | index("appcast.xml") != null) | .tag_name') ||
+              fail "Could not list the releases."
+            highest=0
+            highest_tag=
+            for tag in $tags; do
+              tag_build=$(gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern appcast.xml --output - |
+                sed -n 's/.*<sparkle:version>\([0-9]*\)<\/sparkle:version>.*/\1/p' | sort -n | tail -1)
+              [[ "$tag_build" =~ ^[0-9]+$ ]] || fail "Could not read the build from the appcast of $tag."
+              if (( tag_build > highest )); then highest=$tag_build; highest_tag=$tag; fi
+            done
+            (( highest == 0 || build > highest )) ||
+              fail "CFBundleVersion $build is not higher than build $highest in the appcast of $highest_tag, so Sparkle would not offer it."
           fi
           printf 'VERSION=%s\n' "$version" >> "$GITHUB_ENV"
       - name: Build before any step reads a secret

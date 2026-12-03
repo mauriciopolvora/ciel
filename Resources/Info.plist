@@ -14,6 +14,9 @@
     <key>NSHighResolutionCapable</key><true/>
     <key>NSPrincipalClass</key><string>NSApplication</string>
     <key>NSMicrophoneUsageDescription</key><string>Ciel listens while you hold the dictation shortcut and turns your speech into text on this Mac.</string>
+    <key>NSDesktopFolderUsageDescription</key><string>Ciel lists the names of files in Desktop so you can find them from the launcher. It does not read their contents.</string>
+    <key>NSDocumentsFolderUsageDescription</key><string>Ciel lists the names of files in Documents so you can find them from the launcher. It does not read their contents.</string>
+    <key>NSDownloadsFolderUsageDescription</key><string>Ciel lists the names of files in Downloads so you can find them from the launcher. It does not read their contents.</string>
     <key>SUFeedURL</key><string>https://github.com/mauriciopolvora/ciel/releases/latest/download/appcast.xml</string>
     <key>SUPublicEDKey</key><string>pj+OdMDGmclTCwEn4vf29Yn02ok+/hz/D+zk3F5tcV0=</string>
     <key>SUEnableAutomaticChecks</key><true/>

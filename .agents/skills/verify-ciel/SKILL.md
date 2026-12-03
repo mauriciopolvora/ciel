@@ -32,7 +32,7 @@ One feature end to end, with launch, doctor and cleanup included:
 bash .agents/skills/verify-ciel/scripts/ciel-verify.sh journey launcher-search
 ```
 
-The app features are `launcher-search`, `open-app`, `window-commands`, `settings` and `onboarding`. `journey all` runs each one in a new instance. Every step prints a `PASS` line. The first failure prints one `FAIL` line, exits 1, and still cleans up.
+The app features are `launcher-search`, `open-app`, `file-search`, `window-commands`, `settings` and `onboarding`. `journey all` runs each one in a new instance. Every step prints a `PASS` line. The first failure prints one `FAIL` line, exits 1, and still cleans up.
 
 To drive by hand, launch, then use the same commands the journeys use. `press`, `type` and `close` refuse to send input when the copy is not running or another Ciel runs, so the keys never drive the installed Ciel:
 
@@ -46,6 +46,7 @@ To drive by hand, launch, then use the same commands the journeys use. `press`, 
 | `wait-gone 'Search apps and commands'` | Waits for a full read that no longer matches, such as the launcher closing. A failed read, or a tree with an `AXReadError` line, never counts as gone |
 | `snapshot <name>` | Saves and prints the accessibility tree |
 | `shot <name>` | Saves a screenshot of the whole screen |
+| `fixture file-search` | Writes a file with a unique word under `~/Documents/Ciel Verify <run id>/` and waits up to 150 s for Spotlight to list it |
 
 Assert on the accessibility labels Ciel sets, never on coordinates or row order. The search field is `Search apps and commands`, the result list is `Search results`, each result row is `<title>, <subtitle>`, and the category button is `Search category: <name>`. Window titles are `Ciel` (the launcher), `Ciel Settings`, `Ciel Keyboard Guide`, `About Ciel`, `Window Shortcuts` and `Set Up Ciel`. [features/README.md](features/README.md) maps each feature to its recipe.
 
@@ -74,6 +75,6 @@ The gate is soft until 2026-12-10. A site PR can skip the review with the line `
 - The script needs Accessibility access for the terminal that runs it, for System Events key presses and for Ciel's window commands. The screenshot needs Screen Recording access. GitHub's macOS runners have both.
 - System Events types into the key window. A click elsewhere during a run sends the keys to another app. The script checks that its copy runs and no other Ciel does, but it cannot see which app gets the keys. Do not touch the Mac while a journey runs.
 - The accessibility tree treats an attribute it cannot read as empty. A `wait-gone` on a label can pass when only that label fails to read. Read the saved tree when a pass looks wrong.
-- `journey open-app` fails at once when TextEdit is already running, because then it cannot prove that Return opened it. Quit TextEdit first.
+- `journey open-app` and `journey file-search` fail when TextEdit is already running, because then they cannot prove that Return opened it. Quit TextEdit first. `journey file-search` also needs Spotlight indexing on for the home folder, and it keeps its `~/Documents/Ciel Verify <run id>/` folder. It then writes `~/Developer/ciel-verify-<run id>/app/README` beside 1500 `node_modules` READMEs, types `readme`, needs that README row (the CI home has many README files, so the fixture is an exact, newest name to reach the five rows) and no `node_modules` row, prints how long the row took, and removes that folder.
 - Dictation needs a microphone and the 600 MB speech model, so no journey covers it. The native checks in `check.sh` cover its pill and the press before the model is ready.
 - No journey opens the menu bar icon's menu, so Window Shortcuts, License Notices and the other menu items stay unproven here.

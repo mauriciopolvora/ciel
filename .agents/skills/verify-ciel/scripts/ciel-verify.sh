@@ -4,6 +4,8 @@ here="$(cd "$(dirname "$0")" && pwd)"
 repo="$(cd "$here/../../../.." && pwd)"
 run_dir="${CIEL_VERIFY_DIR:-$repo/.build/verify}"
 evidence_root="$run_dir/evidence"
+readme_decoys=1500
+readme_root=""
 bundle_id="$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$repo/Resources/Info.plist").verify"
 app="$run_dir/CielVerify.app"
 binary="$app/Contents/MacOS/Ciel"
@@ -25,10 +27,12 @@ Usage: ciel-verify.sh <command>
   type <text>             type text into the focused field.
   snapshot <name>         write the accessibility tree of Ciel's windows to <name>.ax.txt and print it.
   shot <name>             write a screenshot to <name>.png.
+  fixture file-search     write a file and a decoy with a unique word in ~/Ciel Verify <run id>/. Ciel's own
+                          index finds them through file events. The folder stays after the run.
   wait-for <regex> [s]    wait until a read of the accessibility tree matches the extended regex (default 10 s).
   wait-gone <regex> [s]   wait until a read of the tree succeeds and no longer matches.
   journey <feature>       launch, doctor, drive one feature, clean up: launcher-search, open-app,
-                          window-commands, settings, onboarding, or all.
+                          file-search, window-commands, settings, onboarding, or all.
   cleanup                 stop what this script started. Keeps the evidence.
 Evidence goes to .build/verify/evidence/<run id>/, and .build/verify/evidence/latest points at the newest run.
 USAGE
@@ -105,7 +109,12 @@ launch() {
     codesign --force --sign - --preserve-metadata=entitlements,flags "$app" 2>/dev/null
     defaults delete "$bundle_id" >/dev/null 2>&1 || true
     defaults write "$bundle_id" SUEnableAutomaticChecks -bool false
-    if [[ $fresh -eq 0 ]]; then defaults write "$bundle_id" onboarded -bool true; fi
+    if [[ $fresh -eq 0 ]]; then
+        defaults write "$bundle_id" onboarded -bool true
+        defaults write "$bundle_id" fileSearchEnabled -bool true
+        defaults write "$bundle_id" lastSeenVersion -string \
+            "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist")"
+    fi
     new_evidence_dir
     nohup "$binary" >"$(evidence_dir)/ciel.log" 2>&1 9>&- &
     printf '%s\n' "$!" >"$pid_file"
@@ -218,7 +227,11 @@ click_button() {
     guard_input click
     pid="$(ciel_pid)"
     osa -e 'on run argv' -e 'tell application "System Events" to tell (first process whose unix id is (item 1 of argv as integer))' \
-        -e 'click (first button of window (item 2 of argv) whose title is (item 3 of argv))' -e 'end tell' -e 'end run' \
+        -e 'tell window (item 2 of argv)' \
+        -e 'if exists (first button whose title is (item 3 of argv)) then' \
+        -e 'click (first button whose title is (item 3 of argv))' \
+        -e 'else' -e 'click (first button of scroll area 1 whose title is (item 3 of argv))' -e 'end if' \
+        -e 'end tell' -e 'end tell' -e 'end run' \
         "$pid" "$1" "$2" >/dev/null
 }
 
@@ -243,6 +256,21 @@ snapshot() {
 shot() {
     screencapture -x "$(evidence_dir)/$1.png"
     printf 'wrote %s\n' "$(evidence_dir)/$1.png"
+}
+
+shot_window() {
+    local pid rect
+    pid="$(ciel_pid)" || fail "no Ciel instance from this script is running. Run launch first."
+    rect="$(osa -e 'on run argv' -e 'tell application "System Events" to tell (first process whose unix id is (item 1 of argv as integer))' \
+        -e 'set {x, y} to position of window (item 2 of argv)' -e 'set {w, h} to size of window (item 2 of argv)' \
+        -e 'return (x as text) & "," & (y as text) & "," & (w as text) & "," & (h as text)' -e 'end tell' -e 'end run' \
+        "$pid" "$2" 2>/dev/null)" || rect=""
+    if [[ "$rect" =~ ^-?[0-9]+,-?[0-9]+,[0-9]+,[0-9]+$ ]]; then
+        screencapture -x -R "$rect" "$(evidence_dir)/$1.png"
+        printf 'wrote %s, cropped to the %s window\n' "$(evidence_dir)/$1.png" "$2"
+    else
+        shot "$1"
+    fi
 }
 
 app_pid() {
@@ -285,6 +313,7 @@ cleanup() {
     stop_started_apps
     close_finder_window
     rm -rf "$app" "$pid_file" "$started_file" "$finder_file"
+    if [[ -n "$readme_root" ]]; then rm -rf "$readme_root" && printf 'removed %s\n' "$readme_root"; fi
     defaults delete "$bundle_id" >/dev/null 2>&1 || true
 
     if [[ -L "$evidence_root/latest" ]]; then printf 'evidence kept in %s\n' "$(evidence_dir)"; fi
@@ -367,6 +396,180 @@ journey_open_app() {
     wait_for 'value="Refreshing applications"' 3 || fail "open-app: Return on Rescan Applications showed no Refreshing applications message."
     wait_gone 'Search apps and commands' 5 || fail "open-app: Return on Rescan Applications did not close the launcher."
     step "open-app: Return on Rescan Applications closes the launcher and shows Refreshing applications"
+}
+
+file_fixture() {
+    local id="$1"
+    fixture_word="cielverify$(date +%s)$$"
+    fixture_dir="$HOME/Ciel Verify $id"
+    fixture_name="$fixture_word notes.txt"
+    fixture_file="$fixture_dir/$fixture_name"
+    decoy_file="$fixture_dir/$fixture_word draft.txt"
+    mkdir -p "$fixture_dir"
+    printf '%s\n' "$fixture_word" >"$fixture_file"
+    printf '%s\n' "$fixture_word" >"$decoy_file"
+    step "file-search: wrote $fixture_file and the decoy $decoy_file while Ciel runs"
+}
+
+readme_fixture() {
+    local id="$1" package
+    readme_root="$HOME/Developer/ciel-verify-$id"
+    readme_dir="$readme_root/app"
+    readme_file="$readme_dir/README"
+    for package in $(seq 1 "$readme_decoys"); do
+        mkdir -p "$readme_dir/node_modules/pkg$package"
+        printf 'pkg%s\n' "$package" >"$readme_dir/node_modules/pkg$package/README"
+    done
+    printf '# Ciel verify %s\n' "$id" >"$readme_file"
+    step "file-search: wrote $readme_file and $readme_decoys node_modules READMEs beside it while Ciel runs"
+}
+
+spotlight_state() {
+    local state
+    state="$(mdutil -s /System/Volumes/Data 2>&1 | tr '\n\t' '  ')" || state="unknown"
+    printf '%s\n' "$state" >"$(evidence_dir)/spotlight.txt"
+    if [[ "${CIEL_VERIFY_SPOTLIGHT_OFF:-}" == 1 ]] && ! grep -q 'Indexing disabled' <<<"$state"; then
+        fail "file-search: CIEL_VERIFY_SPOTLIGHT_OFF is set, but mdutil says: $state"
+    fi
+    step "file-search: Spotlight on the data volume: $state"
+}
+
+index_line() {
+    local line="" end=$((SECONDS + $3))
+    while ((SECONDS <= end)); do
+        line="$(grep -E "Ciel: file index ($1)" "$(evidence_dir)/$2" | tail -1)" && break
+        sleep 0.25
+    done
+    [[ -n "$line" ]] || return 1
+    printf '%s\n' "${line#*Ciel: }"
+}
+
+now_ms() {
+    perl -MTime::HiRes=time -e 'printf "%.0f\n", time * 1000'
+}
+
+journey_file_search_readme() {
+    local id begin found tree complete="" line
+    id="$(basename "$(evidence_dir)")"
+    readme_fixture "$id"
+    reopen_launcher file-search
+    begin="$(now_ms)"
+    type_text readme
+    wait_for "AXCell description=\"README, ~/Developer/ciel-verify-$id/app\"" 15 ||
+        fail_with_evidence file-search-readme-missing \
+            "file-search: typing \"readme\" showed no README row for ~/Developer/ciel-verify-$id/app."
+    found="$(now_ms)"
+    tree="$(evidence_dir)/file-search-readme.ax.txt"
+    for _ in {1..10}; do
+        if snapshot file-search-readme >/dev/null 2>&1 && ! grep -q 'AXReadError' "$tree" &&
+            ! grep -E '^ *AXCell( |$)' "$tree" | grep -vq 'description="' &&
+            grep -qF "ciel-verify-$id/app" "$tree"; then
+            complete=1
+            break
+        fi
+        sleep 0.3
+    done
+    [[ -n "$complete" ]] ||
+        fail "file-search: no complete snapshot after typing \"readme\" lists the README, so it cannot prove that no node_modules README shows."
+    ! grep -qF node_modules "$tree" || fail "file-search: typing \"readme\" listed a README under node_modules."
+    shot_window file-search-readme Ciel >/dev/null
+    step "file-search: typing \"readme\" lists README in ~/Developer/ciel-verify-$id/app $((found - begin)) ms after the last key, and no node_modules README"
+    journey_file_search_relaunch "$id"
+    rm -rf "$readme_root"
+    step "file-search: removed $readme_root"
+    readme_root=""
+}
+
+journey_file_search_relaunch() {
+    local id="$1" pid word later line
+    pid="$(ciel_pid)" || fail "file-search: no Ciel instance from this script is running."
+    osa -e 'on run argv' -e 'tell application id (item 1 of argv) to quit' -e 'end run' "$bundle_id" >/dev/null ||
+        fail "file-search: Ciel did not take the quit command."
+    for _ in {1..40}; do pid_runs "$pid" "$binary" || break; sleep 0.25; done
+    ! pid_runs "$pid" "$binary" || fail "file-search: Ciel $pid did not quit within 10 s."
+    step "file-search: Ciel $pid quit and saved its index"
+    word="cielrelaunch$(date +%s)$$"
+    later="$readme_dir/$word.txt"
+    printf '%s\n' "$word" >"$later"
+    step "file-search: wrote $later while Ciel was not running"
+    nohup "$binary" >"$(evidence_dir)/ciel-relaunch.log" 2>&1 9>&- &
+    printf '%s\n' "$!" >"$pid_file"
+    disown
+    wait_for 'Search apps and commands' 15 || fail "file-search: Ciel did not open its launcher after the relaunch."
+    line="$(index_line 'replayed|walked' ciel-relaunch.log 180)" ||
+        fail "file-search: the relaunch log has no catch-up line. See $(evidence_dir)/ciel-relaunch.log."
+    step "file-search: after the relaunch, $line"
+    type_text "$word"
+    wait_for "AXCell description=\"$word\\.txt, ~/Developer/ciel-verify-$id/app\"" 15 ||
+        fail_with_evidence file-search-relaunch-missing \
+            "file-search: after the relaunch, typing \"$word\" showed no row for the file written while Ciel was not running."
+    shot_window file-search-relaunch Ciel >/dev/null
+    step "file-search: after the relaunch, typing \"$word\" lists the file written while Ciel was not running"
+}
+
+textedit_document() {
+    local url
+    url="$(osa -e 'on run argv' -e 'tell application "System Events" to tell (first process whose unix id is (item 1 of argv as integer))' \
+        -e 'return value of attribute "AXDocument" of front window' -e 'end tell' -e 'end run' "$1" 2>/dev/null)" || return 1
+    perl -e '$_ = shift; s{^file://(localhost)?}{} or exit 1; s/%([0-9A-Fa-f]{2})/chr(hex($1))/ge; print' "$url"
+}
+
+journey_file_search() {
+    local pid="" comm document="" typed tree complete="" line
+    spotlight_state
+    line="$(index_line 'walked|replayed' ciel.log 180)" ||
+        fail "file-search: Ciel wrote no first index line within 180 s. See $(evidence_dir)/ciel.log."
+    step "file-search: at launch, $line"
+    file_fixture "$(basename "$(evidence_dir)")"
+    for _ in {1..20}; do
+        [[ -z "$(app_pid TextEdit)" ]] && break
+        sleep 0.25
+    done
+    [[ -z "$(app_pid TextEdit)" ]] ||
+        fail "file-search: TextEdit is already running, so the journey cannot prove that Return opens the file. Quit TextEdit first."
+    reopen_launcher file-search
+    typed="not ${fixture_word:0:${#fixture_word}-2}"
+    type_text "$typed"
+    wait_for "AXCell description=\"$fixture_word notes\\.txt, ~/Ciel Verify " 15 ||
+        fail_with_evidence file-search-missing "file-search: typing \"$typed\" showed no $fixture_name row."
+    tree="$(evidence_dir)/file-search.ax.txt"
+    for _ in {1..10}; do
+        snapshot file-search >/dev/null
+        if ! grep -q 'AXReadError' "$tree" && grep -qF "$fixture_word notes.txt" "$tree"; then
+            complete=1
+            break
+        fi
+        sleep 0.3
+    done
+    [[ -n "$complete" ]] ||
+        fail "file-search: no complete snapshot after typing \"$typed\" lists $fixture_name, so it cannot prove the decoy is absent."
+    ! grep -qF "$fixture_word draft.txt" "$tree" ||
+        fail "file-search: typing \"$typed\" listed the decoy $fixture_word draft.txt, which has no word that starts with not."
+    shot_window file-search Ciel >/dev/null
+    step "file-search: typing \"$typed\" lists $fixture_name with its folder, and not the decoy"
+    [[ -z "$(app_pid TextEdit)" ]] || fail "file-search: TextEdit started before Return, so the journey cannot prove that Return opens the file."
+    press return
+    for _ in {1..40}; do
+        pid="$(app_pid TextEdit)"
+        [[ -n "$pid" ]] && break
+        sleep 0.25
+    done
+    [[ -n "$pid" ]] || fail "file-search: Return did not start TextEdit."
+    comm="$(ps -p "$pid" -o comm=)"
+    printf '%s\t%s\n' "$pid" "$comm" >>"$started_file"
+    wait_gone 'Search apps and commands' 5 || fail "file-search: Return did not close the launcher."
+    step "file-search: Return opens TextEdit (pid $pid) and closes the launcher"
+    for _ in {1..40}; do
+        document="$(textedit_document "$pid")" || document=""
+        [[ "$document" == "$fixture_file" ]] && break
+        sleep 0.25
+    done
+    printf '%s\n' "$document" >"$(evidence_dir)/file-search.document.txt"
+    [[ "$document" == "$fixture_file" ]] || fail "file-search: TextEdit shows the document \"$document\", not $fixture_file."
+    step "file-search: TextEdit shows the document $fixture_file"
+    if pid_runs "$pid" "$comm"; then kill -TERM "$pid" 2>/dev/null || true; fi
+    step "file-search: stopped TextEdit $pid, and kept $fixture_dir"
+    journey_file_search_readme
 }
 
 window_frame() {
@@ -512,7 +715,7 @@ run_window_command() {
     fi
 }
 
-plist_value() { /usr/libexec/PlistBuddy -c "Print $1" "$repo/Resources/Info.plist"; }
+plist_value() { /usr/libexec/PlistBuddy -c "Print $1" "$app/Contents/Info.plist"; }
 
 journey_settings() {
     local recorder='AXButton title="⌃⌥Space" description="Launcher shortcut"'
@@ -524,6 +727,9 @@ journey_settings() {
         fail "settings: the Launcher shortcut recorder is not in the Ciel Settings window."
     shot settings >/dev/null
     step "settings: Command-Comma opens Ciel Settings with the Launcher shortcut recorder set to Control-Option-Space"
+    ! grep -qE '^ *AXButton title="(Launch at login|Search files)"' "$(evidence_dir)/settings.ax.txt" ||
+        fail "settings: a switch name is a second accessibility element next to its switch."
+    step "settings: each switch name is part of its switch, not a second button"
     local version commit
     version="Version $(plist_value CFBundleShortVersionString) ($(plist_value CFBundleVersion))"
     if [[ "$(git -C "$repo" rev-parse --show-toplevel 2>/dev/null)" == "$(cd "$repo" && pwd -P)" ]] &&
@@ -555,6 +761,14 @@ journey_settings() {
     close_window 'Ciel Keyboard Guide'
     wait_gone 'AXWindow title="Ciel Keyboard Guide"' 5 || fail "settings: the close button did not close Ciel Keyboard Guide."
     step "settings: Keyboard Guide… opens Ciel Keyboard Guide with the key list, and its close button closes it"
+    click_button 'Ciel Settings' 'Files…' ||
+        fail_with_evidence settings-files-missing "settings: cannot click Files… in Ciel Settings."
+    wait_for 'AXWindow title="Files"' 5 ||
+        fail_with_evidence settings-files-missing "settings: Files… did not open the Files window."
+    press escape
+    wait_gone 'AXWindow title="Files"' 5 ||
+        fail_with_evidence settings-files-escape "settings: Escape did not close the Files window."
+    step "settings: Files… opens the Files window, and Escape closes it"
     click_button 'Ciel Settings' 'About Ciel…' ||
         fail_with_evidence settings-about-missing "settings: cannot click About Ciel… in Ciel Settings."
     wait_for 'AXWindow title="About Ciel"' 5 ||
@@ -590,9 +804,9 @@ journey_onboarding() {
 journey() {
     local feature="$1"
     case "$feature" in
-    launcher-search | open-app | window-commands | settings | onboarding) ;;
+    launcher-search | open-app | file-search | window-commands | settings | onboarding) ;;
     all)
-        for name in launcher-search open-app window-commands settings onboarding; do
+        for name in launcher-search open-app file-search window-commands settings onboarding; do
             "$0" journey "$name"
         done
         return
@@ -620,6 +834,11 @@ click) [[ $# -eq 2 ]] || usage; click_button "$1" "$2" ;;
 type) [[ $# -eq 1 ]] || usage; type_text "$1" ;;
 snapshot) [[ $# -eq 1 ]] || usage; snapshot "$1" ;;
 shot) [[ $# -eq 1 ]] || usage; shot "$1" ;;
+fixture)
+    [[ $# -eq 1 && "$1" == file-search ]] || usage
+    file_fixture "$(date -u +%Y%m%dT%H%M%SZ)-$$"
+    printf 'word %s\nfile %s\n' "$fixture_word" "$fixture_file"
+    ;;
 wait-for) [[ $# -ge 1 ]] || usage; wait_for "$@" || fail "wait-for: no match for $1" ;;
 wait-gone) [[ $# -ge 1 ]] || usage; wait_gone "$@" || fail "wait-gone: $1 still matches, or the tree cannot be read" ;;
 journey) [[ $# -eq 1 ]] || usage; journey "$1" ;;

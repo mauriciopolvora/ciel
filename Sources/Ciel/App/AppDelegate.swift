@@ -38,12 +38,45 @@ import CielCore
     private var keyboardGuide: KeyboardGuideController?
     private var about: AboutController?
     private var onboarding: OnboardingController?
+    private var whatsNew: WhatsNewController?
     private var observers: [Cleanup] = []
     private var session: WindowTarget?
     private var pendingCheck: (@MainActor (CheckHandles) -> Void)?
+    private var fileStatus = FileIndexStatus()
+    private var configuring: Task<Void, Never>?
 
     init(check: (@MainActor (CheckHandles) -> Void)?) {
         pendingCheck = check
+    }
+
+    private func fileSearchChanged() {
+        let preferences = Preferences()
+        let settings = preferences.fileSearchEnabled ? preferences.fileSettings : nil
+        let allowed = FullDiskAccess.isAllowed()
+        let previous = configuring
+        configuring = Task {
+            await previous?.value
+            await FileIndexStore.shared.configure(settings, fullDiskAllowed: allowed)
+        }
+        panel.launcher.setFileSearch(enabled: preferences.fileSearchEnabled)
+        panel.launcher.searchFilesAgain()
+    }
+
+    private func fileIndexChanged() {
+        let status = FileIndexStore.shared.status
+        settings?.refresh()
+        let previous = fileStatus
+        fileStatus = status
+        guard status.changesResults(since: previous) else { return }
+        panel.launcher.searchFilesAgain()
+    }
+
+    private func fileAccessMayHaveChanged() {
+        guard FullDiskAccess.isAllowed() == FileIndexStore.shared.status.fullDiskAllowed else {
+            return fileSearchChanged()
+        }
+        guard Preferences().fileSearchEnabled else { return }
+        Task { await FileIndexStore.shared.recheck() }
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -61,7 +94,10 @@ import CielCore
             NSWorkspace.didMountNotification, NSWorkspace.didUnmountNotification,
             NSWorkspace.didWakeNotification,
         ].map { name in
-            NSWorkspace.shared.notificationCenter.observe(name) { [weak self] in self?.catalog.refresh() }
+            NSWorkspace.shared.notificationCenter.observe(name) { [weak self] in
+                self?.catalog.refresh()
+                self?.fileAccessMayHaveChanged()
+            }
         }
         let activation = [
             NSApplication.didBecomeActiveNotification, NSApplication.didResignActiveNotification,
@@ -69,11 +105,22 @@ import CielCore
         observers += activation.map { name in
             NotificationCenter.default.observe(name) { [weak self] in self?.hotKeys.retryUnregistered() }
         }
+        observers.append(
+            NotificationCenter.default.observe(NSApplication.didBecomeActiveNotification) { [weak self] in
+                self?.fileAccessMayHaveChanged()
+            })
         DistributedNotificationCenter.default().addObserver(
             self, selector: #selector(accessibilityChanged),
             name: Notification.Name("com.apple.accessibility.api"),
             object: nil, suspensionBehavior: .deliverImmediately)
+        let whatsNewLaunch = WhatsNewLaunch(
+            running: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "",
+            lastSeen: Preferences().lastSeenVersion, onboarded: Preferences().onboarded,
+            checking: pendingCheck != nil, entries: WhatsNewController.folder.map(WhatsNew.load) ?? [])
+        if let version = whatsNewLaunch.remember { Preferences().lastSeenVersion = version }
         guard pendingCheck == nil else { return }
+        FileIndexStore.shared.observe { [weak self] in self?.fileIndexChanged() }
+        fileSearchChanged()
         updater.start()
         Preferences().dropRetiredKeys()
         let accessLost = Preferences().windowAccessLost(trusted: WindowController.isTrusted)
@@ -88,13 +135,25 @@ import CielCore
         } else if hotKeys.shortcut(for: .dictation) != nil, !hotKeys.isLive(.dictation) {
             hud.show(HotKeyError.needsAccess.localizedDescription, error: true)
         }
+        if let entry = whatsNewLaunch.show { return showWhatsNew(entry) }
         guard !NSAppleEventManager.shared().launchedAsLoginItem else { return }
         open()
+    }
+
+    private func showWhatsNew(_ entry: WhatsNew) {
+        guard let folder = WhatsNewController.folder else { return }
+        Task {
+            let controller = await WhatsNewController.make(entry, videos: folder)
+            controller.onClose = { [weak self] in self?.whatsNew = nil }
+            whatsNew = controller
+            whatsNew?.present()
+        }
     }
 
     /// The reply goes through the run loop, not the main actor: a quit started inside a main queue job holds that
     /// queue until the reply arrives.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        FileIndexStore.shared.saveForQuit()
         guard let transcriber else { return .terminateNow }
         Task.detached {
             await transcriber.close()
@@ -229,7 +288,14 @@ import CielCore
             run(action, query: query)
             return
         }
-        if let path = entry.path {
+        if entry.kind == .file, let path = entry.path {
+            panel.dismiss()
+            if NSWorkspace.shared.open(URL(fileURLWithPath: path)) {
+                recordUsage(entry.id, query: query)
+            } else {
+                hud.show("Could not open \(entry.title).", error: true)
+            }
+        } else if let path = entry.path {
             panel.dismiss()
             let config = NSWorkspace.OpenConfiguration()
             config.activates = true
@@ -286,6 +352,7 @@ import CielCore
             settings = SettingsController(hotKeys: hotKeys, speech: speech, updater: updater)
             settings?.onMenuBarIconChange = { [weak self] in self?.updateMenuBarIcon() }
             settings?.onSpeechChange = { [weak self] in self?.speechChanged() }
+            settings?.onFileSearchChange = { [weak self] in self?.fileSearchChanged() }
             settings?.onGuide = { [weak self] in self?.showGuide() }
             settings?.onAbout = { [weak self] in self?.showAbout() }
         }

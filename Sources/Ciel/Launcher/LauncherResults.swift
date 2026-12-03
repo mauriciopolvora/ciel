@@ -110,21 +110,31 @@ final class ResultCell: NSTableCellView {
     let commandIcon = ActionIcon()
     let titleLabel = Theme.label("", size: 15, weight: .medium)
     let hintLabel = Theme.label("", size: 12, weight: .medium, color: Theme.secondary)
+    let folderLabel = Theme.label("", size: 13, color: Theme.secondary)
     private var representedID: String?
     private var currentIconPath: String?
+    static let folderWidth: CGFloat = 140
     override var isFlipped: Bool { true }
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
-        for view in [appIcon, commandIcon, titleLabel, hintLabel] { addSubview(view) }
+        for view in [appIcon, commandIcon, titleLabel, folderLabel, hintLabel] { addSubview(view) }
         appIcon.imageScaling = .scaleProportionallyUpOrDown
         hintLabel.alignment = .right
+        folderLabel.lineBreakMode = .byTruncatingHead
     }
     required init?(coder: NSCoder) { fatalError() }
     override func layout() {
         super.layout()
         appIcon.frame = NSRect(x: 12, y: 9, width: 26, height: 26)
         commandIcon.frame = NSRect(x: 11, y: 8, width: 28, height: 28)
-        titleLabel.frame = NSRect(x: 50, y: 12, width: bounds.width - 104, height: 21)
+        let room = max(0, bounds.width - 104)
+        let folder = min(Self.folderWidth, ceil(folderLabel.intrinsicContentSize.width))
+        let most = max(0, room - folder - 8)
+        let measured = titleLabel.attributedStringValue.size().width + 6
+        let text = max(titleLabel.intrinsicContentSize.width, measured)
+        let title = folderLabel.isHidden ? room : min(ceil(text), most)
+        titleLabel.frame = NSRect(x: 50, y: 12, width: title, height: 21)
+        folderLabel.frame = NSRect(x: 58 + title, y: 14, width: max(0, room - title - 8), height: 18)
         hintLabel.frame = NSRect(x: bounds.width - 48, y: 13, width: 32, height: 18)
     }
     func mark(index: Int, selected: Bool, showKeys: Bool) {
@@ -132,6 +142,7 @@ final class ResultCell: NSTableCellView {
         let quiet = selected ? Theme.selectedSecondary : Theme.secondary
         titleLabel.textColor = selected ? Theme.selectedText : Theme.text
         hintLabel.textColor = quiet
+        folderLabel.textColor = quiet
         appIcon.contentTintColor = quiet
         commandIcon.line = quiet
         commandIcon.ink = selected ? Theme.selectedText : Theme.text
@@ -140,7 +151,11 @@ final class ResultCell: NSTableCellView {
         representedID = entry.id
         currentIconPath = entry.path
         titleLabel.stringValue = entry.title
-        toolTip = entry.title
+        titleLabel.lineBreakMode = entry.kind == .file ? .byTruncatingMiddle : .byTruncatingTail
+        folderLabel.stringValue = entry.kind == .file ? entry.subtitle : ""
+        folderLabel.isHidden = entry.kind != .file
+        needsLayout = true
+        toolTip = entry.kind == .file ? entry.path : entry.title
         mark(index: index, selected: selected, showKeys: showKeys)
         appIcon.isHidden = entry.kind == .window
         commandIcon.isHidden = entry.kind != .window

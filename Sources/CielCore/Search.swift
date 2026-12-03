@@ -1,8 +1,7 @@
 import Foundation
-import FuzzyMatch
 
 public struct SearchEntry: Identifiable, Codable, Equatable, Sendable {
-    public enum Kind: String, Codable, Sendable { case application, window, utility }
+    public enum Kind: String, Codable, Sendable { case application, window, utility, file }
     public let id: String
     public let title: String
     public let subtitle: String
@@ -66,15 +65,6 @@ public enum SearchEngine {
         normalize(query).split(whereSeparator: { $0.isWhitespace }).map(String.init)
     }
 
-    private static let strict = FuzzyMatcher(
-        config: MatchConfig(
-            minScore: 0.3,
-            algorithm: .editDistance(EditDistanceConfig(maxEditDistance: 0, longQueryMaxEditDistance: 0))))
-    private static let tolerant = FuzzyMatcher(
-        config: MatchConfig(
-            minScore: 0.3,
-            algorithm: .editDistance(EditDistanceConfig(maxEditDistance: 1, longQueryMaxEditDistance: 2))))
-
     /// The form a query is matched and remembered in, so a pick recorded for a query is found again by it.
     public static func queryKey(_ query: String) -> String {
         tokens(in: query).joined(separator: " ")
@@ -90,16 +80,11 @@ public enum SearchEngine {
         let trimmed = normalize(query).trimmingCharacters(in: .whitespacesAndNewlines)
         var learned: [String: Int] = [:]
         for pick in usage.picks where pick.query.hasPrefix(key) { learned[pick.id, default: 0] += 1 }
-        let prepared = tokens.map { token in
-            let matcher = token.count < 4 ? strict : tolerant
-            return (token, matcher, matcher.prepare(token))
-        }
-        var buffer = tolerant.makeBuffer()
         return entries.compactMap { entry -> Ranked? in
             if let kind, entry.kind != kind { return nil }
             let history = min(max(0, usage.counts[entry.id, default: 0]), 30)
             var score = 0
-            for (token, matcher, query) in prepared {
+            for token in tokens {
                 if entry.normalizedTitle == token {
                     score += 300
                 } else if entry.normalizedTitle.hasPrefix(token) {
@@ -108,8 +93,8 @@ public enum SearchEngine {
                     score += 130
                 } else if entry.searchable.contains(token) {
                     score += 60
-                } else if let match = matcher.score(entry.normalizedTitle, against: query, buffer: &buffer) {
-                    score += Int(match.score * 55)
+                } else if let typo = typoPoints(entry, token) {
+                    score += typo
                 } else {
                     return nil
                 }
@@ -126,6 +111,74 @@ public enum SearchEngine {
             if $0.lastUsed != $1.lastUsed { return $0.lastUsed > $1.lastUsed }
             return $0.entry.title.localizedStandardCompare($1.entry.title) == .orderedAscending
         }.prefix(limit).map(\.entry)
+    }
+
+    private static func typoPoints(_ entry: SearchEntry, _ token: String) -> Int? {
+        var folded = entry.normalizedTitle
+        var original = entry.title
+        var token = token
+        let edits = token.count < 4 ? 0 : token.count < 13 ? 1 : 2
+        return folded.withUTF8 { name in
+            original.withUTF8 { original in
+                token.withUTF8 { text in typoPoints(name, original, text, edits) }
+            }
+        }
+    }
+
+    private static func typoPoints(
+        _ name: UnsafeBufferPointer<UInt8>, _ original: UnsafeBufferPointer<UInt8>,
+        _ text: UnsafeBufferPointer<UInt8>, _ edits: Int
+    ) -> Int? {
+        guard !name.isEmpty, !text.isEmpty else { return nil }
+        let words = NameIndex.wordStarts(original.count == name.count ? original : name)
+        let missing = NameIndex.bag(text) & ~NameIndex.bag(name)
+        let subsequence = missing == 0 ? NameIndex.subsequence(name, name.count, words, text) : nil
+        let typo =
+            edits > 0 && missing.nonzeroBitCount <= edits
+            ? NameIndex.typo(name, name.count, words, text, edits) : nil
+        var points = acronymPoints(name, words, text)
+        if let subsequence { points = max(points ?? 0, min(45, Int(subsequence - Tier.subsequence) / 2)) }
+        if let typo {
+            let typoPoints =
+                typo >= Tier.anchoredTypo
+                ? min(55, 30 + Int(typo - Tier.anchoredTypo) / 5) : typo >= Tier.typo + 60 ? 40 : 25
+            points = max(points ?? 0, typoPoints)
+        }
+        guard let points else { return nil }
+        let skipped = subsequence != nil && typo != nil && withinOneWord(name, text)
+        return min(55, points + (skipped ? 3 : 0))
+    }
+
+    private static func acronymPoints(
+        _ name: UnsafeBufferPointer<UInt8>, _ words: UInt64, _ text: UnsafeBufferPointer<UInt8>
+    ) -> Int? {
+        guard text.count >= 2 else { return nil }
+        var initials = 0
+        var matched = 0
+        var mask = words
+        while mask != 0 {
+            let index = mask.trailingZeroBitCount
+            mask &= mask - 1
+            initials += 1
+            if matched < text.count, name[index] == text[matched] { matched += 1 }
+        }
+        guard matched == text.count else { return nil }
+        return min(55, 45 + 10 * text.count / initials)
+    }
+
+    private static func withinOneWord(_ name: UnsafeBufferPointer<UInt8>, _ text: UnsafeBufferPointer<UInt8>)
+        -> Bool
+    {
+        var matched = 0
+        for byte in name {
+            if !NameIndex.isAlphanumeric(byte) {
+                matched = 0
+            } else if byte == text[matched] {
+                matched += 1
+                if matched == text.count { return true }
+            }
+        }
+        return false
     }
 
     private struct Ranked {

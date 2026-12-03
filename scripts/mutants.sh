@@ -52,10 +52,34 @@ mutants=(
     "M37|Skip the window list when an app has no focused or main window"
     "M38|Give up on a busy app after one window read"
     "M39|Take a minimized window from an app's window list"
+    "M40|Show a file answer for a key the user has typed past"
+    "M41|Move the selection to the first row when file rows arrive"
+    "M42|Hold the app rows until the file search answers"
+    "M43|Show No matches while the file search is still running"
     "M44|Target only the active app, so an active app with no window gives no target"
     "M45|Take an app's focused element as its window when its role is not AXWindow"
     "M46|Take an app's main or listed element as its window when its role is not AXWindow"
     "M47|Take the main window when the focused window's role read is busy"
+    "M48|Search files while Search files is off"
+    "M49|Walk the protected folders without Full Disk Access"
+    "M50|Hide the note that a folder has no access"
+    "M51|Forget the version after showing What's New, so it shows on every launch"
+    "M52|Let a walk that turning Search files off replaced run on"
+    "M53|Index node_modules and the other build folders, so their files fill the rows"
+    "M54|Say only apps and window commands under No matches after a file search ran"
+    "M55|Rank a learned pick below the matcher score, so the file the user picked drops"
+    "M56|Search the index for a file search that was canceled"
+    "M57|Index the inside of a folder that holds CACHEDIR.TAG"
+    "M58|Index the contents of a package instead of the package as one entry"
+    "M59|Replay saved events after the device UUID changed"
+    "M60|Replay a gap of the maximum number of events or more"
+    "M61|Remove the entries of a folder that the lister denied"
+    "M62|Walk only one subtree when a must-scan event names a folder at or above a root"
+    "M63|Save the event id of a batch that needs a full walk, so its gap is never replayed"
+    "M64|Measure the length bonus of a stem prefix with the extension, so tsconfigs beats tsconfig.json"
+    "M65|Put a folder before a file at equal score"
+    "M66|Give a folder named like the query the exact-name bonus of a file"
+    "M67|Score a typo at the first letter like a scattered subsequence"
 )
 
 mutate() {
@@ -153,10 +177,43 @@ mutate() {
             ;;
         M38) swap Sources/Ciel/Windows/WindowOperationEngine.swift 's/try budget\.pause\(Self\.lookupRetryInterval\)/throw WindowError.timedOut/' ;;
         M39) swap Sources/Ciel/Windows/WindowOperationEngine.swift 's/\n\s+if try window\.isMinimized\(timeout: budget\.timeout\(\)\) \{ return nil \}//' ;;
+        M40) swap Sources/Ciel/Launcher/LauncherState.swift 's/\n\s+guard fileSearch\.key == key else \{ return Change\(\) \}//' ;;
+        M41) swap Sources/Ciel/Launcher/LauncherState.swift 's/var change = commit\(preserveSelection: true\) \{ fileSearch = \.done/var change = commit(preserveSelection: false) { fileSearch = .done/' ;;
+        M42) swap Sources/Ciel/Launcher/LauncherState.swift 's/results = apps \+ fileSearch\.rows/results = fileSearch.isSearching ? [] : apps + fileSearch.rows/' ;;
+        M43) swap Sources/Ciel/Launcher/LauncherView.swift 's/ \|\| !results\.isEmpty \|\| state\.fileSearch\.isSearching/ || !results.isEmpty/' ;;
         M44) swap Sources/Ciel/Windows/WindowOperationEngine.swift 's/for owner in accessibility\.windowOwners\(\) \{/for owner in accessibility.windowOwners().prefix(0) {/' ;;
         M45) swap Sources/Ciel/Windows/WindowOperationEngine.swift 's/if try isWindow\(focused, budget: budget, busy: &roleBusy\) \{/if try isWindow(focused, budget: budget, busy: &roleBusy) || true {/' ;;
         M46) swap Sources/Ciel/Windows/WindowOperationEngine.swift 's/\n\s+if try !window\.isWindow\(timeout: budget\.timeout\(\)\) \{ return nil \}//' ;;
         M47) swap Sources/Ciel/Windows/WindowOperationEngine.swift 's/\n\s+if roleBusy \{ throw LookupBusy\(\) \}//' ;;
+        M48) swap Sources/CielCore/FileMatch.swift 's/enabled && filter == nil/filter == nil/' ;;
+        M49) swap Sources/CielCore/FileSettings.swift 's/return fullDiskAllowed \? Set\(protected\) : \[\]/return Set(protected)/' ;;
+        M50) swap Sources/Ciel/Launcher/LauncherView.swift 's/where files\.isEmpty: folderAccess\(\)\.note/where files.isEmpty: nil/' ;;
+        M51) swap Sources/CielCore/WhatsNew.swift 's/remember = running/remember = lastSeen/' ;;
+        M52) swap Sources/Ciel/Launcher/FileIndexStore.swift 's/\n\s+walking\?\.cancel\(\)//' ;;
+        M53) swap Sources/CielCore/FileScope.swift 's/\n\s+if Self\.skippedFolders\.contains\(item\.name\) \{ return \.skip \}//' ;;
+        M54) swap Sources/Ciel/Launcher/LauncherView.swift 's/let kinds = state\.fileSearch == \.off \?/let kinds = true ?/' ;;
+        M55)
+            swap Sources/CielCore/FileIndex.swift \
+                's/(\n\s+if one\.learned != other\.learned \{[^\n]*\})(\n\s+if one\.score != other\.score \{[^\n]*\})/$2$1/'
+            ;;
+        M56)
+            swap Sources/Ciel/Launcher/FileIndexStore.swift 's/\n\s+guard !Task\.isCancelled else \{ return \[\] \}//' &&
+                swap Sources/Ciel/Launcher/FileIndexStore.swift 's/\n\s+search\.cancel\(\)//'
+            ;;
+        M57) swap Sources/CielCore/FileIndex.swift 's/items\.contains\(where: \{ \$0\.name == FileRules\.cacheTag \}\)/false/' ;;
+        M58) swap Sources/CielCore/FileScope.swift 's/return Self\.isPackage\(item\.name\) \? \.package : \.folder/return .folder/' ;;
+        M59) swap Sources/CielCore/FileEvents.swift 's/guard savedUUID == currentUUID else/guard !savedUUID.isEmpty else/' ;;
+        M60) swap Sources/CielCore/FileEvents.swift 's/currentEventID - saved\.lastEventID < maximumGap/currentEventID - saved.lastEventID <= maximumGap/' ;;
+        M61) swap Sources/CielCore/FileIndex.swift 's/case \.failure\(\.missing\):/case .failure(.missing), .failure(.denied):/' ;;
+        M62) swap Sources/CielCore/FileIndex.swift 's/if covers \{ return \.fullWalk/if false, covers { return .fullWalk/' ;;
+        M63)
+            swap Sources/CielCore/FileIndex.swift \
+                's/(\n(\s+)return \.fullWalk\(reason: Self\.reason\(event\.flags\)\))/\n$2lastEventID = events.map(\\.id).max() ?? lastEventID$1/'
+            ;;
+        M64) swap Sources/CielCore/NameMatch.swift 's/\(end <= stem \? stem : name\) - count/name - count/' ;;
+        M65) swap Sources/CielCore/FileIndex.swift 's/if one\.file != other\.file \{ return one\.file \}/if one.file != other.file { return other.file }/' ;;
+        M66) swap Sources/CielCore/NameMatch.swift 's/Tier\.exact \+ \(file \? Tier\.fileName : 0\)/Tier.exact + Tier.fileName/' ;;
+        M67) swap Sources/CielCore/NameMatch.swift 's/return Tier\.anchoredTypo \+/return Tier.subsequence +/' ;;
     esac
 }
 

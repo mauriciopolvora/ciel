@@ -10,6 +10,7 @@ const slack = 10;
 const docLineCaps = {
   ".agents/skills/verify-ciel/SKILL.md": 85,
   ".agents/skills/verify-ciel/features/README.md": 40,
+  ".agents/skills/verify-ciel/features/file-search.md": 35,
   ".agents/skills/verify-ciel/features/launcher-search.md": 35,
   ".agents/skills/verify-ciel/features/onboarding.md": 30,
   ".agents/skills/verify-ciel/features/open-app.md": 35,
@@ -23,7 +24,7 @@ const docLineCaps = {
   "docs/artwork.md": 10,
   "docs/design-system.md": 15,
   "docs/releasing.md": 125,
-  "docs/rules.md": 60,
+  "docs/rules.md": 65,
 };
 
 const problems = [];

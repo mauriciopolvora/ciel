@@ -1,3 +1,4 @@
+import CielCore
 import Foundation
 
 struct Preferences {
@@ -20,6 +21,25 @@ struct Preferences {
         nonmutating set { defaults.set(newValue, forKey: "speechEnabled") }
     }
 
+    var fileSearchEnabled: Bool {
+        get { defaults.bool(forKey: "fileSearchEnabled") }
+        nonmutating set { defaults.set(newValue, forKey: "fileSearchEnabled") }
+    }
+
+    var fileSettings: FileSettings {
+        get {
+            let access = defaults.string(forKey: "fileAccess").flatMap(FileAccessMode.init) ?? .fullDisk
+            return FileSettings(
+                folders: defaults.stringArray(forKey: "fileFolders") ?? [NSHomeDirectory()],
+                exclusions: defaults.stringArray(forKey: "fileExclusions") ?? [], access: access)
+        }
+        nonmutating set {
+            defaults.set(newValue.folders, forKey: "fileFolders")
+            defaults.set(newValue.exclusions, forKey: "fileExclusions")
+            defaults.set(newValue.access.rawValue, forKey: "fileAccess")
+        }
+    }
+
     var onboarded: Bool {
         get { defaults.bool(forKey: "onboarded") }
         nonmutating set { defaults.set(newValue, forKey: "onboarded") }
@@ -33,6 +53,11 @@ struct Preferences {
     func windowAccessLost(trusted: Bool) -> Bool {
         defer { hadWindowAccess = trusted }
         return hadWindowAccess && !trusted
+    }
+
+    var lastSeenVersion: String? {
+        get { defaults.string(forKey: "lastSeenVersion") }
+        nonmutating set { defaults.set(newValue, forKey: "lastSeenVersion") }
     }
 
     func dropRetiredKeys() {

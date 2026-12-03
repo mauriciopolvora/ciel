@@ -64,6 +64,7 @@ final class LauncherPanel: NSPanel {
     }
 
     func dismiss() {
+        launcher.cancelFileSearch()
         guides.hide()
         orderOut(nil)
     }
