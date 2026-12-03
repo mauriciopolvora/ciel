@@ -1,6 +1,6 @@
 # Site
 
-The site in `site/` is a static Cloudflare Worker. Its home page has a launcher demo that answers typing, Tab, Return and Escape like the app, and four `Download for Mac` links to the latest release DMG. Playwright Test drives it on Linux, so this is the one feature an agent host can run itself.
+The site in `site/` is a static Cloudflare Worker. Its home page has a launcher demo, a clip of file search recorded from the app, that answers typing, Tab, Return and Escape like the app, and four `Download for Mac` links to the latest release DMG. Playwright Test drives it on Linux, so this is the one feature an agent host can run itself.
 
 ## Sub-features
 
@@ -10,6 +10,7 @@ Each feature tag tags the tests in `e2e/` that prove it. [features.json](../feat
 - `@download` (`e2e/home.spec.ts`): every Download link goes to the latest release DMG. `bash site/check-downloads.sh` proves that link answers 200. It needs the network.
 - `@demo` (`e2e/demo.spec.ts`): Left Half moves the demo window on Return, Tab cycles the category, Escape closes the launcher, and Return opens Calculator.
 - `@pages` (`e2e/pages.spec.ts`): the Features and Privacy links, the 404 page, and the phone menu at 390 points.
+- `@files` (`e2e/files.spec.ts`): the Files link scrolls to the file search clip, which plays muted and inline when it shows, from sources that answer 200. With Reduce Motion, it stays on its poster and shows controls.
 
 ## How to get to it (user POV)
 

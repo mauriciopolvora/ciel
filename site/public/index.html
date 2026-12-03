@@ -4,14 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Ciel · A fast Mac launcher with on-device dictation</title>
-  <meta name="description" content="Ciel is a free, open source Mac launcher without the bloat. It opens apps, moves windows, and types what you say, with speech to text that runs on your Mac. No account, store, plugins, or tracking.">
+  <meta name="description" content="Ciel is a free, open source Mac launcher without the bloat. It opens apps and files, moves windows, and types what you say, with speech to text that runs on your Mac. No account, store, plugins, or tracking.">
   <link rel="canonical" href="https://cielmac.app/">
   <meta name="theme-color" content="#000000">
   <meta name="color-scheme" content="dark">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Ciel">
-  <meta property="og:title" content="Ciel · Open apps, move windows, and type with your voice">
-  <meta property="og:description" content="A free, open source Mac launcher without the bloat. It opens apps, moves windows, and types what you say, and your dictated audio never leaves your Mac.">
+  <meta property="og:title" content="Ciel · Open apps and files, move windows, and type with your voice">
+  <meta property="og:description" content="A free, open source Mac launcher without the bloat. It opens apps and files, moves windows, and types what you say, and your dictated audio never leaves your Mac.">
   <meta property="og:url" content="https://cielmac.app/">
   <meta property="og:image" content="https://cielmac.app/assets/og.jpg">
   <meta property="og:image:width" content="1200">
@@ -54,6 +54,7 @@
       </a>
       <ul class="nav-links">
         <li><a href="#features">Features</a></li>
+        <li><a href="#files">Files</a></li>
         <li><a href="#dictation">Dictation</a></li>
         <li><a href="#how">How it works</a></li>
         <li><a href="#privacy">Privacy</a></li>
@@ -72,6 +73,7 @@
   <div class="menu" id="menu" hidden>
     <ul>
       <li><a href="#features">Features</a></li>
+      <li><a href="#files">Files</a></li>
       <li><a href="#dictation">Dictation</a></li>
       <li><a href="#how">How it works</a></li>
       <li><a href="#privacy">Privacy</a></li>
@@ -83,8 +85,8 @@
 
   <main id="main">
     <section class="hero" aria-labelledby="hero-title">
-      <h1 id="hero-title" class="hero-title reveal">Open apps, move windows, and type with your voice</h1>
-      <p class="hero-sub reveal">A free launcher for your Mac. <span class="nowrap">Press <kbd>⌃</kbd><kbd>⌥</kbd><kbd>Space</kbd></span> to open an app or move a window. Hold one key and talk to type in any app, with speech to text that runs on your Mac.</p>
+      <h1 id="hero-title" class="hero-title reveal">Open apps and files, move windows, and type with your voice</h1>
+      <p class="hero-sub reveal">A free launcher for your Mac. <span class="nowrap">Press <kbd>⌃</kbd><kbd>⌥</kbd><kbd>Space</kbd></span> to open an app or a file, or move a window. Hold one key and talk to type in any app, with speech to text that runs on your Mac.</p>
       <div class="hero-cta reveal">
         <a class="btn" href="https://github.com/mauriciopolvora/ciel/releases/latest/download/Ciel.dmg">
           <svg aria-hidden="true"><use href="assets/icons.svg#apple-logo"/></svg>
@@ -142,7 +144,7 @@
     </section>
 
     <section class="tagline" aria-label="What Ciel does">
-      <p class="tagline-text" data-words>Other launchers keep adding sign-ins, add-on stores, and AI that runs online. Ciel does three things, all on your Mac.</p>
+      <p class="tagline-text" data-words>Other launchers keep adding sign-ins, add-on stores, and AI that runs online. Ciel finds apps and files, moves windows, and types what you say, all on your Mac.</p>
     </section>
 
     <section class="features" id="features" aria-labelledby="features-title">
@@ -192,6 +194,33 @@
           <p>Drag the launcher and it snaps to guides at each quarter of the screen. Every display keeps its own spot.</p>
         </article>
       </div>
+    </section>
+
+    <section class="files" id="files" aria-labelledby="files-title">
+      <h2 id="files-title" class="section-title reveal">Files by name, or by meaning</h2>
+      <figure class="clip reveal">
+        <video muted playsinline loop preload="none" width="960" height="436" poster="assets/clips/file-search.webp" aria-label="Typing notes in Ciel lists the Notes app, then three files with notes in their names, each with its folder.">
+          <source src="assets/clips/file-search.webm" type="video/webm">
+          <source src="assets/clips/file-search.mp4" type="video/mp4">
+        </video>
+      </figure>
+      <ol class="steps">
+        <li class="step reveal">
+          <div class="keys" aria-hidden="true"><span class="keys-tile"><svg><use href="assets/icons.svg#folder-simple"/></svg></span></div>
+          <h3>Turn on Search files</h3>
+          <p>Ciel keeps its own index of file names and folders on your Mac. It never reads what is in a file, and it works with Spotlight indexing off.</p>
+        </li>
+        <li class="step reveal">
+          <div class="keys" aria-hidden="true"><kbd>n</kbd><kbd>o</kbd><kbd>t</kbd></div>
+          <h3>Type part of a name</h3>
+          <p>Up to five files show below the apps, and a typo still finds them. Return opens the file in its default app.</p>
+        </li>
+        <li class="step reveal">
+          <div class="keys" aria-hidden="true"><kbd class="wide">tax receipts</kbd></div>
+          <h3>Or type what it is about</h3>
+          <p>With By meaning on, tax receipts can find invoice-2025-03.pdf in a Taxes folder. The EmbeddingGemma 2 model runs on your Mac and is a 295.5 MB download that starts only when you choose Download.</p>
+        </li>
+      </ol>
     </section>
 
     <section class="dictation" id="dictation" aria-labelledby="dictation-title">
@@ -251,6 +280,36 @@
       </ol>
     </section>
 
+    <section class="new" id="new" aria-labelledby="new-title">
+      <h2 id="new-title" class="section-title reveal">Also new in 0.8</h2>
+      <div class="grid">
+        <article class="card card-wide reveal">
+          <div class="card-copy">
+            <h3>Settings in four sections</h3>
+            <p>General, Shortcuts, Files, and Dictation each have a place in the sidebar. Files shows how many files the index holds, the meaning model, and your last searches. When macOS blocks a folder, a red line says so, with Allow Access next to it.</p>
+          </div>
+        </article>
+        <article class="card card-wide reveal">
+          <div class="card-copy">
+            <h3>One typeface, no boxes</h3>
+            <p>Ciel now uses one typeface, Mona Sans. The selected row is brighter and has a thin rule in its margin, with no box or fill around it.</p>
+          </div>
+        </article>
+        <article class="card reveal">
+          <h3>Light on battery</h3>
+          <p>The meaning model loads when you open the launcher and frees its memory after two minutes without use. On battery it reads new file names in small batches, and it pauses in Low Power Mode.</p>
+        </article>
+        <article class="card reveal">
+          <h3>Moves the window you see</h3>
+          <p>When the active app has no window, a window command moves the one in front, such as Discord, instead of asking you to focus a window.</p>
+        </article>
+        <article class="card reveal">
+          <h3>What's New, any time</h3>
+          <p>After an update, Ciel shows what changed one time. Type What's New in the launcher to see the list again.</p>
+        </article>
+      </div>
+    </section>
+
     <section class="privacy" id="privacy" aria-labelledby="privacy-title">
       <h2 id="privacy-title" class="section-title reveal">What stays on your Mac</h2>
       <ul class="steps">
@@ -259,12 +318,12 @@
           <p>The Parakeet Ultra model turns speech into text on your Mac. Audio stays in memory while you talk and is never saved or sent.</p>
         </li>
         <li class="step reveal">
-          <h3>Your settings and history</h3>
-          <p>No account, server, or analytics. Ciel keeps your settings, shortcuts, and launch history on your Mac and never sends them.</p>
+          <h3>Your settings, history, and files</h3>
+          <p>No account, server, or analytics. Ciel keeps your settings, shortcuts, launch history, and file index on your Mac and never sends them. The index holds names and folders, never what is in a file.</p>
         </li>
         <li class="step reveal">
-          <h3>Updates and the speech model</h3>
-          <p>Ciel checks its release feed on GitHub once a day. To stop these checks, turn off Automatically check for updates in Settings. An update you install downloads from GitHub. The 550 MB speech model downloads from Hugging Face only when you choose Download in Settings, and Ciel checks its size and SHA-256 before using it.</p>
+          <h3>Updates and the models</h3>
+          <p>Ciel checks its release feed on GitHub once a day. To stop these checks, turn off Automatically check for updates in Settings. An update you install downloads from GitHub. The 550 MB speech model and the 295.5 MB meaning model download from Hugging Face only when you choose Download in Settings, and Ciel checks the size and SHA-256 of each before using it.</p>
         </li>
       </ul>
     </section>
@@ -290,7 +349,15 @@
         </details>
         <details class="reveal">
           <summary>Can it replace Spotlight?<svg aria-hidden="true"><use href="assets/icons.svg#plus"/></svg></summary>
-          <p>It opens apps and moves windows, but it does not search files or the web. To open Ciel with Command Space, record it as the launcher shortcut in Ciel Settings. If Spotlight still uses it, Ciel shows which Spotlight shortcut to turn off in System Settings, then switches when Command Space is free.</p>
+          <p>It opens apps and files and moves windows. It finds files by name, and by meaning once you turn that on, but it does not search inside files or the web. To open Ciel with Command Space, record it as the launcher shortcut in Ciel Settings. If Spotlight still uses it, Ciel shows which Spotlight shortcut to turn off in System Settings, then switches when Command Space is free.</p>
+        </details>
+        <details class="reveal">
+          <summary>Which files can it find?<svg aria-hidden="true"><use href="assets/icons.svg#plus"/></svg></summary>
+          <p>Files in your home folder. With Full Disk Access, Ciel also lists Desktop, Documents, Downloads, and iCloud Drive. Without it, choose the folders in the Files section of Settings, and Ciel lists only those. It leaves out hidden folders, <code>~/Library</code>, and dependency folders such as <code>node_modules</code>.</p>
+        </details>
+        <details class="reveal">
+          <summary>Does meaning search use the cloud?<svg aria-hidden="true"><use href="assets/icons.svg#plus"/></svg></summary>
+          <p>No. The model runs on your Mac and reads only file names and their two parent folders. The one network request is the model download, which starts only when you choose Download.</p>
         </details>
         <details class="reveal">
           <summary>Does it work with full screen apps and Spaces?<svg aria-hidden="true"><use href="assets/icons.svg#plus"/></svg></summary>
@@ -298,7 +365,7 @@
         </details>
         <details class="reveal">
           <summary>How do I uninstall it?<svg aria-hidden="true"><use href="assets/icons.svg#plus"/></svg></summary>
-          <p>To delete the speech model, choose Remove next to Speech model in Settings. Then quit Ciel from its menu bar icon and drag it from Applications to the Trash. To remove its saved settings too, run <code>defaults delete app.mauriciopolvora.ciel</code> in Terminal.</p>
+          <p>To delete the speech and meaning models, choose Remove next to each one in Settings. Turning off Search files deletes the file index. Then quit Ciel from its menu bar icon and drag it from Applications to the Trash. To remove its saved settings too, run <code>defaults delete app.mauriciopolvora.ciel</code> in Terminal.</p>
         </details>
       </div>
     </section>

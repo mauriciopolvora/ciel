@@ -43,7 +43,7 @@ for (const test of tests.filter((test) => !test.tags.some((name) => name in feat
 
 const cases = [
   { files: ["Sources/Ciel/App/AppDelegate.swift", "docs/rules.md"], want: "smoke only" },
-  { files: ["site/public/assets/site.js"], want: "@demo @pages" },
+  { files: ["site/public/assets/site.js"], want: "@demo @files @pages" },
   { files: ["site/public/privacy.html"], want: "@pages" },
   { files: ["e2e/demo.spec.ts"], want: "all" },
   { files: ["site/cloudflare.config.ts"], want: "all" },

@@ -262,6 +262,19 @@ function pillPlayer(pill) {
 
   return { still, reset, dictate };
 }
+document.querySelectorAll("video").forEach((clip) => {
+  if (reduceMotion) {
+    clip.controls = true;
+    return;
+  }
+  new IntersectionObserver(
+    ([entry]) => {
+      if (entry?.isIntersecting) clip.play().catch(() => {});
+      else clip.pause();
+    },
+    { threshold: 0.5 },
+  ).observe(clip);
+});
 
 const append = (note, text) => (note.textContent += (note.textContent ? "\n" : "") + text);
 

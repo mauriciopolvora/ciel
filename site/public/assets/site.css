@@ -382,6 +382,7 @@ kbd {
 .menu li:nth-child(4) a { transition-delay: 250ms; }
 .menu li:nth-child(5) a { transition-delay: 300ms; }
 .menu li:nth-child(6) a { transition-delay: 350ms; }
+.menu li:nth-child(7) a { transition-delay: 400ms; }
 
 /* Scroll reveal */
 
@@ -704,6 +705,7 @@ main > section {
 }
 
 .row {
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--s-100);
@@ -711,16 +713,30 @@ main > section {
   padding: 0 var(--s-100) 0 var(--s-75);
   border: 1px solid transparent;
   border-radius: 8px;
-  color: var(--text);
+  color: var(--secondary);
   font-size: 14px;
   line-height: 20px;
   cursor: default;
-  transition: background-color 120ms var(--ease);
 }
 
+/* Ink: the selected row is brighter and has a 2 point rule in the margin, never a fill */
 .row[aria-selected="true"] {
-  border-color: var(--line-strong);
-  background: var(--selection);
+  color: var(--text);
+}
+
+.row[aria-selected="true"]::before,
+.mini-results li:first-child::before {
+  content: "";
+  position: absolute;
+  top: var(--s-50);
+  bottom: var(--s-50);
+  width: 2px;
+  border-radius: 1px;
+  background: var(--text);
+}
+
+.row[aria-selected="true"]::before {
+  left: calc(-1 * var(--s-75) - 1px);
 }
 
 .row.pressed {
@@ -944,6 +960,7 @@ main > .tagline {
 }
 
 .mini-results li {
+  position: relative;
   display: grid;
   grid-template-columns: 112px 1fr;
   align-items: center;
@@ -955,8 +972,8 @@ main > .tagline {
   line-height: 20px;
 }
 
-.mini-results li:first-child {
-  background: var(--raised);
+.mini-results li:first-child::before {
+  left: calc(-1 * var(--s-75));
 }
 
 .mini-results code {
@@ -1277,6 +1294,23 @@ main > .tagline {
 .keys-tile svg {
   width: 20px;
   height: 20px;
+}
+
+/* File search, a clip recorded from the app */
+
+.clip {
+  max-width: 960px;
+  margin: var(--s-600) auto 0;
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: 16px;
+  background: var(--bg);
+}
+
+.clip video {
+  display: block;
+  width: 100%;
+  height: auto;
 }
 
 /* How it works */

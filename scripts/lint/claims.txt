@@ -24,6 +24,14 @@ network|README.md|File contents are never read.
 network|site/public/privacy.html|Ciel downloads the speech model and the meaning search model from Hugging Face only when you choose Download in Settings.
 network|site/public/privacy.html|It never reads file contents, and nothing it makes is sent anywhere.
 network|docs/releasing.md|The app reads the feed at `https://github.com/mauriciopolvora/ciel/releases/latest/download/appcast.xml`
+network|site/public/index.html|Ciel finds apps and files, moves windows, and types what you say, all on your Mac.
+network|site/public/index.html|Ciel keeps its own index of file names and folders on your Mac.
+network|site/public/index.html|The EmbeddingGemma 2 model runs on your Mac and is a 295.5 MB download that starts only when you choose Download.
+network|site/public/index.html|Ciel keeps your settings, shortcuts, launch history, and file index on your Mac and never sends them.
+network|site/public/index.html|The 550 MB speech model and the 295.5 MB meaning model download from Hugging Face only when you choose Download in Settings
+network|site/public/index.html|No. The model runs on your Mac and reads only file names and their two parent folders.
+network|site/public/index.html|The one network request is the model download, which starts only when you choose Download.
+network|site/public/privacy.html|It never reads file contents, and the index is never sent anywhere.
 audio|README.md|Dictated audio stays in memory on your Mac and is never saved or sent anywhere.
 audio|site/public/index.html|your dictated audio never leaves your Mac
 audio|site/public/privacy.html|The audio stays in memory and is never saved or sent anywhere.
