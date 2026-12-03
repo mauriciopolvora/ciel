@@ -230,15 +230,23 @@ struct LauncherCellTests {
         #expect(cell.hintLabel.stringValue == "⌘1")
     }
 
-    @Test func aRowReadsItsTitleOnceThroughTheCell() {
-        let icons = IconCache(loader: { _ in nil })
-        let cell = ResultCell(frame: NSRect(x: 0, y: 0, width: 600, height: 44))
-        cell.configure(
-            LauncherNotice.whatsNew.entry(version: "0.8.0"), index: 0, icons: icons, selected: true,
-            showKeys: false)
-        #expect(cell.isAccessibilityElement())
-        #expect(cell.accessibilityLabel() == "What's New in Ciel 0.8.0, Ciel")
+    @Test func aRowReadsItsNameOnceOnTheRowItself() throws {
+        let view = LauncherView(
+            frame: NSRect(x: 0, y: 0, width: LauncherView.width, height: LauncherView.initialHeight))
+        view.update(entries: SearchEntry.utilities, usage: Usage())
+        view.setNotice(LauncherNotice.whatsNew.entry(version: "0.8.0"))
+        view.layoutSubtreeIfNeeded()
+        let row = try #require(view.table.rowView(atRow: 0, makeIfNecessary: true))
+        #expect(row.accessibilityLabel() == "What's New in Ciel 0.8.0")
+        let cell = try #require(row.view(atColumn: 0) as? ResultCell)
+        #expect(!cell.isAccessibilityElement())
+        #expect(cell.accessibilityLabel() ?? "" == "")
         #expect(cell.appIcon.image != nil)
+        view.searchField.stringValue = "ciel settings"
+        view.updateResults()
+        view.layoutSubtreeIfNeeded()
+        let settings = try #require(view.table.rowView(atRow: 0, makeIfNecessary: true))
+        #expect(settings.accessibilityLabel() == "Ciel Settings, Preferences")
         for view in cell.subviews {
             #expect(!view.isAccessibilityElement(), "\(type(of: view)) reads apart from its row")
             #expect((view as? NSControl)?.cell?.isAccessibilityElement() != true)

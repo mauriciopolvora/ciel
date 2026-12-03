@@ -21,7 +21,7 @@ Preconditions:
 - No other Ciel runs. Only `journey whats-new` sets up the update, inside its own launch: the copy runs as the first version in `whats-new.json`, its defaults say 0.0.0 was the last version seen, so the update counts whatever version the build has, and the launch is ready when the What's New in Ciel window shows.
 
 - **Launch.** The tree shows `AXWindow title="What's New in Ciel"`. Run `ciel-verify.sh close "What's New in Ciel"`.
-- **Row.** Run `ciel-verify.sh press ctrl+opt+space`, then `ciel-verify.sh wait-for "AXCell description=\"What's New in Ciel 0\.8\.0, Ciel\"" 5` with the version of the copy. The list has one row, and it is selected.
+- **Row.** Run `ciel-verify.sh press ctrl+opt+space`, then `ciel-verify.sh wait-for "AXRow description=\"What's New in Ciel 0\.8\.0\"" 5` with the version of the copy. The list has one row, and it is selected. The tree names it once, on the `AXRow`.
 - **Open.** Run `ciel-verify.sh press return`. `What's New in Ciel` opens and the launcher closes.
 - **Gone.** Close What's New in Ciel, open the launcher, then `wait-gone` on the same row.
 - **Proof.** `journey whats-new` saves `whats-new-launcher.ax.txt`, `whats-new-launcher.png` (the launcher with the row), `whats-new-window.ax.txt`, `whats-new-window.png`, `whats-new-gone.ax.txt` and `whats-new-gone.png` (the empty launcher with no row).
@@ -29,4 +29,4 @@ Preconditions:
 ## Gotchas
 
 - The update row needs a real appcast with a newer version, so no journey drives it. `LauncherNoticesTests` and `WhatsNewTests` cover it, with Sparkle's result passed in.
-- The heading inside What's New in Ciel and the row both contain `What's New in Ciel`. Wait for the window with `AXWindow title=`, and for the row with `AXCell description=`.
+- The heading inside What's New in Ciel and the row both contain `What's New in Ciel`. Wait for the window with `AXWindow title=`, and for the row with `AXRow description=`.
