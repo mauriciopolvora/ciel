@@ -120,7 +120,7 @@ struct WhatsNewTests {
     }
 
     @Test(arguments: ["what's new", "whats new", "new", "release notes"])
-    func aTypedQueryFindsTheNotice(_ query: String) throws {
+    func aWhatsNewQueryFindsOnlyWhatsNew(_ query: String) throws {
         let whatsNew = try #require(notice())
         let update = try #require(notice(available: "0.8.1"))
         let other = SearchEntry(id: "news", title: "Newsreader", subtitle: "Applications", kind: .application)
@@ -128,7 +128,16 @@ struct WhatsNewTests {
             SearchEngine.search(query, entries: [other, whatsNew], kind: nil, usage: Usage()).contains(
                 whatsNew))
         #expect(
-            SearchEngine.search(query, entries: [other, update], kind: nil, usage: Usage()).contains(update))
+            !SearchEngine.search(query, entries: [other, update], kind: nil, usage: Usage()).contains(update))
+    }
+
+    @Test(arguments: ["update", "install", "upgrade"])
+    func anUpdateQueryFindsOnlyTheUpdate(_ query: String) throws {
+        let whatsNew = try #require(notice())
+        let update = try #require(notice(available: "0.8.1"))
+        #expect(SearchEngine.search(query, entries: [update], kind: nil, usage: Usage()) == [update])
+        #expect(
+            !SearchEngine.search(query, entries: [whatsNew], kind: nil, usage: Usage()).contains(whatsNew))
     }
 
     @Test(arguments: ["0.8", "0.8.0", "0.8.1", "in ciel 0.8"])

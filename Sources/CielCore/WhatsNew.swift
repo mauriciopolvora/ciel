@@ -87,11 +87,11 @@ public enum LauncherNotice: String, CaseIterable, Sendable {
         case .whatsNew:
             SearchEntry(
                 id: rawValue, title: "What's New in Ciel \(version)", subtitle: "Ciel", kind: .utility,
-                name: "What's New in Ciel", keywords: "whats new release notes update version")
+                name: "What's New in Ciel", keywords: "whats new release notes version")
         case .update:
             SearchEntry(
                 id: rawValue, title: "Update to Ciel \(version)", subtitle: "Ciel", kind: .utility,
-                name: "Update Ciel", keywords: "what's new whats new release notes install version")
+                name: "Update Ciel", keywords: "install upgrade version")
         }
     }
 }
