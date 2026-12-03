@@ -5,7 +5,7 @@ Ciel Settings is one black window with a sidebar of four sections: General (star
 ## Sub-features
 
 - `settings-open` opens Ciel Settings with Command-Comma from the launcher.
-- `settings-version` shows the running version, its build and the short git commit it was built from, such as `Version 0.7.0 (14) · bd381b3`.
+- `settings-version` shows the running version, its build and the short git commit it was built from, such as `Version 0.8.0 (2612031200) · a903d77`.
 - `settings-close` closes it with the close button.
 - `settings-command` opens it with the Ciel Settings command in the launcher.
 - `settings-guide` and `settings-about` open Ciel Keyboard Guide and About Ciel from their buttons. `settings-shortcuts` shows the Launcher shortcut recorder and the window command rows from a click on Shortcuts. `settings-files` shows the Files section from a click on it, and a click on General comes back.
