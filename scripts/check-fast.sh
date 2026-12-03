@@ -52,6 +52,7 @@ step check-whats-new node scripts/lint/check-whats-new.mjs
 step check-lint-whats-new bash scripts/lint/check-lint-whats-new.sh
 step check-whats-new-version bash scripts/release/check-whats-new-version.sh
 step check-release-notes bash scripts/release/check-release-notes.sh
+step check-tag-absent bash scripts/release/check-tag-absent.sh
 step "bun install" bash -c 'bun install --frozen-lockfile --silent && cd site && bun install --frozen-lockfile --silent'
 step knip node_modules/.bin/knip --treat-config-hints-as-errors
 step oxlint node_modules/.bin/oxlint --deny-warnings

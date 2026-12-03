@@ -60,9 +60,7 @@ jobs:
             printf 'Dry run: v%s is not checked for a new version, and nothing is published.\n' "$version"
           else
             if gh release view "v$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then fail "Release v$version already exists."; fi
-            if git ls-remote --exit-code --tags origin "refs/tags/v$version" >/dev/null; then
-              fail "Tag v$version already exists. Pick a new version."
-            fi
+            bash scripts/release/tag-absent.sh "v$version" || exit 1
             # WARNING: Sparkle offers an update only for a higher CFBundleVersion, so --latest never moves back.
             latest_tag=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
             [[ "$latest_tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "Could not read the latest release tag."
