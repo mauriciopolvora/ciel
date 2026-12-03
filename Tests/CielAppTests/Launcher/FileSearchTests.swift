@@ -270,6 +270,12 @@ struct LauncherFileSearchTests {
         return view
     }
 
+    private func withBundledFonts(_ body: () throws -> Void) rethrows {
+        Typography.load(fonts: TypographyTests.fonts)
+        defer { Typography.load(fonts: nil) }
+        try body()
+    }
+
     private func inkBaseline(of view: NSView, in root: NSView) throws -> CGFloat {
         let scale = 2
         let bitmap = try #require(
@@ -637,8 +643,6 @@ struct LauncherFileSearchTests {
     }
 
     @Test func anAccessNoteBesideResultsOffersAllowAccessWithReturnLeftToTheResult() async throws {
-        Typography.load(fonts: TypographyTests.fonts)
-        defer { Typography.load(fonts: nil) }
         let source = CheckFileSource(held: false)
         let view = launcher(source)
         var asked = 0
@@ -648,12 +652,17 @@ struct LauncherFileSearchTests {
         view.folderAccess = { FolderAccess(denied: ["Downloads"]) }
         type("no", in: view)
         try await waitUntil { view.fileLine.stringValue == "No access to Downloads" }
-        view.layoutSubtreeIfNeeded()
-        #expect(!view.allowAccessButton.isHidden)
-        #expect(view.allowAccessButton.frame.minX >= view.fileLine.frame.maxX)
-        let note = try inkBaseline(of: view.fileLine, in: view)
-        let link = try inkBaseline(of: view.allowAccessButton, in: view)
-        #expect(abs(note - link) <= 0.75, "note \(note), link \(link)")
+        try withBundledFonts {
+            view.fileLine.font = Theme.voice(15)
+            view.allowAccessButton.text = view.allowAccessButton.text
+            view.needsLayout = true
+            view.layoutSubtreeIfNeeded()
+            #expect(!view.allowAccessButton.isHidden)
+            #expect(view.allowAccessButton.frame.minX >= view.fileLine.frame.maxX)
+            let note = try inkBaseline(of: view.fileLine, in: view)
+            let link = try inkBaseline(of: view.allowAccessButton, in: view)
+            #expect(abs(note - link) <= 0.75, "note \(note), link \(link)")
+        }
         let field = NSTextView()
         #expect(
             view.control(
