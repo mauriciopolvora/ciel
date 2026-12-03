@@ -241,14 +241,66 @@ run_tests() {
     (cd "$work" && bash scripts/test.sh) >"$1" 2>&1
 }
 
+classify() {
+    local name="$1" status=0
+    if ! rm -f "$logs/$name.log" || ! : >"$logs/$name.log"; then
+        echo "NOT TESTED: .build/mutants/$name.log could not be opened fresh, so the run did not start"
+        return 1
+    fi
+    run_tests "$logs/$name.log" || status=$?
+    bash "$root/scripts/mutant-result.sh" "$name" "$logs/$name.log" "$work" "$status"
+}
+
+clean() {
+    if ! (cd "$work" && swift package clean) >"$logs/$1.clean.log" 2>&1; then
+        echo "NOT TESTED: \`swift package clean\` failed, so no clean build ran. See .build/mutants/$1.clean.log"
+        return 1
+    fi
+}
+
+test_mutant() {
+    local result control code=0
+    result="$(classify "$id")" || code=$?
+    case "$code" in
+        0) echo "$result" && return ;;
+        3) echo "$result" && return 1 ;;
+    esac
+    # WARNING: an incremental build that recompiles SettingsController.swift and OnboardingController.swift can fail to link PreferencesController.announce, which a clean build links.
+    if ! mv "$logs/$id.log" "$logs/$id.incremental.log"; then
+        echo "NOT TESTED: \`mv\` of .build/mutants/$id.log failed, so no clean build ran"
+        return 1
+    fi
+    clean "$id" || return 1
+    code=0
+    result="$(classify "$id")" || code=$?
+    case "$code" in
+        0) echo "$result, after a clean build" && return ;;
+        2) ;;
+        *) echo "$result, after a clean build" && return 1 ;;
+    esac
+    for file in ${touched[@]+"${touched[@]}"}; do cp "$root/$file" "$work/$file"; done
+    clean "$id.control" || return 1
+    code=0
+    control="$(classify "$id.control")" || code=$?
+    if ((code != 3)); then
+        echo "NOT TESTED: $result, but the control build without the mutant did not pass: $control"
+        return 1
+    fi
+    echo "caught: $result, confirmed by a clean build and a passing control build without the mutant"
+}
+
 work="$(mktemp -d "${TMPDIR:-/tmp}/ciel-mutants.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
+work="$(cd "$work" && pwd -P)"
 logs="$root/.build/mutants"
 mkdir -p "$logs"
 rsync -a --exclude /.build --exclude /dist --exclude /.git "$root/" "$work/"
 
-if ! run_tests "$logs/baseline.log"; then
-    printf 'The unmutated suite fails, so no mutant ran. Make bash scripts/test.sh pass first. The log is %s.\n' "$logs/baseline.log" >&2
+id=baseline
+code=0
+baseline="$(classify baseline)" || code=$?
+if ((code != 3)); then
+    printf 'The unmutated suite must pass with at least one test before a mutant runs. Make bash scripts/test.sh pass first. %s\n' "$baseline" >&2
     exit 1
 fi
 
@@ -262,26 +314,14 @@ for index in "${!mutants[@]}"; do
     if ! mutate "$id"; then
         result="FAILED TO APPLY"
         failures=$((failures + 1))
-    elif run_tests "$logs/$id.log"; then
-        result="SURVIVED"
+    elif ! result="$(test_mutant)"; then
         failures=$((failures + 1))
-    else
-        plain="$(sed $'s/\x1b\\[[0-9;]*m//g' "$logs/$id.log")"
-        error="$(grep -m1 -oE '[A-Za-z]+\.swift:[0-9]+:[0-9]+: error: .*' <<<"$plain" || true)"
-        failed="$(sed -nE '/^✘ Test run with /d; s/^✘ Test (.*) failed after .*/\1/p' <<<"$plain" | sort -u)"
-        if [[ -n "$error" ]]; then
-            result="caught: compile fail \`$error\`"
-        elif [[ -n "$failed" ]]; then
-            result="caught: $(wc -l <<<"$failed" | tr -d ' ') test(s) fail, including \`$(head -1 <<<"$failed")\`"
-        else
-            result="caught: test run failed, see .build/mutants/$id.log"
-        fi
     fi
     for file in ${touched[@]+"${touched[@]}"}; do cp "$root/$file" "$work/$file"; done
     printf '| %s | %s | %s |\n' "$id" "${entry#*|}" "$result"
 done
 
 if ((failures > 0)); then
-    printf '%d mutant(s) survived or failed to apply. For SURVIVED, add or fix a test that fails on that mistake. For FAILED TO APPLY, update its pattern in scripts/mutants.sh. Logs are in .build/mutants.\n' "$failures" >&2
+    printf '%d mutant(s) survived, failed to apply or were not tested. For SURVIVED, add or fix a test that fails on that mistake. For FAILED TO APPLY, update its pattern in scripts/mutants.sh. For NOT TESTED, read its log and make the run reach the tests. Logs are in .build/mutants.\n' "$failures" >&2
     exit 1
 fi
