@@ -114,6 +114,7 @@ final class ResultCell: NSTableCellView {
     private var representedID: String?
     private var currentIconPath: String?
     private var isFile = false
+    private var isNotice = false
     private let grayscale: [CIFilter] = {
         guard let filter = CIFilter(name: "CIColorControls") else { return [] }
         filter.setValue(0, forKey: kCIInputSaturationKey)
@@ -156,7 +157,7 @@ final class ResultCell: NSTableCellView {
             x: bounds.width - Self.margin - Self.hintWidth, y: 12, width: Self.hintWidth, height: 20)
     }
     func mark(index: Int, selected: Bool, showKeys: Bool) {
-        hintLabel.stringValue = showKeys && index < 9 ? "⌘\(index + 1)" : selected ? "↵" : ""
+        hintLabel.stringValue = showKeys && index < 9 ? "⌘\(index + 1)" : selected && !isNotice ? "↵" : ""
         titleLabel.textColor = selected ? Theme.text : Theme.idle
         hintLabel.textColor = Theme.secondary
         folderLabel.textColor = selected ? Theme.secondary : Theme.idle
@@ -171,6 +172,7 @@ final class ResultCell: NSTableCellView {
         representedID = entry.id
         currentIconPath = entry.path
         isFile = entry.kind == .file
+        isNotice = entry.notice != nil
         titleLabel.stringValue = entry.title
         titleLabel.lineBreakMode = entry.kind == .file ? .byTruncatingMiddle : .byTruncatingTail
         folderLabel.stringValue = entry.kind == .file ? entry.subtitle : ""
