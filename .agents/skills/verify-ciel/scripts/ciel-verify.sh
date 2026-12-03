@@ -119,6 +119,7 @@ launch() {
     /usr/libexec/PlistBuddy -c "Set CFBundleIdentifier $bundle_id" "$app/Contents/Info.plist"
     seen="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist")"
     if [[ $updated -eq 1 ]]; then
+        seen=0.0.0
         /usr/libexec/PlistBuddy -c "Set CFBundleShortVersionString $(newest_whats_new)" "$app/Contents/Info.plist"
     fi
     codesign --force --sign - --preserve-metadata=entitlements,flags "$app" 2>/dev/null
