@@ -273,7 +273,22 @@ snapshot() {
     cat "$file"
 }
 
+close_alerts() {
+    [[ "${CI:-}" == true ]] || return 0
+    local lines line
+    lines="$(osa_limit=40 osa -l JavaScript "$here/close-alerts.js" 2>&1)" ||
+        fail "close-alerts: the alert check did not run: $lines"
+    while IFS= read -r line; do
+        case "$line" in
+        "") ;;
+        "closed "*) step "clicked OK in the \"The file can't be found.\" alert of ${line#closed } and it closed before the capture" ;;
+        *) fail "close-alerts: the \"The file can't be found.\" alert covers the capture: ${line#open }" ;;
+        esac
+    done <<<"$lines"
+}
+
 shot() {
+    close_alerts
     screencapture -x "$(evidence_dir)/$1.png"
     printf 'wrote %s\n' "$(evidence_dir)/$1.png"
 }
@@ -281,6 +296,7 @@ shot() {
 shot_window() {
     local pid rect
     pid="$(ciel_pid)" || fail "no Ciel instance from this script is running. Run launch first."
+    close_alerts
     rect="$(osa -e 'on run argv' -e 'tell application "System Events" to tell (first process whose unix id is (item 1 of argv as integer))' \
         -e 'set {x, y} to position of window (item 2 of argv)' -e 'set {w, h} to size of window (item 2 of argv)' \
         -e 'return (x as text) & "," & (y as text) & "," & (w as text) & "," & (h as text)' -e 'end tell' -e 'end run' \
@@ -854,20 +870,6 @@ launcher_rows() {
         -e 'tell table 1 of scroll area 1 of window "Ciel"' -e "$read" -e 'end tell' -e 'end tell' -e 'end run' "$(ciel_pid)"
 }
 
-close_alerts() {
-    local owners
-    if [[ "${CI:-}" != true ]]; then
-        step "type-pairings: clicked no alert, because only CI clicks one"
-        return
-    fi
-    owners="$(osa_limit=40 osa -l JavaScript "$here/close-alerts.js" 2>/dev/null)" || owners=""
-    if [[ -n "$owners" ]]; then
-        step "type-pairings: clicked OK in the \"can't be found\" alert of $owners before the captures"
-    else
-        step "type-pairings: found no \"can't be found\" alert before the captures"
-    fi
-}
-
 type_families() {
     case "$1" in
     didone) printf '%s\n' "voice Bodoni Moda" "number Bodoni Moda" ;;
@@ -946,7 +948,6 @@ journey() {
         others="$(other_ciel)"
         [[ -z "$others" ]] || fail "journey: another Ciel is running and holds the launcher shortcut. Quit it first: $others"
         type_fixture "$(date -u +%Y%m%dT%H%M%SZ)-$$"
-        close_alerts
         for name in system didone grotesk plex; do
             CIEL_TYPE_PAIRING="$name" CIEL_TYPE_DIR="$type_dir" "$0" journey type-pairing
         done

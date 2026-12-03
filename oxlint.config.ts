@@ -25,7 +25,7 @@ export default defineConfig({
     },
     {
       files: [".agents/skills/*/scripts/*.js"],
-      globals: { $: "readonly", Application: "readonly", ObjC: "readonly" },
+      globals: { $: "readonly", Application: "readonly", ObjC: "readonly", delay: "readonly" },
       rules: { "no-unused-vars": ["error", { varsIgnorePattern: "^run$" }] },
     },
   ],

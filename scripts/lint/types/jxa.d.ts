@@ -37,6 +37,8 @@ interface JxaProcesses {
 
 declare function Application(name: "System Events"): { processes: JxaProcesses };
 
+declare function delay(seconds: number): void;
+
 interface NSRect {
   origin: { x: number; y: number };
   size: { width: number; height: number };
