@@ -41,11 +41,15 @@ expect 1 "a close and another event in one workflow" check-workflows.mjs "runs o
     "printf 'on:\n  pull_request:\n    types: [opened, closed]\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - shell: bash\n        run: echo hi\n' >.github/workflows/close.yml"
 expect 0 "the current pass reuse" check-pass-reuse.mjs "" ":"
 expect 1 "a lookup on a push run" check-pass-reuse.mjs "always runs mutants-1 in full" \
-    "perl -0pi -e 's/(        if: )github.event_name != .push.\n(        id: mutants_1)/\$1always()\n\$2/' $checks && grep -q 'if: always()' $checks"
+    "perl -0pi -e 's/(        if: )[^\n]*\n(        id: mutants_1)/\$1github.event_name != \x27push\x27\n\$2/' $checks && grep -q \"if: github.event_name != 'push'\" $checks"
+expect 1 "a step that goes on after a failure" check-pass-reuse.mjs "has continue-on-error" \
+    "perl -0pi -e 's/(          SHARD: 1\/2\n)/\$1        continue-on-error: true\n/' $checks && grep -q 'continue-on-error: true' $checks"
 expect 1 "a macOS step that runs on a reused pass" check-pass-reuse.mjs "so a reused pass runs no step on Linux" \
     "perl -0pi -e 's/(      - name: Check that the tests catch each recorded past mistake\n        if: )[^\n]*/\$1\\\$\\{\\{ !cancelled() \\}\\}/' $checks && grep -q 'if: \\\${{ !cancelled() }}' $checks"
-expect 1 "a pass saved before the last step" check-pass-reuse.mjs "does not end with an actions/cache/save step" \
-    "perl -0pi -e 's/(  coverage:\n(?:.*\n)*?)(      - uses: actions\/cache\/save[^\n]*\n(?:        [^\n]*\n)+)/\$1/' $checks"
+expect 1 "a step after the save" check-pass-reuse.mjs "does not end with an actions/cache/save step" \
+    "perl -0pi -e 's/(          key: ciel-passed-coverage-... steps.record[^\n]*\n)/\$1      - if: needs.passed.outputs.coverage != \x27true\x27\n        run: echo late\n/' $checks && grep -q 'run: echo late' $checks"
+expect 1 "a lookup of another tree" check-pass-reuse.mjs "has no step with the id tree" \
+    "perl -0pi -e 's/rev-parse .HEAD\^\{tree\}.\)\n(          echo \"tree)/rev-parse \x27HEAD~1^{tree}\x27)\n\$1/' $checks && grep -q 'HEAD~1' $checks"
 expect 1 "a macOS job with no lookup" check-pass-reuse.mjs "runs on macOS but has no output in the passed job" \
     "perl -0pi -e 's/      dead_code: [^\n]*\n//' $checks"
 expect 0 "the current dependabot file" check-dependabot.mjs "" ":"
