@@ -108,6 +108,48 @@ struct FilesPaneTests {
         }
     }
 
+    @Test(arguments: [false, true])
+    func theBannerCollapsesWithMotionOnlyForAPointerChangeOfAccessThatLandsLater(pointer: Bool) {
+        withEmptyDefaults { defaults in
+            let preferences = Preferences(defaults: defaults)
+            preferences.fileSettings = FileSettings(folders: [Self.home], access: .fullDisk)
+            let store = FileIndexStore(file: nil)
+            let denied = FileIndexStatus(
+                phase: .ready, access: FolderAccess(denied: ["Documents"], state: .denied))
+            let allowed = FileIndexStatus(phase: .ready, access: FolderAccess(state: .allowed))
+            store.showForCheck(denied)
+            let folder = FileManager.default.temporaryDirectory.appending(
+                path: "ciel-files-" + UUID().uuidString)
+            let files = FilesPane(
+                store: store, meaning: ModelStore(model: .embeddingGemma2, folder: folder),
+                preferences: preferences, home: Self.home, history: SearchHistory(),
+                meaningStats: { MeaningStats() }, open: { _ in })
+            let window = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: SettingsController.width, height: 900),
+                styleMask: .titled, backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView = files.view
+            files.pointerInput = { pointer }
+            files.refresh()
+            #expect(files.showsBanner)
+            store.showForCheck(FileIndexStatus(phase: .ready, fullDiskAllowed: true))
+            files.refresh()
+            #expect(files.banner.isHidden, "a refresh no action caused collapsed with motion")
+            store.showForCheck(denied)
+            files.refresh()
+            #expect(!files.banner.isHidden)
+            files.accessPopup.selectItem(at: 1)
+            click(files.accessPopup)
+            #expect(preferences.fileSettings.access == .folders)
+            #expect(files.showsBanner && !files.banner.isHidden)
+            store.showForCheck(allowed)
+            files.refresh()
+            let moves = pointer && Theme.motion() != .still
+            #expect(files.banner.isHidden == !moves, "pointer \(pointer)")
+            #expect(files.banner.alphaValue == 1 || moves)
+        }
+    }
+
     @Test func anAccessLineThatIsNotAllowedAlwaysShowsTheBanner() {
         var opened: [URL] = []
         let open: @MainActor (URL) -> Void = { opened.append($0) }
@@ -207,7 +249,7 @@ struct FilesPaneTests {
         store.showForCheck(FileIndexStatus(phase: .ready, fullDiskAllowed: true))
         try withFiles(FileSettings(folders: [Self.home]), store: store) { files, _ in
             let window = Self.window(files)
-            window.setContentSize(NSSize(width: FilesPane.width, height: 300))
+            window.setContentSize(NSSize(width: SettingsController.width, height: 300))
             click(files.infoButton)
             #expect(!files.tip.isHidden)
             let card = try #require(files.infoButton.superview)
@@ -222,7 +264,8 @@ struct FilesPaneTests {
         store.showForCheck(FileIndexStatus(phase: .ready, fullDiskAllowed: true))
         try withFiles(FileSettings(folders: [Self.home]), store: store) { files, _ in
             let viewport = files.tip.frame.height + 40
-            let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: FilesPane.width, height: viewport))
+            let scroll = NSScrollView(
+                frame: NSRect(x: 0, y: 0, width: SettingsController.width, height: viewport))
             scroll.documentView = files.view
             let window = NSWindow(
                 contentRect: scroll.frame, styleMask: [.titled], backing: .buffered, defer: false)
@@ -242,6 +285,73 @@ struct FilesPaneTests {
         }
     }
 
+    @Test func aRefusalFromTheKeyboardRingsDownloadAtOnceAndRemovesTheRingWithoutAFade() async throws {
+        let suite = "FilesPaneTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let files = pane(Preferences(defaults: defaults))
+        files.meaningSwitch.state = .on
+        let card = try #require(files.modelButton.superview)
+        let before = card.subviews.count
+        files.refuseMeaning(style: .still)
+        #expect(files.meaningSwitch.state == .off)
+        let ring = try #require(card.subviews.last as? FillView)
+        #expect(card.subviews.count == before + 1)
+        #expect(ring.layer?.animationKeys() == nil)
+        #expect(ring.layer?.opacity == 1)
+        #expect(files.modelButton.layer?.animation(forKey: "nudge") == nil)
+        try await waitUntil { ring.superview == nil }
+        files.meaningSwitch.state = .on
+        files.refuseMeaning(style: .fade)
+        let faded = try #require(card.subviews.last as? FillView)
+        #expect(faded.layer?.animation(forKey: "ring") != nil)
+        #expect(files.modelButton.layer?.animation(forKey: "nudge") == nil)
+    }
+
+    @Test(arguments: [ModelState.notDownloaded, .downloading(fraction: 0.2), .ready])
+    func theDelayedNudgeLandsOnlyOnAStillOfferedDownload(_ next: ModelState) async throws {
+        let suite = "FilesPaneTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let preferences = Preferences(defaults: defaults)
+        let files = pane(preferences)
+        let window = NSWindow(
+            contentRect: files.view.frame, styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = files.view
+        defer { window.close() }
+        files.meaningSwitch.state = .on
+        let card = try #require(files.modelButton.superview)
+        card.wantsLayer = true
+        card.layer?.speed = 0
+        let before = card.subviews.count
+        files.refuseMeaning(style: .full)
+        #expect(files.meaningSwitch.state == .on)
+        files.meaning.showForCheck(next)
+        files.refresh()
+        try await waitUntil { files.meaningSwitch.state == .off }
+        let rang = card.subviews.count > before
+        let nudged = files.modelButton.layer?.animation(forKey: "nudge") != nil
+        #expect(rang == (next == .notDownloaded), "\(next) rang \(rang)")
+        #expect(nudged == (next == .notDownloaded), "\(next) nudged \(nudged)")
+        #expect(files.modelButton.title == next.status(for: files.meaning.model).action.rawValue)
+        #expect(!preferences.meaningSearchEnabled)
+    }
+
+    private func pane(_ preferences: Preferences) -> FilesPane {
+        preferences.fileSettings = FileSettings(folders: [Self.home])
+        preferences.fileSearchEnabled = true
+        let folder = FileManager.default.temporaryDirectory.appending(path: "ciel-files-" + UUID().uuidString)
+        let files = FilesPane(
+            store: FileIndexStore(file: nil), meaning: ModelStore(model: .embeddingGemma2, folder: folder),
+            preferences: preferences, home: Self.home, history: SearchHistory(),
+            meaningStats: { MeaningStats() },
+            open: { _ in })
+        files.announce = { _ in }
+        files.refresh()
+        return files
+    }
+
     @Test func meaningSearchTurnsOnOnlyWithTheModelReady() throws {
         try withFiles(FileSettings(folders: [Self.home])) { files, preferences in
             var said: [String] = []
@@ -255,15 +365,17 @@ struct FilesPaneTests {
             #expect(said == ["Download the meaning model first"])
             let card = try #require(files.modelButton.superview)
             let ring = try #require(card.subviews.last as? FillView)
-            let bezel = files.modelButton.alignmentRect(forFrame: files.modelButton.frame)
-            #expect(ring.ring != nil && ring.frame.contains(bezel), "\(ring.frame) \(bezel)")
-            #expect(abs(ring.frame.midX - bezel.midX) < 0.5 && abs(ring.frame.midY - bezel.midY) < 0.5)
+            let word = files.modelButton.titleFrame
+            #expect(ring.ring != nil && ring.frame.contains(word), "\(ring.frame) \(word)")
+            #expect(abs(ring.frame.midX - word.midX) < 0.5 && abs(ring.frame.midY - word.midY) < 0.5)
+            #expect(ring.frame.width <= word.width + 6.5 && word.width < files.modelButton.frame.width - 10)
+            #expect(files.modelButton.frame.contains(word) && word.maxX > files.modelButton.frame.maxX - 5)
             let middle = NSPoint(x: files.modelButton.frame.midX, y: files.modelButton.frame.midY)
             #expect(card.hitTest(card.convert(middle, to: card.superview)) === files.modelButton)
             files.meaning.showForCheck(.ready)
             files.refresh()
             #expect(files.modelText.stringValue == "Model asleep")
-            #expect(abs(files.modelText.frame.midY - files.modelButton.frame.midY) <= 1)
+            #expect(Self.baselineGap(files.modelText, files.modelButton) <= 1)
             #expect(files.modelButton.title == "Remove")
             #expect(files.meaningSwitch.state == .off)
             files.meaningSwitch.state = .on
@@ -274,6 +386,7 @@ struct FilesPaneTests {
                 files.meaning.showForCheck(state)
                 files.refresh()
                 #expect(files.meaningSwitch.state == .off, "\(state)")
+                #expect(files.modelText.textColor != Theme.blocked, "\(state)")
             }
             #expect(preferences.meaningSearchEnabled)
         }
@@ -286,15 +399,15 @@ struct FilesPaneTests {
         ),
         (
             ModelLife(phase: .ready, wake: .embedding, readyIn: .milliseconds(640)), .paused(.lowPower),
-            "Model ready\nWoke to read file names, ready in 640 ms", "Paused in Low Power Mode"
+            "Model ready\nWoke to read file names, ready in 640\u{202F}ms", "Paused in Low Power Mode"
         ),
         (
             ModelLife(phase: .asleep, wake: .settings, readyIn: .milliseconds(2310)), .paused(.hot),
-            "Model asleep\nWoke for Settings, ready in 2.3 s", "Paused while the Mac cools down"
+            "Model asleep\nWoke for Settings, ready in 2.3\u{202F}s", "Paused while the Mac cools down"
         ),
         (
             ModelLife(phase: .ready, wake: .search, readyIn: .milliseconds(90)), .full,
-            "Model ready\nWoke for a search, ready in 90 ms", ""
+            "Model ready\nWoke for a search, ready in 90\u{202F}ms", ""
         ),
     ])
     func theMeaningCardSaysWhatTheModelDoesAndWhyEmbeddingIsSlowOrPaused(
@@ -310,7 +423,7 @@ struct FilesPaneTests {
             #expect(files.powerNote.stringValue == note)
             #expect(files.modelText.frame.height >= 30)
             #expect(files.modelText.frame.maxX <= files.modelButton.frame.minX)
-            #expect(abs(files.modelText.frame.midY - files.modelButton.frame.midY) <= 1)
+            #expect(Self.baselineGap(files.modelText, files.modelButton) <= 1)
             let attributed = files.modelText.attributedStringValue
             let colors = [0, attributed.length - 1].map {
                 attributed.attribute(.foregroundColor, at: $0, effectiveRange: nil) as? NSColor
@@ -349,7 +462,9 @@ struct FilesPaneTests {
         try await waitUntil { files.modelText.stringValue == "Model warming up…\nWoke for Settings" }
         #expect(abs(try Self.firstLineTop(of: files.modelText) - top) <= 1)
         await embedder.preparing.release()
-        try await waitUntil { files.modelText.stringValue == "Model ready\nWoke for Settings, ready in 0 ms" }
+        try await waitUntil {
+            files.modelText.stringValue == "Model ready\nWoke for Settings, ready in 0\u{202F}ms"
+        }
         #expect(abs(try Self.firstLineTop(of: files.modelText) - top) <= 1)
         files.observeModel(false)
         await model.unload()
@@ -427,9 +542,12 @@ struct FilesPaneTests {
                 string: files.meaningCaption.stringValue, attributes: [.font: NSFont.systemFont(ofSize: 12)]
             ).size().width
             #expect(needed <= files.meaningCaption.frame.width)
-            #expect(files.meaningCaption.frame.maxX <= FilesPane.cardWidth - 16)
+            #expect(files.meaningCaption.frame.maxX <= files.column)
             let tip = Self.texts(in: files.tip)
             #expect(tip.contains("It can find IRS 1040 2024.pdf"), "\(tip)")
+            #expect(
+                !Self.descendants(of: files.tip).contains { $0 is FillView }, "the example sits on a fill")
+            #expect(Self.descendants(of: files.tip).filter { $0 is Divider }.count == 2)
         }
     }
 
@@ -447,42 +565,222 @@ struct FilesPaneTests {
         withFiles(FileSettings(folders: [Self.home]), history: history) { files, _ in
             let texts = Self.texts(in: files.logBox)
             for text in [
-                "Query", "Found by name", "Added by meaning", "tax papers", "0 files · 4 ms",
-                "3 files · 38 ms",
-                "safari", "1 file · 2 ms", "off",
+                "QUERY", "BY NAME", "BY MEANING", "tax papers", "0 files", "4\u{202F}ms", "3 files",
+                "38\u{202F}ms",
+                "safari", "1 file", "2\u{202F}ms", "off",
             ] {
                 #expect(texts.contains(text), "\(texts)")
             }
             #expect(!texts.contains("No searches yet"))
-            #expect(files.lastSearch.stringValue == "last search 2 ms")
-            let mono = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
-            let needed = NSAttributedString(string: "last search 2 ms", attributes: [.font: mono]).size()
-                .width
-            #expect(files.lastSearch.frame.width >= needed + 4)
-            #expect(files.updated.frame.maxX <= files.lastSearch.frame.minX)
-            let bars = Self.bars(in: files.logBox).map(\.frame).sorted { $0.width < $1.width }
-            let widths = [4, 8, 76].map { $0 * FilesPane.lane / SearchLog.longestBar }
-            #expect(bars.count == 3 && zip(bars, widths).allSatisfy { abs($0.width - $1) < 0.001 }, "\(bars)")
-            for bar in bars {
-                let end = bar.minX < FilesPane.columns[2] ? FilesPane.columns[2] - 8 : 544
-                #expect(bar.minX == end - FilesPane.lane && bar.maxX <= end, "\(bar)")
+            #expect(files.fileCaption.stringValue.hasSuffix(", last search 2\u{202F}ms"))
+            #expect(files.fileCaption.frame.maxX <= files.rebuildButton.frame.minX)
+            #expect(Self.baselineGap(files.fileCaption, files.rebuildButton) <= 1)
+            let cell = Self.fields(in: files.logBox).first { $0.stringValue == "3 files" }
+            #expect(cell?.accessibilityLabel() == "By meaning, 3 files, 38\u{202F}ms")
+            #expect(cell?.toolTip == "3 files · 38\u{202F}ms")
+        }
+    }
+
+    @Test func onlyTheMeaningCounterAndTheLedgerTimesSetDigitsInMonoAndEachUnitStaysWithItsValue() {
+        let updated = Date(timeIntervalSince1970: 1_764_460_800)
+        let status = FileIndexStatus(
+            phase: .ready, count: 48_210, updated: updated,
+            access: FolderAccess(denied: ["Desktop", "Documents", "Downloads", "Music"]))
+        let life = ModelLife(phase: .ready, wake: .launcher, readyIn: .milliseconds(812))
+        let stats = MeaningStats(embedded: 31_420, total: 48_210, bytes: 94_371_840, model: life)
+        let history = SearchHistory()
+        history.record(
+            SearchLog.Entry(
+                query: "tax papers", name: .init(count: 1_204, milliseconds: 4),
+                meaning: .ran(.init(count: 3, milliseconds: 38))))
+        withFiles(FileSettings(folders: [Self.home]), status: status, history: history, meaningStats: stats) {
+            files, preferences in
+            preferences.fileSearchEnabled = true
+            files.meaning.showForCheck(.ready)
+            files.refresh()
+            let ledger = { (text: String) in Self.fields(in: files.logBox).first { $0.stringValue == text } }
+            let ready: [(NSTextField?, String, [String])] = [
+                (files.meaningCount, "31,420", ["31,420"]),
+                (
+                    files.fileCaption,
+                    "files in ~ (4 folders blocked), updated \(FilesPane.updatedText(updated)), last search 4\u{202F}ms",
+                    []
+                ),
+                (files.meaningCaption, "of 48,210 file names ready", []),
+                (files.meaningSize, "90.0\u{202F}MB on disk", []),
+                (files.modelText, "Model ready\nWoke for the launcher, ready in 812\u{202F}ms", []),
+                (ledger("1204 files"), "1204 files", []),
+                (ledger("4\u{202F}ms"), "4\u{202F}ms", ["4"]),
+                (ledger("3 files"), "3 files", []),
+                (ledger("38\u{202F}ms"), "38\u{202F}ms", ["38"]),
+            ]
+            for (field, text, mono) in ready {
+                #expect(field?.stringValue == text, "\(Self.texts(in: files.logBox))")
+                #expect(field.map { Self.monoRuns($0) } == mono, "\(text)")
+            }
+            for (state, text) in [
+                (ModelState.notDownloaded, "Needs a 309.9\u{202F}MB model, on this Mac only."),
+                (.downloading(fraction: 0.42), "Downloading… 42%"),
+            ] {
+                files.meaning.showForCheck(state)
+                files.refresh()
+                #expect(files.modelText.stringValue == text)
+                #expect(Self.monoRuns(files.modelText).isEmpty, "\(text)")
             }
         }
     }
 
-    @Test func eachResultCellShowsItsWholeTextNextToItsBar() {
+    private static func monoRuns(_ field: NSTextField) -> [String] {
+        let text = field.attributedStringValue
+        var runs: [String] = []
+        text.enumerateAttribute(
+            .font, in: NSRange(location: 0, length: text.length), options: []
+        ) {
+            font, range, _ in
+            guard (font as? NSFont)?.isFixedPitch == true else { return }
+            runs.append(text.attributedSubstring(from: range).string)
+        }
+        return runs
+    }
+
+    @Test func eachResultCellShowsItsWholeText() {
         let history = SearchHistory()
         history.record(
             SearchLog.Entry(
                 query: "tax papers", name: .init(count: 999, milliseconds: 999),
                 meaning: .ran(.init(count: 999, milliseconds: 999))))
         withFiles(FileSettings(folders: [Self.home]), history: history) { files, _ in
-            let cells = Self.fields(in: files.logBox).filter { $0.stringValue == "999 files · 999 ms" }
-            #expect(cells.count == 2)
+            let cells = Self.fields(in: files.logBox).filter {
+                ["999 files", "999\u{202F}ms"].contains($0.stringValue)
+            }
+            #expect(cells.count == 4)
             for cell in cells {
                 #expect(cell.frame.width >= cell.fittingSize.width, "\(cell.frame) \(cell.fittingSize)")
             }
         }
+    }
+
+    @Test func aSevenDigitFileCountFitsEitherSideOfTheSidebarBreakpoint() {
+        Typography.load(fonts: TypographyTests.fonts)
+        defer { Typography.load(fonts: nil) }
+        let scroller = NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy)
+        let windows: [(CGFloat, CGFloat)] = [(621, 32), (620, 24), (PreferencesController.minWidth, 24)]
+        for (window, margin) in windows {
+            for count in [0, 8_888_888] {
+                let status = FileIndexStatus(phase: .ready, count: count)
+                withFiles(FileSettings(folders: [Self.home]), status: status) { files, _ in
+                    files.layout(
+                        width: window - SettingsSidebar.width(for: window) - scroller, margin: margin)
+                    let label = files.fileCount
+                    let shown = "\(window) pt"
+                    #expect(label.stringValue == FilesText.count(count), "\(shown)")
+                    #expect(label.frame.width == files.column, "\(shown)")
+                    #expect(ceil(label.cell?.cellSize.width ?? .infinity) <= label.frame.width, "\(shown)")
+                    let size = label.font?.pointSize ?? 0
+                    if count == 0 {
+                        let asked = Typography.font(.number, size: margin < 32 ? 60 : 84).pointSize
+                        #expect(size == asked, "\(shown)")
+                    } else {
+                        #expect(size >= 40, "\(shown) shrank the count to \(size) pt")
+                    }
+                }
+            }
+        }
+    }
+
+    @Test func theDrawnFontNamesTheFaceAndAxesOfTheFilesCount() {
+        Typography.load(fonts: TypographyTests.fonts)
+        defer { Typography.load(fonts: nil) }
+        withFiles(FileSettings(folders: [Self.home]), status: FileIndexStatus(phase: .ready, count: 1_204)) {
+            files, _ in
+            files.layout(width: 520, margin: 32)
+            #expect(files.drawnFont == "Mona Sans VF 84 pt opsz 84 wdth 125 wght 300")
+        }
+    }
+
+    @Test func theModelStatusAndTheLedgerFitTheNarrowestWindow() {
+        Typography.load(fonts: TypographyTests.fonts)
+        defer { Typography.load(fonts: nil) }
+        let history = SearchHistory()
+        history.record(
+            SearchLog.Entry(
+                query: "quarterly tax papers", name: .init(count: 1_204, milliseconds: 1_250),
+                meaning: .ran(.init(count: 999, milliseconds: 9_999))))
+        let life = ModelLife(phase: .ready, wake: .embedding, readyIn: .milliseconds(640))
+        let stats = MeaningStats(
+            embedded: 31_420, total: 48_210, bytes: 94_371_840, pace: .gentle, model: life)
+        withFiles(FileSettings(folders: [Self.home]), history: history, meaningStats: stats) { files, _ in
+            files.meaning.showForCheck(.ready)
+            let width =
+                PreferencesController.minWidth - SettingsSidebar.narrow
+                - NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy)
+            files.layout(width: width, margin: 24)
+            #expect(
+                files.modelText.stringValue == "Model ready\nWoke to read file names, ready in 640\u{202F}ms")
+            let needed =
+                files.modelText.cell?.cellSize(
+                    forBounds: NSRect(x: 0, y: 0, width: files.modelText.frame.width, height: 2000)
+                ).height ?? .infinity
+            #expect(files.modelText.frame.height >= needed)
+            #expect(files.modelText.frame.maxX <= files.modelButton.frame.minX)
+            #expect(Self.baselineGap(files.modelText, files.modelButton) <= 1)
+            for label in [files.meaningCount, files.meaningCaption, files.meaningSize, files.powerNote] {
+                #expect(label.frame.maxX <= files.column + 0.5, "\(label.stringValue)")
+            }
+            #expect(files.fileCaption.frame.maxY <= files.divider.frame.minY)
+            let cells = Self.fields(in: files.logBox).filter {
+                ["1204 files", "1250\u{202F}ms", "999 files", "9999\u{202F}ms"].contains($0.stringValue)
+            }
+            #expect(cells.count == 4, "\(Self.texts(in: files.logBox))")
+            for cell in cells {
+                let shown = ceil(cell.attributedStringValue.size().width)
+                #expect(cell.frame.width >= shown, "\(cell.stringValue) \(cell.frame)")
+                #expect(cell.frame.maxX <= files.column + 0.5)
+            }
+            for (count, time) in [("1204 files", "1250\u{202F}ms"), ("999 files", "9999\u{202F}ms")] {
+                let below = cells.first { $0.stringValue == time }?.frame.minY ?? 0
+                let above = cells.first { $0.stringValue == count }?.frame.maxY ?? .infinity
+                #expect(below >= above, "the time goes under the count at 480 pt")
+            }
+            let foot = Self.fields(in: files.logBox).first { $0.stringValue.hasPrefix("Stays on this Mac") }
+            guard let foot else {
+                Issue.record("no privacy note under the ledger")
+                return
+            }
+            #expect(foot.stringValue == "Stays on this Mac. Clears when Ciel quits.")
+            #expect(foot.font?.pointSize == 12)
+            #expect(foot.textColor == Theme.idle)
+            let footNeeded =
+                foot.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: foot.frame.width, height: 2000))
+                .height
+                ?? .infinity
+            #expect(foot.frame.height >= footNeeded)
+            #expect(foot.frame.maxX <= files.column + 0.5)
+            #expect(files.logBox.frame.height >= foot.frame.maxY)
+        }
+    }
+
+    @Test func theHoverHelpStaysOpenWhileThePointerMovesIntoItAndSaysItIsOpen() async throws {
+        let suite = "FilesPaneTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let folder = FileManager.default.temporaryDirectory.appending(path: "ciel-files-" + UUID().uuidString)
+        let files = FilesPane(
+            store: FileIndexStore(file: nil), meaning: ModelStore(model: .embeddingGemma2, folder: folder),
+            preferences: Preferences(defaults: defaults), home: Self.home, history: SearchHistory(),
+            meaningStats: { MeaningStats() }, open: { _ in })
+        let window = Self.window(files)
+        defer { window.close() }
+        files.infoButton.onHover?(true)
+        try await waitUntil { !files.tip.isHidden }
+        #expect(files.infoButton.isAccessibilityExpanded())
+        files.infoButton.onHover?(false)
+        files.tip.onHover?(true)
+        try await Task.sleep(for: .milliseconds(450))
+        #expect(!files.tip.isHidden)
+        files.tip.onHover?(false)
+        try await waitUntil { files.tip.isHidden }
+        #expect(!files.infoButton.isAccessibilityExpanded())
     }
 
     @Test func aSkippedMeaningPassSaysWhyOnlyInItsTooltipAndLabel() {
@@ -493,16 +791,17 @@ struct FilesPaneTests {
         withFiles(FileSettings(folders: [Self.home]), history: history) { files, _ in
             let cell = Self.fields(in: files.logBox).first { $0.stringValue == "skipped" }
             #expect(cell?.toolTip == "skipped, the query is shorter than 3 characters")
-            #expect(cell?.accessibilityLabel() == "Added by meaning, " + (cell?.toolTip ?? ""))
+            #expect(cell?.accessibilityLabel() == "By meaning, " + (cell?.toolTip ?? ""))
+            let count = Self.fields(in: files.logBox).first { $0.stringValue == "2 files" }
+            #expect(cell?.font == count?.font)
+            #expect(cell?.font?.pointSize == 14)
+            #expect(cell?.textColor == Theme.idle)
+            #expect(cell?.alignment == count?.alignment)
         }
     }
 
     private static func fields(in view: NSView) -> [NSTextField] {
         view.subviews.compactMap { $0 as? NSTextField } + view.subviews.flatMap { fields(in: $0) }
-    }
-
-    private static func bars(in view: NSView) -> [FillView] {
-        view.subviews.compactMap { $0 as? FillView } + view.subviews.flatMap { bars(in: $0) }
     }
 
     @Test func theSidebarSwitchesSectionsFromAClickOrCommandAndANumber() throws {
@@ -517,7 +816,7 @@ struct FilesPaneTests {
             #expect(sidebar.rows.allSatisfy { $0.accessibilityRole() == .radioButton })
             #expect(sidebar.rows.map { $0.accessibilityTitle() } == titles)
             #expect(sidebar.rows.allSatisfy { $0.cell?.isAccessibilityElement() == false })
-            #expect(sidebar.rows.allSatisfy { $0.frame.width == SettingsSidebar.width })
+            #expect(sidebar.rows.allSatisfy { $0.frame.width == sidebar.frame.width })
             #expect(zip(sidebar.rows, sidebar.rows.dropFirst()).allSatisfy { $0.frame.maxY == $1.frame.minY })
             #expect(Self.shown(settings) == [.general])
             #expect(settings.sectionTitle.stringValue == "General")
@@ -650,6 +949,7 @@ struct FilesPaneTests {
             pane.layoutSubtreeIfNeeded()
             let message = HotKeyError.duplicate.localizedDescription
             #expect(label.stringValue == message && !label.isHidden)
+            #expect(label.textColor == Theme.text)
             #expect(announced == [message])
             #expect(label.isDescendant(of: pane))
             #expect(label.font?.pointSize == 12)
@@ -724,8 +1024,7 @@ struct FilesPaneTests {
             let size = window.frame.size
             #expect(size == settings.fittedSize(in: (window.screen ?? NSScreen.main)?.visibleFrame))
             #expect(
-                window.contentView?.frame.width
-                    == SettingsSidebar.width + SettingsController.width + settings.gutter)
+                window.contentView?.frame.width == SettingsSidebar.wide + SettingsController.width)
             for section in SettingsSection.allCases + [.general] {
                 settings.sidebar.select(section, animated: false)
                 #expect(window.frame.size == size, "\(section)")
@@ -894,8 +1193,9 @@ struct FilesPaneTests {
                 let label = settings.modelStatus
                 #expect(label.intrinsicContentSize.width <= label.frame.width + 0.5, "\(label.stringValue)")
                 let button = Self.aligned(settings.modelButton, in: pane)?.minX ?? 0
-                #expect(Self.aligned(label, in: pane)?.maxX == button - 8)
+                #expect(Self.aligned(label, in: pane)?.maxX == button - 10)
                 #expect(label.alignment == .right)
+                #expect(label.textColor != Theme.blocked, "\(label.stringValue)")
                 edges.insert(button)
             }
             #expect(edges.count == 1, "\(edges)")
@@ -909,7 +1209,7 @@ struct FilesPaneTests {
             #expect(settings.content.enclosingScrollView === scroll)
             let full = settings.fittedSize(in: nil)
             let shown = NSRect(
-                x: 0, y: 0, width: SettingsSidebar.width + SettingsController.width + settings.gutter,
+                x: 0, y: 0, width: SettingsSidebar.wide + SettingsController.width,
                 height: settings.fixedHeight ?? 0)
             #expect(full == settings.window?.frameRect(forContentRect: shown).size)
             let short = NSRect(x: 0, y: 0, width: 1024, height: 300)
@@ -935,12 +1235,11 @@ struct FilesPaneTests {
             window.contentView?.layoutSubtreeIfNeeded()
             scroll.tile()
             #expect(window.frame.width == 500 && window.frame.minX >= 0 && window.frame.maxX <= 500)
-            #expect(scroll.horizontalScroller?.isHidden == false)
-            scroll.contentView.scroll(to: .zero)
-            scroll.reflectScrolledClipView(scroll.contentView)
-            #expect(!scroll.documentVisibleRect.contains(about))
-            settings.aboutButton.scrollToVisible(settings.aboutButton.bounds)
-            #expect(scroll.documentVisibleRect.contains(about))
+            #expect(settings.sidebar.frame.width == SettingsSidebar.narrow)
+            #expect(scroll.horizontalScroller?.isHidden != false)
+            #expect(settings.content.frame.width <= scroll.contentView.bounds.width + 0.5)
+            let narrowed = settings.aboutButton.convert(settings.aboutButton.bounds, to: settings.content)
+            #expect(narrowed.maxX <= scroll.contentView.bounds.width + 0.5)
         }
     }
 
@@ -959,12 +1258,20 @@ struct FilesPaneTests {
             settings.follow(style)
             #expect(window.styleMask.contains(.resizable))
             #expect(window.collectionBehavior.contains(.fullScreenNone))
-            let scroller =
-                style == .legacy ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0
-            let width = SettingsSidebar.width + SettingsController.width + scroller
-            #expect(window.contentMinSize == NSSize(width: width, height: PreferencesController.minHeight))
-            #expect(window.contentMaxSize.width == width)
-            for height in [PreferencesController.minHeight, 460, SettingsController.height] {
+            #expect(
+                window.contentMinSize
+                    == NSSize(width: PreferencesController.minWidth, height: PreferencesController.minHeight))
+            #expect(window.contentMaxSize.width > 4000)
+            let screen = try #require(window.screen ?? NSScreen.main).visibleFrame.size
+            let title = window.frame.height - window.contentRect(forFrameRect: window.frame).height
+            for (width, height) in [
+                (PreferencesController.minWidth, PreferencesController.minHeight), (620, 460), (621, 460),
+                (
+                    SettingsSidebar.wide + SettingsController.width,
+                    min(SettingsController.height, screen.height - title)
+                ),
+                (min(1400, screen.width), min(900, screen.height - title)),
+            ] {
                 window.setContentSize(NSSize(width: width, height: height))
                 settings.windowDidEndLiveResize(
                     Notification(name: NSWindow.didEndLiveResizeNotification, object: window))
@@ -976,12 +1283,13 @@ struct FilesPaneTests {
                         window.contentRect(forFrameRect: window.frame).size
                             == NSSize(width: width, height: height))
                     #expect(scroll.scrollerStyle == style)
-                    #expect(scroll.horizontalScroller?.isHidden != false, "\(section) \(height)")
+                    #expect(scroll.horizontalScroller?.isHidden != false, "\(section) \(width) \(height)")
                     let clip = scroll.contentView.bounds.width
-                    #expect(settings.content.frame.width <= clip + 0.5, "\(section) \(height)")
-                    for view in settings.pane(section).subviews where !view.isHidden {
+                    #expect(settings.content.frame.width <= clip + 0.5, "\(section) \(width) \(height)")
+                    for view in Self.descendants(of: settings.pane(section))
+                    where !view.isHiddenOrHasHiddenAncestor && (view is NSTextField || view is NSButton) {
                         let shown = view.convert(view.bounds, to: settings.content)
-                        #expect(shown.maxX <= clip + 0.5, "\(section) \(height) \(view)")
+                        #expect(shown.maxX <= clip + 0.5, "\(section) \(width) \(height) \(view)")
                     }
                 }
             }
@@ -1031,7 +1339,8 @@ struct FilesPaneTests {
 
     private static func window(_ files: FilesPane) -> NSWindow {
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: FilesPane.width, height: 800), styleMask: [.titled],
+            contentRect: NSRect(x: 0, y: 0, width: SettingsController.width, height: 800),
+            styleMask: [.titled],
             backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = files.view
@@ -1049,10 +1358,20 @@ struct FilesPaneTests {
         return field.convert(field.bounds, to: nil).maxY - CGFloat(row) / scale
     }
 
+    private static func descendants(of view: NSView) -> [NSView] {
+        view.subviews + view.subviews.flatMap { descendants(of: $0) }
+    }
+
     private static func texts(in view: NSView) -> [String] {
         view.subviews.flatMap { child in
             ((child as? NSTextField).map { [$0.stringValue] } ?? []) + texts(in: child)
         }
+    }
+
+    private static func baselineGap(_ text: NSTextField, _ button: NSButton) -> CGFloat {
+        abs(
+            (text.frame.minY + text.firstBaselineOffsetFromTop)
+                - (button.frame.minY + button.firstBaselineOffsetFromTop))
     }
 
     private static func aligned(_ view: NSView, in content: NSView) -> NSRect? {

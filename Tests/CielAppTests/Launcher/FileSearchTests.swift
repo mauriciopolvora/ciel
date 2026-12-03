@@ -190,6 +190,12 @@ struct LauncherFileStateTests {
         return state
     }
 
+    @Test func meaningRowsWithNothingAboveThemOpenNoHairline() {
+        let state = meaningOnly()
+        #expect(state.results == state.meaning)
+        #expect(state.meaningStart == nil)
+    }
+
     @Test func aRefreshKeepsThePickedMeaningRowUntilTheNextMeaningAnswer() {
         let state = meaningOnly()
         state.receiveFiles([], for: "plan", meaningFollows: true)
@@ -264,6 +270,39 @@ struct LauncherFileSearchTests {
         return view
     }
 
+    private func withBundledFonts(_ body: () throws -> Void) rethrows {
+        Typography.load(fonts: TypographyTests.fonts)
+        defer { Typography.load(fonts: nil) }
+        try body()
+    }
+
+    private func inkBaseline(of view: NSView, in root: NSView) throws -> CGFloat {
+        let scale = 2
+        let bitmap = try #require(
+            NSBitmapImageRep(
+                bitmapDataPlanes: nil, pixelsWide: Int(view.bounds.width) * scale,
+                pixelsHigh: Int(view.bounds.height) * scale, bitsPerSample: 8, samplesPerPixel: 4,
+                hasAlpha: true,
+                isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+        bitmap.size = NSSize(width: Int(view.bounds.width), height: Int(view.bounds.height))
+        view.cacheDisplay(in: NSRect(origin: .zero, size: bitmap.size), to: bitmap)
+        let rows = 0..<bitmap.pixelsHigh
+        let columns = 0..<bitmap.pixelsWide
+        let alpha = { (x: Int, y: Int) in bitmap.colorAt(x: x, y: y)?.alphaComponent ?? 0 }
+        let inked = columns.filter { x in rows.contains { alpha(x, $0) > 0.05 } }
+        let span = (inked.last ?? 0) - (inked.first ?? 0) + 1
+        let underline = Set(rows.filter { y in columns.filter { alpha($0, y) > 0.05 }.count * 4 > span * 3 })
+        let glyph = { (x: Int) in rows.filter { !underline.contains($0) && alpha(x, $0) > 0.05 } }
+        let peak = columns.flatMap { x in glyph(x).map { alpha(x, $0) } }.max() ?? 1
+        let first = try #require(columns.first { !glyph($0).isEmpty })
+        let foot = (first..<first + 2 * scale).compactMap { x in
+            glyph(x).last.map { CGFloat($0) + alpha(x, $0) / peak }
+        }
+        let bottom = try #require(foot.max())
+        let frame = view.convert(view.bounds, to: root)
+        return (root.isFlipped ? frame.minY : -frame.maxY) + bottom / CGFloat(scale)
+    }
+
     private func type(_ text: String, in view: LauncherView) {
         view.searchField.stringValue = text
         view.updateResults()
@@ -293,7 +332,7 @@ struct LauncherFileSearchTests {
         #expect(view.results.last?.id == file("notes.txt").id)
         #expect(view.results[view.table.selectedRow].id == "notion")
         #expect(view.fileLine.isHidden)
-        #expect(heights.last == 76 + 3 * Theme.rowHeight)
+        #expect(heights.last == LauncherView.listChrome + 3 * Theme.rowHeight)
     }
 
     @Test func aLateMeaningRowLandsBelowTheFileRowsWithoutMovingSelection() async throws {
@@ -311,6 +350,39 @@ struct LauncherFileSearchTests {
         try await waitUntil { view.results.count == 4 }
         #expect(view.results.map(\.id) == ["notes", "notion", file("notes.txt").id, file("journal.md").id])
         #expect(view.results[view.table.selectedRow].id == "notion")
+    }
+
+    @Test func aHairlineOpensTheMeaningRowsWithoutTakingARowOrADigitKey() async throws {
+        let source = HeldMeaningSource(files: [file("notes.txt")], meaning: [file("journal.md")])
+        let view = launcher(CheckFileSource())
+        view.fileSource = source
+        view.setMeaning(enabled: true)
+        type("no", in: view)
+        try await waitUntil { source.asked.withLock { $0 } }
+        func rules() -> [Bool] {
+            (0..<view.table.numberOfRows).map {
+                let row = view.table.rowView(atRow: $0, makeIfNecessary: true) as? ResultRow
+                return row.map { !$0.meaningRule.isHidden } ?? false
+            }
+        }
+        #expect(rules() == [false, false, false])
+        await source.release()
+        try await waitUntil { view.results.count == 4 }
+        #expect(view.table.numberOfRows == view.results.count)
+        #expect(rules() == [false, false, false, true])
+        let row = try #require(view.table.rowView(atRow: 3, makeIfNecessary: true) as? ResultRow)
+        row.layoutSubtreeIfNeeded()
+        let line = row.convert(row.meaningRule.frame, to: view.table)
+        #expect(line.height == 1)
+        #expect(line.minY == view.table.rect(ofRow: 3).minY)
+        #expect(view.table.rect(ofRow: 3).minY == 3 * Theme.rowHeight)
+        var opened: [String] = []
+        view.onExecute = { entry, _ in opened.append(entry.id) }
+        view.execute(at: 3)
+        #expect(opened == [file("journal.md").id])
+        view.setMeaning(enabled: false)
+        try await waitUntil { view.results.count == 3 }
+        #expect(rules() == [false, false, false])
     }
 
     @Test func theNamePassIsLoggedWhenNamesArriveAndTheMeaningPassWhenItEnds() async throws {
@@ -568,6 +640,111 @@ struct LauncherFileSearchTests {
         try await waitUntil { view.fileLine.stringValue == "No access to Documents and Downloads" }
         #expect(!view.fileLine.isHidden)
         #expect(view.results.map(\.id) == ["notes", "notion"])
+    }
+
+    @Test func anAccessNoteBesideResultsOffersAllowAccessWithReturnLeftToTheResult() async throws {
+        let source = CheckFileSource(held: false)
+        let view = launcher(source)
+        var asked = 0
+        var opened: [String] = []
+        view.onAllowAccess = { asked += 1 }
+        view.onExecute = { entry, _ in opened.append(entry.id) }
+        view.folderAccess = { FolderAccess(denied: ["Downloads"]) }
+        type("no", in: view)
+        try await waitUntil { view.fileLine.stringValue == "No access to Downloads" }
+        try withBundledFonts {
+            view.fileLine.font = Theme.voice(15)
+            view.allowAccessButton.text = view.allowAccessButton.text
+            view.needsLayout = true
+            view.layoutSubtreeIfNeeded()
+            #expect(!view.allowAccessButton.isHidden)
+            #expect(view.allowAccessButton.frame.minX >= view.fileLine.frame.maxX)
+            let note = try inkBaseline(of: view.fileLine, in: view)
+            let link = try inkBaseline(of: view.allowAccessButton, in: view)
+            #expect(abs(note - link) <= 0.75, "note \(note), link \(link)")
+        }
+        let field = NSTextView()
+        #expect(
+            view.control(
+                view.searchField, textView: field, doCommandBy: #selector(NSResponder.insertNewline(_:))))
+        #expect(opened == ["notes"])
+        #expect(asked == 0)
+        let option = #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:))
+        #expect(view.control(view.searchField, textView: field, doCommandBy: option))
+        #expect(asked == 1)
+        #expect(
+            view.control(view.searchField, textView: field, doCommandBy: #selector(NSResponder.insertTab(_:)))
+        )
+        #expect(view.filter == .application)
+    }
+
+    @Test(arguments: [6, 7, 8])
+    func theAccessNoteAndOptionReturnStayBelowAnyNumberOfResults(count: Int) async throws {
+        let source = CheckFileSource(held: false)
+        let view = launcher(source)
+        view.update(
+            entries: (1...count).map {
+                SearchEntry(
+                    id: "note\($0)", title: "Note \($0)", subtitle: "Applications", kind: .application)
+            }, usage: Usage())
+        var height = LauncherView.initialHeight
+        view.onHeightChange = {
+            height = $0
+            view.setFrameSize(NSSize(width: LauncherView.width, height: $0))
+        }
+        var asked = 0
+        var opened: [String] = []
+        view.onAllowAccess = { asked += 1 }
+        view.onExecute = { entry, _ in opened.append(entry.id) }
+        view.folderAccess = { FolderAccess(denied: ["Downloads"]) }
+        type("no", in: view)
+        try await waitUntil { view.fileLine.stringValue == "No access to Downloads" }
+        view.layoutSubtreeIfNeeded()
+        #expect(view.results.count == count)
+        #expect(!view.fileLine.isHidden)
+        #expect(!view.allowAccessButton.isHidden)
+        let list = try #require(view.table.enclosingScrollView).frame
+        #expect(list.height == CGFloat(min(count, 6)) * Theme.rowHeight)
+        #expect(view.fileLine.frame.minY >= list.maxY)
+        #expect(view.allowAccessButton.frame.maxY <= height)
+        #expect(height <= LauncherView.listChrome + 7 * Theme.rowHeight)
+        let field = NSTextView()
+        let first = try #require(view.results.first).id
+        #expect(
+            view.control(
+                view.searchField, textView: field, doCommandBy: #selector(NSResponder.insertNewline(_:))))
+        #expect(opened == [first])
+        #expect(asked == 0)
+        let option = #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:))
+        #expect(view.control(view.searchField, textView: field, doCommandBy: option))
+        #expect(asked == 1)
+        #expect(
+            view.control(view.searchField, textView: field, doCommandBy: #selector(NSResponder.insertTab(_:)))
+        )
+        #expect(view.filter == .application)
+    }
+
+    @Test func theSelectedRowStaysInViewWhenTheAccessNoteTakesARow() async throws {
+        let source = CheckFileSource()
+        let view = launcher(source)
+        view.update(
+            entries: (1...8).map {
+                SearchEntry(
+                    id: "note\($0)", title: "Note \($0)", subtitle: "Applications", kind: .application)
+            }, usage: Usage())
+        view.onHeightChange = { view.setFrameSize(NSSize(width: LauncherView.width, height: $0)) }
+        view.folderAccess = { FolderAccess(denied: ["Downloads"]) }
+        type("no", in: view)
+        try await waitForQueries(source, ["no"])
+        let down = #selector(NSResponder.moveDown(_:))
+        for _ in 0..<6 { #expect(view.control(view.searchField, textView: NSTextView(), doCommandBy: down)) }
+        #expect(view.table.selectedRow == 6)
+        await source.release()
+        try await waitUntil { view.fileLine.stringValue == "No access to Downloads" }
+        view.layoutSubtreeIfNeeded()
+        let clip = try #require(view.table.enclosingScrollView).contentView.bounds
+        #expect(view.table.selectedRow == 6)
+        #expect(clip.contains(view.table.rect(ofRow: 6)), "clip \(clip)")
     }
 
     @Test func anEmptyAnswerWithEveryFolderOpenShowsNoNote() async throws {

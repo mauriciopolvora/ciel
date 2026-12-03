@@ -62,7 +62,7 @@ final class PillView: NSView {
     private let bars = CAShapeLayer()
     private let transcriptPill = CALayer()
     private let words = TranscriptLayer()
-    private let font = NSFont.systemFont(ofSize: 13)
+    private let font = Theme.body(13)
     private var mode = Mode.idle
     private var resting = true
     private var reduceMotion = false

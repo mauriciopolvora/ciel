@@ -55,7 +55,9 @@ import CielCore
         launcher.selectFilter(0)
         launcher.searchField.stringValue = "calclator"
         launcher.updateResults()
-        guard launcher.results.first?.title == "Calculator", panel.frame.height == 120 else {
+        guard launcher.results.first?.title == "Calculator",
+            panel.frame.height == LauncherView.listChrome + Theme.rowHeight
+        else {
             print("FAIL compact Calculator result")
             exit(1)
         }
@@ -127,7 +129,7 @@ import CielCore
         print("PASS category button cycle, retained query, and search focus")
         print("PASS native Select All shortcut")
         print("PASS 240 native filter/query changes, empty results, and panel resizing")
-        print("PASS fuzzy Calculator result and 120-point compact panel")
+        print("PASS fuzzy Calculator result and one-row compact panel")
         launchMissingApplication(launcher: launcher, hud: hud)
     }
 

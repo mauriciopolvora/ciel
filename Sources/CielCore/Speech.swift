@@ -51,7 +51,9 @@ public struct ModelFile: Sendable, Equatable {
                 + "6ea3e3a309d12a4779cfda98b8c19800d2d5da71/embeddinggemma-2-Q8_0.gguf")!,
         byteCount: 309_855_456, sha256: "2188ac1deca4b77dffefd603c2776a9d76d9d74ec01841392982ebb840b09135")
 
-    public var size: String { String(format: "%.1f MB", Double(byteCount) / 1_048_576) }
+    public var size: String {
+        FilesText.quantity(String(format: "%.1f", Double(byteCount) / 1_000_000), "MB")
+    }
 
     private static let huggingFace = "https://huggingface.co/handy-computer/parakeet-ultra-gguf/resolve/"
 }

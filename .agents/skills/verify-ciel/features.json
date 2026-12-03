@@ -17,7 +17,8 @@
       "site/public/assets/site.js",
       "site/public/assets/site.css",
       "site/public/assets/lenis/**"
-    ]
+    ],
+    "@files": ["site/public/index.html", "site/public/assets/site.js", "site/public/assets/site.css", "site/public/assets/clips/**"]
   },
   "baseline": [],
   "smokeOnly": [

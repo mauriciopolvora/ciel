@@ -74,16 +74,21 @@ extension PreferencesController {
 
 final class RowGroup: SurfaceView {
     private(set) var rows: [FlippedView] = []
+    private let end = Divider(frame: .zero)
 
     init(_ lines: [(NSView, [NSView])], width: CGFloat) {
         super.init(frame: NSRect(x: 0, y: 0, width: width, height: 0))
         isGroup = true
-        for (index, (label, controls)) in lines.enumerated() {
+        for (label, controls) in lines {
             let row = FlippedView(frame: NSRect(x: 0, y: 0, width: width, height: Theme.rowHeight))
-            if index > 0 { row.addSubview(Divider(frame: NSRect(x: 16, y: 0, width: width - 32, height: 1))) }
+            let rule = Divider(frame: NSRect(x: 0, y: 0, width: width, height: 1))
+            rule.autoresizingMask = [.width]
+            row.addSubview(rule)
             let stack = NSStackView(views: controls)
-            stack.spacing = 8
+            stack.spacing = 10
+            stack.alignment = .firstBaseline
             stack.setHuggingPriority(.defaultHigh, for: .horizontal)
+            label.setContentCompressionResistancePriority(.init(260), for: .horizontal)
             for view in [label, stack] {
                 view.translatesAutoresizingMaskIntoConstraints = false
                 row.addSubview(view)
@@ -91,13 +96,14 @@ final class RowGroup: SurfaceView {
                     .isActive = true
             }
             NSLayoutConstraint.activate([
-                label.leadingAnchor.constraint(equalTo: row.leadingAnchor, constant: 16),
-                stack.trailingAnchor.constraint(equalTo: row.trailingAnchor, constant: -16),
-                stack.leadingAnchor.constraint(greaterThanOrEqualTo: label.trailingAnchor, constant: 12),
+                label.leadingAnchor.constraint(equalTo: row.leadingAnchor),
+                stack.trailingAnchor.constraint(equalTo: row.trailingAnchor),
+                stack.leadingAnchor.constraint(greaterThanOrEqualTo: label.trailingAnchor, constant: 16),
             ])
             addSubview(row)
             rows.append(row)
         }
+        addSubview(end)
         stack()
         refreshSurface()
     }
@@ -112,7 +118,13 @@ final class RowGroup: SurfaceView {
             row.frame = NSRect(x: 0, y: y, width: frame.width, height: height)
             y += height
         }
+        end.frame = NSRect(x: 0, y: y - 1, width: frame.width, height: 1)
         setFrameSize(NSSize(width: frame.width, height: y))
+    }
+
+    func reflow(width: CGFloat) {
+        setFrameSize(NSSize(width: width, height: frame.height))
+        stack()
     }
 }
 

@@ -56,13 +56,13 @@ jobs:
           passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$GITHUB_SHA&status=success" \
             --jq '[.workflow_runs[] | select(.path == ".github/workflows/checks.yml" and .event == "push")] | length')
           [[ "$passed" -gt 0 ]] || fail "Check Ciel has not passed on $GITHUB_SHA."
+          node scripts/release/release-notes.mjs "$version" > "$RUNNER_TEMP/notes.md" ||
+            fail "Fix the What's New entry in Resources/WhatsNew/whats-new.json, which the release notes come from."
           if [[ "$DRY_RUN" == true ]]; then
             printf 'Dry run: v%s is not checked for a new version, and nothing is published.\n' "$version"
           else
             if gh release view "v$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then fail "Release v$version already exists."; fi
-            if git ls-remote --exit-code --tags origin "refs/tags/v$version" >/dev/null; then
-              fail "Tag v$version already exists. Pick a new version."
-            fi
+            bash scripts/release/tag-absent.sh "v$version" || exit 1
             # WARNING: Sparkle offers an update only for a higher CFBundleVersion, so --latest never moves back.
             latest_tag=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
             [[ "$latest_tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "Could not read the latest release tag."
@@ -134,7 +134,7 @@ jobs:
         run: |
           gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
             --title "Ciel $VERSION" \
-            --notes 'Signed with Developer ID and notarized by Apple. Requires an Apple Silicon Mac. Download Ciel.dmg, open it, and drag Ciel to Applications.' \
+            --notes-file "$RUNNER_TEMP/notes.md" \
             "dist/Ciel-$VERSION-arm64.zip" "dist/Ciel-$VERSION-arm64.zip.sha256" \
             dist/Ciel.zip dist/Ciel.zip.sha256 dist/appcast.xml dist/Ciel.dmg dist/Ciel.dmg.sha256
       - name: Check the published release

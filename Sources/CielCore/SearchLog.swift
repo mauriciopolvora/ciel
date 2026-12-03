@@ -10,7 +10,9 @@ public struct SearchLog: Equatable, Sendable {
             self.milliseconds = max(milliseconds, 0)
         }
 
-        public var text: String { "\(count) \(count == 1 ? "file" : "files") · \(milliseconds) ms" }
+        public var files: String { "\(count) \(count == 1 ? "file" : "files")" }
+        public var time: String { FilesText.quantity("\(milliseconds)", "ms") }
+        public var text: String { "\(files) · \(time)" }
     }
 
     public enum Meaning: Equatable, Sendable {
@@ -47,11 +49,6 @@ public struct SearchLog: Equatable, Sendable {
             default: text
             }
         }
-
-        public var milliseconds: Int? {
-            guard case .ran(let pass) = self else { return nil }
-            return pass.milliseconds
-        }
     }
 
     public struct Entry: Equatable, Sendable {
@@ -67,7 +64,6 @@ public struct SearchLog: Equatable, Sendable {
     }
 
     public static let capacity = 8
-    public static let longestBar = 80.0
     public private(set) var entries: [Entry] = []
     private var tickets: [Int] = []
     private var issued = 0
@@ -108,13 +104,6 @@ public struct SearchLog: Equatable, Sendable {
     }
 
     public var lastNameMilliseconds: Int? { entries.first?.name.milliseconds }
-
-    public var barScale: Double {
-        let longest = entries.flatMap { [$0.name.milliseconds, $0.meaning.milliseconds ?? 0] }.max() ?? 0
-        return Self.longestBar / Double(max(longest, Int(Self.longestBar / 2)))
-    }
-
-    public func barWidth(_ milliseconds: Int?) -> Double { Double(max(milliseconds ?? 0, 0)) * barScale }
 
     public static func milliseconds(_ duration: Duration) -> Int {
         Int(duration.components.seconds * 1000 + duration.components.attoseconds / 1_000_000_000_000_000)
@@ -164,11 +153,13 @@ public struct MeaningStats: Equatable, Sendable {
 
     public var sizeText: String? {
         guard let bytes, bytes > 0 else { return nil }
-        return String(format: "%.1f MB on disk", Double(bytes) / 1_048_576)
+        return FilesText.quantity(String(format: "%.1f", Double(bytes) / 1_048_576), "MB") + " on disk"
     }
 }
 
 public enum FilesText {
+    public static func quantity(_ value: String, _ unit: String) -> String { value + "\u{202F}" + unit }
+
     public static func count(_ value: Int) -> String {
         let digits = String(max(value, 0))
         var grouped = ""

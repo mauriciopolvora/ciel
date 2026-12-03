@@ -24,57 +24,62 @@ struct FeatureClip: Sendable {
 }
 
 final class FeatureVideoView: NSView {
+    enum Playback { case still, waiting, playing, ended }
+
     private let clip: FeatureClip
     private let playerLayer = AVPlayerLayer()
-    private var player: AVQueuePlayer?
-    private var looper: AVPlayerLooper?
+    private var player: AVPlayer?
+    private var endObserver: Cleanup?
+    private(set) var playback: Playback
 
     var isPlaying: Bool { (player?.rate ?? 0) > 0 }
 
     init(_ clip: FeatureClip, frame: NSRect, plays: Bool) {
         self.clip = clip
+        playback = plays ? .waiting : .still
         super.init(frame: frame)
         wantsLayer = true
         setAccessibilityElement(true)
         setAccessibilityRole(.image)
         guard plays else { return }
-        let player = AVQueuePlayer()
+        let item = AVPlayerItem(url: clip.url)
+        let player = AVPlayer(playerItem: item)
         player.isMuted = true
         player.preventsDisplaySleepDuringVideoPlayback = false
-        looper = AVPlayerLooper(player: player, templateItem: AVPlayerItem(url: clip.url))
+        player.actionAtItemEnd = .pause
         playerLayer.player = player
         playerLayer.videoGravity = .resizeAspect
-        playerLayer.frame = bounds.insetBy(dx: 1, dy: 1)
-        playerLayer.cornerRadius = Theme.groupRadius - 1
-        playerLayer.masksToBounds = true
+        playerLayer.frame = bounds
         layer?.addSublayer(playerLayer)
         self.player = player
-        player.play()
+        let ending = ObjectIdentifier(item)
+        endObserver = NotificationCenter.default.observe(.AVPlayerItemDidPlayToEndTime) {
+            [weak self] sender in
+            guard sender == ending, let self, playback == .playing else { return }
+            playback = .ended
+        }
     }
     required init?(coder: NSCoder) { fatalError() }
 
+    func play() {
+        guard playback == .waiting else { return }
+        playback = .playing
+        player?.play()
+    }
+
     override func draw(_ dirtyRect: NSRect) {
-        let outline = NSBezierPath(
-            roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: Theme.groupRadius,
-            yRadius: Theme.groupRadius)
-        NSGraphicsContext.saveGraphicsState()
-        outline.addClip()
-        Theme.group.setFill()
-        bounds.fill()
+        guard player == nil else { return }
         NSImage(cgImage: clip.poster, size: bounds.size).draw(in: bounds)
-        NSGraphicsContext.restoreGraphicsState()
-        Theme.hairline.setStroke()
-        outline.lineWidth = 1
-        outline.stroke()
     }
 
     func stop() {
-        looper?.disableLooping()
         player?.pause()
-        player?.removeAllItems()
+        player?.replaceCurrentItem(with: nil)
         playerLayer.player = nil
         playerLayer.removeFromSuperlayer()
-        looper = nil
         player = nil
+        endObserver = nil
+        playback = .still
+        needsDisplay = true
     }
 }

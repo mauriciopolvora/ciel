@@ -60,8 +60,8 @@ struct SearchLogTests {
     }
 
     @Test func eachPassReadsAsFilesAndMilliseconds() {
-        #expect(SearchLog.Pass(count: 1, milliseconds: 3).text == "1 file · 3 ms")
-        #expect(SearchLog.Pass(count: 5, milliseconds: 14).text == "5 files · 14 ms")
+        #expect(SearchLog.Pass(count: 1, milliseconds: 3).text == "1 file · 3\u{202F}ms")
+        #expect(SearchLog.Pass(count: 5, milliseconds: 14).text == "5 files · 14\u{202F}ms")
         #expect(SearchLog.Pass(count: 0, milliseconds: -2).milliseconds == 0)
         #expect(SearchLog.Meaning.off.text == "off")
         #expect(SearchLog.Meaning.unavailable.text == "unavailable")
@@ -70,7 +70,7 @@ struct SearchLogTests {
         #expect(SearchLog.Meaning.indexing.text == "indexing")
         #expect(SearchLog.Meaning.searching.text == "searching…")
         #expect(SearchLog.Meaning.stopped.text == "stopped")
-        #expect(SearchLog.Meaning.ran(.init(count: 3, milliseconds: 41)).text == "3 files · 41 ms")
+        #expect(SearchLog.Meaning.ran(.init(count: 3, milliseconds: 41)).text == "3 files · 41\u{202F}ms")
     }
 
     @Test func aMeaningPassThatRanCountsOnlyTheRowsItAddedBelowTheNames() {
@@ -81,23 +81,6 @@ struct SearchLogTests {
         #expect(result.meaning == .ran(.init(count: 1, milliseconds: 41)))
         #expect(SearchLog.milliseconds(.milliseconds(41) + .microseconds(900)) == 41)
         #expect(SearchLog.milliseconds(.seconds(2)) == 2000)
-    }
-
-    @Test func bothColumnsShareOneScaleThatFitsTheLongestPass() {
-        let quick = SearchLog(entries: [
-            entry("a", ms: 14), entry("b", ms: 4, meaning: .skipped(.namesFilled)),
-        ])
-        #expect(quick.barWidth(14) == 28)
-        #expect(quick.barWidth(4) == 8)
-        #expect(quick.barWidth(SearchLog.Meaning.skipped(.namesFilled).milliseconds) == 0)
-        let slow = SearchLog(entries: [
-            entry("tax", ms: 20, meaning: .ran(.init(count: 3, milliseconds: 160))),
-            entry("trip", ms: 40, meaning: .indexing),
-        ])
-        #expect(slow.barWidth(160) == SearchLog.longestBar)
-        #expect(slow.barWidth(20) == SearchLog.longestBar / 8)
-        #expect(slow.barWidth(40) == 2 * slow.barWidth(20))
-        #expect(SearchLog().barWidth(10) == 20)
     }
 }
 
@@ -129,7 +112,8 @@ struct FilesTextTests {
 
     @Test func theModelLineSaysWhatTheMeaningModelNeedsOrDoes() {
         #expect(
-            FilesText.model(.notDownloaded, size: "295.5 MB") == "Needs a 295.5 MB model, on this Mac only.")
+            FilesText.model(.notDownloaded, size: "309.9\u{202F}MB")
+                == "Needs a 309.9\u{202F}MB model, on this Mac only.")
         #expect(FilesText.model(.downloading(fraction: 0.37), size: "") == "Downloading… 37%")
         #expect(FilesText.model(.downloading(fraction: 1), size: "") == "Checking…")
         #expect(FilesText.model(.verifying, size: "") == "Checking…")
@@ -151,7 +135,7 @@ struct FilesTextTests {
         #expect(stats.embedded == 10)
         #expect(stats.fraction == 1)
         #expect(stats.paceNote == nil)
-        #expect(stats.sizeText == "3.0 MB on disk")
+        #expect(stats.sizeText == "3.0\u{202F}MB on disk")
         #expect(stats.caption == "of 10 file names ready")
         let waiting = MeaningStats(embedded: 2, total: 8, pace: .gentle)
         #expect(waiting.paceNote == "Slower on battery")
@@ -194,11 +178,12 @@ struct FilesTextTests {
         #expect(ModelLife(phase: .warming, wake: .launcher).detail == "Woke for the launcher")
         let ready = ModelLife(phase: .ready, wake: .embedding, readyIn: .milliseconds(812))
         #expect(ready.text == "Model ready")
-        #expect(ready.detail == "Woke to read file names, ready in 812 ms")
+        #expect(ready.detail == "Woke to read file names, ready in 812\u{202F}ms")
         let slow = ModelLife(phase: .asleep, wake: .settings, readyIn: .milliseconds(1460))
-        #expect(slow.detail == "Woke for Settings, ready in 1.5 s")
+        #expect(slow.detail == "Woke for Settings, ready in 1.5\u{202F}s")
         #expect(
-            ModelLife(wake: .search, readyIn: .milliseconds(90)).detail == "Woke for a search, ready in 90 ms"
+            ModelLife(wake: .search, readyIn: .milliseconds(90)).detail
+                == "Woke for a search, ready in 90\u{202F}ms"
         )
     }
 }

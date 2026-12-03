@@ -92,9 +92,72 @@ struct OnboardingTests {
         }
     }
 
-    @Test func theDragCardCarriesTheAppBundle() {
-        let item = DragCard(frame: NSRect(origin: .zero, size: DragCard.size)).draggingItem()
+    @Test func theDragCardCarriesTheAppBundleAndGivesVoiceOverTheKeyboardPath() {
+        let card = DragCard(frame: NSRect(origin: .zero, size: DragCard.size))
+        let item = card.draggingItem()
         #expect((item.item as? NSURL) as URL? == Bundle.main.bundleURL)
+        #expect(card.accessibilityRole() == .staticText)
+        #expect(card.accessibilityHelp()?.contains("add button") == true)
+        #expect(
+            card.accessibilityHelp()?.hasSuffix(Bundle.main.bundleURL.deletingLastPathComponent().path)
+                == true)
+    }
+
+    @Test func eachSubtitleShowsWholeAndTheRowsSitBelowIt() {
+        withOnboarding { onboarding, _, _ in
+            for step in [OnboardingController.Step.shortcut, .access] {
+                onboarding.show(step)
+                onboarding.window?.contentView?.layoutSubtreeIfNeeded()
+                let page = onboarding.content.subviews.filter { !$0.isHidden }
+                let labels = page.flatMap(\.subviews).compactMap { $0 as? NSTextField }
+                let detail = labels.first {
+                    $0.stringValue.hasPrefix("Press it") || $0.stringValue.hasPrefix("Ciel needs")
+                }
+                guard let detail else {
+                    Issue.record("no subtitle on \(step)")
+                    continue
+                }
+                let needed =
+                    detail.cell?.cellSize(
+                        forBounds: NSRect(x: 0, y: 0, width: detail.frame.width, height: 400)
+                    ).height ?? .infinity
+                #expect(detail.frame.height >= needed, "\(step)")
+                let rows = page.flatMap(\.subviews).filter { !($0 is NSTextField) }
+                for row in rows { #expect(row.frame.minY >= detail.frame.maxY, "\(step) \(row)") }
+            }
+        }
+    }
+
+    @Test func theSpotlightNoteShowsWholeAndContinueSitsBelowIt() {
+        Typography.load(fonts: TypographyTests.fonts)
+        defer { Typography.load(fonts: nil) }
+        withOnboarding { onboarding, _, _ in
+            onboarding.spotlightGuide.choose(SpotlightShortcuts.commandSpace)
+            onboarding.window?.contentView?.layoutSubtreeIfNeeded()
+            let note = onboarding.spotlightGuide.note
+            #expect(note.stringValue.contains("turn off Show Spotlight search. Ciel switches when"))
+            #expect(!note.isHiddenOrHasHiddenAncestor && note.alphaValue == 1 && note.window != nil)
+            let storage = NSTextStorage(attributedString: note.attributedStringValue)
+            let layout = NSLayoutManager()
+            let container = NSTextContainer(
+                size: NSSize(width: note.frame.width - 4, height: .greatestFiniteMagnitude))
+            container.lineFragmentPadding = 0
+            layout.addTextContainer(container)
+            storage.addLayoutManager(layout)
+            layout.ensureLayout(for: container)
+            let needed = ceil(layout.usedRect(for: container).height)
+            #expect(needed > 2 * 12, "the note wraps to more than one line")
+            #expect(note.frame.height + 1 >= needed, "note \(note.frame.height), text \(needed)")
+            let page = note.superview
+            let next = page?.subviews.compactMap { $0 as? TextButton }.first { $0.text == "Continue" }
+            guard let page, let next else {
+                Issue.record("no Continue below the note")
+                return
+            }
+            #expect(next.frame.minY >= note.frame.maxY + 12)
+            #expect(page.bounds.height >= next.frame.maxY)
+            onboarding.spotlightGuide.dismiss()
+        }
     }
 
     private func withOnboarding(_ body: (OnboardingController, HotKeys, FakeSystem) -> Void) {

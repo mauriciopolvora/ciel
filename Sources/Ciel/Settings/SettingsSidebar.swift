@@ -14,7 +14,7 @@ enum SettingsSection: Int, CaseIterable {
 }
 
 final class SettingsRow: NSButton {
-    static let inset: CGFloat = 10
+    static let textX: CGFloat = 30
     let section: SettingsSection
     var onArrow: ((SettingsSection, Int) -> Void)?
     var isChosen = false {
@@ -23,7 +23,17 @@ final class SettingsRow: NSButton {
             needsDisplay = true
         }
     }
-    var fillRect: NSRect { bounds.insetBy(dx: Self.inset, dy: 0) }
+    private(set) var isHovered = false {
+        didSet {
+            guard isHovered != oldValue else { return }
+            Motion.hover(self)
+            needsDisplay = true
+        }
+    }
+    private var tracking: NSTrackingArea?
+    var fillRect: NSRect {
+        NSRect(x: Self.textX - 6, y: 3, width: max(bounds.width - Self.textX, 0), height: bounds.height - 6)
+    }
     override var acceptsFirstResponder: Bool { true }
 
     init(_ section: SettingsSection) {
@@ -32,7 +42,9 @@ final class SettingsRow: NSButton {
         title = section.title
         isBordered = false
         focusRingType = .exterior
+        autoresizingMask = [.width]
         setButtonType(.momentaryChange)
+        wantsLayer = true
         setAccessibilityRole(.radioButton)
         setAccessibilityTitle(section.title)
         setAccessibilityLabel(section.title)
@@ -41,22 +53,27 @@ final class SettingsRow: NSButton {
     }
     required init?(coder: NSCoder) { fatalError() }
 
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let tracking { removeTrackingArea(tracking) }
+        let area = NSTrackingArea(
+            rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self)
+        addTrackingArea(area)
+        tracking = area
+    }
+    override func mouseEntered(with event: NSEvent) { isHovered = true }
+    override func mouseExited(with event: NSEvent) { isHovered = false }
+
+    var text: NSAttributedString {
+        let color = isChosen ? Theme.text : isHighlighted || isHovered ? Theme.secondary : Theme.idle
+        return NSAttributedString(
+            string: title, attributes: Typography.attributes(.body, size: 13.5, color: color))
+    }
+
     override func draw(_ dirtyRect: NSRect) {
-        if isHighlighted {
-            (isChosen ? Theme.border : Theme.selection).setFill()
-            NSBezierPath(
-                roundedRect: fillRect, xRadius: SettingsSidebar.radius, yRadius: SettingsSidebar.radius
-            )
-            .fill()
-        }
-        let text = NSAttributedString(
-            string: title,
-            attributes: [
-                .font: NSFont.systemFont(ofSize: 13),
-                .foregroundColor: isChosen ? Theme.text : Theme.secondary,
-            ])
+        let text = text
         let height = ceil(text.size().height)
-        text.draw(at: NSPoint(x: fillRect.minX + 10, y: ((bounds.height - height) / 2).rounded()))
+        text.draw(at: NSPoint(x: Self.textX, y: ((bounds.height - height) / 2).rounded()))
     }
 
     override var focusRingMaskBounds: NSRect { fillRect }
@@ -75,40 +92,40 @@ final class SettingsRow: NSButton {
 }
 
 final class SettingsSidebar: SurfaceView {
-    static let width: CGFloat = 180
+    static let wide: CGFloat = 176
+    static let narrow: CGFloat = 118
     static let rowHeight: CGFloat = 30
-    static let top: CGFloat = 17
-    static let radius: CGFloat = 7
+    static let top: CGFloat = 30
+    static let radius: CGFloat = 5
+    static let ruleX: CGFloat = 16
     let rows: [SettingsRow]
-    private let fill = FillView()
+    let rule = FillView()
     private let dot = FillView()
     private(set) var selected = SettingsSection.general
     var onSelect: ((SettingsSection, Bool) -> Void)?
 
+    static func width(for window: CGFloat) -> CGFloat { window <= 620 ? narrow : wide }
+
     init(height: CGFloat) {
         rows = SettingsSection.allCases.map { SettingsRow($0) }
-        super.init(frame: NSRect(x: 0, y: 0, width: Self.width, height: height))
-        autoresizingMask = [.height]
-        fill.radius = Self.radius
-        fill.takesClicks = false
-        dot.fill = Theme.error
-        dot.radius = 4
+        super.init(frame: NSRect(x: 0, y: 0, width: Self.wide, height: height))
+        rule.fill = Theme.text
+        rule.takesClicks = false
+        dot.fill = Theme.blocked
+        dot.radius = 2.5
         dot.takesClicks = false
         dot.isHidden = true
-        addSubview(fill)
         for row in rows {
             row.frame = NSRect(
-                x: 0, y: Self.top + CGFloat(row.section.rawValue) * Self.rowHeight, width: Self.width,
+                x: 0, y: Self.top + CGFloat(row.section.rawValue) * Self.rowHeight, width: Self.wide,
                 height: Self.rowHeight)
             row.target = self
             row.action = #selector(choose)
             row.onArrow = { [weak self] from, step in self?.step(from, by: step) }
             addSubview(row)
         }
+        addSubview(rule)
         addSubview(dot)
-        let edge = Divider(frame: NSRect(x: Self.width - 1, y: 0, width: 1, height: height))
-        edge.autoresizingMask = [.height]
-        addSubview(edge)
         setAccessibilityElement(true)
         setAccessibilityRole(.tabGroup)
         setAccessibilityLabel("Settings sections")
@@ -117,8 +134,6 @@ final class SettingsSidebar: SurfaceView {
         select(.general, animated: false)
     }
     required init?(coder: NSCoder) { fatalError() }
-
-    override func refreshSurface() { layer?.backgroundColor = Theme.cg(Theme.group, in: self) }
 
     func row(_ section: SettingsSection) -> SettingsRow { rows[section.rawValue] }
 
@@ -133,30 +148,33 @@ final class SettingsSidebar: SurfaceView {
         window?.makeFirstResponder(row(next))
     }
 
+    static func ruleFrame(for row: NSRect) -> NSRect {
+        NSRect(x: ruleX, y: row.minY + 7, width: Theme.rule, height: row.height - 14)
+    }
+
     func select(_ section: SettingsSection, animated: Bool) {
         selected = section
         for row in rows { row.isChosen = row.section == section }
-        let target = row(section).frame.insetBy(dx: SettingsRow.inset, dy: 0).integral
-        let moves = animated && !Theme.reduceMotion
-        if moves {
+        let target = Self.ruleFrame(for: row(section).frame)
+        let motion = Theme.motion(pointer: animated)
+        if motion == .full {
             OffMainCallbacks.animate { context in
                 context.duration = 0.2
                 context.timingFunction = Theme.easeOut
-                fill.animator().frame = target
+                rule.animator().frame = target
             }
         } else {
-            fill.layer?.removeAllAnimations()
-            fill.frame = target
+            rule.layer?.removeAllAnimations()
+            rule.frame = target
         }
-        onSelect?(section, moves)
+        onSelect?(section, motion != .still)
     }
 
     func mark(_ section: SettingsSection, needsAccess: Bool) {
         let shown = row(section)
         dot.isHidden = !needsAccess
-        dot.frame = NSRect(
-            x: shown.frame.maxX - SettingsRow.inset - 10 - 8, y: (shown.frame.midY - 4).rounded(), width: 8,
-            height: 8)
+        let x = SettingsRow.textX + ceil(shown.text.size().width) + 7
+        dot.frame = NSRect(x: x, y: (shown.frame.midY - 2.5).rounded(), width: 5, height: 5)
         shown.setAccessibilityLabel(needsAccess ? section.title + ", needs access" : section.title)
     }
 }

@@ -25,7 +25,7 @@ import AppKit
         icon.image = NSImage(
             systemSymbolName: error ? "exclamationmark.circle.fill" : "checkmark.circle.fill",
             accessibilityDescription: nil)
-        icon.contentTintColor = error ? Theme.error : Theme.success
+        icon.contentTintColor = Theme.text
         view.addSubview(icon)
         let label = Theme.label(message, size: 12, weight: .medium)
         label.frame = NSRect(x: 47, y: 18, width: width - 60, height: 18)
@@ -38,9 +38,9 @@ import AppKit
             p.setFrameOrigin(NSPoint(x: frame.midX - width / 2, y: frame.minY + 90))
         }
         panel = p
-        p.alphaValue = Theme.reduceMotion ? 1 : 0
+        p.alphaValue = Theme.motion() == .still ? 1 : 0
         p.orderFrontRegardless()
-        if !Theme.reduceMotion {
+        if Theme.motion() != .still {
             OffMainCallbacks.animate {
                 $0.duration = 0.16
                 p.animator().alphaValue = 1
@@ -53,7 +53,7 @@ import AppKit
             guard let p else { return }
             OffMainCallbacks.animate(
                 { context in
-                    context.duration = Theme.reduceMotion ? 0 : Theme.hoverDuration
+                    context.duration = Theme.motion() == .still ? 0 : Theme.hoverDuration
                     p.animator().alphaValue = 0
                 },
                 completion: { [weak self, weak p] in

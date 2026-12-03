@@ -6,6 +6,8 @@ run_dir="${CIEL_VERIFY_DIR:-$repo/.build/verify}"
 evidence_root="$run_dir/evidence"
 readme_decoys=1500
 readme_root=""
+type_dir=""
+type_root=""
 bundle_id="$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$repo/Resources/Info.plist").verify"
 app="$run_dir/CielVerify.app"
 binary="$app/Contents/MacOS/Ciel"
@@ -33,7 +35,8 @@ Usage: ciel-verify.sh <command>
   wait-for <regex> [s]    wait until a read of the accessibility tree matches the extended regex (default 10 s).
   wait-gone <regex> [s]   wait until a read of the tree succeeds and no longer matches.
   journey <feature>       launch, doctor, drive one feature, clean up: launcher-search, open-app,
-                          file-search, window-commands, settings, onboarding, or all.
+                          file-search, window-commands, settings, onboarding, typography, whats-new,
+                          or all.
   cleanup                 stop what this script started. Keeps the evidence.
 Evidence goes to .build/verify/evidence/<run id>/, and .build/verify/evidence/latest points at the newest run.
 USAGE
@@ -47,6 +50,7 @@ fail() {
 
 on_exit() {
     if [[ $owned -eq 1 ]]; then cleanup; fi
+    if [[ -n "$type_root" ]]; then rm -rf "$type_root" && printf 'removed %s\n' "$type_root"; fi
 }
 trap on_exit EXIT
 
@@ -87,14 +91,19 @@ other_ciel() {
 
 take_lock() {
     mkdir -p "$run_dir"
-    exec 9>>"$lock"
+    perl -e 'open(my $fh, ">&=", 9) or exit 1; my @a = stat($fh); my @b = stat($ARGV[0]); exit !(@b && "@a[0,1]" eq "@b[0,1]")' \
+        "$lock" 2>/dev/null || exec 9>>"$lock"
     perl -e 'use Fcntl ":flock"; open(my $fh, ">&=", 9) or exit 2; flock($fh, LOCK_EX | LOCK_NB) or exit 1' ||
         fail "$1: another run of this script is driving Ciel. Wait for it to end."
 }
 
 launch() {
-    local fresh=0 others
-    [[ "${1:-}" == --fresh ]] && fresh=1
+    local fresh=0 fixture=0 updated=0 others seen
+    case "${1:-}" in
+    --fresh) fresh=1 ;;
+    typography) fixture=1 ;;
+    whats-new) updated=1 ;;
+    esac
     take_lock launch
     if ciel_pid >/dev/null; then fail "launch: an instance from this script is still running. Run cleanup first."; fi
     others="$(other_ciel)"
@@ -103,18 +112,24 @@ launch() {
     fi
     [[ -d "$repo/dist/Ciel.app" ]] || fail "launch: dist/Ciel.app is missing. Run bash scripts/build.sh first."
     owned=1
+    if [[ $fixture -eq 1 ]]; then type_fixture "$(date -u +%Y%m%dT%H%M%SZ)-$$"; fi
     mkdir -p "$run_dir"
     rm -rf "$app"
     ditto "$repo/dist/Ciel.app" "$app"
     /usr/libexec/PlistBuddy -c "Set CFBundleIdentifier $bundle_id" "$app/Contents/Info.plist"
+    seen="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist")"
+    if [[ $updated -eq 1 ]]; then
+        seen=0.0.0
+        /usr/libexec/PlistBuddy -c "Set CFBundleShortVersionString $(newest_whats_new)" "$app/Contents/Info.plist"
+    fi
     codesign --force --sign - --preserve-metadata=entitlements,flags "$app" 2>/dev/null
     defaults delete "$bundle_id" >/dev/null 2>&1 || true
     defaults write "$bundle_id" SUEnableAutomaticChecks -bool false
     if [[ $fresh -eq 0 ]]; then
         defaults write "$bundle_id" onboarded -bool true
         defaults write "$bundle_id" fileSearchEnabled -bool true
-        defaults write "$bundle_id" lastSeenVersion -string \
-            "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist")"
+        if [[ -n "$type_dir" ]]; then defaults write "$bundle_id" fileFolders -array "$type_dir"; fi
+        defaults write "$bundle_id" lastSeenVersion -string "$seen"
     fi
     new_evidence_dir
     nohup "$binary" >"$(evidence_dir)/ciel.log" 2>&1 9>&- &
@@ -122,8 +137,14 @@ launch() {
     disown
     local ready="Search apps and commands"
     [[ $fresh -eq 1 ]] && ready="Set Up Ciel"
+    [[ $updated -eq 1 ]] && ready="AXWindow title=\"What's New in Ciel\""
     wait_for "$ready" 15 || fail "launch: Ciel did not show \"$ready\" within 15 s. See $(evidence_dir)/ciel.log."
     printf 'PASS launch pid %s, evidence in %s\n' "$(ciel_pid)" "$(evidence_dir)"
+}
+
+newest_whats_new() {
+    plutil -extract 0.version raw -o - "$repo/Resources/WhatsNew/whats-new.json" ||
+        fail "launch: Resources/WhatsNew/whats-new.json has no first entry with a version."
 }
 
 ax_tree() {
@@ -265,7 +286,22 @@ snapshot() {
     cat "$file"
 }
 
+close_alerts() {
+    [[ "${CI:-}" == true ]] || return 0
+    local lines line
+    lines="$(osa_limit=40 osa -l JavaScript "$here/close-alerts.js" 2>&1)" ||
+        fail "close-alerts: the alert check did not run: $lines"
+    while IFS= read -r line; do
+        case "$line" in
+        "") ;;
+        "closed "*) step "clicked OK in the \"The file can't be found.\" alert of ${line#closed } and it closed before the capture" ;;
+        *) fail "close-alerts: the \"The file can't be found.\" alert covers the capture: ${line#open }" ;;
+        esac
+    done <<<"$lines"
+}
+
 shot() {
+    close_alerts
     screencapture -x "$(evidence_dir)/$1.png"
     printf 'wrote %s\n' "$(evidence_dir)/$1.png"
 }
@@ -273,6 +309,7 @@ shot() {
 shot_window() {
     local pid rect
     pid="$(ciel_pid)" || fail "no Ciel instance from this script is running. Run launch first."
+    close_alerts
     rect="$(osa -e 'on run argv' -e 'tell application "System Events" to tell (first process whose unix id is (item 1 of argv as integer))' \
         -e 'set {x, y} to position of window (item 2 of argv)' -e 'set {w, h} to size of window (item 2 of argv)' \
         -e 'return (x as text) & "," & (y as text) & "," & (w as text) & "," & (h as text)' -e 'end tell' -e 'end run' \
@@ -350,7 +387,8 @@ journey_launcher_search() {
     wait_for 'Search apps and commands' 5 || fail "launcher-search: Control-Option-Space did not open the launcher."
     step "launcher-search: Control-Option-Space opens the launcher"
     type_text "left half"
-    wait_for 'AXCell description="Left Half, ' 5 || fail "launcher-search: typing \"left half\" showed no Left Half row."
+    wait_for 'AXCell description="Left Half, ' 5 ||
+        fail_with_evidence launcher-search-left-half "launcher-search: typing \"left half\" showed no Left Half row."
     snapshot launcher-search >/dev/null
     shot launcher-search >/dev/null
     step "launcher-search: \"left half\" lists the Left Half window command"
@@ -741,7 +779,7 @@ journey_settings() {
         fail "settings: a switch name is a second accessibility element next to its switch."
     step "settings: each switch name is part of its switch, not a second button"
     local version commit
-    version="Version $(plist_value CFBundleShortVersionString) ($(plist_value CFBundleVersion))"
+    version="$(plist_value CFBundleShortVersionString) ($(plist_value CFBundleVersion))"
     if [[ "$(git -C "$repo" rev-parse --show-toplevel 2>/dev/null)" == "$(cd "$repo" && pwd -P)" ]] &&
         commit="$(git -C "$repo" rev-parse -q --verify --short=7 'HEAD^{commit}')"; then
         version+=" · $commit"
@@ -827,19 +865,134 @@ journey_onboarding() {
     step "onboarding: finishing Set Up Ciel closes it and opens the launcher"
 }
 
+type_names=("Relatório de reunião ação.md" "mentoria-coração.pdf" "Orçamento São João 2027.xlsx")
+
+type_fixture() {
+    local name n
+    type_dir="$HOME/Ciel Verify type $1"
+    mkdir "$type_dir" || fail "typography: cannot make a new $type_dir."
+    type_root="$type_dir"
+    for name in "${type_names[@]}"; do printf '%s\n' "$name" >"$type_dir/$name"; done
+    for n in $(seq -w 1 1200); do : >"$type_dir/Nota $n.txt"; done
+    step "typography: wrote ${type_names[*]} and 1200 notes to $type_dir"
+}
+
+launcher_rows() {
+    local read='return count rows'
+    [[ "$1" == selected ]] && read='return description of UI element 1 of (first row whose selected is true)'
+    osa -e 'on run argv' -e 'tell application "System Events" to tell (first process whose unix id is (item 1 of argv as integer))' \
+        -e 'tell table 1 of scroll area 1 of window "Ciel"' -e "$read" -e 'end tell' -e 'end tell' -e 'end run' "$(ciel_pid)"
+}
+
+log_line() {
+    local prefix="$1" line="" end=$((SECONDS + $2))
+    while ((SECONDS <= end)); do
+        line="$(grep -F "Ciel: $prefix" "$(evidence_dir)/ciel.log" | tail -1)" && break
+        sleep 0.25
+    done
+    [[ -n "$line" ]] && printf '%s\n' "${line#*Ciel: "$prefix"}"
+}
+
+journey_typography() {
+    local shown="~/${type_dir#"$HOME"/}" faces line name rows selected n
+    faces="voice Mona Sans VF, number Mona Sans VF, body Mona Sans VF, key Mona Sans VF, heading Mona Sans VF, mono Mona Sans Mono VF"
+    line="$(log_line 'type faces: ' 15)" ||
+        fail "typography: Ciel wrote no type faces line within 15 s. See $(evidence_dir)/ciel.log."
+    [[ "$line" == "$faces" ]] || fail "typography: Ciel does not draw each role in Mona Sans: $line"
+    step "typography: at launch, Ciel draws $line"
+    line="$(index_line 'walked|replayed' ciel.log 180)" ||
+        fail "typography: Ciel wrote no first index line within 180 s. See $(evidence_dir)/ciel.log."
+    step "typography: Ciel indexed the fixture: $line"
+    reopen_launcher typography
+    type_text "ao"
+    for name in "${type_names[@]}"; do
+        wait_for "AXCell description=\"${name//./\\.}, $shown\"" 30 ||
+            fail_with_evidence typography-files "typography: typing \"ao\" showed no $name row."
+    done
+    snapshot typography-launcher >/dev/null
+    rows="$(launcher_rows count)" || fail_with_evidence typography-files "typography: cannot count the launcher rows."
+    shot_window typography-launcher-apps Ciel >/dev/null
+    for ((n = 1; n < rows; n++)); do press down; done
+    selected="$(launcher_rows selected)" || selected=""
+    [[ "$selected" == *", $shown" ]] ||
+        fail_with_evidence typography-files "typography: Down to the last of $rows rows selected \"$selected\", not a file row."
+    shot_window typography-launcher-files Ciel >/dev/null
+    step "typography: typing \"ao\" lists $rows rows with ${type_names[*]}, and Down to the last row selects a file row"
+    press cmd+comma
+    wait_for 'Keyboard Guide…' 5 || fail "typography: Command-Comma did not open Ciel Settings on General."
+    shot_window typography-settings-general 'Ciel Settings' >/dev/null
+    click_tab 'Ciel Settings' 'Files' ||
+        fail_with_evidence typography-settings-files "typography: cannot click the Files section in Ciel Settings."
+    wait_for 'Rebuild Index' 5 ||
+        fail_with_evidence typography-settings-files "typography: the Files section does not show Rebuild Index."
+    shot_window typography-settings-files 'Ciel Settings' >/dev/null
+    line="$(log_line 'type drawn: ' 10)" ||
+        fail "typography: Ciel wrote no type drawn line after Settings Files opened. See $(evidence_dir)/ciel.log."
+    [[ "$line" == "files count Mona Sans VF "*" wdth 125 wght 300" ]] ||
+        fail "typography: Settings Files does not draw the count in Mona Sans VF at wdth 125 wght 300: $line"
+    step "typography: Settings Files draws the $line"
+    close_window 'Ciel Settings'
+    wait_gone 'AXWindow title="Ciel Settings"' 5 || fail "typography: the close button did not close Ciel Settings."
+}
+
+journey_whats_new() {
+    local version row rows selected labeled
+    version="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist")"
+    row="AXCell description=\"What's New in Ciel ${version//./\\.}\""
+    step "whats-new: the update to $version opens What's New in Ciel at launch"
+    close_window "What's New in Ciel"
+    wait_gone "AXWindow title=\"What's New in Ciel\"" 5 || fail "whats-new: the close button did not close What's New in Ciel."
+    press ctrl+opt+space
+    wait_for 'Search apps and commands' 5 || fail "whats-new: Control-Option-Space did not open the launcher."
+    wait_for "$row" 5 || fail_with_evidence whats-new-launcher "whats-new: the empty launcher does not offer What's New in Ciel $version."
+    rows="$(launcher_rows count)" || fail_with_evidence whats-new-launcher "whats-new: cannot count the launcher rows."
+    selected="$(launcher_rows selected)" || selected=""
+    [[ "$rows" == 1 && "$selected" == "What's New in Ciel $version" ]] ||
+        fail_with_evidence whats-new-launcher "whats-new: the empty launcher lists $rows rows and selects \"$selected\", not only What's New."
+    snapshot whats-new-launcher >/dev/null
+    labeled="$(grep -cF "What's New in Ciel $version" "$(evidence_dir)/whats-new-launcher.ax.txt")" || labeled=0
+    if [[ "$labeled" != 1 ]] || ! grep -qE "^ *$row\$" "$(evidence_dir)/whats-new-launcher.ax.txt"; then
+        fail_with_evidence whats-new-launcher "whats-new: the launcher tree names What's New in Ciel $version on $labeled elements, not once on its cell."
+    fi
+    shot_window whats-new-launcher Ciel >/dev/null
+    step "whats-new: the empty launcher lists one row, What's New in Ciel $version, and selects it"
+    press return
+    wait_for "AXWindow title=\"What's New in Ciel\"" 10 ||
+        fail_with_evidence whats-new-window "whats-new: Return on the row did not open What's New in Ciel."
+    wait_gone 'Search apps and commands' 5 || fail "whats-new: Return on the row did not close the launcher."
+    snapshot whats-new-window >/dev/null
+    shot_window whats-new-window "What's New in Ciel" >/dev/null
+    step "whats-new: Return opens What's New in Ciel and closes the launcher"
+    close_window "What's New in Ciel"
+    wait_gone "AXWindow title=\"What's New in Ciel\"" 5 || fail "whats-new: the close button did not close What's New in Ciel."
+    press ctrl+opt+space
+    wait_for 'Search apps and commands' 5 || fail "whats-new: Control-Option-Space did not open the launcher."
+    wait_gone "$row" 5 || fail_with_evidence whats-new-gone "whats-new: the launcher still offers What's New after it was opened from there."
+    snapshot whats-new-gone >/dev/null
+    shot_window whats-new-gone Ciel >/dev/null
+    step "whats-new: after that, the launcher no longer offers What's New"
+    press escape
+    wait_gone 'Search apps and commands' 5 || fail "whats-new: Escape did not close the launcher."
+}
+
 journey() {
     local feature="$1"
     case "$feature" in
-    launcher-search | open-app | file-search | window-commands | settings | onboarding) ;;
+    launcher-search | open-app | file-search | window-commands | settings | onboarding | typography | whats-new) ;;
     all)
-        for name in launcher-search open-app file-search window-commands settings onboarding; do
+        for name in launcher-search open-app file-search window-commands settings onboarding typography whats-new; do
             "$0" journey "$name"
         done
         return
         ;;
     *) fail "journey: unknown feature $feature" ;;
     esac
-    if [[ "$feature" == onboarding ]]; then launch --fresh; else launch; fi
+    case "$feature" in
+    onboarding) launch --fresh ;;
+    typography) launch typography ;;
+    whats-new) launch whats-new ;;
+    *) launch ;;
+    esac
     doctor
     "journey_${feature//-/_}"
     printf 'PASS %s, evidence in %s\n' "$feature" "$(evidence_dir)"
@@ -850,6 +1003,7 @@ command="$1"
 shift
 case "$command" in
 launch)
+    [[ $# -eq 0 || ($# -eq 1 && "$1" == --fresh) ]] || usage
     launch "$@"
     owned=0
     ;;

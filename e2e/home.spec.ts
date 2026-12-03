@@ -4,7 +4,7 @@ test("a visitor sees the home page with its heading", { tag: ["@smoke", "@verify
   const response = await page.goto("/");
   expect(response?.status()).toBe(200);
   expect(response?.headers()["x-content-type-options"]).toBe("nosniff");
-  await expect(page.getByRole("heading", { level: 1, name: "Open apps, move windows" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Open apps and files, move windows" })).toBeVisible();
 });
 
 test("every Download for Mac link goes to the latest release disk image", { tag: ["@smoke", "@verify", "@download"] }, async ({ page }) => {

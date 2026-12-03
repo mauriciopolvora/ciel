@@ -65,8 +65,40 @@ struct Preferences {
         nonmutating set { defaults.set(newValue, forKey: "lastSeenVersion") }
     }
 
+    var recentUpdate: DatedVersion? {
+        get { datedVersion(forKey: "recentUpdate") }
+        nonmutating set { set(newValue, forKey: "recentUpdate") }
+    }
+
+    var availableUpdate: UpdateOffer? {
+        get {
+            guard let offer = datedVersion(forKey: "availableUpdate"),
+                let build = defaults.dictionary(forKey: "availableUpdate")?["build"] as? String
+            else { return nil }
+            return UpdateOffer(build: build, version: offer.version, date: offer.date)
+        }
+        nonmutating set {
+            defaults.set(
+                newValue.map {
+                    ["build": $0.build, "version": $0.version, "date": $0.date] as [String: Any]
+                },
+                forKey: "availableUpdate")
+        }
+    }
+
     func dropRetiredKeys() {
         for key in ["designPreview.settings", "designPreview.launcher"] { defaults.removeObject(forKey: key) }
+    }
+
+    private func datedVersion(forKey key: String) -> DatedVersion? {
+        guard let stored = defaults.dictionary(forKey: key), let version = stored["version"] as? String,
+            let date = stored["date"] as? Date
+        else { return nil }
+        return DatedVersion(version: version, date: date)
+    }
+
+    private func set(_ value: DatedVersion?, forKey key: String) {
+        defaults.set(value.map { ["version": $0.version, "date": $0.date] as [String: Any] }, forKey: key)
     }
 
     private func onUnlessTurnedOff(_ key: String) -> Bool {

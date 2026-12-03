@@ -4,7 +4,9 @@ final class KeyboardGuideController: PreferencesController {
     private let launcherShortcut = Theme.label("", size: 13, weight: .medium, color: Theme.accent)
     init(hotKeys: HotKeys) {
         super.init(title: "Ciel Keyboard Guide", size: NSSize(width: 480, height: 380), hotKeys: hotKeys)
-        label("Keyboard guide", x: 28, y: 22, width: 400, size: 20, in: content)
+        let heading = Theme.title("Keyboard guide", size: 28)
+        heading.frame = NSRect(x: 28, y: 14, width: 400, height: 36)
+        content.addSubview(heading)
         label(
             "Open Ciel, then type an app or window command.", x: 28, y: 54,
             width: 424, size: 12, color: Theme.secondary, in: content)
@@ -16,6 +18,7 @@ final class KeyboardGuideController: PreferencesController {
         let list = Self.group(NSRect(x: 20, y: 88, width: 440, height: 7 * 36), in: content)
         for (index, row) in rows.enumerated() {
             let y = CGFloat(index) * 36 + 8
+            list.addSubview(Divider(frame: NSRect(x: 0, y: y - 8, width: list.bounds.width, height: 1)))
             if index == 0 {
                 launcherShortcut.frame = NSRect(x: 16, y: y, width: 132, height: 21)
                 list.addSubview(launcherShortcut)

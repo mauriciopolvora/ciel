@@ -43,6 +43,10 @@ final class DragCard: SurfaceView, NSDraggingSource {
     static let size = NSSize(width: 300, height: 72)
     static let iconFrame = NSRect(x: 16, y: 16, width: 40, height: 40)
     static let title = "Drag Ciel into the list above"
+    static var keyboardPath: String {
+        "Without a mouse, choose the add button under the list, then pick Ciel in "
+            + Bundle.main.bundleURL.deletingLastPathComponent().path
+    }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -57,8 +61,9 @@ final class DragCard: SurfaceView, NSDraggingSource {
         detail.frame = NSRect(x: 68, y: 36, width: 216, height: 16)
         for label in [title, detail] { addSubview(label) }
         setAccessibilityElement(true)
-        setAccessibilityRole(.button)
-        setAccessibilityLabel(Self.title)
+        setAccessibilityRole(.staticText)
+        setAccessibilityLabel(Self.title + ", then turn it on")
+        setAccessibilityHelp(Self.keyboardPath)
     }
     required init?(coder: NSCoder) { fatalError() }
 

@@ -182,12 +182,14 @@ import UniformTypeIdentifiers
                 == "Ciel can't search Desktop, Documents, Downloads and iCloud Drive.",
             files.bannerHint.stringValue == FileAccessMode.fullDisk.allowHint,
             files.fileCount.stringValue == "48,210",
-            files.fileScope.stringValue == "files in ~ (4 folders blocked)",
-            files.lastSearch.stringValue == "last search 4 ms",
+            files.fileCaption.stringValue
+                == "files in ~ (4 folders blocked), updated \(FilesPane.updatedText(updated)), last search 4\u{202F}ms",
             settings.sidebar.row(.files).accessibilityLabel() == "Files, needs access",
             files.modelText.stringValue == "Needs a \(model.model.size) model, on this Mac only.",
             files.modelButton.title == "Download", files.accessStatus.stringValue == "Not allowed"
-        else { return "missing access shows \(files.bannerText.stringValue), \(files.fileScope.stringValue)" }
+        else {
+            return "missing access shows \(files.bannerText.stringValue), \(files.fileCaption.stringValue)"
+        }
         shot(settings, "settings-files-missing", output: output)
         files.meaningSwitch.performClick(nil)
         guard !preferences.meaningSearchEnabled else {
@@ -219,11 +221,12 @@ import UniformTypeIdentifiers
         await waitFor("the banner to collapse") { !files.showsBanner && files.banner.isHidden }
         guard files.meaningCount.stringValue == "31,420",
             files.meaningCaption.stringValue == "of 48,210 file names ready",
-            files.meaningSize.stringValue == "90.0 MB on disk",
+            files.meaningSize.stringValue == "90.0\u{202F}MB on disk",
             files.powerNote.stringValue == "Slower on battery",
-            files.modelText.stringValue == "Model ready\nWoke for the launcher, ready in 812 ms",
+            files.modelText.stringValue == "Model ready\nWoke for the launcher, ready in 812\u{202F}ms",
             files.modelButton.title == "Remove", settings.sidebar.row(.files).accessibilityLabel() == "Files",
-            files.accessStatus.stringValue == "Allowed", files.fileScope.stringValue == "files in ~"
+            files.accessStatus.stringValue == "Allowed",
+            files.fileCaption.stringValue.hasPrefix("files in ~, updated ")
         else { return "ready shows \(files.meaningCount.stringValue) \(files.modelText.stringValue)" }
         shot(settings, "settings-files-ready", output: output)
         if let failure = sizeFailure(settings, output: output) { return failure }
@@ -275,21 +278,29 @@ import UniformTypeIdentifiers
             window.setFrame(saved.0, display: true)
         }
         settings.follow(.legacy)
-        let area = (window.screen ?? NSScreen.main)?.visibleFrame.height ?? 760
+        let area = (window.screen ?? NSScreen.main)?.visibleFrame.size ?? NSSize(width: 1280, height: 760)
         let title = window.frame.height - window.contentLayoutRect.height
-        for (name, height) in [("min", PreferencesController.minHeight), ("tall", min(760, area - title))] {
-            window.setContentSize(NSSize(width: window.contentMinSize.width, height: height))
+        for (name, size) in [
+            ("min", window.contentMinSize),
+            ("large", NSSize(width: min(1200, area.width), height: min(900, area.height - title))),
+        ] {
+            window.setContentSize(size)
             settings.windowDidEndLiveResize(
                 Notification(name: NSWindow.didEndLiveResizeNotification, object: window))
             window.contentView?.layoutSubtreeIfNeeded()
             settings.scroll.tile()
-            guard window.contentLayoutRect.height == height else {
-                return "Settings is \(window.contentLayoutRect.height) pt tall, not \(height) pt"
+            guard window.contentLayoutRect.size == size else {
+                return "Settings is \(window.contentLayoutRect.size), not \(size)"
             }
             guard settings.content.frame.width <= settings.scroll.contentView.bounds.width + 0.5,
                 settings.scroll.horizontalScroller?.isHidden != false
             else { return "Settings scrolls sideways at the \(name) size" }
             shot(settings, "settings-files-\(name)", output: output)
+            guard name == "min" else { continue }
+            let files = settings.files
+            files.logBox.scrollToVisible(files.logBox.bounds)
+            shot(settings, "settings-files-ledger-min", output: output)
+            files.view.scrollToVisible(NSRect(x: 0, y: 0, width: 1, height: 1))
         }
         return nil
     }
@@ -693,14 +704,57 @@ import UniformTypeIdentifiers
             }
         }
         capture(launcher, "file-search-files", output: output)
+        let spending = folder + "/Quarterly spending.xlsx"
+        FileManager.default.createFile(atPath: spending, contents: Data())
+        let meant = FileMatch.entry(path: spending, home: home)
+        launcher.fileSource = CheckFileSource(["calc": files], meanings: ["calc": [meant]], held: false)
+        let meaningWas = launcher.meaningEnabled
+        launcher.setMeaning(enabled: true)
+        launcher.searchFilesAgain()
+        await waitFor("the meaning row below its hairline") {
+            launcher.results.last == meant
+                && (launcher.table.rowView(atRow: launcher.results.count - 1, makeIfNecessary: false)
+                    as? ResultRow)?.meaningRule.isHidden == false
+        }
+        await settleIcons(in: launcher)
+        capture(launcher, "file-search-meaning", output: output)
+        launcher.setMeaning(enabled: meaningWas)
         launcher.fileSource = CheckFileSource(held: false)
         launcher.folderAccess = { FolderAccess(denied: ["Downloads"]) }
+        var allowed = false
+        launcher.onAllowAccess = { allowed = true }
         launcher.searchField.stringValue = "calcu"
         launcher.updateResults()
         await waitFor("the folder access note") { launcher.fileLine.stringValue == "No access to Downloads" }
+        await waitFor("Allow Access beside the note") {
+            !launcher.allowAccessButton.isHidden
+                && launcher.allowAccessButton.frame.minX >= launcher.fileLine.frame.maxX
+        }
         capture(launcher, "file-search-no-access", output: output)
-        var allowed = false
-        launcher.onAllowAccess = { allowed = true }
+        _ = launcher.control(
+            launcher.searchField, textView: NSTextView(),
+            doCommandBy: #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)))
+        guard allowed else {
+            print("FAIL file search: Option-Return beside a result did not allow access")
+            exit(1)
+        }
+        allowed = false
+        launcher.searchField.stringValue = "window"
+        launcher.updateResults()
+        await waitFor("Allow Access below seven or more results") {
+            launcher.results.count >= 7 && launcher.fileLine.stringValue == "No access to Downloads"
+                && !launcher.allowAccessButton.isHidden
+                && launcher.bounds.contains(launcher.allowAccessButton.frame)
+        }
+        capture(launcher, "file-search-no-access-many", output: output)
+        _ = launcher.control(
+            launcher.searchField, textView: NSTextView(),
+            doCommandBy: #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)))
+        guard allowed else {
+            print("FAIL file search: Option-Return below seven results did not allow access")
+            exit(1)
+        }
+        allowed = false
         launcher.searchField.stringValue = "qzxv"
         launcher.updateResults()
         await waitFor("the Allow Access button") { !launcher.allowAccessButton.isHidden }

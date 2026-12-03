@@ -45,6 +45,7 @@ fi
 cp Resources/ThirdPartyNotices.txt "$staged_app/Contents/Resources/ThirdPartyNotices.txt"
 cp LICENSE "$staged_app/Contents/Resources/LICENSE.txt"
 cp -R Resources/WhatsNew "$staged_app/Contents/Resources/WhatsNew"
+cp -R Resources/Fonts "$staged_app/Contents/Resources/Fonts"
 cp Resources/Info.plist "$staged_app/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $(bash scripts/build-number.sh)" "$staged_app/Contents/Info.plist"
 if [[ "$(git rev-parse --show-toplevel 2>/dev/null)" == "$(pwd -P)" ]] &&

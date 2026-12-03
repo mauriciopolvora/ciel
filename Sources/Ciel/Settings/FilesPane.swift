@@ -13,13 +13,32 @@ final class InfoButton: NSButton {
         addTrackingArea(next)
         area = next
     }
-    override func mouseEntered(with event: NSEvent) { onHover?(true) }
-    override func mouseExited(with event: NSEvent) { onHover?(false) }
+    override func mouseEntered(with event: NSEvent) {
+        contentTintColor = Theme.text
+        onHover?(true)
+    }
+    override func mouseExited(with event: NSEvent) {
+        contentTintColor = Theme.idle
+        onHover?(false)
+    }
     override func resetCursorRects() { addCursorRect(bounds, cursor: .pointingHand) }
 }
 
 final class TipView: SurfaceView {
+    var onHover: ((Bool) -> Void)?
     private var focused = false
+    private var area: NSTrackingArea?
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let area { removeTrackingArea(area) }
+        let next = NSTrackingArea(
+            rect: bounds, options: [.mouseEnteredAndExited, .activeInKeyWindow], owner: self)
+        addTrackingArea(next)
+        area = next
+    }
+    override func mouseEntered(with event: NSEvent) { onHover?(true) }
+    override func mouseExited(with event: NSEvent) { onHover?(false) }
     override var acceptsFirstResponder: Bool { !isHidden }
     override func becomeFirstResponder() -> Bool {
         focused = true
@@ -49,46 +68,56 @@ final class TipView: SurfaceView {
         case folder(Int)
         case exclusion(Int)
     }
-    static let width: CGFloat = 600
-    static let cardWidth: CGFloat = 560
-    static let cardHeight: CGFloat = 320
-    static let logTop: CGFloat = cardHeight + 24
-    static let logRowHeight: CGFloat = 30
-    static let bannerTextCap: CGFloat = 36
-    static let columns: [CGFloat] = [16, 128, 326]
-    static let lane: CGFloat = 40
-    let view = FlippedView(frame: NSRect(x: 0, y: 0, width: 600, height: 400))
-    let banner = FillView()
-    let bannerText = Theme.wrapping("", size: 13, color: Theme.text)
+    static let logRowHeight: CGFloat = 36
+    static let rowHeight: CGFloat = 44
+    static let cellLimit: CGFloat = 150
+    static let headingHeight: CGFloat = 30
+    static let bannerTextCap: CGFloat = 44
+    static let ledger: [CGFloat] = [1.15, 1, 1]
+    static let gap: CGFloat = 32
+    let view = FlippedView(frame: NSRect(x: 0, y: 0, width: SettingsController.width, height: 400))
+    let banner = FlippedView()
+    let bannerRule = FillView()
+    let bannerText = Theme.wrapping("", size: 16, color: Theme.text)
     let bannerHint = Theme.label("", size: 12, color: Theme.secondary)
-    let allowButton = NSButton(title: "Allow Access…", target: nil, action: nil)
+    let allowButton = TextButton.link("Allow Access…")
     let body = FlippedView()
+    let card = FlippedView()
+    let fileHeading = Theme.label("Search files", size: 14)
+    let meaningHeading = Theme.label("By meaning", size: 14)
+    let fileRule = Divider(frame: .zero)
+    let heroRule = Divider(frame: .zero)
+    let divider = Divider(frame: .zero)
+    let meaningRule = Divider(frame: .zero)
     let fileSwitch = MonochromeSwitch(frame: .zero)
-    let fileCount = FilesPane.number()
-    let fileScope = Theme.label("", size: 12, color: Theme.secondary)
+    let fileCount = Theme.title("0", size: 84)
     let fileMeter = Meter(frame: .zero)
-    let updated = Theme.label("", size: 12, color: Theme.secondary)
-    let lastSearch = FilesPane.mono(12)
-    let rebuildButton = TextButton(size: 12, color: Theme.secondary, target: nil, action: nil)
+    let fileCaption = Theme.wrapping("", size: 12, color: Theme.secondary)
+    let rebuildButton = TextButton(
+        size: 12, color: Theme.secondary, underline: true, target: nil, action: nil)
     let meaningSwitch = MonochromeSwitch(frame: .zero)
     let infoButton = InfoButton(frame: .zero)
     let tip = TipView(frame: .zero)
-    let meaningCount = FilesPane.mono(12)
+    let meaningCount = Theme.label("", size: 12, color: Theme.secondary)
     let meaningCaption = Theme.label("", size: 12, color: Theme.secondary)
     let meaningMeter = Meter(frame: .zero)
     let meaningSize = Theme.label("", size: 12, color: Theme.secondary)
     let powerNote = Theme.label("", size: 12, color: Theme.secondary)
     let modelText = Theme.wrapping("", size: 12, color: Theme.secondary)
-    let modelButton = NSButton(title: "Download", target: nil, action: nil)
+    let modelButton = TextButton.link("Download")
     let logBox = FlippedView()
     let form = FlippedView()
     let accessPopup = NSPopUpButton(frame: .zero, pullsDown: false)
     let accessStatus = SettingsController.status()
-    let addFolderButton = TextButton(size: 14, color: Theme.secondary, target: nil, action: nil)
-    let addExclusionButton = TextButton(size: 14, color: Theme.secondary, target: nil, action: nil)
+    let addFolderButton = TextButton.link("Add Folder…")
+    let addExclusionButton = TextButton.link("Add Exclusion…")
     private(set) var folderRemoves: [NSButton] = []
     private(set) var exclusionRemoves: [NSButton] = []
     private(set) var showsBanner = false
+    private(set) var width = SettingsController.width
+    private(set) var margin: CGFloat = 32
+    private var formParts: [(NSTextField, RowGroup)] = []
+    var column: CGFloat { min(SettingsController.groupWidth, max(width - margin * 2, 0)) }
     var onChange: (() -> Void)?
     var onMeaningChange: (() -> Void)?
     var onHeightChange: (() -> Void)?
@@ -103,6 +132,7 @@ final class TipView: SurfaceView {
     private let meaningModel: @MainActor () -> MeaningModel?
     private let history: SearchHistory
     private var shownLog: SearchLog?
+    private var loggedFont: String?
     private var bannerHeight: CGFloat = 64
     private var tipPinned = false
     private var outsideClicks: Any?
@@ -110,6 +140,8 @@ final class TipView: SurfaceView {
     private var hover: Task<Void, Never>?
     private var bounce: Task<Void, Never>?
     private var collapsing = false
+    private var intent: Intent?
+    var pointerInput: @MainActor () -> Bool = { ![.keyDown, .keyUp].contains(NSApp.currentEvent?.type) }
     private var modelChanges: Cleanup?
 
     init(
@@ -141,21 +173,34 @@ final class TipView: SurfaceView {
         buildBanner()
         view.addSubview(body)
         buildCard()
-        let title = Theme.label("Last searches", size: 12, color: Theme.secondary)
-        title.frame = NSRect(x: 36, y: Self.logTop, width: 200, height: 16)
-        let note = Theme.label("Stays on this Mac. Clears when Ciel quits.", size: 12, color: Theme.secondary)
-        note.alignment = .right
-        note.frame = NSRect(x: 240, y: Self.logTop, width: 324, height: 16)
-        for view in [title, note, logBox, form] { body.addSubview(view) }
+        for view in [card, logBox, form] { body.addSubview(view) }
         accessPopup.addItems(withTitles: FileAccessMode.allCases.map(\.title))
         accessPopup.target = self
         accessPopup.action = #selector(chooseAccess)
-        accessPopup.font = .systemFont(ofSize: 12)
+        accessPopup.isBordered = false
+        accessPopup.font = Theme.body(13.5)
         accessPopup.setAccessibilityLabel("Access")
         buildTip()
         buildForm()
+        layoutCard()
         refresh()
     }
+
+    func layout(width: CGFloat, margin: CGFloat) {
+        self.width = width
+        self.margin = margin
+        layoutCard()
+        layoutBanner()
+        layoutForm()
+        buildLog()
+        refresh()
+        let font = drawnFont
+        guard font != loggedFont else { return }
+        loggedFont = font
+        NSLog("Ciel: type drawn: files count %@", font)
+    }
+
+    var drawnFont: String { fileCount.font.map(Typography.describe) ?? "none" }
 
     var observesModel: Bool { modelChanges != nil }
 
@@ -171,115 +216,150 @@ final class TipView: SurfaceView {
         }
     }
 
-    private static func number() -> NSTextField {
-        let label = Theme.label("0", size: 26)
-        label.font = .monospacedSystemFont(ofSize: 26, weight: .regular)
-        return label
-    }
-
-    private static func mono(_ size: CGFloat) -> NSTextField {
-        let label = Theme.label("", size: size, color: Theme.secondary)
-        label.font = .monospacedSystemFont(ofSize: size, weight: .regular)
-        return label
-    }
-
     private func buildBanner() {
-        banner.fill = Theme.bannerFill
-        banner.ring = Theme.bannerRing
-        banner.radius = Theme.groupRadius
+        banner.wantsLayer = true
         banner.layer?.masksToBounds = true
         banner.isHidden = true
-        let dot = FillView(frame: NSRect(x: 16, y: 0, width: 8, height: 8))
-        dot.fill = Theme.error
-        dot.radius = 4
-        dot.autoresizingMask = [.minYMargin, .maxYMargin]
-        bannerText.font = .systemFont(ofSize: 13, weight: .medium)
+        bannerRule.fill = Theme.blocked
+        bannerText.font = Theme.voice(16)
         bannerText.maximumNumberOfLines = 2
-        allowButton.bezelStyle = .rounded
-        allowButton.font = .systemFont(ofSize: 12)
         allowButton.target = self
         allowButton.action = #selector(allowAccess)
         allowButton.setAccessibilityLabel("Allow access to the blocked folders")
-        allowButton.sizeToFit()
-        for view in [dot, bannerText, bannerHint, allowButton] { banner.addSubview(view) }
+        for view in [bannerRule, bannerText, bannerHint, allowButton] { banner.addSubview(view) }
         view.addSubview(banner)
     }
 
     private func layoutBanner() {
-        let width = 560 - 34 - allowButton.frame.width - 28
+        let inner = max(column - 16, 0)
         let fits =
-            bannerText.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: width, height: 200)).height ?? 18
-        let textHeight = min(ceil(fits), Self.bannerTextCap)
-        bannerText.frame = NSRect(x: 34, y: 12, width: width, height: textHeight)
-        bannerHint.frame = NSRect(x: 34, y: bannerText.frame.maxY + 2, width: width, height: 16)
-        bannerHeight = bannerHint.frame.maxY + 12
-        banner.subviews.first?.frame.origin.y = (bannerHeight - 8) / 2
-        allowButton.frame.origin = NSPoint(
-            x: 560 - 16 - allowButton.frame.width,
-            y: ((bannerHeight - allowButton.frame.height) / 2).rounded())
-    }
-
-    private func heading(
-        _ name: String, y: CGFloat, toggle: MonochromeSwitch, label: String, action: Selector, in card: NSView
-    ) -> NSTextField {
-        let title = Theme.label(name, size: 13, weight: .medium)
-        title.sizeToFit()
-        title.frame.origin = NSPoint(x: 16, y: y)
-        card.addSubview(title)
-        toggle.frame = NSRect(x: Self.cardWidth - 16 - 38, y: y - 4, width: 38, height: 28)
-        toggle.target = self
-        toggle.action = action
-        toggle.setAccessibilityLabel(label)
-        card.addSubview(toggle)
-        return title
+            bannerText.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: inner, height: 200)).height ?? 20
+        bannerText.frame = NSRect(x: 16, y: 0, width: inner, height: min(ceil(fits), Self.bannerTextCap))
+        bannerHint.frame = NSRect(x: 16, y: bannerText.frame.maxY + 4, width: inner, height: 16)
+        allowButton.sizeToFit()
+        allowButton.frame.origin = NSPoint(x: 14, y: bannerHint.frame.maxY + 8)
+        bannerHeight = allowButton.frame.maxY
+        bannerRule.frame = NSRect(x: 0, y: 0, width: Theme.rule, height: bannerHeight)
     }
 
     private func buildCard() {
-        let inner = Self.cardWidth - 32
-        let card = PreferencesController.group(
-            NSRect(x: 20, y: 0, width: Self.cardWidth, height: Self.cardHeight), in: body)
-        _ = heading(
-            "Search files", y: 14, toggle: fileSwitch, label: "Search files", action: #selector(toggleFiles),
-            in: card)
-        fileCount.frame = NSRect(x: 16, y: 40, width: inner, height: 34)
-        fileScope.frame = NSRect(x: 16, y: 76, width: inner, height: 16)
-        fileMeter.frame = NSRect(x: 16, y: 102, width: inner, height: 4)
-        fileMeter.setAccessibilityLabel("File index")
-        rebuildButton.sizeToFit()
-        rebuildButton.frame.origin = NSPoint(x: 14, y: 140)
-        card.addSubview(Divider(frame: NSRect(x: 16, y: 172, width: inner, height: 1)))
-        let title = heading(
-            "By meaning", y: 188, toggle: meaningSwitch, label: "Meaning search",
-            action: #selector(toggleMeaning), in: card)
-        meaningCount.frame = NSRect(x: 16, y: 218, width: 0, height: 16)
-        meaningCaption.frame = NSRect(x: 16, y: 218, width: inner, height: 16)
-        meaningMeter.frame = NSRect(x: 16, y: 242, width: inner, height: 4)
-        meaningMeter.setAccessibilityLabel("File names ready for meaning search")
-        for (left, right, y) in [(updated, lastSearch, CGFloat(116)), (meaningSize, powerNote, 256)] {
-            left.frame = NSRect(x: 16, y: y, width: inner / 2, height: 16)
-            right.frame = NSRect(x: 16 + inner / 2, y: y, width: inner / 2, height: 16)
-            right.alignment = .right
+        for (toggle, label, action) in [
+            (fileSwitch, "Search files", #selector(toggleFiles)),
+            (meaningSwitch, "Meaning search", #selector(toggleMeaning)),
+        ] {
+            toggle.target = self
+            toggle.action = action
+            toggle.setAccessibilityLabel(label)
         }
-        modelButton.bezelStyle = .rounded
-        modelButton.font = .systemFont(ofSize: 12)
-        modelButton.frame = NSRect(x: Self.cardWidth - 16 - 90, y: 286, width: 90, height: 24)
-        modelText.maximumNumberOfLines = 2
-        modelText.frame = NSRect(x: 16, y: 282, width: inner - 98, height: 32)
+        fileMeter.setAccessibilityLabel("File index")
+        meaningMeter.setAccessibilityLabel("File names ready for meaning search")
+        modelButton.alignment = .right
+        for wrapped in [fileCaption, modelText] { wrapped.maximumNumberOfLines = 0 }
         infoButton.image = NSImage(systemSymbolName: "info.circle", accessibilityDescription: nil)
         infoButton.isBordered = false
         infoButton.imagePosition = .imageOnly
-        infoButton.contentTintColor = Theme.secondary
-        infoButton.frame = NSRect(x: title.frame.maxX + 4, y: 186, width: 24, height: 24)
+        infoButton.contentTintColor = Theme.idle
         infoButton.target = self
         infoButton.action = #selector(toggleTip)
         infoButton.setAccessibilityLabel("About meaning search")
         infoButton.onHover = { [weak self] inside in self?.hovered(inside) }
         for view in [
-            fileCount, fileScope, fileMeter, updated, lastSearch, rebuildButton, meaningCount, meaningCaption,
-            meaningMeter, meaningSize, powerNote, modelText, modelButton, infoButton,
+            fileRule, fileHeading, fileSwitch, heroRule, fileCount, fileMeter, fileCaption, rebuildButton,
+            divider, meaningHeading, meaningSwitch, infoButton, meaningMeter, meaningCount, meaningCaption,
+            meaningSize, powerNote, modelText, modelButton, meaningRule,
         ] {
             card.addSubview(view)
         }
+    }
+
+    private func fitCount(size: CGFloat, width: CGFloat) {
+        func needed(_ size: CGFloat) -> CGFloat {
+            fileCount.font = Typography.font(.number, size: size)
+            return ceil(fileCount.cell?.cellSize.width ?? 0)
+        }
+        let full = needed(size)
+        guard full > width, full > 0 else { return }
+        var fitted = floor(size * width / full)
+        while fitted > 12, needed(fitted) > width { fitted -= 1 }
+        fileCount.font = Typography.font(.number, size: fitted)
+    }
+
+    private func layoutCard() {
+        let inner = column
+        let narrow = margin < 32
+        var y: CGFloat = 0
+        func row(_ rule: Divider, _ title: NSTextField, _ toggle: MonochromeSwitch) {
+            rule.frame = NSRect(x: 0, y: y, width: inner, height: 1)
+            title.sizeToFit()
+            title.frame.origin = NSPoint(x: 0, y: y + ((Self.rowHeight - title.frame.height) / 2).rounded())
+            toggle.frame = NSRect(x: inner - 38, y: y + 8, width: 38, height: 28)
+            y += Self.rowHeight
+        }
+        row(fileRule, fileHeading, fileSwitch)
+        heroRule.frame = NSRect(x: 0, y: y, width: inner, height: 1)
+        fitCount(size: narrow ? 60 : 84, width: inner)
+        let count = ceil(fileCount.cell?.cellSize.height ?? 100)
+        fileCount.frame = NSRect(x: 0, y: y + 18, width: inner, height: count)
+        fileMeter.frame = NSRect(x: 0, y: fileCount.frame.maxY + 8, width: inner, height: 2)
+        rebuildButton.sizeToFit()
+        let link = rebuildButton.frame.width
+        let captionWidth = narrow ? inner : max(inner - link - 16, 0)
+        fileCaption.frame = NSRect(
+            x: 0, y: fileMeter.frame.maxY + 12, width: captionWidth,
+            height: Self.height(of: fileCaption, width: captionWidth))
+        rebuildButton.frame.origin =
+            narrow
+            ? NSPoint(x: 0, y: fileCaption.frame.maxY + 8)
+            : NSPoint(x: inner - link, y: Self.baseline(of: rebuildButton, on: fileCaption))
+        y = max(fileCaption.frame.maxY, rebuildButton.frame.maxY) + 22
+        let top = y
+        row(divider, meaningHeading, meaningSwitch)
+        infoButton.frame = NSRect(x: meaningHeading.frame.maxX + 4, y: top + 10, width: 24, height: 24)
+        meaningMeter.frame = NSRect(x: 0, y: y, width: inner, height: 2)
+        y = meaningMeter.frame.maxY + 12
+        let counted = ceil(meaningCount.attributedStringValue.size().width) + 4
+        let captioned = ceil(meaningCaption.attributedStringValue.size().width) + 4
+        let sized =
+            meaningSize.stringValue.isEmpty ? 0 : ceil(meaningSize.attributedStringValue.size().width) + 4
+        let together = sized == 0 || counted + captioned + 16 + sized <= inner
+        meaningCount.frame = NSRect(x: 0, y: y, width: counted, height: 16)
+        meaningCaption.frame = NSRect(
+            x: counted, y: y, width: max(inner - counted - (together && sized > 0 ? sized + 16 : 0), 0),
+            height: 16)
+        if !together { y += 22 }
+        meaningSize.alignment = together ? .right : .left
+        meaningSize.frame = NSRect(
+            x: together ? inner - sized : 0, y: y, width: together ? sized : inner, height: 16)
+        y += 16
+        powerNote.isHidden = powerNote.stringValue.isEmpty
+        if !powerNote.isHidden {
+            powerNote.frame = NSRect(x: 0, y: y + 6, width: inner, height: 16)
+            y = powerNote.frame.maxY
+        }
+        let text = max(inner - 98, 0)
+        modelText.frame = NSRect(
+            x: 0, y: y + 10, width: text,
+            height: max(Self.height(of: modelText, width: text), Self.twoLines(of: modelText, width: text)))
+        modelButton.sizeToFit()
+        modelButton.frame = NSRect(
+            x: inner - 90, y: Self.baseline(of: modelButton, on: modelText), width: 90,
+            height: modelButton.frame.height)
+        meaningRule.frame = NSRect(x: 0, y: modelText.frame.maxY + 14, width: inner, height: 1)
+        card.frame = NSRect(x: margin, y: 0, width: inner, height: meaningRule.frame.maxY)
+    }
+
+    private static func height(of label: NSTextField, width: CGFloat) -> CGFloat {
+        ceil(label.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: width, height: 2000)).height ?? 16)
+    }
+
+    private static func twoLines(of label: NSTextField, width: CGFloat) -> CGFloat {
+        let probe = Theme.wrapping("Ag\nAg", size: 12)
+        probe.font = label.font
+        return height(of: probe, width: width)
+    }
+
+    private static func baseline(of button: NSButton, on label: NSTextField) -> CGFloat {
+        (label.frame.minY + label.firstBaselineOffsetFromTop - button.firstBaselineOffsetFromTop).rounded()
     }
 
     private func buildTip() {
@@ -289,31 +369,30 @@ final class TipView: SurfaceView {
         tip.setAccessibilityElement(true)
         tip.setAccessibilityRole(.group)
         tip.setAccessibilityLabel("About meaning search")
+        tip.onHover = { [weak self] inside in self?.hoveredTip(inside) }
         let width: CGFloat = 268 - 32
         let lead = Theme.wrapping("", size: 12)
         let about = NSMutableAttributedString(
             string: "Meaning search",
             attributes: [
-                .font: NSFont.systemFont(ofSize: 12, weight: .semibold), .foregroundColor: Theme.text,
+                .font: Theme.body(12, weight: .semibold), .foregroundColor: Theme.text,
             ])
         about.append(
             NSAttributedString(
                 string: " finds a file by what its name means, not only by its letters."
                     + " It reads names and folders, not what is inside files.",
-                attributes: [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: Theme.text]))
+                attributes: [.font: Theme.body(12), .foregroundColor: Theme.text]))
         lead.attributedStringValue = about
-        let example = FillView()
-        example.fill = Theme.group
-        example.radius = Theme.rowRadius
+        let example = FlippedView()
         let lines = [("You type ", "tax papers"), ("It can find ", "IRS 1040 2024.pdf")].map { said, shown in
             let line = Theme.label("", size: 12)
             let text = NSMutableAttributedString(
                 string: said,
-                attributes: [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: Theme.secondary])
+                attributes: [.font: Theme.body(12), .foregroundColor: Theme.secondary])
             text.append(
                 NSAttributedString(
                     string: shown,
-                    attributes: [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: Theme.text]))
+                    attributes: [.font: Theme.body(12), .foregroundColor: Theme.text]))
             line.attributedStringValue = text
             return line
         }
@@ -326,8 +405,11 @@ final class TipView: SurfaceView {
         }
         lead.frame = NSRect(x: 16, y: 14, width: width, height: height(lead))
         example.frame = NSRect(x: 16, y: lead.frame.maxY + 10, width: width, height: 52)
+        for y in [0, example.frame.height - 1] {
+            example.addSubview(Divider(frame: NSRect(x: 0, y: y, width: width, height: 1)))
+        }
         for (index, line) in lines.enumerated() {
-            line.frame = NSRect(x: 12, y: 8 + CGFloat(index) * 19, width: width - 24, height: 17)
+            line.frame = NSRect(x: 0, y: 8 + CGFloat(index) * 19, width: width, height: 17)
             example.addSubview(line)
         }
         after.frame = NSRect(x: 16, y: example.frame.maxY + 10, width: width, height: height(after))
@@ -338,6 +420,7 @@ final class TipView: SurfaceView {
 
     private func buildForm() {
         for view in form.subviews { view.removeFromSuperview() }
+        formParts = []
         let settings = preferences.fileSettings
         var y: CGFloat = 0
         let access: [(NSView, [NSView])] = [
@@ -351,14 +434,25 @@ final class TipView: SurfaceView {
         exclusionRemoves = paths(
             "Excluded", settings.exclusions, removable: true, #selector(removeExclusion),
             add: addExclusionButton, at: &y)
-        form.frame.size = NSSize(width: Self.width, height: y - 20)
+        form.frame.size = NSSize(width: column, height: y - Self.gap)
     }
 
     private func section(_ title: String, _ lines: [(NSView, [NSView])], at y: inout CGFloat) {
-        let header = Theme.label(title, size: 12, color: Theme.secondary)
-        header.frame = NSRect(x: 36, y: y, width: 528, height: 16)
+        let header = Theme.heading(title)
+        header.frame = NSRect(x: 0, y: y, width: column, height: 14)
         form.addSubview(header)
-        y = PreferencesController.rows(lines, at: y + 22, width: 560, in: form).frame.maxY + 20
+        let group = PreferencesController.rows(lines, at: y + 24, width: column, in: form)
+        group.frame.origin.x = 0
+        formParts.append((header, group))
+        y = group.frame.maxY + Self.gap
+    }
+
+    private func layoutForm() {
+        for (header, group) in formParts {
+            header.frame.size.width = column
+            group.reflow(width: column)
+        }
+        form.frame.size.width = column
     }
 
     private func paths(
@@ -373,8 +467,7 @@ final class TipView: SurfaceView {
             label.lineBreakMode = .byTruncatingMiddle
             label.toolTip = path
             label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-            let remove = TextButton(size: 12, color: Theme.secondary, target: self, action: action)
-            remove.text = "Remove"
+            let remove = TextButton.link("Remove", target: self, action: action)
             remove.tag = index
             remove.identifier = NSUserInterfaceItemIdentifier(path)
             remove.setAccessibilityLabel("Remove \(shown) from \(title)")
@@ -389,69 +482,156 @@ final class TipView: SurfaceView {
     private func buildLog() {
         shownLog = history.log
         for view in logBox.subviews { view.removeFromSuperview() }
-        let log = history.log
-        let entries = log.entries
-        let height = Self.logRowHeight
-        let box = PreferencesController.group(
-            NSRect(x: 20, y: 0, width: 560, height: CGFloat(max(entries.count, 1) + 1) * height), in: logBox)
-        func cell(_ text: String, x: CGFloat, row: Int, mono: Bool = false, color: NSColor = Theme.text)
-            -> NSView
-        {
-            let label = mono ? Self.mono(12) : Theme.label(text, size: 13, color: color)
-            label.stringValue = text
-            label.textColor = color
-            label.sizeToFit()
-            let end = (Self.columns.first { $0 > x } ?? 544) - 8 - (mono ? Self.lane + 8 : 0)
-            let width = min(label.frame.width, end - x)
-            label.frame = NSRect(
-                x: x, y: CGFloat(row) * height + (height - label.frame.height) / 2, width: width,
-                height: label.frame.height)
-            box.addSubview(label)
-            return label
+        let entries = history.log.entries
+        let inner = column
+        let gap: CGFloat = 12
+        let unit = max(inner - gap * 2, 0) / Self.ledger.reduce(0, +)
+        let widths = Self.ledger.map { ($0 * unit).rounded(.down) }
+        let starts = [0, widths[0] + gap, widths[0] + widths[1] + gap * 2]
+        let title = Theme.heading("Last searches")
+        title.frame = NSRect(x: 0, y: 0, width: inner, height: 14)
+        logBox.addSubview(title)
+        var y: CGFloat = 24
+        for (index, name) in ["Query", "By name", "By meaning"].enumerated() {
+            let heading = Theme.heading(name)
+            let shown = ceil(heading.cell?.cellSize.height ?? 14)
+            heading.frame = NSRect(
+                x: starts[index], y: y + ((Self.headingHeight - shown) / 2).rounded(), width: widths[index],
+                height: shown)
+            logBox.addSubview(heading)
         }
-        func bar(after label: NSView, width: Double, row: Int) {
-            let end = Self.columns.first { $0 > label.frame.minX }.map { $0 - 8 } ?? box.frame.width - 16
-            let width = CGFloat(width) * Self.lane / SearchLog.longestBar
-            guard width > 0 else { return }
-            let x = end - Self.lane
-            let line = FillView(
-                frame: NSRect(x: x, y: CGFloat(row) * height + height / 2 - 2, width: width, height: 4))
-            line.fill = Theme.secondary
-            line.radius = 2
-            box.addSubview(line)
+        y += Self.headingHeight
+        logBox.addSubview(Divider(frame: NSRect(x: 0, y: y - 1, width: inner, height: 1)))
+        let rows: [[NSView]] = entries.map { entry in
+            let query = Theme.label(entry.query, size: 14)
+            query.toolTip = entry.query
+            let meaning: [NSTextField] =
+                if case .ran(let pass) = entry.meaning { Self.pass(pass, column: "By meaning") } else {
+                    [Self.quiet(entry.meaning.text, detail: entry.meaning.detail, column: "By meaning, ")]
+                }
+            return [query] + Self.pass(entry.name, column: "By name") + meaning
         }
-        for (name, x) in zip(["Query", "Found by name", "Added by meaning"], Self.columns) {
-            _ = cell(name, x: x, row: 0, color: Theme.secondary)
+        var cells = rows.map { row in
+            [[row[0]], Array(row[1...2]), Array(row[3...])]
         }
-        if entries.isEmpty { _ = cell("No searches yet", x: Self.columns[0], row: 1, color: Theme.secondary) }
-        for (index, entry) in entries.enumerated() {
-            let row = index + 1
-            box.addSubview(Divider(frame: NSRect(x: 16, y: CGFloat(row) * height, width: 528, height: 1)))
-            _ = cell(entry.query, x: Self.columns[0], row: row)
-            let nameCell = cell(entry.name.text, x: Self.columns[1], row: row, mono: true)
-            nameCell.setAccessibilityLabel("Found by name, " + entry.name.text)
-            bar(after: nameCell, width: log.barWidth(entry.name.milliseconds), row: row)
-            let meaningCell = cell(
-                entry.meaning.text, x: Self.columns[2], row: row, mono: true,
-                color: entry.meaning.milliseconds == nil ? Theme.secondary : Theme.text)
-            if entry.meaning.detail != entry.meaning.text { meaningCell.toolTip = entry.meaning.detail }
-            meaningCell.setAccessibilityLabel("Added by meaning, " + entry.meaning.detail)
-            bar(after: meaningCell, width: log.barWidth(entry.meaning.milliseconds), row: row)
+        let stacked =
+            margin < 32
+            || cells.contains { row in
+                (1...2).contains { column in
+                    let parts = row[column]
+                    return parts.count == 2
+                        && Self.width(of: parts[0]) + 8 + Self.width(of: parts[1])
+                            > min(widths[column], Self.cellLimit)
+                }
+            }
+        if cells.isEmpty {
+            let none = Theme.title("No searches yet", size: 15, color: Theme.idle)
+            none.toolTip = none.stringValue
+            cells = [[[none]]]
         }
-        box.addSubview(Divider(frame: NSRect(x: 16, y: height, width: 528, height: 1)))
-        logBox.frame = NSRect(x: 0, y: Self.logTop + 22, width: Self.width, height: box.frame.height)
+        for row in cells {
+            var bottom: CGFloat = y + Self.logRowHeight
+            var frames: [(NSView, NSRect)] = []
+            for (column, parts) in row.enumerated() {
+                let width = column == 0 ? widths[0] : min(widths[column], Self.cellLimit)
+                let x = column == 0 ? starts[0] : starts[column] + widths[column] - width
+                for (part, frame) in Self.cell(parts, x: x, width: width, stacked: column > 0 && stacked) {
+                    frames.append((part, frame))
+                    bottom = max(bottom, y + frame.maxY + 16)
+                }
+            }
+            let height = bottom - y
+            let content = frames.map(\.1).reduce(CGRect.null) { $0.union($1) }
+            let shift = ((height - content.height) / 2).rounded() - content.minY
+            for (part, frame) in frames {
+                part.frame = frame.offsetBy(dx: 0, dy: y + shift)
+                logBox.addSubview(part)
+            }
+            y = bottom
+            logBox.addSubview(Divider(frame: NSRect(x: 0, y: y - 1, width: inner, height: 1)))
+        }
+        let foot = Theme.wrapping("Stays on this Mac. Clears when Ciel quits.", size: 12, color: Theme.idle)
+        foot.frame = NSRect(x: 0, y: y + 12, width: inner, height: Self.height(of: foot, width: inner))
+        logBox.addSubview(foot)
+        logBox.frame = NSRect(
+            x: margin, y: card.frame.maxY + Self.gap + 8, width: inner, height: foot.frame.maxY)
+    }
+
+    private static func cell(_ parts: [NSView], x: CGFloat, width: CGFloat, stacked: Bool) -> [(
+        NSView, NSRect
+    )] {
+        guard parts.count == 2, let count = parts[0] as? NSTextField, let time = parts[1] as? NSTextField
+        else {
+            return parts.compactMap { part in
+                guard let label = part as? NSTextField else { return nil }
+                label.alignment = stacked ? .right : .left
+                return (
+                    label, NSRect(x: x, y: 0, width: width, height: ceil(label.cell?.cellSize.height ?? 17))
+                )
+            }
+        }
+        let high = ceil(count.cell?.cellSize.height ?? 17)
+        let low = ceil(time.cell?.cellSize.height ?? 15)
+        let timeWidth = min(width, self.width(of: time))
+        time.alignment = .right
+        if stacked {
+            count.alignment = .right
+            return [
+                (count, NSRect(x: x, y: 0, width: width, height: high)),
+                (time, NSRect(x: x + width - timeWidth, y: high + 2, width: timeWidth, height: low)),
+            ]
+        }
+        count.alignment = .left
+        let countWidth = max(width - timeWidth - 8, 0)
+        let countLine = count.font.map { $0.ascender } ?? high
+        let timeLine = time.font.map { $0.ascender } ?? low
+        return [
+            (count, NSRect(x: x, y: 0, width: countWidth, height: high)),
+            (
+                time,
+                NSRect(
+                    x: x + width - timeWidth, y: (countLine - timeLine).rounded(), width: timeWidth,
+                    height: low)
+            ),
+        ]
+    }
+
+    private static func pass(_ pass: SearchLog.Pass, column: String) -> [NSTextField] {
+        let count = Theme.label(pass.files, size: 14)
+        count.toolTip = pass.text
+        count.setAccessibilityLabel("\(column), \(pass.files), \(pass.time)")
+        let time = Theme.label("", size: 12)
+        time.attributedStringValue = readout(pass.time, color: Theme.idle)
+        time.toolTip = pass.text
+        time.setAccessibilityElement(false)
+        return [count, time]
+    }
+
+    private static func quiet(_ text: String, detail: String, column: String) -> NSTextField {
+        let label = Theme.label(text, size: 14, color: Theme.idle)
+        label.toolTip = detail
+        label.setAccessibilityLabel(column + detail)
+        return label
+    }
+
+    private static func width(of view: NSView) -> CGFloat {
+        guard let label = view as? NSTextField else { return 0 }
+        return ceil(label.attributedStringValue.size().width) + 4
     }
 
     private func arrange() {
         guard !collapsing else { return }
-        let top = showsBanner ? 20 + bannerHeight + 16 : 20
-        banner.frame = NSRect(x: 20, y: 20, width: 560, height: showsBanner ? bannerHeight : 0)
-        form.frame.origin = NSPoint(x: 0, y: logBox.frame.maxY + 24)
-        body.frame = NSRect(x: 0, y: top, width: Self.width, height: form.frame.maxY)
+        let top = showsBanner ? bannerHeight + Self.gap : 0
+        banner.frame = NSRect(x: margin, y: 0, width: column, height: showsBanner ? bannerHeight : 0)
+        card.frame.origin = NSPoint(x: margin, y: 0)
+        logBox.frame.origin = NSPoint(x: margin, y: card.frame.maxY + Self.gap + 8)
+        form.frame.origin = NSPoint(x: margin, y: logBox.frame.maxY + Self.gap + 8)
+        body.frame = NSRect(x: 0, y: top, width: width, height: form.frame.maxY)
         placeTip()
-        let height = body.frame.maxY + 20
+        let height = body.frame.maxY + Self.gap
+        view.setFrameSize(NSSize(width: width, height: view.frame.height))
         guard view.frame.height != height else { return }
-        view.setFrameSize(NSSize(width: Self.width, height: height))
+        view.setFrameSize(NSSize(width: width, height: height))
         onHeightChange?()
     }
 
@@ -461,33 +641,35 @@ final class TipView: SurfaceView {
         let filesOn = preferences.fileSearchEnabled
         fileSwitch.state = filesOn ? .on : .off
         fileCount.stringValue = FilesText.count(status.count)
-        fileCount.textColor = filesOn ? Theme.text : Theme.selectedSecondary
+        fileCount.textColor = filesOn ? Theme.text : Theme.idle
         fileCount.setAccessibilityLabel(status.summary)
-        fileScope.stringValue = FilesText.scope(
-            folders: settings.folders, home: home, blocked: status.access.denied.count)
+        fileCaption.stringValue = Self.caption(
+            scope: FilesText.scope(
+                folders: settings.folders, home: home, blocked: status.access.denied.count),
+            updated: status.phase == .indexing
+                ? "indexing…" : status.updated.map { "updated " + Self.updatedText($0) },
+            milliseconds: history.log.lastNameMilliseconds)
         fileMeter.fraction =
             switch status.phase {
             case .off: 0
             case .indexing: nil
             case .ready: 1
             }
-        updated.stringValue =
-            status.phase == .indexing
-            ? "Indexing…" : status.updated.map { "Updated " + Self.updatedText($0) } ?? ""
-        lastSearch.stringValue = history.log.lastNameMilliseconds.map { "last search \($0) ms" } ?? ""
-        Self.split(updated, lastSearch)
         rebuildButton.isEnabled = status.phase == .ready
         refreshMeaning(filesOn: filesOn)
+        layoutCard()
         accessPopup.selectItem(at: FileAccessMode.allCases.firstIndex(of: settings.access) ?? 0)
         let line = Self.accessLine(settings.access, status: status)
         let blocked = line.state == .partly || line.state == .denied
         let note = blocked ? status.access.note : nil
         accessStatus.stringValue = line.text
-        accessStatus.textColor = line.state == .allowed ? Theme.success : Theme.secondary
+        accessStatus.textColor = blocked ? Theme.blocked : Theme.secondary
         accessStatus.toolTip = note
         accessStatus.setAccessibilityLabel([line.text, note].compactMap { $0 }.joined(separator: ". "))
         if history.log != shownLog { buildLog() }
-        refreshBanner(Self.banner(settings.access, status: status), hint: settings.access.allowHint)
+        refreshBanner(
+            Self.banner(settings.access, status: status), hint: settings.access.allowHint,
+            style: bannerStyle(status))
         arrange()
     }
 
@@ -502,34 +684,30 @@ final class TipView: SurfaceView {
         meaningSwitch.isEnabled = filesOn
         meaningSwitch.setAccessibilityHelp(filesOn ? nil : "Turn on Search files first")
         let stats = meaningStats()
-        meaningCount.stringValue = FilesText.count(stats.embedded)
-        meaningCount.textColor = on ? Theme.text : Theme.secondary
-        meaningCount.frame.size.width = ceil(meaningCount.attributedStringValue.size().width) + 4
+        meaningCount.attributedStringValue = Self.readout(
+            FilesText.count(stats.embedded), color: on ? Theme.text : Theme.secondary)
         meaningCaption.stringValue = stats.caption
-        meaningCaption.frame.origin.x = meaningCount.frame.maxX
-        meaningCaption.frame.size.width = Self.cardWidth - 16 - meaningCount.frame.maxX
         meaningMeter.fraction = stats.fraction
         meaningSize.stringValue = stats.sizeText ?? ""
         powerNote.stringValue = stats.paceNote ?? ""
-        Self.split(meaningSize, powerNote)
         if ready {
             modelText.attributedStringValue = Self.life(stats.model)
         } else {
             modelText.stringValue = FilesText.model(meaning.state, size: meaning.model.size)
             modelText.textColor =
                 switch meaning.state {
-                case .failed: Theme.error
+                case .failed: Theme.text
                 default: Theme.secondary
                 }
         }
         let model = meaning.state.status(for: meaning.model)
-        modelButton.title = model.action.rawValue
+        modelButton.text = model.action.rawValue
         modelButton.isEnabled = model.actionEnabled
         modelButton.setAccessibilityLabel("\(model.action.rawValue) meaning model")
     }
 
     private static func life(_ life: ModelLife) -> NSAttributedString {
-        let font = NSFont.systemFont(ofSize: 12)
+        let font = Theme.body(12)
         let text = NSMutableAttributedString(
             string: life.text, attributes: [.font: font, .foregroundColor: Theme.text])
         if let detail = life.detail {
@@ -540,7 +718,30 @@ final class TipView: SurfaceView {
         return text
     }
 
-    private func refreshBanner(_ text: String?, hint: String) {
+    private struct Intent {
+        let style: MotionStyle
+        let access: FolderAccess
+        let fullDisk: Bool
+        let at: TimeInterval
+    }
+
+    private func noteIntent() {
+        let status = store.status
+        intent = Intent(
+            style: Theme.motion(pointer: pointerInput()), access: status.access,
+            fullDisk: status.fullDiskAllowed, at: ProcessInfo.processInfo.systemUptime)
+    }
+
+    private func bannerStyle(_ status: FileIndexStatus) -> MotionStyle {
+        guard let intent, view.window != nil, ProcessInfo.processInfo.systemUptime - intent.at < 5 else {
+            intent = nil
+            return .still
+        }
+        if status.access != intent.access || status.fullDiskAllowed != intent.fullDisk { self.intent = nil }
+        return intent.style
+    }
+
+    private func refreshBanner(_ text: String?, hint: String, style: MotionStyle) {
         if let text {
             bannerText.stringValue = text
             bannerHint.stringValue = hint
@@ -549,14 +750,23 @@ final class TipView: SurfaceView {
         let shows = text != nil
         guard shows != showsBanner else { return }
         showsBanner = shows
-        guard !shows, view.window != nil, !Theme.reduceMotion else {
+        intent = nil
+        guard !shows, style != .still else {
             banner.isHidden = !shows
             banner.alphaValue = 1
             return
         }
         showsBanner = true
         collapsing = true
-        collapse(from: body.frame.minY)
+        if style == .full { return collapse(from: body.frame.minY) }
+        OffMainCallbacks.animate(
+            { context in
+                context.duration = 0.2
+                banner.animator().alphaValue = 0
+            },
+            completion: { [weak self] in
+                Task { @MainActor in self?.collapsed() }
+            })
     }
 
     private func collapse(from top: CGFloat) {
@@ -569,8 +779,8 @@ final class TipView: SurfaceView {
                 context.duration = 0.32
                 context.timingFunction = Theme.easeOut
                 banner.animator().frame.size.height = 0
-                body.animator().frame.origin.y = top - bannerHeight - 16
-                if !tip.isHidden { tip.animator().frame.origin = tipOrigin(shift: -bannerHeight - 16) }
+                body.animator().frame.origin.y = top - bannerHeight - Self.gap
+                if !tip.isHidden { tip.animator().frame.origin = tipOrigin(shift: -bannerHeight - Self.gap) }
             },
             completion: { [weak self] in
                 Task { @MainActor in self?.collapsed() }
@@ -591,15 +801,16 @@ final class TipView: SurfaceView {
 
     private func hovered(_ inside: Bool) {
         hover?.cancel()
-        guard inside else {
-            if !tipPinned { hideTip() }
-            return
-        }
+        guard inside || !tipPinned else { return }
         hover = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(400))
+            try? await Task.sleep(for: .milliseconds(inside ? 400 : 300))
             guard let self, !Task.isCancelled else { return }
-            showTip()
+            if inside { showTip() } else { hideTip() }
         }
+    }
+
+    private func hoveredTip(_ inside: Bool) {
+        if inside { hover?.cancel() } else { hovered(false) }
     }
 
     @objc private func toggleTip() {
@@ -610,7 +821,7 @@ final class TipView: SurfaceView {
         }
         tipPinned = true
         let clicked = NSApp.currentEvent?.type == .leftMouseUp
-        showTip(still: !clicked || Theme.reduceMotion)
+        showTip(style: Theme.motion(pointer: clicked))
         tip.scrollToVisible(tip.bounds)
         guard !clicked else { return }
         view.window?.makeFirstResponder(tip)
@@ -640,11 +851,12 @@ final class TipView: SurfaceView {
 
     var watchesForClose: Bool { outsideClicks != nil && resignKey != nil }
 
-    private func showTip(still: Bool = Theme.reduceMotion) {
+    private func showTip(style: MotionStyle = Theme.motion()) {
         guard tip.isHidden, infoButton.superview != nil else { return }
         placeTip()
         view.addSubview(tip, positioned: .above, relativeTo: nil)
-        Motion.appear(tip, still: still)
+        Motion.appear(tip, style: style)
+        infoButton.setAccessibilityExpanded(true)
         resignKey = NotificationCenter.default.observe(NSWindow.didResignKeyNotification) { [weak self] in
             guard let self, self.view.window?.isKeyWindow != true else { return }
             self.hideTip()
@@ -676,11 +888,13 @@ final class TipView: SurfaceView {
         guard !tip.isHidden else { return false }
         let focused = view.window?.firstResponder === tip
         tip.isHidden = true
+        infoButton.setAccessibilityExpanded(false)
         if focused { view.window?.makeFirstResponder(infoButton) }
         return true
     }
 
     @objc private func toggleFiles() {
+        noteIntent()
         preferences.fileSearchEnabled = fileSwitch.state == .on
         onChange?()
         refresh()
@@ -695,11 +909,22 @@ final class TipView: SurfaceView {
         refresh()
     }
 
-    private func refuseMeaning() {
-        announce("Download the meaning model first")
-        guard NSApp.currentEvent?.type == .leftMouseUp, !Theme.reduceMotion else {
+    func refuseMeaning(
+        style: MotionStyle = Theme.motion(pointer: NSApp.currentEvent?.type == .leftMouseUp)
+    ) {
+        let fetching: Bool =
+            switch meaning.state {
+            case .downloading, .verifying: true
+            default: false
+            }
+        announce(
+            fetching
+                ? FilesText.model(meaning.state, size: meaning.model.size)
+                : "Download the meaning model first")
+        if offersDownload { modelButton.scrollToVisible(modelButton.bounds.insetBy(dx: -8, dy: -8)) }
+        guard style == .full else {
             meaningSwitch.state = .off
-            Motion.ring(around: modelButton)
+            if offersDownload { Motion.ring(around: modelButton, style: style) }
             return
         }
         bounce = Task { [weak self] in
@@ -707,9 +932,15 @@ final class TipView: SurfaceView {
             guard let self, !Task.isCancelled else { return }
             bounce = nil
             meaningSwitch.springBack()
-            if !Theme.reduceMotion { Motion.nudge(modelButton) }
-            Motion.ring(around: modelButton)
+            guard offersDownload else { return }
+            Motion.nudge(modelButton)
+            Motion.ring(around: modelButton, style: style)
         }
+    }
+
+    private var offersDownload: Bool {
+        let status = meaning.state.status(for: meaning.model)
+        return status.action == .download && status.actionEnabled && modelButton.isEnabled
     }
 
     @objc private func allowAccess() { open(FullDiskAccess.settings(for: preferences.fileSettings.access)) }
@@ -760,16 +991,22 @@ final class TipView: SurfaceView {
             : date.formatted(.dateTime.month(.abbreviated).day())
     }
 
-    private static func split(_ left: NSTextField, _ right: NSTextField) {
-        let start = left.frame.minX
-        let end = right.frame.maxX
-        let text = right.stringValue.isEmpty ? 0 : ceil(right.attributedStringValue.size().width) + 6
-        let width = min(text, end - start)
-        right.frame = NSRect(x: end - width, y: right.frame.minY, width: width, height: right.frame.height)
-        left.frame.size.width = max(0, end - width - 8 - start)
+    static func caption(scope: String, updated: String?, milliseconds: Int?) -> String {
+        let search = milliseconds.map { "last search " + FilesText.quantity("\($0)", "ms") }
+        return ([scope, updated, search].compactMap { $0 }).joined(separator: ", ")
+    }
+
+    private static func readout(_ text: String, color: NSColor) -> NSAttributedString {
+        let styled = NSMutableAttributedString(
+            string: text, attributes: [.font: Theme.body(12), .foregroundColor: color])
+        for number in text.matches(of: #/[0-9]+([,.:][0-9]+)*/#) {
+            styled.addAttribute(.font, value: Theme.mono(12), range: NSRange(number.range, in: text))
+        }
+        return styled
     }
 
     private func save(_ settings: FileSettings, focus: Focus) {
+        noteIntent()
         preferences.fileSettings = settings
         onChange?()
         buildForm()

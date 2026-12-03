@@ -38,6 +38,30 @@ expect tests 1 0 'caught: 2 test(s) fail, including `everyShippedEntryIDStillRes
 sed 's/460 tests failed/460 tests in 61 suites failed/' "$scratch/tests.log" >"$scratch/suites.log"
 expect suites 1 0 'caught: 2 test(s) fail'
 
+cat >"$scratch/issue-only.log" <<LOG
+$xctest
+✘ Test recordingAShortcutSpotlightHoldsKeepsTheOldOneUntilSpotlightLetsGo() recorded an issue at SettingsSpotlightTests.swift:18:13: Expectation failed: (opened → ["a"]) == (["b"])
+✘ Suite SettingsSpotlightTests failed after 7.896 seconds with 1 issue.
+✘ Test run with 597 tests failed after 9.216 seconds with 1 issue.
+LOG
+expect issue-only 1 0 'caught: 1 test(s) fail, including `recordingAShortcutSpotlightHoldsKeepsTheOldOneUntilSpotlightLetsGo()`'
+
+cat >"$scratch/issue-text.log" <<LOG
+$xctest
+✘ Test skip() skipped: "Updater recorded an issue"
+✘ Test known() recorded a known issue with 1 argument x → "Updater recorded an issue" at Example.swift:10:5: Expectation failed
+✘ Test "A job recorded an issue" recorded an issue at Example.swift:10:5: Expectation failed
+✘ Test "A job recorded an issue" failed after 0.001 seconds with 1 issue.
+✘ Test foo(x:) recorded an issue with 1 argument x → "operation failed after timeout" at Example.swift:10:5: Expectation failed
+✘ Test foo(x:) failed after 0.001 seconds with 1 issue.
+✘ Test "Opens "Settings"" recorded an issue at Example.swift:10:5: Expectation failed
+✘ Test "Opens "Settings"" failed after 0.001 seconds with 2 issues (including 1 known issue).
+✘ Test bar(y:) recorded an issue with 1 argument y → 2 at Example.swift:10:5: Expectation failed
+✘ Test bar(y:) with 3 test cases failed after 0.001 seconds with 1 issue.
+✘ Test run with 6 tests failed after 0.002 seconds with 4 issues.
+LOG
+expect issue-text 1 0 'caught: 4 test(s) fail, including `"A job recorded an issue"`'
+
 cat >"$scratch/passed.log" <<LOG
 $xctest
 ◇ Test everyShippedEntryIDStillResolves() started.

@@ -21,10 +21,9 @@ final class AboutController: NSWindowController {
 
         func label(
             _ text: String, y: CGFloat, height: CGFloat, size: CGFloat = 13,
-            color: NSColor = Theme.text, centered: Bool = false,
-            weight: NSFont.Weight = .regular
+            color: NSColor = Theme.text, centered: Bool = false
         ) {
-            let view = Theme.label(text, size: size, weight: weight, color: color)
+            let view = Theme.label(text, size: size, color: color)
             view.frame = NSRect(x: 30, y: y, width: 360, height: height)
             view.maximumNumberOfLines = 0
             view.lineBreakMode = .byWordWrapping
@@ -33,8 +32,11 @@ final class AboutController: NSWindowController {
             content.addSubview(view)
         }
 
-        label("Ciel", y: 104, height: 30, size: 23, centered: true, weight: .semibold)
-        label(AppIdentity.version(), y: 140, height: 20, color: Theme.secondary, centered: true)
+        let name = Theme.title("Ciel", size: 36)
+        name.alignment = .center
+        name.frame = NSRect(x: 30, y: 98, width: 360, height: 44)
+        content.addSubview(name)
+        label(AppIdentity.version(), y: 146, height: 20, color: Theme.secondary, centered: true)
         label("App launcher, window controls and dictation for macOS.", y: 188, height: 38)
         label(
             "Made by Mauricio Polvora.\nOriginal generated cloud artwork, inspired by Monet.\n"
