@@ -103,15 +103,18 @@ network|Sources/Ciel/App/Updater.swift: action: #selector(SPUStandardUpdaterCont
 network|Sources/Ciel/App/Updater.swift: button.isEnabled = controller.updater.canCheckForUpdates
 network|Sources/Ciel/App/Updater.swift: controller = SPUStandardUpdaterController(
 network|Sources/Ciel/App/Updater.swift: controller.updater.observe(\.canCheckForUpdates) { updater, _ in
+network|Sources/Ciel/App/Updater.swift: func updater(_ updater: SPUUpdater, didAbortWithError error: Error) {
 network|Sources/Ciel/App/Updater.swift: func updater(_ updater: SPUUpdater, didFindValidUpdate item: SUAppcastItem) {
 network|Sources/Ciel/App/Updater.swift: func updater(_ updater: SPUUpdater, willInstallUpdate item: SUAppcastItem) { found(nil) }
 network|Sources/Ciel/App/Updater.swift: func updaterDidNotFindUpdate(_ updater: SPUUpdater) { found(nil) }
 network|Sources/Ciel/App/Updater.swift: get { controller.updater.automaticallyChecksForUpdates }
+network|Sources/Ciel/App/Updater.swift: if error.domain == SUSparkleErrorDomain, error.code == downloadError,
 network|Sources/Ciel/App/Updater.swift: import Sparkle
 network|Sources/Ciel/App/Updater.swift: item.action = #selector(SPUStandardUpdaterController.checkForUpdates(_:))
 network|Sources/Ciel/App/Updater.swift: private let controller: SPUStandardUpdaterController
 network|Sources/Ciel/App/Updater.swift: set { controller.updater.automaticallyChecksForUpdates = newValue }
 network|Sources/Ciel/App/Updater.swift: state: SPUUserUpdateState
+network|Sources/Ciel/App/Updater.swift: var canCheck: Bool { controller.updater.canCheckForUpdates }
 network|Sources/Ciel/Diagnostics/SmokeCheck.swift: import Sparkle
 network|Sources/Ciel/Diagnostics/SmokeCheck.swift: settings.updateButton.action == #selector(SPUStandardUpdaterController.checkForUpdates(_:))
 network|Sources/Ciel/Settings/SettingsController.swift: case .download: meaning.download()

@@ -40,7 +40,7 @@ import Sparkle
         return button
     }
 
-    /// Sparkle reports an HTTP failure only in the message, as `... Not Found (404)`.
+    // WARNING: Sparkle 2.10.1 gives the HTTP status of a failed feed download only in the message, as `... Not Found (404)`.
     nonisolated static func isGone(_ error: Error) -> Bool {
         let downloadError = 2001
         var next: NSError? = error as NSError

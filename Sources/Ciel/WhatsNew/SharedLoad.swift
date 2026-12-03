@@ -1,4 +1,3 @@
-/// Requests that arrive while the value loads wait for that load instead of starting another.
 @MainActor final class SharedLoad<Value> {
     private var value: Value?
     private var waiting: [@MainActor (Value) -> Void]?
