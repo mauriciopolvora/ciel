@@ -49,11 +49,6 @@ public struct SearchLog: Equatable, Sendable {
             default: text
             }
         }
-
-        public var milliseconds: Int? {
-            guard case .ran(let pass) = self else { return nil }
-            return pass.milliseconds
-        }
     }
 
     public struct Entry: Equatable, Sendable {
