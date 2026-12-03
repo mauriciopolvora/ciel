@@ -36,11 +36,12 @@ for (const entry of Array.isArray(entries) ? entries : []) {
     continue;
   }
   for (const feature of features) {
-    if (!text(feature?.title) || !text(feature?.detail) || !text(feature?.video)) {
-      problems.push(`a feature of ${version} needs a title, a detail and a video.`);
+    if (!text(feature?.title) || !text(feature?.detail)) {
+      problems.push(`a feature of ${version} needs a title and a detail.`);
       continue;
     }
-    if (!/^[a-z0-9-]+\.mp4$/.test(feature.video)) {
+    if (feature.video === undefined) continue;
+    if (typeof feature.video !== "string" || !/^[a-z0-9-]+\.mp4$/.test(feature.video)) {
       problems.push(`the video ${feature.video} of ${version} must be a lowercase <name>.mp4 file in ${folder}.`);
       continue;
     }

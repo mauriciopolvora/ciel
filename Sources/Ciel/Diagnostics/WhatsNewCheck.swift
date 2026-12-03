@@ -3,9 +3,22 @@ import AppKit
 import CielCore
 
 @MainActor enum WhatsNewCheck {
-    static let video = "file-search.mp4"
-    private static let query = "notes"
-    private static let files = ["Meeting notes.md", "Notes for the launch.pdf", "Travel notes.txt"]
+    private struct Clip {
+        let video: String
+        let query: String
+        let folder: String
+        let names: [String]
+        var meanings: [String] = []
+    }
+
+    private static let clips = [
+        Clip(
+            video: "file-search.mp4", query: "notes", folder: "Documents",
+            names: ["Meeting notes.md", "Notes for the launch.pdf", "Travel notes.txt"]),
+        Clip(
+            video: "meaning-search.mp4", query: "receipts", folder: "Documents/Finance",
+            names: ["Receipts March.pdf"], meanings: ["Invoice 2026-031.pdf", "Expenses Q1.xlsx"]),
+    ]
     private static let pad: CGFloat = 24
     private static let fps: Int32 = 30
     private static let seconds: Int32 = 5
@@ -15,61 +28,101 @@ import CielCore
             fail("the app bundle has no What's New list")
         }
         if let target = ProcessInfo.processInfo.environment["CIEL_RECORD_WHATS_NEW"] {
-            let recorded = URL(fileURLWithPath: target, isDirectory: true).appendingPathComponent(video)
-            try? FileManager.default.createDirectory(
-                at: recorded.deletingLastPathComponent(), withIntermediateDirectories: true)
-            await record(launcher, home: output + "/whats-new-home", to: recorded)
-            guard await FeatureClip.load(recorded) != nil else {
-                fail("the recorded \(video) does not load")
+            let folder = URL(fileURLWithPath: target, isDirectory: true)
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            for clip in clips {
+                let recorded = folder.appendingPathComponent(clip.video)
+                await record(clip, in: launcher, home: output + "/whats-new-home", to: recorded)
+                guard await FeatureClip.load(recorded) != nil else {
+                    fail("the recorded \(clip.video) does not load")
+                }
             }
         }
-        await checkWindow(WhatsNew.load(from: bundled), videos: bundled, output: output)
+        await checkWindows(WhatsNew.load(from: bundled), videos: bundled, output: output)
     }
 
-    private static func checkWindow(_ entries: [WhatsNew], videos: URL, output: String) async {
-        guard let entry = entries.first(where: { $0.features.contains { $0.video == video } }) else {
-            fail("no entry names \(video)")
+    private static func checkWindows(_ entries: [WhatsNew], videos: URL, output: String) async {
+        let named = Set(entries.flatMap(\.features).compactMap(\.video))
+        for clip in clips where !named.contains(clip.video) { fail("no entry names \(clip.video)") }
+        for entry in entries {
+            let shown = entry.features.filter { $0.video != nil }.count
+            let still = await WhatsNewController.make(entry, videos: videos, still: true)
+            guard still.videos.count == shown, !still.videos.contains(where: { $0.isPlaying }) else {
+                fail("a video of \(entry.version) did not load from \(videos.path), or a still window plays")
+            }
+            save(still.content, "whats-new-" + entry.version, output: output)
+            let live = await WhatsNewController.make(entry, videos: videos, still: false)
+            guard live.videos.count == shown, live.videos.allSatisfy({ $0.isPlaying }) else {
+                fail("the videos of \(entry.version) do not play")
+            }
+            live.showWindow(nil)
+            fits(live, "the \(entry.version) list")
+            live.close()
+            guard !live.videos.contains(where: { $0.isPlaying }) else {
+                fail("closing the window leaves a video playing")
+            }
         }
-        let still = await WhatsNewController.make(entry, videos: videos, still: true)
-        guard still.videos.count == entry.features.count, !still.videos.contains(where: { $0.isPlaying })
-        else {
-            fail("a video did not load from \(videos.path), or a still window plays")
-        }
-        save(still.content, "whats-new", output: output)
-        let live = await WhatsNewController.make(entry, videos: videos, still: false)
-        guard live.videos.count == entry.features.count, live.videos.allSatisfy({ $0.isPlaying }) else {
-            fail("the videos do not play")
-        }
-        live.showWindow(nil)
-        live.close()
-        guard !live.videos.contains(where: { $0.isPlaying }) else {
-            fail("closing the window leaves a video playing")
-        }
-        print("PASS What's New window: a still frame, playback, and players stopped on close")
+        let long = WhatsNew(
+            version: "0.0.0",
+            features: Array(repeating: WhatsNew.Feature(title: "Feature", detail: "A detail."), count: 40))
+        let tall = await WhatsNewController.make(long, videos: videos, still: true)
+        tall.showWindow(nil)
+        fits(tall, "a list of 40 features")
+        guard let scroll = tall.content.enclosingScrollView,
+            tall.content.frame.height > scroll.contentSize.height
+        else { fail("a list of 40 features does not scroll") }
+        tall.close()
+        print(
+            "PASS What's New window: every clip loads, a still frame, playback, players stopped on close, and a long list scrolls inside the screen"
+        )
     }
 
-    private static func record(_ launcher: LauncherView, home: String, to url: URL) async {
-        let folder = home + "/Documents"
+    private static func fits(_ controller: WhatsNewController, _ what: String) {
+        guard let window = controller.window, let screen = window.screen ?? NSScreen.main,
+            window.frame.height <= screen.visibleFrame.height
+        else { fail("the window of \(what) is taller than the screen") }
+    }
+
+    private static func record(_ clip: Clip, in launcher: LauncherView, home: String, to url: URL) async {
+        let folder = home + "/" + clip.folder
         try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
-        for name in files { FileManager.default.createFile(atPath: folder + "/" + name, contents: Data()) }
-        let entries = files.map { FileMatch.entry(path: folder + "/" + $0, home: home) }
-        launcher.fileSource = CheckFileSource([query: entries], held: false)
+        for name in clip.names + clip.meanings {
+            FileManager.default.createFile(atPath: folder + "/" + name, contents: Data())
+        }
+        let entry = { (name: String) in FileMatch.entry(path: folder + "/" + name, home: home) }
+        let names = [clip.query: clip.names.map(entry)]
+        let meanings: [String: [SearchEntry]] =
+            clip.meanings.isEmpty ? [:] : [clip.query: clip.meanings.map(entry)]
+        let rows = clip.names.count + clip.meanings.count
+        let meaningWas = launcher.meaningEnabled
+        launcher.fileSource = CheckFileSource(names, meanings: meanings, held: false)
         launcher.setFileSearch(enabled: true)
-        for typed in 1...query.count {
-            enter(String(query.prefix(typed)), in: launcher)
-            await until("the icons for \(query.prefix(typed))") { launcher.pendingIconCount == 0 }
+        launcher.setMeaning(enabled: !clip.meanings.isEmpty)
+        var tallest: CGFloat = 0
+        for typed in 1...clip.query.count {
+            enter(String(clip.query.prefix(typed)), in: launcher)
+            await until("the icons for \(clip.query.prefix(typed))") { launcher.pendingIconCount == 0 }
+            launcher.layoutSubtreeIfNeeded()
+            tallest = max(tallest, launcher.bounds.height)
         }
         await until("the file rows") {
-            launcher.results.filter { $0.kind == .file }.count == files.count
-                && launcher.fileLine.isHidden
+            launcher.results.filter { $0.kind == .file }.count == rows && launcher.fileLine.isHidden
+                && (clip.meanings.isEmpty
+                    || (launcher.table.rowView(
+                        atRow: launcher.results.count - clip.meanings.count, makeIfNecessary: false)
+                        as? ResultRow)?.meaningRule.isHidden == false)
         }
-        guard launcher.results.first?.kind != .file else { fail("no app matches \(query)") }
+        if clip.meanings.isEmpty, launcher.results.first?.kind == .file {
+            fail("no app matches \(clip.query)")
+        }
         await until("the icons") { launcher.pendingIconCount == 0 }
-        let canvas = CGSize(width: launcher.bounds.width + pad * 2, height: launcher.bounds.height + pad * 2)
+        launcher.layoutSubtreeIfNeeded()
+        tallest = max(tallest, launcher.bounds.height)
+        let canvas = CGSize(width: launcher.bounds.width + pad * 2, height: tallest + pad * 2)
         let scale = min(2, 960 / canvas.width)
         let width = Int((canvas.width * scale / 2).rounded()) * 2
         let height = Int((canvas.height * scale / 2).rounded()) * 2
-        let source = CheckFileSource([query: entries])
+        let source = CheckFileSource(names, meanings: meanings, meaningTakes: .milliseconds(500))
         launcher.fileSource = source
         launcher.searchField.stringValue = ""
         launcher.updateResults()
@@ -112,9 +165,9 @@ import CielCore
         for frame in 0..<(fps * seconds) {
             let elapsed = Double(frame) / Double(fps)
             try? await Task.sleep(until: start + .seconds(elapsed), clock: .continuous)
-            while typed < query.count, elapsed >= 0.6 + Double(typed) * 0.14 {
+            while typed < clip.query.count, elapsed >= 0.6 + Double(typed) * 0.14 {
                 typed += 1
-                enter(String(query.prefix(typed)), in: launcher)
+                enter(String(clip.query.prefix(typed)), in: launcher)
             }
             if !released, elapsed >= 2.4 {
                 released = true
@@ -137,6 +190,7 @@ import CielCore
         launcher.searchField.stringValue = ""
         launcher.updateResults()
         launcher.setFileSearch(enabled: false)
+        launcher.setMeaning(enabled: meaningWas)
         let bytes = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int) ?? 0
         print("PASS What's New video \(url.path): \(width)x\(height), \(seconds) s, \(bytes) bytes")
     }

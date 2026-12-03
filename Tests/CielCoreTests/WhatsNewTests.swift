@@ -61,7 +61,14 @@ struct WhatsNewTests {
         #expect(Set(list.map(\.version)).count == list.count)
         let feature = try #require(list.flatMap(\.features).first { $0.video == "file-search.mp4" })
         #expect(feature.title == "File search")
-        #expect(feature.detail == "Turn on Search files in Settings. Files show below apps.")
+        #expect(feature.detail == "Turn on Search files in Settings, under Files. Files show below apps.")
         #expect(feature.video == "file-search.mp4")
+    }
+
+    @Test func aFeatureWithoutAVideoDecodes() throws {
+        let data = Data(
+            #"[{"version":"0.8.0","features":[{"title":"New Settings","detail":"A sidebar."}]}]"#.utf8)
+        let list = try JSONDecoder().decode([WhatsNew].self, from: data)
+        #expect(list.first?.features == [WhatsNew.Feature(title: "New Settings", detail: "A sidebar.")])
     }
 }

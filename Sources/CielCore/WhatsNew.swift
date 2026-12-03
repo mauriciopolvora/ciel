@@ -4,9 +4,9 @@ public struct WhatsNew: Decodable, Equatable, Sendable {
     public struct Feature: Decodable, Equatable, Sendable {
         public let title: String
         public let detail: String
-        public let video: String
+        public let video: String?
 
-        public init(title: String, detail: String, video: String) {
+        public init(title: String, detail: String, video: String? = nil) {
             self.title = title
             self.detail = detail
             self.video = video

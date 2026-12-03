@@ -17,7 +17,11 @@ final class WhatsNewController: NSWindowController, NSWindowDelegate {
     {
         var clips: [FeatureClip?] = []
         for feature in entry.features {
-            clips.append(await FeatureClip.load(folder.appendingPathComponent(feature.video)))
+            guard let video = feature.video else {
+                clips.append(nil)
+                continue
+            }
+            clips.append(await FeatureClip.load(folder.appendingPathComponent(video)))
         }
         return WhatsNewController(entry, clips: clips, still: still ?? Theme.reduceMotion)
     }
@@ -63,13 +67,32 @@ final class WhatsNewController: NSWindowController, NSWindowDelegate {
         views.append(button)
         content.frame.size.height = button.frame.maxY + 20
         self.videos = videos
-        let window = NSWindow(
-            contentRect: content.frame, styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        let style: NSWindow.StyleMask = [.titled, .closable]
+        let chrome = NSWindow.frameRect(forContentRect: .zero, styleMask: style).height
+        let room = ((NSScreen.main?.visibleFrame.height ?? .greatestFiniteMagnitude) - chrome - inset * 2)
+            .rounded(.down)
+        var root: NSView = content
+        if content.frame.height > room {
+            let scroll = NSScrollView()
+            scroll.drawsBackground = false
+            scroll.hasVerticalScroller = true
+            scroll.autohidesScrollers = true
+            scroll.verticalScrollElasticity = .none
+            scroll.horizontalScrollElasticity = .none
+            scroll.documentView = content
+            let gutter =
+                scroll.scrollerStyle == .legacy
+                ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0
+            scroll.frame = NSRect(x: 0, y: 0, width: Self.width + gutter, height: room)
+            root = scroll
+        }
+        let window = NSWindow(contentRect: root.frame, styleMask: style, backing: .buffered, defer: false)
         window.title = "What's New in Ciel"
         window.titleVisibility = .hidden
         window.isReleasedWhenClosed = false
         window.appearance = NSAppearance(named: .darkAqua)
-        window.contentView = content
+        window.backgroundColor = Theme.surface
+        window.contentView = root
         super.init(window: window)
         window.delegate = self
         content.refreshSurface()

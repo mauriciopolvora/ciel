@@ -4,8 +4,33 @@
     "features": [
       {
         "title": "File search",
-        "detail": "Turn on Search files in Settings. Files show below apps.",
+        "detail": "Turn on Search files in Settings, under Files. Files show below apps.",
         "video": "file-search.mp4"
+      },
+      {
+        "title": "Search by meaning",
+        "detail": "Download the model in Settings, under Files. When few names match, Ciel also finds files by what they are about.",
+        "video": "meaning-search.mp4"
+      },
+      {
+        "title": "Easy on the battery",
+        "detail": "The model loads when the launcher opens, frees its memory after 2 idle minutes, and reads file names more slowly on battery."
+      },
+      {
+        "title": "New Settings",
+        "detail": "General, Shortcuts, Files and Dictation in a sidebar. General shows the version, build and commit."
+      },
+      {
+        "title": "A new look",
+        "detail": "Every window is redrawn in black and gray, set in Mona Sans."
+      },
+      {
+        "title": "Window commands",
+        "detail": "They find the window in apps like Discord, and move the front window when the active app has none."
+      },
+      {
+        "title": "What's New in the launcher",
+        "detail": "Type What's New in the launcher to see this list again."
       }
     ]
   }
