@@ -10,7 +10,16 @@ import CielCore
     private let speech = ModelStore()
     private let meaningModel = ModelStore(model: .embeddingGemma2)
     private lazy var meaning = MeaningSetup(model: meaningModel)
-    private let updater = Updater()
+    private lazy var updater = Updater { [weak self] found in
+        self?.notices.found(found.map { UpdateOffer(build: $0.build, version: $0.version, date: Date()) })
+        self?.refreshNotice()
+    }
+    private var canCheckObservation: NSKeyValueObservation?
+    private let notices = LauncherNotices(
+        preferences: Preferences(),
+        running: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "",
+        build: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "",
+        entries: WhatsNewController.folder.map(WhatsNew.load) ?? [])
     private var transcriber: TranscribeCppTranscriber?
     private lazy var hotKeys = HotKeys(
         registrar: SystemHotKeyRegistrar(),
@@ -39,7 +48,7 @@ import CielCore
     private var keyboardGuide: KeyboardGuideController?
     private var about: AboutController?
     private var onboarding: OnboardingController?
-    private var whatsNew: WhatsNewController?
+    private let whatsNew = SharedLoad<WhatsNewController>()
     private var observers: [Cleanup] = []
     private var session: WindowTarget?
     private var pendingCheck: (@MainActor (CheckHandles) -> Void)?
@@ -131,16 +140,18 @@ import CielCore
             name: Notification.Name("com.apple.accessibility.api"),
             object: nil, suspensionBehavior: .deliverImmediately)
         let whatsNewLaunch = WhatsNewLaunch(
-            running: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "",
-            lastSeen: Preferences().lastSeenVersion, onboarded: Preferences().onboarded,
-            checking: pendingCheck != nil, entries: WhatsNewController.folder.map(WhatsNew.load) ?? [])
+            running: notices.running, lastSeen: Preferences().lastSeenVersion,
+            onboarded: Preferences().onboarded,
+            checking: pendingCheck != nil, entries: notices.entries)
         if let version = whatsNewLaunch.remember { Preferences().lastSeenVersion = version }
+        notices.launched(whatsNewLaunch, at: Date())
         guard pendingCheck == nil else { return }
         FileIndexStore.shared.observe { [weak self] in self?.fileIndexChanged() }
         meaningLive = true
         observers += PowerSource.observe { [weak self] in self?.meaningChanged() }
         fileSearchChanged()
         updater.start()
+        canCheckObservation = updater.observeCanCheck { [weak self] _ in self?.refreshNotice() }
         Preferences().dropRetiredKeys()
         let accessLost = Preferences().windowAccessLost(trusted: WindowController.isTrusted)
         if !hotKeys.isLive(.launcher) {
@@ -161,12 +172,12 @@ import CielCore
 
     private func showWhatsNew(_ entry: WhatsNew) {
         guard let folder = WhatsNewController.folder else { return }
-        Task {
-            let controller = await WhatsNewController.make(entry, videos: folder)
-            controller.onClose = { [weak self] in self?.whatsNew = nil }
-            whatsNew = controller
-            whatsNew?.present()
-        }
+        whatsNew.use(
+            loading: { [weak self] in
+                let controller = await WhatsNewController.make(entry, videos: folder)
+                controller.onClose = { self?.whatsNew.clear() }
+                return controller
+            }, then: { $0.present() })
     }
 
     /// The reply goes through the run loop, not the main actor: a quit started inside a main queue job holds that
@@ -301,10 +312,27 @@ import CielCore
         guard !panel.isDragging else { return }
         MeaningStore.shared.wake(.launcher)
         session = windows.capture(.frontmost)
+        panel.launcher.setNotice(currentNotice())
         panel.present()
     }
 
+    private func currentNotice() -> SearchEntry? { notices.current(at: Date(), canUpdate: updater.canCheck) }
+
+    private func refreshNotice() { panel.launcher.setNotice(currentNotice()) }
+
     private func execute(_ entry: SearchEntry, query: String) {
+        if entry.notice != nil {
+            guard let notice = notices.confirmed(entry, at: Date(), canUpdate: updater.canCheck) else {
+                return refreshNotice()
+            }
+            panel.dismiss()
+            notices.opened(notice)
+            switch notice {
+            case .whatsNew: if let entry = notices.whatsNew { showWhatsNew(entry) }
+            case .update: updater.showUpdate()
+            }
+            return
+        }
         if let action = entry.action {
             run(action, query: query)
             return

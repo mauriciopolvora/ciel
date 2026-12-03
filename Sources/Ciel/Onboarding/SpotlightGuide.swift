@@ -10,7 +10,7 @@ import AppKit
     let companion: SettingsCompanion
     private(set) var holding: Task<Void, Never>?
     let heading = Theme.title("", size: 22)
-    let note = Theme.label("", size: 12, color: Theme.secondary)
+    let note = Theme.wrapping("", size: 12, color: Theme.secondary)
     private let hotKeys: HotKeys
     private let spotlight: SpotlightShortcuts
     private let open: @MainActor (URL) -> Void
@@ -31,8 +31,6 @@ import AppKit
         companion = SettingsCompanion(card: card, followsSheet: true)
         companion.panel.ignoresMouseEvents = true
         super.init()
-        note.lineBreakMode = .byWordWrapping
-        note.maximumNumberOfLines = 2
     }
 
     var shownCard: SpotlightCard.State? { companion.isShown ? card.state : nil }
@@ -116,6 +114,10 @@ import AppKit
             heading.stringValue = "Free \(held.display) from Spotlight"
             note.stringValue =
                 "In Keyboard Shortcuts, select Spotlight and turn off \(action). Ciel switches when \(held.display) is free."
+        }
+        if note.frame.width > 0 {
+            let bounds = NSRect(x: 0, y: 0, width: note.frame.width, height: 400)
+            note.frame.size.height = max(ceil(note.cell?.cellSize(forBounds: bounds).height ?? 0), 32)
         }
         for (status, button) in rows {
             button.isHidden = replaced

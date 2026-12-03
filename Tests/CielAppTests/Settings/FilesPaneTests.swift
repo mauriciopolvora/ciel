@@ -399,15 +399,15 @@ struct FilesPaneTests {
         ),
         (
             ModelLife(phase: .ready, wake: .embedding, readyIn: .milliseconds(640)), .paused(.lowPower),
-            "Model ready\nWoke to read file names, ready in 640 ms", "Paused in Low Power Mode"
+            "Model ready\nWoke to read file names, ready in 640\u{202F}ms", "Paused in Low Power Mode"
         ),
         (
             ModelLife(phase: .asleep, wake: .settings, readyIn: .milliseconds(2310)), .paused(.hot),
-            "Model asleep\nWoke for Settings, ready in 2.3 s", "Paused while the Mac cools down"
+            "Model asleep\nWoke for Settings, ready in 2.3\u{202F}s", "Paused while the Mac cools down"
         ),
         (
             ModelLife(phase: .ready, wake: .search, readyIn: .milliseconds(90)), .full,
-            "Model ready\nWoke for a search, ready in 90 ms", ""
+            "Model ready\nWoke for a search, ready in 90\u{202F}ms", ""
         ),
     ])
     func theMeaningCardSaysWhatTheModelDoesAndWhyEmbeddingIsSlowOrPaused(
@@ -462,7 +462,9 @@ struct FilesPaneTests {
         try await waitUntil { files.modelText.stringValue == "Model warming up…\nWoke for Settings" }
         #expect(abs(try Self.firstLineTop(of: files.modelText) - top) <= 1)
         await embedder.preparing.release()
-        try await waitUntil { files.modelText.stringValue == "Model ready\nWoke for Settings, ready in 0 ms" }
+        try await waitUntil {
+            files.modelText.stringValue == "Model ready\nWoke for Settings, ready in 0\u{202F}ms"
+        }
         #expect(abs(try Self.firstLineTop(of: files.modelText) - top) <= 1)
         files.observeModel(false)
         await model.unload()
@@ -563,22 +565,82 @@ struct FilesPaneTests {
         withFiles(FileSettings(folders: [Self.home]), history: history) { files, _ in
             let texts = Self.texts(in: files.logBox)
             for text in [
-                "QUERY", "BY NAME", "BY MEANING", "tax papers", "0 files", "4 ms", "3 files", "38 ms",
-                "safari", "1 file", "2 ms", "off",
+                "QUERY", "BY NAME", "BY MEANING", "tax papers", "0 files", "4\u{202F}ms", "3 files",
+                "38\u{202F}ms",
+                "safari", "1 file", "2\u{202F}ms", "off",
             ] {
                 #expect(texts.contains(text), "\(texts)")
             }
             #expect(!texts.contains("No searches yet"))
-            #expect(files.fileCaption.stringValue.hasSuffix(", last search 2 ms"))
-            let caption = files.fileCaption.attributedStringValue
-            let font = caption.attribute(.font, at: caption.length - 1, effectiveRange: nil) as? NSFont
-            #expect(font?.isFixedPitch == true)
+            #expect(files.fileCaption.stringValue.hasSuffix(", last search 2\u{202F}ms"))
             #expect(files.fileCaption.frame.maxX <= files.rebuildButton.frame.minX)
             #expect(Self.baselineGap(files.fileCaption, files.rebuildButton) <= 1)
             let cell = Self.fields(in: files.logBox).first { $0.stringValue == "3 files" }
-            #expect(cell?.accessibilityLabel() == "By meaning, 3 files, 38 ms")
-            #expect(cell?.toolTip == "3 files · 38 ms")
+            #expect(cell?.accessibilityLabel() == "By meaning, 3 files, 38\u{202F}ms")
+            #expect(cell?.toolTip == "3 files · 38\u{202F}ms")
         }
+    }
+
+    @Test func onlyTheMeaningCounterAndTheLedgerTimesSetDigitsInMonoAndEachUnitStaysWithItsValue() {
+        let updated = Date(timeIntervalSince1970: 1_764_460_800)
+        let status = FileIndexStatus(
+            phase: .ready, count: 48_210, updated: updated,
+            access: FolderAccess(denied: ["Desktop", "Documents", "Downloads", "Music"]))
+        let life = ModelLife(phase: .ready, wake: .launcher, readyIn: .milliseconds(812))
+        let stats = MeaningStats(embedded: 31_420, total: 48_210, bytes: 94_371_840, model: life)
+        let history = SearchHistory()
+        history.record(
+            SearchLog.Entry(
+                query: "tax papers", name: .init(count: 1_204, milliseconds: 4),
+                meaning: .ran(.init(count: 3, milliseconds: 38))))
+        withFiles(FileSettings(folders: [Self.home]), status: status, history: history, meaningStats: stats) {
+            files, preferences in
+            preferences.fileSearchEnabled = true
+            files.meaning.showForCheck(.ready)
+            files.refresh()
+            let ledger = { (text: String) in Self.fields(in: files.logBox).first { $0.stringValue == text } }
+            let ready: [(NSTextField?, String, [String])] = [
+                (files.meaningCount, "31,420", ["31,420"]),
+                (
+                    files.fileCaption,
+                    "files in ~ (4 folders blocked), updated \(FilesPane.updatedText(updated)), last search 4\u{202F}ms",
+                    []
+                ),
+                (files.meaningCaption, "of 48,210 file names ready", []),
+                (files.meaningSize, "90.0\u{202F}MB on disk", []),
+                (files.modelText, "Model ready\nWoke for the launcher, ready in 812\u{202F}ms", []),
+                (ledger("1204 files"), "1204 files", []),
+                (ledger("4\u{202F}ms"), "4\u{202F}ms", ["4"]),
+                (ledger("3 files"), "3 files", []),
+                (ledger("38\u{202F}ms"), "38\u{202F}ms", ["38"]),
+            ]
+            for (field, text, mono) in ready {
+                #expect(field?.stringValue == text, "\(Self.texts(in: files.logBox))")
+                #expect(field.map { Self.monoRuns($0) } == mono, "\(text)")
+            }
+            for (state, text) in [
+                (ModelState.notDownloaded, "Needs a 309.9\u{202F}MB model, on this Mac only."),
+                (.downloading(fraction: 0.42), "Downloading… 42%"),
+            ] {
+                files.meaning.showForCheck(state)
+                files.refresh()
+                #expect(files.modelText.stringValue == text)
+                #expect(Self.monoRuns(files.modelText).isEmpty, "\(text)")
+            }
+        }
+    }
+
+    private static func monoRuns(_ field: NSTextField) -> [String] {
+        let text = field.attributedStringValue
+        var runs: [String] = []
+        text.enumerateAttribute(
+            .font, in: NSRange(location: 0, length: text.length), options: []
+        ) {
+            font, range, _ in
+            guard (font as? NSFont)?.isFixedPitch == true else { return }
+            runs.append(text.attributedSubstring(from: range).string)
+        }
+        return runs
     }
 
     @Test func eachResultCellShowsItsWholeText() {
@@ -589,7 +651,7 @@ struct FilesPaneTests {
                 meaning: .ran(.init(count: 999, milliseconds: 999))))
         withFiles(FileSettings(folders: [Self.home]), history: history) { files, _ in
             let cells = Self.fields(in: files.logBox).filter {
-                ["999 files", "999 ms"].contains($0.stringValue)
+                ["999 files", "999\u{202F}ms"].contains($0.stringValue)
             }
             #expect(cells.count == 4)
             for cell in cells {
@@ -653,7 +715,8 @@ struct FilesPaneTests {
                 PreferencesController.minWidth - SettingsSidebar.narrow
                 - NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy)
             files.layout(width: width, margin: 24)
-            #expect(files.modelText.stringValue == "Model ready\nWoke to read file names, ready in 640 ms")
+            #expect(
+                files.modelText.stringValue == "Model ready\nWoke to read file names, ready in 640\u{202F}ms")
             let needed =
                 files.modelText.cell?.cellSize(
                     forBounds: NSRect(x: 0, y: 0, width: files.modelText.frame.width, height: 2000)
@@ -666,7 +729,7 @@ struct FilesPaneTests {
             }
             #expect(files.fileCaption.frame.maxY <= files.divider.frame.minY)
             let cells = Self.fields(in: files.logBox).filter {
-                ["1204 files", "1250 ms", "999 files", "9999 ms"].contains($0.stringValue)
+                ["1204 files", "1250\u{202F}ms", "999 files", "9999\u{202F}ms"].contains($0.stringValue)
             }
             #expect(cells.count == 4, "\(Self.texts(in: files.logBox))")
             for cell in cells {
@@ -674,11 +737,26 @@ struct FilesPaneTests {
                 #expect(cell.frame.width >= shown, "\(cell.stringValue) \(cell.frame)")
                 #expect(cell.frame.maxX <= files.column + 0.5)
             }
-            for (count, time) in [("1204 files", "1250 ms"), ("999 files", "9999 ms")] {
+            for (count, time) in [("1204 files", "1250\u{202F}ms"), ("999 files", "9999\u{202F}ms")] {
                 let below = cells.first { $0.stringValue == time }?.frame.minY ?? 0
                 let above = cells.first { $0.stringValue == count }?.frame.maxY ?? .infinity
                 #expect(below >= above, "the time goes under the count at 480 pt")
             }
+            let foot = Self.fields(in: files.logBox).first { $0.stringValue.hasPrefix("Stays on this Mac") }
+            guard let foot else {
+                Issue.record("no privacy note under the ledger")
+                return
+            }
+            #expect(foot.stringValue == "Stays on this Mac. Clears when Ciel quits.")
+            #expect(foot.font?.pointSize == 12)
+            #expect(foot.textColor == Theme.idle)
+            let footNeeded =
+                foot.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: foot.frame.width, height: 2000))
+                .height
+                ?? .infinity
+            #expect(foot.frame.height >= footNeeded)
+            #expect(foot.frame.maxX <= files.column + 0.5)
+            #expect(files.logBox.frame.height >= foot.frame.maxY)
         }
     }
 
@@ -714,6 +792,11 @@ struct FilesPaneTests {
             let cell = Self.fields(in: files.logBox).first { $0.stringValue == "skipped" }
             #expect(cell?.toolTip == "skipped, the query is shorter than 3 characters")
             #expect(cell?.accessibilityLabel() == "By meaning, " + (cell?.toolTip ?? ""))
+            let count = Self.fields(in: files.logBox).first { $0.stringValue == "2 files" }
+            #expect(cell?.font == count?.font)
+            #expect(cell?.font?.pointSize == 14)
+            #expect(cell?.textColor == Theme.idle)
+            #expect(cell?.alignment == count?.alignment)
         }
     }
 

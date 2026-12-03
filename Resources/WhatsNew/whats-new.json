@@ -4,8 +4,39 @@
     "features": [
       {
         "title": "File search",
-        "detail": "Turn on Search files in Settings. Files show below apps.",
-        "video": "file-search.mp4"
+        "detail": "Turn on Search files in Settings, under Files. Files show below apps.",
+        "video": {
+          "file": "file-search.mp4",
+          "label": "Typing notes finds the Notes app, then three notes files in Documents."
+        }
+      },
+      {
+        "title": "Search by meaning",
+        "detail": "Download the model in Settings, under Files, then turn on By meaning. When few names match, Ciel also finds files by what their names mean. It reads each file name and its two parent folders, never the contents.",
+        "video": {
+          "file": "meaning-search.mp4",
+          "label": "Searching for receipts finds a receipt by name, then an invoice and an expenses spreadsheet by meaning."
+        }
+      },
+      {
+        "title": "Easy on the battery",
+        "detail": "The model loads when the launcher opens, frees its memory after 2 idle minutes, and reads file names more slowly on battery."
+      },
+      {
+        "title": "New Settings",
+        "detail": "General, Shortcuts, Files and Dictation in a sidebar. General shows the version, build and commit."
+      },
+      {
+        "title": "A new look",
+        "detail": "Every window is redrawn in black and gray, set in Mona Sans."
+      },
+      {
+        "title": "Window commands",
+        "detail": "They find the window in apps like Discord, and move the front window when the active app has none."
+      },
+      {
+        "title": "What's New in the launcher",
+        "detail": "For a week after an update, you can reopen these notes once from the empty launcher. If Ciel finds a newer version, it offers that update instead."
       }
     ]
   }

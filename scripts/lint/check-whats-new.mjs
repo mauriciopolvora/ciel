@@ -19,6 +19,12 @@ try {
 }
 
 const text = (value) => typeof value === "string" && value.trim() !== "";
+const markers = [
+  { pattern: /@/, what: "an @, which GitHub turns into a mention" },
+  { pattern: /#\d/, what: "a # before a digit, which GitHub turns into a link" },
+  { pattern: /\$/, what: "a $, which GitHub can turn into math" },
+  { pattern: /:[\w+-]+:/, what: "a :word:, which GitHub turns into an emoji" },
+];
 const named = new Set();
 const versions = new Set();
 if (!Array.isArray(entries)) problems.push(`${folder}/${list} must be a list of entries.`);
@@ -36,17 +42,29 @@ for (const entry of Array.isArray(entries) ? entries : []) {
     continue;
   }
   for (const feature of features) {
-    if (!text(feature?.title) || !text(feature?.detail) || !text(feature?.video)) {
-      problems.push(`a feature of ${version} needs a title, a detail and a video.`);
+    if (!text(feature?.title) || !text(feature?.detail)) {
+      problems.push(`a feature of ${version} needs a title and a detail.`);
       continue;
     }
-    if (!/^[a-z0-9-]+\.mp4$/.test(feature.video)) {
-      problems.push(`the video ${feature.video} of ${version} must be a lowercase <name>.mp4 file in ${folder}.`);
+    for (const field of ["title", "detail"]) {
+      for (const { pattern, what } of markers) {
+        if (pattern.test(feature[field])) {
+          problems.push(`the ${field} ${JSON.stringify(feature[field])} of ${version} has ${what} in the release notes. Reword it.`);
+        }
+      }
+    }
+    if (feature.video === undefined) continue;
+    const { file, label } = feature.video ?? {};
+    if (typeof file !== "string" || !/^[a-z0-9-]+\.mp4$/.test(file)) {
+      problems.push(`the video ${JSON.stringify(file)} of ${version} must be a lowercase <name>.mp4 file in ${folder}.`);
       continue;
     }
-    named.add(feature.video);
-    if (!existsSync(join(folder, feature.video))) {
-      problems.push(`${version} names ${feature.video}, which is not in ${folder}. ${fix}`);
+    if (!text(label) || label.trim().toLowerCase() === feature.title.trim().toLowerCase()) {
+      problems.push(`the video ${file} of ${version} needs a label that says what the clip shows, not the feature title.`);
+    }
+    named.add(file);
+    if (!existsSync(join(folder, file))) {
+      problems.push(`${version} names ${file}, which is not in ${folder}. ${fix}`);
     }
   }
 }

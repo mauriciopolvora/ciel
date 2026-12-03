@@ -14,6 +14,7 @@ final class OnboardingController: PreferencesController {
     private let accessStatus = OnboardingController.status()
     private let accessButton = TextButton.link("Open Settings…")
     private var poll: Task<Void, Never>?
+    private var continueTop: NSLayoutConstraint?
 
     init(
         hotKeys: HotKeys, spotlight: SpotlightShortcuts = .system,
@@ -44,7 +45,8 @@ final class OnboardingController: PreferencesController {
         column("Launcher shortcut", [launcher, spotlightGuide.caption], at: &y, in: shortcut)
         spotlightGuide.note.frame = NSRect(x: 36, y: y + 16, width: 408, height: 32)
         shortcut.addSubview(spotlightGuide.note)
-        footer("Continue", #selector(advance), top: y + 60, in: shortcut)
+        let next = footer("Continue", #selector(advance), top: y + 60, in: shortcut)
+        continueTop = shortcut.constraints.first { $0.firstItem === next && $0.firstAttribute == .top }
         heights[.shortcut] = y + 112
 
         let (access, below) = page(
@@ -76,10 +78,20 @@ final class OnboardingController: PreferencesController {
         super.refresh()
         for (index, page) in pages.enumerated() { page.isHidden = index != step.rawValue }
         spotlightGuide.refresh()
+        placeContinue()
         let trusted = isTrusted()
         accessStatus.stringValue = trusted ? "Allowed" : "Not allowed"
         accessStatus.textColor = trusted ? Theme.secondary : Theme.blocked
         accessButton.isHidden = trusted
+    }
+
+    private func placeContinue() {
+        guard let continueTop else { return }
+        let noteBottom = spotlightGuide.note.frame.maxY
+        continueTop.constant = noteBottom + 12
+        guard heights[.shortcut] != noteBottom + 64 else { return }
+        heights[.shortcut] = noteBottom + 64
+        if step == .shortcut { resize(toHeight: noteBottom + 64) }
     }
 
     override func present() {

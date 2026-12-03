@@ -16,6 +16,7 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
     var fileSource: any FileSearching = IndexFileSource()
     private let state = LauncherState()
     var results: [SearchEntry] { state.results }
+    var entries: [SearchEntry] { state.entries }
     var filter: SearchEntry.Kind? { state.filter }
     var pendingIconCount: Int { icons.pendingCount }
     private(set) var resultReloadCount = 0
@@ -213,8 +214,7 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
             allowAccessButton.frame = NSRect(
                 x: fileLine.frame.maxX + 12, y: fileLine.frame.minY, width: allow, height: 22)
             allowAccessButton.frame.origin.y +=
-                fileLine.firstBaselineOffsetFromTop
-                - allowAccessButton.firstBaselineOffsetFromTop
+                (fileLine.firstBaselineOffsetFromTop - allowAccessButton.titleBaseline).rounded()
         } else {
             allowAccessButton.frame = NSRect(
                 x: margin - 2, y: emptyDetail.frame.maxY + 8, width: allow, height: 22)
@@ -244,6 +244,9 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
     }
     func updateEntries(_ entries: [SearchEntry]) {
         render(state.updateEntries(entries))
+    }
+    func setNotice(_ notice: SearchEntry?) {
+        render(state.setNotice(notice))
     }
     func setFileSearch(enabled: Bool) {
         render(state.setFilesEnabled(enabled))
@@ -403,8 +406,8 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
         let allows = results.isEmpty && canAllow
         let empty: CGFloat = allows ? 184 : 144
         let height =
-            !state.hasQuery
-            ? Self.initialHeight : results.isEmpty ? empty : Self.listChrome + rows + indicator
+            !results.isEmpty
+            ? Self.listChrome + rows + indicator : state.hasQuery ? empty : Self.initialHeight
         let waiting = state.fileSearch.isSearching || state.meaningPending
         let holdsNote = results.isEmpty && waiting && !showsIndicator && accessNote != nil
         let noMatches = !state.hasQuery || !results.isEmpty || waiting

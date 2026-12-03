@@ -52,3 +52,4 @@ fullscreen|README.md|A command on a full screen window first takes it out of ful
 fullscreen|site/public/index.html|Window commands work on full screen windows too.
 spaces|README.md|Moving windows between Spaces is not supported.
 spaces|site/public/index.html|Ciel does not move windows between Spaces.
+network|Resources/WhatsNew/whats-new.json|It reads each file name and its two parent folders, never the contents.

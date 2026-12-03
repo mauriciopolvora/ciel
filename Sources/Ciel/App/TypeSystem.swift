@@ -15,25 +15,36 @@ enum TypeRole: CaseIterable {
         case .body: TypeFace()
         case .key: TypeFace(tracking: 0.02)
         case .heading: TypeFace(weight: .medium, tracking: 0.07)
-        case .mono: TypeFace(family: "Mona Sans Mono VF", features: ["ss08"])
+        case .mono: TypeFace(family: .mono)
+        }
+    }
+}
+
+enum TypeFamily: String, CaseIterable {
+    case sans = "Mona Sans VF"
+    case mono = "Mona Sans Mono VF"
+
+    var file: String {
+        switch self {
+        case .sans: "MonaSansVF[wdth,opsz,wght].ttf"
+        case .mono: "MonaSansMonoVF[wght].ttf"
         }
     }
 }
 
 struct TypeFace {
-    var family = "Mona Sans VF"
+    var family = TypeFamily.sans
     var weight: NSFont.Weight?
     var tracking: CGFloat = 0
     var width: CGFloat = 100
-    var features: [String] = []
 }
 
 @MainActor enum Typography {
-    static let files = ["MonaSansVF[wdth,opsz,wght].ttf", "MonaSansMonoVF[wght].ttf"]
-    private static var registered = false
+    static let files = TypeFamily.allCases.map(\.file)
+    private static var faces: [TypeFamily: CTFontDescriptor] = [:]
 
     static func load(fonts: URL? = folder) {
-        registered = fonts.map(register) ?? false
+        faces = fonts.map { register(in: $0) } ?? [:]
         NSLog("Ciel: %@", summary)
     }
 
@@ -55,41 +66,36 @@ struct TypeFace {
 
     static var folder: URL? { Bundle.main.resourceURL?.appendingPathComponent("Fonts") }
 
-    static func register(in fonts: URL) -> Bool {
-        files.allSatisfy { file in
-            var error: Unmanaged<CFError>?
-            let url = fonts.appendingPathComponent(file)
-            if CTFontManagerRegisterFontsForURL(url as CFURL, .process, &error) { return true }
-            let code = error.map { CFErrorGetCode($0.takeRetainedValue()) }
-            return code == CTFontManagerError.alreadyRegistered.rawValue
-        }
+    static func register(in fonts: URL) -> [TypeFamily: CTFontDescriptor] {
+        Dictionary(
+            uniqueKeysWithValues: TypeFamily.allCases.compactMap {
+                family -> (TypeFamily, CTFontDescriptor)? in
+                let url = fonts.appendingPathComponent(family.file) as CFURL
+                _ = CTFontManagerRegisterFontsForURL(url, .process, nil)
+                let descriptors = CTFontManagerCreateFontDescriptorsFromURL(url) as? [CTFontDescriptor] ?? []
+                return descriptors.first {
+                    CTFontDescriptorCopyAttribute($0, kCTFontFamilyNameAttribute) as? String
+                        == family.rawValue
+                }.map { (family, $0) }
+            })
     }
 
     static func font(_ role: TypeRole, size: CGFloat, weight: NSFont.Weight = .regular) -> NSFont {
         let face = role.face
         let weight = face.weight ?? weight
-        let descriptor = NSFontDescriptor(fontAttributes: [
-            .family: face.family, .traits: [NSFontDescriptor.TraitKey.weight: weight.rawValue],
-        ])
-        guard registered, let font = NSFont(descriptor: descriptor, size: size),
-            font.familyName == face.family
-        else {
+        guard let base = faces[face.family] else {
             return role == .mono
                 ? .monospacedSystemFont(ofSize: size, weight: weight)
                 : .systemFont(ofSize: size, weight: weight)
         }
-        var attributes: [String: Any] = [
+        let attributes: [String: Any] = [
             kCTFontVariationAttribute as String: [
                 axis("wght"): wght(weight), axis("opsz"): size, axis("wdth"): face.width,
             ]
         ]
-        if !face.features.isEmpty {
-            attributes[kCTFontFeatureSettingsAttribute as String] = face.features.map {
-                [kCTFontOpenTypeFeatureTag as String: $0, kCTFontOpenTypeFeatureValue as String: 1]
-            }
-        }
         let tuned = CTFontDescriptorCreateWithAttributes(attributes as CFDictionary)
-        return CTFontCreateCopyWithAttributes(font as CTFont, size, nil, tuned) as NSFont
+        let font = CTFontCreateWithFontDescriptor(base, size, nil)
+        return CTFontCreateCopyWithAttributes(font, size, nil, tuned) as NSFont
     }
 
     private static func axis(_ tag: String) -> NSNumber {
