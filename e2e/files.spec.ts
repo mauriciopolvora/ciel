@@ -39,6 +39,34 @@ test("the Files link scrolls to the file search and meaning search clips, which 
   }
 });
 
+test("a clip reached with Tab shows its whole focus ring", { tag: ["@verify", "@files"] }, async ({ page }) => {
+  await page.goto("/#files");
+  const clips = await expectStillOnPosters(page);
+  for (const clip of await clips.all()) {
+    for (let tab = 0; tab < 60 && !(await clip.evaluate((video) => video === document.activeElement)); tab++) {
+      await page.keyboard.press("Tab");
+    }
+    const ring = await clip.evaluate((video) => {
+      const drawer = [video, video.parentElement].find((element) => element && getComputedStyle(element).outlineStyle !== "none");
+      if (video !== document.activeElement || !drawer) return null;
+      const style = getComputedStyle(drawer);
+      const reach = Number.parseFloat(style.outlineWidth) + Number.parseFloat(style.outlineOffset);
+      const box = drawer.getBoundingClientRect();
+      const clipped = [];
+      for (let parent = drawer.parentElement; parent; parent = parent.parentElement) {
+        const { overflowX, overflowY } = getComputedStyle(parent);
+        if (overflowX === "visible" && overflowY === "visible") continue;
+        const edge = parent.getBoundingClientRect();
+        if (box.left - reach < edge.left || box.right + reach > edge.right || box.top - reach < edge.top || box.bottom + reach > edge.bottom) {
+          clipped.push(parent.className || parent.tagName);
+        }
+      }
+      return { shown: Number.parseFloat(style.outlineWidth) > 0, clipped };
+    });
+    expect(ring).toEqual({ shown: true, clipped: [] });
+  }
+});
+
 test.describe("with reduced motion", () => {
   test.use({ contextOptions: { reducedMotion: "reduce" } });
 
