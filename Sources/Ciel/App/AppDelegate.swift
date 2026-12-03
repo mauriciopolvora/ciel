@@ -43,7 +43,7 @@ import CielCore
     private var keyboardGuide: KeyboardGuideController?
     private var about: AboutController?
     private var onboarding: OnboardingController?
-    private var whatsNew: WhatsNewController?
+    private let whatsNew = SharedLoad<WhatsNewController>()
     private var observers: [Cleanup] = []
     private var session: WindowTarget?
     private var pendingCheck: (@MainActor (CheckHandles) -> Void)?
@@ -165,14 +165,13 @@ import CielCore
     }
 
     private func showWhatsNew(_ entry: WhatsNew) {
-        if let whatsNew { return whatsNew.present() }
         guard let folder = WhatsNewController.folder else { return }
-        Task {
-            let controller = await WhatsNewController.make(entry, videos: folder)
-            controller.onClose = { [weak self] in self?.whatsNew = nil }
-            whatsNew = controller
-            whatsNew?.present()
-        }
+        whatsNew.use(
+            loading: { [weak self] in
+                let controller = await WhatsNewController.make(entry, videos: folder)
+                controller.onClose = { self?.whatsNew.clear() }
+                return controller
+            }, then: { $0.present() })
     }
 
     /// The reply goes through the run loop, not the main actor: a quit started inside a main queue job holds that
