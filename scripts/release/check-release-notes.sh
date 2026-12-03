@@ -46,6 +46,8 @@ $install" "$marks" 0.8.0
 expect 1 "an object instead of a list" "release-notes: Resources/WhatsNew/whats-new.json is not a list of entries" "{}" 0.8.0
 expect 1 "a feature with no detail" "release-notes: Resources/WhatsNew/whats-new.json is not a list of entries" '[{"version":"0.8.0","features":[{"title":"File search"}]}]' 0.8.1
 expect 1 "an entry with no features" "release-notes: Resources/WhatsNew/whats-new.json is not a list of entries" '[{"version":"0.8.0"}]' 0.8.0
+expect 1 "an entry with an empty feature list" "release-notes: Resources/WhatsNew/whats-new.json is not a list of entries" '[{"version":"0.8.0","features":[]}]' 0.8.0
+expect 1 "another entry with an empty feature list" "release-notes: Resources/WhatsNew/whats-new.json is not a list of entries" '[{"version":"0.7.0","features":[]},{"version":"0.8.0","features":[{"title":"T","detail":"D."}]}]' 0.8.0
 expect 1 "a list that is not JSON" "release-notes: cannot read Resources/WhatsNew/whats-new.json: " "[{" 0.8.0
 
 if [[ "$failures" -gt 0 ]]; then

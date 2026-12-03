@@ -27,10 +27,11 @@ const valid =
     (entry) =>
       text(entry?.version) &&
       Array.isArray(entry.features) &&
+      entry.features.length > 0 &&
       entry.features.every((feature) => text(feature?.title) && text(feature?.detail)),
   );
 if (!valid) {
-  console.error(`release-notes: ${list} is not a list of entries, each with a version and features with a title and a detail.`);
+  console.error(`release-notes: ${list} is not a list of entries, each with a version and at least one feature with a title and a detail.`);
   process.exit(1);
 }
 
