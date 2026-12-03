@@ -70,3 +70,38 @@ test.describe("at phone width", () => {
     expect(ring).toEqual({ shown: true, inside: true });
   });
 });
+
+test.describe("on a short phone screen", () => {
+  test.use({ viewport: { width: 667, height: 420 } });
+
+  test("the menu starts below the header and scrolls to its last link", { tag: ["@verify", "@pages"] }, async ({ page, isMobile }) => {
+    await page.goto("/");
+    await page.locator(".burger").click();
+    const menu = page.locator("#menu");
+    const links = menu.locator("a");
+    for (const link of await links.all()) {
+      await expect(link).toHaveCSS("transform", "none");
+    }
+    const header = await page.locator(".nav").boundingBox();
+    const first = await links.first().boundingBox();
+    expect(first && header && first.y >= header.y + header.height).toBe(true);
+    await expect(links.first()).toBeInViewport({ ratio: 1 });
+    const last = menu.getByRole("link", { name: "Download for Mac" });
+    await expect(last).not.toBeInViewport({ ratio: 1 });
+    if (isMobile) {
+      // WARNING: mobile WebKit in Playwright has no wheel or touch scroll, so the phone reaches the last link with Tab.
+      for (let tab = 0; tab < 30 && !(await last.evaluate((link) => link === document.activeElement)); tab++) {
+        await page.keyboard.press("Tab");
+      }
+    } else {
+      await page.mouse.move(200, 300);
+      await page.mouse.wheel(0, 1000);
+    }
+    await expect(last).toBeInViewport({ ratio: 1 });
+    const hit = await last.evaluate((link) => {
+      const box = link.getBoundingClientRect();
+      return document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2) === link;
+    });
+    expect(hit).toBe(true);
+  });
+});
