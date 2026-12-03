@@ -30,7 +30,7 @@
       },
       {
         "title": "What's New in the launcher",
-        "detail": "For a week after an update, the empty launcher offers this list until you open it. When a newer version is out, it offers the update instead."
+        "detail": "For a week after an update, you can reopen these notes once from the empty launcher. If Ciel finds a newer version, it offers that update instead."
       }
     ]
   }
