@@ -270,16 +270,37 @@ struct LauncherFileSearchTests {
         return view
     }
 
+    private func withBundledFonts(_ body: () throws -> Void) rethrows {
+        Typography.load(fonts: TypographyTests.fonts)
+        defer { Typography.load(fonts: nil) }
+        try body()
+    }
+
     private func inkBaseline(of view: NSView, in root: NSView) throws -> CGFloat {
-        let bitmap = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
-        view.cacheDisplay(in: view.bounds, to: bitmap)
-        let ink = (0..<bitmap.pixelsHigh).last { y in
-            (0..<bitmap.pixelsWide).contains { x in (bitmap.colorAt(x: x, y: y)?.alphaComponent ?? 0) > 0.6 }
+        let scale = 2
+        let bitmap = try #require(
+            NSBitmapImageRep(
+                bitmapDataPlanes: nil, pixelsWide: Int(view.bounds.width) * scale,
+                pixelsHigh: Int(view.bounds.height) * scale, bitsPerSample: 8, samplesPerPixel: 4,
+                hasAlpha: true,
+                isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+        bitmap.size = NSSize(width: Int(view.bounds.width), height: Int(view.bounds.height))
+        view.cacheDisplay(in: NSRect(origin: .zero, size: bitmap.size), to: bitmap)
+        let rows = 0..<bitmap.pixelsHigh
+        let columns = 0..<bitmap.pixelsWide
+        let alpha = { (x: Int, y: Int) in bitmap.colorAt(x: x, y: y)?.alphaComponent ?? 0 }
+        let inked = columns.filter { x in rows.contains { alpha(x, $0) > 0.05 } }
+        let span = (inked.last ?? 0) - (inked.first ?? 0) + 1
+        let underline = Set(rows.filter { y in columns.filter { alpha($0, y) > 0.05 }.count * 4 > span * 3 })
+        let glyph = { (x: Int) in rows.filter { !underline.contains($0) && alpha(x, $0) > 0.05 } }
+        let peak = columns.flatMap { x in glyph(x).map { alpha(x, $0) } }.max() ?? 1
+        let first = try #require(columns.first { !glyph($0).isEmpty })
+        let foot = (first..<first + 2 * scale).compactMap { x in
+            glyph(x).last.map { CGFloat($0) + alpha(x, $0) / peak }
         }
-        let row = try #require(ink)
-        let scale = CGFloat(bitmap.pixelsHigh) / view.bounds.height
+        let bottom = try #require(foot.max())
         let frame = view.convert(view.bounds, to: root)
-        return (root.isFlipped ? frame.minY : -frame.maxY) + CGFloat(row + 1) / scale
+        return (root.isFlipped ? frame.minY : -frame.maxY) + bottom / CGFloat(scale)
     }
 
     private func type(_ text: String, in view: LauncherView) {
@@ -631,12 +652,17 @@ struct LauncherFileSearchTests {
         view.folderAccess = { FolderAccess(denied: ["Downloads"]) }
         type("no", in: view)
         try await waitUntil { view.fileLine.stringValue == "No access to Downloads" }
-        view.layoutSubtreeIfNeeded()
-        #expect(!view.allowAccessButton.isHidden)
-        #expect(view.allowAccessButton.frame.minX >= view.fileLine.frame.maxX)
-        let note = try inkBaseline(of: view.fileLine, in: view)
-        let link = try inkBaseline(of: view.allowAccessButton, in: view)
-        #expect(abs(note - link) <= 1, "note \(note), link \(link)")
+        try withBundledFonts {
+            view.fileLine.font = Theme.voice(15)
+            view.allowAccessButton.text = view.allowAccessButton.text
+            view.needsLayout = true
+            view.layoutSubtreeIfNeeded()
+            #expect(!view.allowAccessButton.isHidden)
+            #expect(view.allowAccessButton.frame.minX >= view.fileLine.frame.maxX)
+            let note = try inkBaseline(of: view.fileLine, in: view)
+            let link = try inkBaseline(of: view.allowAccessButton, in: view)
+            #expect(abs(note - link) <= 0.75, "note \(note), link \(link)")
+        }
         let field = NSTextView()
         #expect(
             view.control(

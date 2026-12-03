@@ -98,7 +98,7 @@ final class TipView: SurfaceView {
     let meaningSwitch = MonochromeSwitch(frame: .zero)
     let infoButton = InfoButton(frame: .zero)
     let tip = TipView(frame: .zero)
-    let meaningCount = FilesPane.mono(12)
+    let meaningCount = Theme.label("", size: 12, color: Theme.secondary)
     let meaningCaption = Theme.label("", size: 12, color: Theme.secondary)
     let meaningMeter = Meter(frame: .zero)
     let meaningSize = Theme.label("", size: 12, color: Theme.secondary)
@@ -214,12 +214,6 @@ final class TipView: SurfaceView {
             guard let self, let model = meaningModel(), sender == ObjectIdentifier(model) else { return }
             refresh()
         }
-    }
-
-    private static func mono(_ size: CGFloat) -> NSTextField {
-        let label = Theme.label("", size: size, color: Theme.secondary)
-        label.font = Theme.mono(size)
-        return label
     }
 
     private func buildBanner() {
@@ -606,7 +600,7 @@ final class TipView: SurfaceView {
         let count = Theme.label(pass.files, size: 14)
         count.toolTip = pass.text
         count.setAccessibilityLabel("\(column), \(pass.files), \(pass.time)")
-        let time = mono(12)
+        let time = Theme.label("", size: 12)
         time.attributedStringValue = readout(pass.time, color: Theme.idle)
         time.toolTip = pass.text
         time.setAccessibilityElement(false)
@@ -649,7 +643,7 @@ final class TipView: SurfaceView {
         fileCount.stringValue = FilesText.count(status.count)
         fileCount.textColor = filesOn ? Theme.text : Theme.idle
         fileCount.setAccessibilityLabel(status.summary)
-        fileCaption.attributedStringValue = Self.caption(
+        fileCaption.stringValue = Self.caption(
             scope: FilesText.scope(
                 folders: settings.folders, home: home, blocked: status.access.denied.count),
             updated: status.phase == .indexing
@@ -690,11 +684,11 @@ final class TipView: SurfaceView {
         meaningSwitch.isEnabled = filesOn
         meaningSwitch.setAccessibilityHelp(filesOn ? nil : "Turn on Search files first")
         let stats = meaningStats()
-        meaningCount.stringValue = FilesText.count(stats.embedded)
-        meaningCount.textColor = on ? Theme.text : Theme.secondary
-        meaningCaption.attributedStringValue = Self.readout(stats.caption, color: Theme.secondary)
+        meaningCount.attributedStringValue = Self.readout(
+            FilesText.count(stats.embedded), color: on ? Theme.text : Theme.secondary)
+        meaningCaption.stringValue = stats.caption
         meaningMeter.fraction = stats.fraction
-        meaningSize.attributedStringValue = Self.readout(stats.sizeText ?? "", color: Theme.secondary)
+        meaningSize.stringValue = stats.sizeText ?? ""
         powerNote.stringValue = stats.paceNote ?? ""
         if ready {
             modelText.attributedStringValue = Self.life(stats.model)
@@ -717,8 +711,9 @@ final class TipView: SurfaceView {
         let text = NSMutableAttributedString(
             string: life.text, attributes: [.font: font, .foregroundColor: Theme.text])
         if let detail = life.detail {
-            text.append(NSAttributedString(string: "\n", attributes: [.font: font]))
-            text.append(readout(detail, color: Theme.secondary))
+            text.append(
+                NSAttributedString(
+                    string: "\n" + detail, attributes: [.font: font, .foregroundColor: Theme.secondary]))
         }
         return text
     }
@@ -996,18 +991,12 @@ final class TipView: SurfaceView {
             : date.formatted(.dateTime.month(.abbreviated).day())
     }
 
-    static func caption(scope: String, updated: String?, milliseconds: Int?) -> NSAttributedString {
-        let plain: [NSAttributedString.Key: Any] = [.font: Theme.body(12), .foregroundColor: Theme.secondary]
-        let text = NSMutableAttributedString(string: scope, attributes: plain)
+    static func caption(scope: String, updated: String?, milliseconds: Int?) -> String {
         let search = milliseconds.map { "last search " + FilesText.quantity("\($0)", "ms") }
-        for part in [updated, search].compactMap({ $0 }) {
-            text.append(NSAttributedString(string: ", ", attributes: plain))
-            text.append(readout(part, color: Theme.secondary))
-        }
-        return text
+        return ([scope, updated, search].compactMap { $0 }).joined(separator: ", ")
     }
 
-    static func readout(_ text: String, color: NSColor) -> NSAttributedString {
+    private static func readout(_ text: String, color: NSColor) -> NSAttributedString {
         let styled = NSMutableAttributedString(
             string: text, attributes: [.font: Theme.body(12), .foregroundColor: color])
         for number in text.matches(of: #/[0-9]+([,.:][0-9]+)*/#) {

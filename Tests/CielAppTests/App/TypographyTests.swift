@@ -15,7 +15,7 @@ struct TypographyTests {
             !$0.hasPrefix(".")
         }
         #expect(Set(bundled) == Set(Typography.files + ["LICENSE.txt"]))
-        #expect(Typography.register(in: Self.fonts) == Set(TypeFamily.allCases))
+        #expect(Set(Typography.register(in: Self.fonts).keys) == Set(TypeFamily.allCases))
     }
 
     @Test func eachRoleDrawsItsMonaSansFace() {
@@ -60,17 +60,43 @@ struct TypographyTests {
         #expect(!Typography.summary.contains("Mona Sans"))
     }
 
+    @Test func eachRoleDrawsFromTheBundledFileWhenAnotherCopyOfTheFamilyIsInstalled() throws {
+        let elsewhere = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: elsewhere, withIntermediateDirectories: true)
+        let bundledSans = Self.fonts.appendingPathComponent(TypeFamily.sans.file)
+        let copy = elsewhere.appendingPathComponent(TypeFamily.sans.file)
+        try FileManager.default.copyItem(at: bundledSans, to: copy)
+        CTFontManagerUnregisterFontsForURL(bundledSans as CFURL, .process, nil)
+        _ = CTFontManagerRegisterFontsForURL(copy as CFURL, .process, nil)
+        defer {
+            CTFontManagerUnregisterFontsForURL(copy as CFURL, .process, nil)
+            try? FileManager.default.removeItem(at: elsewhere)
+        }
+        Typography.load(fonts: Self.fonts)
+        defer { Typography.load(fonts: nil) }
+        for role in TypeRole.allCases {
+            let bundled = Self.fonts.appendingPathComponent(role.face.family.file).resolvingSymlinksInPath()
+                .path
+            for weight in [NSFont.Weight.light, .regular, .medium, .semibold] {
+                let font = Typography.font(role, size: 20, weight: weight)
+                let drawn = (CTFontCopyAttribute(font as CTFont, kCTFontURLAttribute) as? URL)?
+                    .resolvingSymlinksInPath().path
+                #expect(drawn == bundled, "\(role) \(weight.rawValue)")
+            }
+        }
+    }
+
     @Test func aMissingMonoFileFallsBackOnlyForTheMonoRole() throws {
         let partial = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: partial, withIntermediateDirectories: true)
-        let copy = partial.appendingPathComponent(TypeFamily.sans.file)
+        let link = partial.appendingPathComponent(TypeFamily.sans.file)
         defer {
-            CTFontManagerUnregisterFontsForURL(copy as CFURL, .process, nil)
+            CTFontManagerUnregisterFontsForURL(link as CFURL, .process, nil)
             try? FileManager.default.removeItem(at: partial)
         }
-        try FileManager.default.copyItem(
-            at: Self.fonts.appendingPathComponent(TypeFamily.sans.file), to: copy)
-        #expect(Typography.register(in: partial) == [.sans])
+        try FileManager.default.createSymbolicLink(
+            at: link, withDestinationURL: Self.fonts.appendingPathComponent(TypeFamily.sans.file))
+        #expect(Set(Typography.register(in: partial).keys) == [.sans])
         Typography.load(fonts: partial)
         defer { Typography.load(fonts: nil) }
         for role in TypeRole.allCases where role != .mono {

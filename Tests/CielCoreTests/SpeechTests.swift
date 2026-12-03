@@ -86,13 +86,13 @@ import Testing
         #expect(model.url.absoluteString.contains("/resolve/6ea3e3a309d12a4779cfda98b8c19800d2d5da71/"))
         #expect(model.url.lastPathComponent == model.fileName)
         #expect(model.byteCount == 309_855_456)
-        #expect(model.size == "295.5 MB")
+        #expect(model.size == "295.5\u{202F}MB")
     }
 
     @Test func aModelNotYetDownloadedShowsItsSize() {
         let model = ModelFile.embeddingGemma2
         let status = ModelState.notDownloaded.status(for: model)
-        #expect(status.text == "295.5 MB" && status.tone == .quiet && status.action == .download)
+        #expect(status.text == "295.5\u{202F}MB" && status.tone == .quiet && status.action == .download)
         for state in [ModelState.downloading(fraction: 0.5), .verifying, .ready, .failed("Offline")] {
             #expect(state.status(for: model) == state.status)
         }

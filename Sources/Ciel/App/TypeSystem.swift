@@ -41,10 +41,10 @@ struct TypeFace {
 
 @MainActor enum Typography {
     static let files = TypeFamily.allCases.map(\.file)
-    private static var registered: Set<TypeFamily> = []
+    private static var faces: [TypeFamily: CTFontDescriptor] = [:]
 
     static func load(fonts: URL? = folder) {
-        registered = fonts.map(register) ?? []
+        faces = fonts.map { register(in: $0) } ?? [:]
         NSLog("Ciel: %@", summary)
     }
 
@@ -66,27 +66,24 @@ struct TypeFace {
 
     static var folder: URL? { Bundle.main.resourceURL?.appendingPathComponent("Fonts") }
 
-    static func register(in fonts: URL) -> Set<TypeFamily> {
-        Set(
-            TypeFamily.allCases.filter { family in
-                var error: Unmanaged<CFError>?
-                let url = fonts.appendingPathComponent(family.file)
-                if CTFontManagerRegisterFontsForURL(url as CFURL, .process, &error) { return true }
-                let code = error.map { CFErrorGetCode($0.takeRetainedValue()) }
-                return code == CTFontManagerError.alreadyRegistered.rawValue
-                    || code == CTFontManagerError.duplicatedName.rawValue
+    static func register(in fonts: URL) -> [TypeFamily: CTFontDescriptor] {
+        Dictionary(
+            uniqueKeysWithValues: TypeFamily.allCases.compactMap {
+                family -> (TypeFamily, CTFontDescriptor)? in
+                let url = fonts.appendingPathComponent(family.file) as CFURL
+                _ = CTFontManagerRegisterFontsForURL(url, .process, nil)
+                let descriptors = CTFontManagerCreateFontDescriptorsFromURL(url) as? [CTFontDescriptor] ?? []
+                return descriptors.first {
+                    CTFontDescriptorCopyAttribute($0, kCTFontFamilyNameAttribute) as? String
+                        == family.rawValue
+                }.map { (family, $0) }
             })
     }
 
     static func font(_ role: TypeRole, size: CGFloat, weight: NSFont.Weight = .regular) -> NSFont {
         let face = role.face
         let weight = face.weight ?? weight
-        let descriptor = NSFontDescriptor(fontAttributes: [
-            .family: face.family.rawValue, .traits: [NSFontDescriptor.TraitKey.weight: weight.rawValue],
-        ])
-        guard registered.contains(face.family), let font = NSFont(descriptor: descriptor, size: size),
-            font.familyName == face.family.rawValue
-        else {
+        guard let base = faces[face.family] else {
             return role == .mono
                 ? .monospacedSystemFont(ofSize: size, weight: weight)
                 : .systemFont(ofSize: size, weight: weight)
@@ -97,7 +94,8 @@ struct TypeFace {
             ]
         ]
         let tuned = CTFontDescriptorCreateWithAttributes(attributes as CFDictionary)
-        return CTFontCreateCopyWithAttributes(font as CTFont, size, nil, tuned) as NSFont
+        let font = CTFontCreateWithFontDescriptor(base, size, nil)
+        return CTFontCreateCopyWithAttributes(font, size, nil, tuned) as NSFont
     }
 
     private static func axis(_ tag: String) -> NSNumber {
