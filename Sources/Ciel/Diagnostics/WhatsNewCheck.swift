@@ -206,13 +206,13 @@ import CielCore
                 released = true
                 await source.release()
             }
+            await until("the writer") { input.isReadyForMoreMediaData }
             launcher.layoutSubtreeIfNeeded()
             guard launcher.bounds.height <= tallest else {
                 fail(
                     "frame \(frame) of \(clip.video): the launcher is \(launcher.bounds.height) pt tall, over the \(tallest) pt that its canvas holds"
                 )
             }
-            await until("the writer") { input.isReadyForMoreMediaData }
             guard let buffer = render(launcher, canvas: canvas, scale: scale, pool: adaptor.pixelBufferPool),
                 adaptor.append(
                     buffer, withPresentationTime: CMTime(value: CMTimeValue(frame), timescale: fps))
