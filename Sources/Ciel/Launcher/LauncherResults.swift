@@ -157,7 +157,7 @@ final class ResultCell: NSTableCellView {
             x: bounds.width - Self.margin - Self.hintWidth, y: 12, width: Self.hintWidth, height: 20)
     }
     func mark(index: Int, selected: Bool, showKeys: Bool) {
-        hintLabel.stringValue = showKeys && index < 9 ? "⌘\(index + 1)" : selected && !isNotice ? "↵" : ""
+        hintLabel.stringValue = isNotice ? "" : showKeys && index < 9 ? "⌘\(index + 1)" : selected ? "↵" : ""
         titleLabel.textColor = selected ? Theme.text : Theme.idle
         hintLabel.textColor = Theme.secondary
         folderLabel.textColor = selected ? Theme.secondary : Theme.idle

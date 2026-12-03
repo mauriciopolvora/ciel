@@ -214,7 +214,7 @@ struct LauncherCellTests {
         #expect(cell.appIcon.alphaValue == 1)
     }
 
-    @Test func aSelectedNoticeShowsNoReturnHintAndAReusedCellShowsItAgain() {
+    @Test func aNoticeShowsNoReturnOrCommandHintAndAReusedCellShowsThemAgain() {
         let icons = IconCache(loader: { _ in nil })
         let cell = ResultCell(frame: NSRect(x: 0, y: 0, width: 600, height: 44))
         cell.configure(
@@ -222,10 +222,12 @@ struct LauncherCellTests {
             showKeys: false)
         #expect(cell.hintLabel.stringValue == "")
         cell.mark(index: 0, selected: true, showKeys: true)
-        #expect(cell.hintLabel.stringValue == "⌘1")
+        #expect(cell.hintLabel.stringValue == "")
         let settings = SearchEntry(id: "settings", title: "Settings", subtitle: "Ciel", kind: .utility)
         cell.configure(settings, index: 0, icons: icons, selected: true, showKeys: false)
         #expect(cell.hintLabel.stringValue == "↵")
+        cell.mark(index: 0, selected: true, showKeys: true)
+        #expect(cell.hintLabel.stringValue == "⌘1")
     }
 
     @Test func aRowReadsItsTitleOnceThroughTheCell() {
