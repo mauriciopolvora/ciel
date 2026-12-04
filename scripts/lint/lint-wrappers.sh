@@ -12,8 +12,11 @@ rule Sources/CielCore/LaunchEnvironment.swift \
     '(?<!{id})(getenv|setenv|unsetenv|putenv|environ|_NSGetEnviron)(?!{id})|(?<!{id})(ProcessInfo|Process)\s*(\(\s*\))?\s*[.]\s*environment(?!{id})|(?<!{id})ProcessInfo\s*([.]\s*processInfo(?!{id})|\(\s*\))(?!\s*[.]\s*(?!environment(?!{id})){id})' \
     'Read environment variables through LaunchEnvironment, and add an EnvironmentName there for a new variable.'
 rule Sources/CielCore/Now.swift \
-    '(?<!{id})(Date\s*\(\s*\)|Date\s*[.]\s*now|(ContinuousClock|SuspendingClock)\s*(\(\s*\)|[.]\s*now)|(DispatchTime|DispatchWallTime)\s*[.]\s*now|systemUptime|timeIntervalSinceNow|CFAbsoluteTimeGetCurrent|mach_absolute_time|mach_continuous_time|clock_gettime_nsec_np|gettimeofday)(?!{id})|(?<!{id})(?<![.)\]?!>])\s*[.]now(?!{id}|\s*\()' \
+    '(?<!{id})(Date\s*([.]\s*init\s*)?\(\s*\)|Date\s*[.]\s*(now|timeIntervalSinceReferenceDate)|(ContinuousClock|SuspendingClock)\s*(\(\s*\)|([.]\s*Instant\s*)?[.]\s*now)|(DispatchTime|DispatchWallTime)\s*[.]\s*now|CFAbsoluteTimeGetCurrent|mach_absolute_time|mach_continuous_time|clock_gettime_nsec_np|gettimeofday)(?!{id})|[.]\s*(systemUptime|timeIntervalSinceNow)(?!{id})|(?<!{id})clock_gettime\s*\((?!\s*CLOCK_(PROCESS|THREAD)_CPUTIME_ID(?!{id}))|(?<!{id})(Date|DispatchTime|DispatchWallTime|(ContinuousClock|SuspendingClock)\s*[.]\s*Instant)\s*[?!]?\s*=\s*[.]\s*now(?!{id})|(?<!{id})duration\s*\(\s*to\s*:\s*[.]\s*now(?!{id})' \
     'Read the clock through Now.'
+rule Sources/Ciel/Diagnostics/InteractionTiming.swift \
+    '(?<!{id})CACurrentMediaTime(?!{id})' \
+    'Read the clock through Now. CACurrentMediaTime is only for the CADisplayLink timebase of InteractionTiming.'
 
 listed="$(git ls-files -z -- 'Sources/*.swift' | tr '\0' '\n')" ||
     { echo "lint-wrappers: git ls-files failed" >&2; exit 2; }
@@ -56,7 +59,12 @@ awk -v emit=1 -f scripts/lint/comment-lines.awk "${files[@]}" | RULES="$rules" p
         (my $plain = $code) =~ s{($swift_name_char?)`([^`]*)`}{my ($before, $name) = ($1, $2); $before . ($before eq "" ? "" : " ") . ($name =~ /\A$swift_name_char+\z/ ? $name : " _ ")}ge;
         $plain =~ tr/`/ /;
         next if @chain && $chain[0][0] eq $file && $plain =~ /\A\s*\z/;
-        $flush->() unless @chain && $chain[0][0] eq $file && $plain =~ /\A\s*[.]/;
+        if (@chain && $chain[0][0] eq $file && ($plain =~ /\A\s*[.)]/ || $chain[-1][3] =~ /[(]\s*\z/)) {
+            $chain[-1][3] =~ s/\s+\z//;
+            $plain =~ s/\A\s+//;
+        } else {
+            $flush->();
+        }
         push @chain, [$file, $line, $code, $plain];
     }
     $flush->();
