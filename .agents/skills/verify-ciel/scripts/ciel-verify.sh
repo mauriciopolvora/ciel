@@ -316,13 +316,14 @@ menu_item() {
 }
 
 open_again() {
-    local pid others other
+    local pid others other listed
     guard_input open-again
     pid="$(ciel_pid)"
     open "$app" || return 1
     sleep 1
     # WARNING: when the copy quit before open, Launch Services starts a new one that cleanup cannot see. Stop it and fail.
-    others="$(copy_pids | grep -vx "$pid" || true)"
+    listed="$(copy_pids)" || fail "open-again: cannot list the processes, so it cannot prove that open started no second copy."
+    others="$(grep -vx "$pid" <<<"$listed" || true)"
     if [[ -n "$others" ]]; then
         while read -r other; do kill "$other" 2>/dev/null || true; done <<<"$others"
         fail "open-again: open started another copy next to pid $pid, so it did not open the running copy again. Stopped: $(tr '\n' ' ' <<<"$others")"
@@ -331,10 +332,11 @@ open_again() {
 }
 
 copy_pids() {
-    local pid comm
-    ps -axo pid=,comm= | while read -r pid comm; do
+    local pid comm list
+    list="$(ps -axo pid=,comm=)" || return 1
+    while read -r pid comm; do
         if [[ "$comm" == "$binary" ]]; then printf '%s\n' "$pid"; fi
-    done
+    done <<<"$list"
 }
 
 click_row() {
