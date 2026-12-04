@@ -16,18 +16,43 @@ done
 
 awk '
     BEGIN { split("Foundation CoreGraphics CoreText CoreServices Darwin Glibc", names, " "); for (i in names) allowed[names[i]] = 1 }
+    FNR == 1 { block = 0; multi = 0 }
     {
-        line = $0
-        sub(/^[ \t]*/, "", line)
-        while (match(line, /^@[A-Za-z_]+(\([^)]*\))?[ \t]+/)) line = substr(line, RLENGTH + 1)
-        if (line !~ /^import[ \t]/) next
-        sub(/^import[ \t]+/, "", line)
-        if (match(line, /^(typealias|struct|class|enum|protocol|let|var|func)[ \t]+/)) line = substr(line, RLENGTH + 1)
-        match(line, /^[A-Za-z_][A-Za-z0-9_]*/)
-        module = substr(line, RSTART, RLENGTH)
-        if (module in allowed) next
-        print "lint-core-imports: " FILENAME ":" FNR ": " $0 > "/dev/stderr"
-        failed = 1
+        code = ""
+        n = length($0)
+        for (i = 1; i <= n; i++) {
+            two = substr($0, i, 2)
+            if (block > 0) {
+                if (two == "*/") { block--; i++ } else if (two == "/*") { block++; i++ }
+            } else if (multi) {
+                if (substr($0, i, 3) == "\"\"\"") { multi = 0; i += 2 }
+            } else if (two == "//") {
+                break
+            } else if (two == "/*") {
+                block = 1; i++
+            } else if (substr($0, i, 3) == "\"\"\"") {
+                multi = 1; i += 2
+            } else if (substr($0, i, 1) == "\"") {
+                for (i++; i <= n && substr($0, i, 1) != "\""; i++) if (substr($0, i, 1) == "\\") i++
+                code = code " "
+            } else {
+                code = code substr($0, i, 1)
+            }
+        }
+        count = split(code, statements, ";")
+        for (s = 1; s <= count; s++) {
+            line = statements[s]
+            sub(/^[ \t]*/, "", line)
+            while (match(line, /^(@[A-Za-z_]+(\([^)]*\))?|public|internal|private|fileprivate|package|open)[ \t]+/)) line = substr(line, RLENGTH + 1)
+            if (line !~ /^import[ \t]/) continue
+            sub(/^import[ \t]+/, "", line)
+            if (match(line, /^(typealias|struct|class|enum|protocol|let|var|func)[ \t]+/)) line = substr(line, RLENGTH + 1)
+            match(line, /^[A-Za-z_][A-Za-z0-9_]*/)
+            module = substr(line, RSTART, RLENGTH)
+            if (module in allowed) continue
+            print "lint-core-imports: " FILENAME ":" FNR ": " $0 > "/dev/stderr"
+            failed = 1
+        }
     }
     END {
         if (failed) print "lint-core-imports: CielCore imports only Foundation, CoreGraphics, CoreText, CoreServices, Darwin and Glibc. Move the code that needs AppKit or another app module to Sources/Ciel, and pass CielCore plain values." > "/dev/stderr"

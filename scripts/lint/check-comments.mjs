@@ -323,14 +323,17 @@ function cssLexer() {
           from = -1;
           i++;
         }
+      } else if (line[i] === "\\") {
+        i++;
       } else if (quote) {
-        if (line[i] === "\\") {
-          i++;
-        } else if (line[i] === quote) {
+        if (line[i] === quote) {
           quote = "";
         }
       } else if (line[i] === '"' || line[i] === "'") {
         quote = line[i];
+      } else if (/^url\(\s*[^\s"']/i.test(line.slice(i))) {
+        const close = line.indexOf(")", i);
+        i = close < 0 ? line.length : close;
       } else if (line.startsWith("/*", i)) {
         from = i;
         i++;
@@ -345,36 +348,98 @@ function cssLexer() {
 }
 
 function htmlLexer() {
-  let inScript = false;
-  let script = jsLexer();
+  let state = "text";
+  let quote = "";
+  let raw = "";
+  let rawEnd = "";
+  let inner = jsLexer();
   return (line) => {
     const found = [];
-    let rest = line;
-    while (rest) {
-      if (inScript) {
-        const end = rest.indexOf("</script>");
-        found.push(...script(end < 0 ? rest : rest.slice(0, end)));
+    let commentFrom = 0;
+    let i = 0;
+    while (i < line.length) {
+      if (state === "comment") {
+        const end = line.indexOf("-->", i);
+        found.push(line.slice(commentFrom, end < 0 ? line.length : end + 3));
         if (end < 0) {
           break;
         }
-        inScript = false;
-        rest = rest.slice(end + "</script>".length);
-        continue;
+        state = "text";
+        i = end + 3;
+      } else if (state === "raw") {
+        const end = line.toLowerCase().indexOf(rawEnd, i);
+        found.push(...inner(end < 0 ? line.slice(i) : line.slice(i, end)));
+        if (end < 0) {
+          break;
+        }
+        state = "text";
+        i = end;
+      } else if (state === "tag") {
+        const c = line[i];
+        if (quote) {
+          quote = c === quote ? "" : quote;
+        } else if (c === '"' || c === "'") {
+          quote = c;
+        } else if (c === ">") {
+          state = raw ? "raw" : "text";
+          rawEnd = `</${raw}`;
+          inner = raw === "style" ? cssLexer() : jsLexer();
+          raw = "";
+        }
+        i++;
+      } else if (line.startsWith("<!--", i)) {
+        state = "comment";
+        commentFrom = i;
+        i += 4;
+      } else {
+        const tag = /^<(\/?)([A-Za-z][\w-]*)/.exec(line.slice(i));
+        if (tag) {
+          state = "tag";
+          const name = (tag[2] ?? "").toLowerCase();
+          raw = !tag[1] && (name === "script" || name === "style") ? name : "";
+          i += tag[0].length;
+        } else {
+          i++;
+        }
       }
-      const open = /<script\b[^>]*>/.exec(rest);
-      const comment = rest.indexOf("<!--");
-      if (comment >= 0 && (!open || comment < open.index)) {
-        found.push(rest.slice(comment));
-        break;
-      }
-      if (!open) {
-        break;
-      }
-      inScript = true;
-      script = jsLexer();
-      rest = rest.slice(open.index + open[0].length);
     }
     return found;
+  };
+}
+
+function hashLexer(language) {
+  let triple = "";
+  return (line) => {
+    let quote = "";
+    let operand = false;
+    for (let i = 0; i < line.length; i++) {
+      const c = line[i] ?? "";
+      if (triple) {
+        if (line.startsWith(triple, i)) {
+          triple = "";
+          i += 2;
+        } else if (c === "\\") {
+          i++;
+        }
+      } else if (quote) {
+        if (c === "\\") {
+          i++;
+        } else if (c === quote) {
+          quote = "";
+          operand = true;
+        }
+      } else if (c === "#") {
+        return [line.slice(i)];
+      } else if (language !== "awk" && (line.startsWith('"""', i) || line.startsWith("'''", i))) {
+        triple = line.slice(i, i + 3);
+        i += 2;
+      } else if (c === '"' || (c === "'" && language !== "awk") || (c === "/" && language === "awk" && !operand)) {
+        quote = c;
+      } else if (/\S/.test(c)) {
+        operand = /[\w)\]$]/.test(c);
+      }
+    }
+    return [];
   };
 }
 
@@ -394,6 +459,9 @@ const lexers = new Map([
   [".ts", jsLexer],
   [".css", cssLexer],
   [".html", htmlLexer],
+  [".py", () => hashLexer("python")],
+  [".toml", () => hashLexer("toml")],
+  [".awk", () => hashLexer("awk")],
 ]);
 const hits = [];
 for (const file of files) {

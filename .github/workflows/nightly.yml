@@ -31,9 +31,11 @@ jobs:
       - name: Install Chromium and WebKit
         run: node_modules/.bin/playwright install --with-deps chromium webkit
       - name: The full site suite on desktop and mobile
+        timeout-minutes: 20
         run: node_modules/.bin/playwright test
       - name: Signed-out GET of each public route and Download link
         if: ${{ !cancelled() }}
+        timeout-minutes: 2
         run: bash site/prod-smoke.sh
       - name: Archive the Playwright report
         if: ${{ failure() }}

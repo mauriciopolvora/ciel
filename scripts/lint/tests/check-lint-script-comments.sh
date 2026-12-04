@@ -77,6 +77,20 @@ expect 0 "a slash in a CSS string" site/a.css 'a::after { content: "/* not a com
 expect 1 "an HTML comment" site/a.html '<p>hi</p> <!-- note -->'
 expect 1 "a comment in an inline script" site/a.html $'<script>\n  run(); '"$slashes"$' note\n</script>'
 expect 0 "slashes in an HTML link" site/a.html "<a href=\"https:${slashes}example.test\">x</a>"
+expect 1 "a Python comment after code with no space" scripts/release/a.py "value = 1$hash note"
+expect 1 "a TOML comment after code with no space" bunfig.toml $'[install]\nvalue = 1'"$hash note"
+expect 1 "an awk comment after code with no space" scripts/lint/a.awk "BEGIN { value = 1 }$hash note"
+expect 0 "a hash in an awk regex" scripts/lint/a.awk "/[ $hash]/ { print \$0 }"
+expect 0 "a hash after an awk division" scripts/lint/a.awk "{ print \$1 / 2, \"$hash\" }"
+expect 0 "a hash in a Python triple-quoted string" scripts/release/a.py $'text = """\n'"$hash"$' not a comment\n"""'
+expect 0 "a CSS url with a slash and a star" site/a.css 'a { background: url(https://example.test/a/*b); }'
+expect 1 "a CSS comment after an escaped quote" site/a.css '.foo\" { color: red; } /* note */'
+expect 0 "an HTML comment opener in an attribute" site/a.html '<p title="<!-- literal -->">hello</p>'
+expect 1 "a comment in an upper case inline script" site/a.html "<SCRIPT>run(); $slashes note</SCRIPT>"
+expect 1 "a comment in a script whose tag spans lines" site/a.html $'<script\n  type="module">run(); '"$slashes"$' note\n</script>'
+expect 1 "an HTML comment over lines" site/a.html $'<p>hi</p>\n<!--\n  note\n-->'
+expect 1 "a CSS comment in a style block" site/a.html $'<style>\n  a { color: red; } /* note */\n</style>'
+expect 0 "text after a closed HTML comment" site/a.html '<p>a -- b</p>'
 expect 0 "a Swift file" Sources/A.swift "$slashes Swift is checked by lint-comments.sh"
 track=no expect 0 "an untracked file" scripts/a.sh "$hash note"
 output="$(node scripts/lint/check-comments.mjs 2>&1)" || { printf 'FAIL the current tree:\n%s\n' "$output"; failures=$((failures + 1)); }
