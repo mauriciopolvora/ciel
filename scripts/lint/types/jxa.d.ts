@@ -49,8 +49,20 @@ interface NSScreen {
   visibleFrame: NSRect;
 }
 
-declare const ObjC: { import(framework: "AppKit"): void };
+declare const ObjC: { import(framework: "AppKit" | "CoreGraphics"): void };
+
+interface CGEvent {
+  readonly kind: "CGEvent";
+}
+
+interface CGPoint {
+  x: number;
+  y: number;
+}
 
 declare const $: {
   NSScreen: { screens: { count: number; objectAtIndex(index: number): NSScreen } };
+  CGPointMake(x: number, y: number): CGPoint;
+  CGEventCreateMouseEvent(source: null, type: number, point: CGPoint, button: number): CGEvent;
+  CGEventPost(tap: number, event: CGEvent): void;
 };

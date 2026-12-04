@@ -49,7 +49,7 @@ Find elements by the labels Ciel sets, never by coordinates or row order. The se
 | `type "left half"` | Types into the focused field |
 | `menu "Open Ciel"` | Opens the menu of the menu bar icon and chooses that item |
 | `open-again` | Opens the running copy again, as a click in Applications does |
-| `click-row 'Calculator, '` | Clicks the middle of the first launcher row whose name starts with that text |
+| `click-row 'Calculator, '` | Posts a mouse click at the middle of the first launcher row whose name starts with that text |
 | `click 'Ciel Settings' 'Keyboard Guide…'` | Clicks the button with that title in that window |
 | `click-labeled 'Ciel Settings' 'Left Half shortcut'` | Clicks the button with that accessibility label in the scroll area of that window |
 | `tab 'Ciel Settings' 'Files'` | Clicks that section of the Settings sidebar |

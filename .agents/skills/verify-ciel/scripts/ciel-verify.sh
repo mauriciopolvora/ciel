@@ -316,17 +316,20 @@ open_again() {
 }
 
 click_row() {
-    local pid
+    local pid point x y
     guard_input click-row
     pid="$(ciel_pid)"
-    osa -e 'on run argv' -e 'tell application "System Events" to tell (first process whose unix id is (item 1 of argv as integer))' \
+    point="$(osa -e 'on run argv' -e 'tell application "System Events" to tell (first process whose unix id is (item 1 of argv as integer))' \
         -e 'tell table 1 of scroll area 1 of window "Ciel"' -e 'repeat with i from 1 to count of rows' \
         -e 'set target to UI element 1 of row i' \
         -e 'if description of target starts with (item 2 of argv) then' \
         -e 'set {x, y} to position of target' -e 'set {w, h} to size of target' \
-        -e 'tell application "System Events" to click at {x + w div 2, y + h div 2}' -e 'return' \
+        -e 'return ((x + w div 2) as text) & " " & ((y + h div 2) as text)' \
         -e 'end if' -e 'end repeat' -e 'end tell' -e 'end tell' \
-        -e 'error "no launcher row starts with " & (item 2 of argv)' -e 'end run' "$pid" "$1" >/dev/null
+        -e 'error "no launcher row starts with " & (item 2 of argv)' -e 'end run' "$pid" "$1")" || return 1
+    # WARNING: click at of System Events sends no mouse event, so the table never sees a click. Post a real one.
+    read -r x y <<<"$point"
+    osa -l JavaScript "$here/click-at.js" "$x" "$y" >/dev/null
 }
 
 click_labeled() {
