@@ -38,3 +38,4 @@ Preconditions:
 
 - Without Accessibility access the command moves nothing: the launcher closes, Ciel Settings opens and Ciel asks for access. `doctor` fails first.
 - Apps apply a frame late and can clamp it. Read the frame again until it matches or the time runs out, as the journey does.
+- A new journey or test that sets up a target window also covers an active app with no window, as **No active window** does. #90 shipped a timeout toast over Discord because every earlier probe ran `activate` on its target first.

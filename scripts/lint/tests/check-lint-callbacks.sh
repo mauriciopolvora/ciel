@@ -38,6 +38,9 @@ calls=(
     'NSAnimationContext.runAnimationGroup { $0.duration = 0.16 }'
     'UNUserNotificationCenter.current().getNotificationSettings { settings in }'
     'NSWorkspace.shared.open([url], withApplicationAt: appURL, configuration: config, completionHandler: handler)'
+    'writer.finishWriting { done.resume() }'
+    'writer.finishWriting(completionHandler: handler)'
+    'await writer.finishWriting()'
 )
 i=0
 for call in "${calls[@]}"; do
@@ -46,6 +49,12 @@ for call in "${calls[@]}"; do
     expect 0 "call $i inside the wrapper: $call" "$(tree "wrapped$i" Sources/Ciel/App/OffMainCallbacks.swift "$call")"
 done
 expect 1 "a call in Tests" "$(tree tests Tests/MicrophoneTests.swift 'AVCaptureDevice.requestAccess(for: .audio) { _ in }')"
+expect 0 "a call through the wrapper" "$(tree through "$other" 'OffMainCallbacks.finishWriting(writer) { done.resume() }')"
+expect 0 "a call through the wrapper over two lines" "$(tree split "$other" "$(printf '%s\n' 'OffMainCallbacks' '    .finishWriting(writer) { done.resume() }')")"
+expect 1 "a raw call after a wrapper call over two lines" "$(tree splitraw "$other" "$(printf '%s\n' 'OffMainCallbacks' '    .animate(changes)' 'writer.finishWriting { }')")"
+expect 1 "a raw call with a backtick name" "$(tree backtick "$other" 'writer.`finishWriting` { done.resume() }')"
+expect 0 "a call through the wrapper with a backtick name" "$(tree backtickwrapped "$other" 'OffMainCallbacks.`finishWriting`(writer) { done.resume() }')"
+expect 1 "a raw call after a wrapper call" "$(tree after "$other" 'OffMainCallbacks.animate(changes); writer.finishWriting { }')"
 expect 0 "a call in a comment" "$(tree comment "$other" '    // NSWorkspace.shared.openApplication(at: url)')"
 expect 0 "the current tree" "$PWD"
 

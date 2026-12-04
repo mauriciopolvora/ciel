@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 process.chdir(fileURLToPath(new URL("../..", import.meta.url)));
 
 const cap = 4096;
+const readmeCap = 6144;
 const slack = 10;
 const docLineCaps = {
   ".agents/skills/verify-ciel/SKILL.md": 115,
@@ -17,16 +18,15 @@ const docLineCaps = {
   ".agents/skills/verify-ciel/features/settings.md": 45,
   ".agents/skills/verify-ciel/features/site.md": 45,
   ".agents/skills/verify-ciel/features/typography.md": 30,
-    ".agents/skills/verify-ciel/features/window-commands.md": 40,
+    ".agents/skills/verify-ciel/features/window-commands.md": 41,
   ".agents/skills/verify-ciel/features/whats-new.md": 35,
   ".github/ISSUE_TEMPLATE.md": 15,
   "AGENTS.md": 45,
-  "CONTRIBUTING.md": 30,
-  "README.md": 125,
+  "CONTRIBUTING.md": 35,
+  "README.md": 85,
   "docs/artwork.md": 10,
   "docs/design-system.md": 15,
   "docs/releasing.md": 125,
-  "docs/rules.md": 70,
 };
 
 const problems = [];
@@ -40,6 +40,11 @@ if (!existsSync("AGENTS.md")) {
 } else if (statSync("AGENTS.md").size > cap) {
   problems.push(
     `AGENTS.md has ${statSync("AGENTS.md").size} bytes, over the ${cap} byte cap. Move each rule a machine can check into a lint rule, a test or a CI check, and cut the rest.`,
+  );
+}
+if (existsSync("README.md") && statSync("README.md").size > readmeCap) {
+  problems.push(
+    `README.md has ${statSync("README.md").size} bytes, over the ${readmeCap} byte cap. Keep what a user needs to install and use Ciel, and move contributor detail to CONTRIBUTING.md.`,
   );
 }
 if (link("CLAUDE.md") !== "AGENTS.md") {

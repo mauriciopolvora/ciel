@@ -10,7 +10,11 @@ bash scripts/check.sh
 
 Native UI checks run only under a separate bundle identifier. They do not change your installed Ciel preferences. Use `bash scripts/check.sh --unit-only` when you do not need native UI checks. Unit tests need no Accessibility access. The window check moves only temporary test windows. It needs Accessibility access for the app that runs `check.sh`, such as your terminal. Without access it is skipped locally, and CI fails.
 
-[AGENTS.md](AGENTS.md) lists the check and test commands, and [docs/rules.md](docs/rules.md) pairs each repository rule with the check that enforces it. Agents read AGENTS.md as their instructions.
+[AGENTS.md](AGENTS.md) lists the check and test commands and where each area is checked. Agents read AGENTS.md as their instructions.
+
+`bash scripts/coverage.sh` writes a coverage summary to `.build/coverage/summary.md` and an HTML report to `.build/coverage/html`. `bash scripts/benchmark.sh --help` lists the search benchmark options. Compare only with a passing report from the same Mac and toolchain.
+
+Deploy the site with `cd site && bun install --frozen-lockfile && bun run deploy`. The deploy needs Node.js 22.23 or later on the `PATH`, because wrangler loads its config with Node.
 
 Format Swift changes before running checks:
 
