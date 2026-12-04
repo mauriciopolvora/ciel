@@ -8,21 +8,29 @@ const owners = [
   { pattern: /^(\.eslintrc.*|\.eslintignore|eslint\.config\..*)$/, owner: "oxlint lints" },
   {
     pattern: /^(jest\.config\..*|vitest\.(config|workspace)\..*|tests\/|test\/|__tests__\/)$/,
-    owner: "the Swift tests go in Tests/, the SwiftPM test target folder, and the site tests go in e2e/",
+    owner:
+      "the Swift tests go in Tests/, the SwiftPM test target folder, and the site tests go in e2e/",
   },
   {
     pattern:
       /^(\.lintstagedrc.*|lint-staged\.config\..*|lefthook\.ya?ml|\.simple-git-hooks.*|\.pre-commit-config\.yaml)$/,
     owner: ".githooks holds the git hooks",
   },
-  { pattern: /^commitlint\.config\..*$/, owner: "scripts/lint/check-commits.sh checks the commits" },
+  {
+    pattern: /^commitlint\.config\..*$/,
+    owner: "scripts/lint/check-commits.sh checks the commits",
+  },
   {
     pattern: /^((\.github\/|\.gitlab\/)?renovate\.json[c5]?|\.renovaterc(\.json[c5]?)?)$/,
     owner: ".github/dependabot.yml updates the dependencies",
   },
-  { pattern: /^\.?knip(\.config)?\.[a-z]+$/, owner: "the knip key in package.json holds the knip config" },
   {
-    pattern: /^(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|\.yarnrc.*|pnpm-lock\.yaml|pnpm-workspace\.yaml|bun\.lockb)$/,
+    pattern: /^\.?knip(\.config)?\.[a-z]+$/,
+    owner: "the knip key in package.json holds the knip config",
+  },
+  {
+    pattern:
+      /^(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|\.yarnrc.*|pnpm-lock\.yaml|pnpm-workspace\.yaml|bun\.lockb)$/,
     owner: "bun installs, with its lockfile in bun.lock",
   },
   {
@@ -37,7 +45,11 @@ function present(path) {
   try {
     return lstatSync(path, { throwIfNoEntry: false });
   } catch (error) {
-    if (error instanceof Error && "code" in error && (error.code === "ENOTDIR" || error.code === "ELOOP")) {
+    if (
+      error instanceof Error &&
+      "code" in error &&
+      (error.code === "ENOTDIR" || error.code === "ELOOP")
+    ) {
       return undefined;
     }
     throw error;
@@ -58,7 +70,9 @@ const paths = execFileSync("git", ["ls-files", "-z", "-co", "--exclude-standard"
 })
   .split("\0")
   .filter((path) => path && present(path));
-const links = new Set(paths.filter((path) => present(path)?.isSymbolicLink() && linkedFolder(path)));
+const links = new Set(
+  paths.filter((path) => present(path)?.isSymbolicLink() && linkedFolder(path)),
+);
 const folders = (path) => {
   const parts = path.split("/");
   return parts
@@ -70,7 +84,9 @@ const entries = new Set(
     .filter((path) => !(path.startsWith(".") && (path.includes("/") || links.has(path))))
     .map((path) => (path.includes("/") || links.has(path) ? `${path.split("/")[0]}/` : path)),
 );
-const drawers = new Set(paths.flatMap(folders).filter((folder) => drawer.test(folder.split("/").at(-1) ?? "")));
+const drawers = new Set(
+  paths.flatMap(folders).filter((folder) => drawer.test(folder.split("/").at(-1) ?? "")),
+);
 
 for (const folder of drawers) {
   problems.push(
@@ -78,7 +94,10 @@ for (const folder of drawers) {
   );
 }
 
-for (const path of new Set([...entries, ...paths.filter((path) => /^\.(github|gitlab)\//.test(path))])) {
+for (const path of new Set([
+  ...entries,
+  ...paths.filter((path) => /^\.(github|gitlab)\//.test(path)),
+])) {
   const owner = owners.find(({ pattern }) => pattern.test(path));
   if (owner) {
     problems.push(`${path} is not allowed, because ${owner.owner}. Use that and delete ${path}.`);
@@ -94,7 +113,9 @@ if (!existsSync(list)) {
     .split("\n")
     .flatMap((line, index) => {
       if (line !== line.trim()) {
-        problems.push(`${list} line ${index + 1} has a space or a CR at its start or end. Remove it.`);
+        problems.push(
+          `${list} line ${index + 1} has a space or a CR at its start or end. Remove it.`,
+        );
       }
       return line.trim() ? [line.trim()] : [];
     });
@@ -106,7 +127,9 @@ if (!existsSync(list)) {
     }
   }
   for (const entry of allowed.filter((entry) => !entries.has(entry))) {
-    problems.push(`${entry} is on the root list in ${list}, but the root has no ${entry}. Remove it from the list.`);
+    problems.push(
+      `${entry} is on the root list in ${list}, but the root has no ${entry}. Remove it from the list.`,
+    );
   }
 }
 

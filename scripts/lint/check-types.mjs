@@ -45,7 +45,9 @@ const compile = (project, ...flags) => {
     fail(`cannot run ${tsrs}: ${run.error.message}`);
   }
   if (run.signal || run.stderr !== "") {
-    fail(`${tsrs} -p ${project} ${flags.join(" ")} ended with ${run.signal ?? "output on stderr"}:\n${run.stdout}${run.stderr}`);
+    fail(
+      `${tsrs} -p ${project} ${flags.join(" ")} ended with ${run.signal ?? "output on stderr"}:\n${run.stdout}${run.stderr}`,
+    );
   }
   return run;
 };
@@ -57,7 +59,9 @@ for (const project of projects) {
     if (isAbsolute(line)) {
       covered.add(relative(process.cwd(), line));
     } else if (line !== "" && !diagnostic.test(line) && !line.startsWith("  ")) {
-      fail(`${tsrs} -p ${project} --listFilesOnly printed a line that is not a file or a type error:\n${run.stdout}`);
+      fail(
+        `${tsrs} -p ${project} --listFilesOnly printed a line that is not a file or a type error:\n${run.stdout}`,
+      );
     }
   }
 }
@@ -66,7 +70,9 @@ const uncovered = execFileSync("git", ["ls-files", "-z"], { encoding: "utf8" })
   .filter((file) => /\.[cm]?[jt]sx?$/.test(file) && !file.startsWith("site/public/assets/lenis/"))
   .filter((file) => !covered.has(file));
 if (uncovered.length > 0) {
-  fail(`these files are in no project that tsconfig.json references. Add each one to the include list of a project:\n    ${uncovered.join("\n    ")}`);
+  fail(
+    `these files are in no project that tsconfig.json references. Add each one to the include list of a project:\n    ${uncovered.join("\n    ")}`,
+  );
 }
 
 const errors = new Map();
@@ -116,10 +122,15 @@ try {
   if (process.env.CI) {
     fail("cannot find the merge base with origin/main. Check out with fetch-depth: 0.");
   }
-  console.error("check-types: no origin/main, so this run does not compare the baseline with main.");
+  console.error(
+    "check-types: no origin/main, so this run does not compare the baseline with main.",
+  );
 }
 const atBase =
-  base && execFileSync("git", ["ls-tree", "--name-only", base, "--", baselineFile], { encoding: "utf8" }) !== ""
+  base &&
+  execFileSync("git", ["ls-tree", "--name-only", base, "--", baselineFile], {
+    encoding: "utf8",
+  }) !== ""
     ? execFileSync("git", ["show", `${base}:${baselineFile}`], { encoding: "utf8" })
     : null;
 if (atBase !== null) {

@@ -18,7 +18,7 @@ const docLineCaps = {
   ".agents/skills/verify-ciel/features/settings.md": 45,
   ".agents/skills/verify-ciel/features/site.md": 45,
   ".agents/skills/verify-ciel/features/typography.md": 30,
-    ".agents/skills/verify-ciel/features/window-commands.md": 41,
+  ".agents/skills/verify-ciel/features/window-commands.md": 41,
   ".agents/skills/verify-ciel/features/whats-new.md": 35,
   ".github/ISSUE_TEMPLATE.md": 15,
   "AGENTS.md": 45,
@@ -81,7 +81,8 @@ for (const path of docs) {
   } else if (count > docLineCaps[path]) {
     problems.push(
       `${path} has ${count} lines, over its cap of ${docLineCaps[path]} in scripts/lint/check-docs.mjs. Cut it, or move the part only some readers need behind a pointer.`,
-    );  } else if (docLineCaps[path] > count + slack) {
+    );
+  } else if (docLineCaps[path] > count + slack) {
     problems.push(
       `${path} has ${count} lines, ${docLineCaps[path] - count} under its cap of ${docLineCaps[path]} in scripts/lint/check-docs.mjs. Lower the cap to ${count + slack} or less, so the doc cannot grow back.`,
     );
