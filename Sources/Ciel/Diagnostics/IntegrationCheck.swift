@@ -301,8 +301,7 @@ import CielCore
 
     private func checkSpotlightGuide(then body: @escaping () -> Void) {
         let suite = "ciel.checks.window-spotlight"
-        let defaults = UserDefaults(suiteName: suite)!
-        defaults.removePersistentDomain(forName: suite)
+        let defaults = SettingsStore(emptySuite: suite)
         let spotlight = SpotlightState()
         let hotKeys = HotKeys(
             defaults: defaults, registrar: AcceptingRegistrar(), onPress: { _ in }, onChange: {})
@@ -317,7 +316,7 @@ import CielCore
             if !passed { failures += 1 }
             print("\(passed ? "PASS" : "FAIL") Spotlight guide: \(detail)")
             guide.dismiss()
-            defaults.removePersistentDomain(forName: suite)
+            defaults.erase()
             body()
         }
         NSApp.activate(ignoringOtherApps: true)

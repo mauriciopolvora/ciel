@@ -1,5 +1,6 @@
 import AppKit
 import Carbon
+import CielCore
 
 /// macOS handles the Spotlight shortcuts before any app hot key, so a Ciel shortcut that matches an active one
 /// registers but never fires.
@@ -24,9 +25,7 @@ struct SpotlightShortcuts {
 
     static var system: SpotlightShortcuts {
         SpotlightShortcuts {
-            let domain = "com.apple.symbolichotkeys" as CFString
-            CFPreferencesAppSynchronize(domain)
-            return CFPreferencesCopyAppValue("AppleSymbolicHotKeys" as CFString, domain) as? [String: Any]
+            SettingsStore.systemDictionary("AppleSymbolicHotKeys", inDomain: "com.apple.symbolichotkeys")
         }
     }
 

@@ -341,9 +341,8 @@ import UniformTypeIdentifiers
             exit(1)
         }
         let suite = "ciel.checks.settings-spotlight"
-        let defaults = UserDefaults(suiteName: suite)!
-        defaults.removePersistentDomain(forName: suite)
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = SettingsStore(emptySuite: suite)
+        defer { defaults.erase() }
         let state = CheckSystemState()
         state.symbolicHotKeys = ["64": ["enabled": false]]
         let hotKeys = HotKeys(
@@ -488,9 +487,8 @@ import UniformTypeIdentifiers
 
     private static func captureOnboarding(output: String) {
         let suite = "ciel.checks.onboarding"
-        let defaults = UserDefaults(suiteName: suite)!
-        defaults.removePersistentDomain(forName: suite)
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = SettingsStore(emptySuite: suite)
+        defer { defaults.erase() }
         let state = CheckSystemState()
         let hotKeys = HotKeys(
             defaults: defaults, registrar: AcceptingRegistrar(), onPress: { _ in }, onChange: {})
@@ -540,9 +538,8 @@ import UniformTypeIdentifiers
 
     private static func captureSpotlightSheet(speech: ModelStore, output: String) {
         let suite = "ciel.checks.settings-spotlight"
-        let defaults = UserDefaults(suiteName: suite)!
-        defaults.removePersistentDomain(forName: suite)
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = SettingsStore(emptySuite: suite)
+        defer { defaults.erase() }
         let state = CheckSystemState()
         let hotKeys = HotKeys(
             defaults: defaults, registrar: AcceptingRegistrar(), onPress: { _ in }, onChange: {})

@@ -46,6 +46,20 @@ struct SavedDataTests {
         }
     }
 
+    @Test func everySettingReadsTheValueSavedUnderItsShippedKey() {
+        let shipped = [
+            "animations", "availableUpdate", "designPreview.launcher", "designPreview.settings", "fileAccess",
+            "fileExclusions", "fileFolders", "fileSearchEnabled", "hadWindowAccess", "lastSeenVersion",
+            "lastUsed", "launcher.placements", "meaningSearchEnabled", "onboarded", "picks", "recentUpdate",
+            "shortcuts", "showMenuBarIcon", "speechEnabled", "usage",
+        ]
+        withEmptyDefaults { defaults in
+            for key in shipped { defaults.set(key, forKey: key) }
+            let store = SettingsStore(defaults)
+            #expect(SettingsKey.allCases.compactMap { store.string(forKey: $0) }.sorted() == shipped.sorted())
+        }
+    }
+
     @Test func speechStaysOffUntilTurnedOnUnderItsShippedKey() {
         withEmptyDefaults { defaults in
             let preferences = Preferences(defaults: defaults)

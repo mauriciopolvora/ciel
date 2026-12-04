@@ -73,9 +73,9 @@ public struct LauncherSnap {
 }
 
 public final class LauncherPlacementStore {
-    private let defaults: UserDefaults
-    private let key = "launcher.placements"
-    public init(defaults: UserDefaults = .standard) { self.defaults = defaults }
+    private let defaults: SettingsStore
+    private let key = SettingsKey.launcherPlacements
+    public init(defaults: SettingsStore = SettingsStore()) { self.defaults = defaults }
 
     public func placement(for display: String) -> LauncherPlacement? {
         guard let data = defaults.data(forKey: key),
