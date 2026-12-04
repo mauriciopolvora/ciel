@@ -55,13 +55,12 @@ interface CGWindowRef {
 
 interface CGWindowInfo {
   kCGWindowOwnerPID: number;
-  kCGWindowOwnerName: string;
-  kCGWindowAlpha: number;
+  kCGWindowLayer: number;
   kCGWindowBounds: { X: number; Y: number; Width: number; Height: number };
 }
 
 declare const ObjC: {
-  import(framework: "AppKit" | "CoreGraphics"): void;
+  import(framework: "AppKit" | "ApplicationServices" | "CoreGraphics"): void;
   castRefToObject(ref: CGWindowRef): CGWindowRef;
   deepUnwrap(list: CGWindowRef): Array<CGWindowInfo>;
 };
@@ -69,6 +68,16 @@ declare const ObjC: {
 interface CGEvent {
   readonly kind: "CGEvent";
 }
+
+interface AXElement {
+  readonly kind: "AXUIElement";
+}
+
+interface JxaRef<T> {
+  0: T;
+}
+
+declare function Ref<T>(): JxaRef<T>;
 
 interface CGPoint {
   x: number;
@@ -81,4 +90,7 @@ declare const $: {
   CGEventCreateMouseEvent(source: null, type: number, point: CGPoint, button: number): CGEvent;
   CGEventPost(tap: number, event: CGEvent): void;
   CGWindowListCopyWindowInfo(option: number, relativeToWindow: number): CGWindowRef;
+  AXUIElementCreateSystemWide(): AXElement;
+  AXUIElementCopyElementAtPosition(system: AXElement, x: number, y: number, element: JxaRef<AXElement>): number;
+  AXUIElementGetPid(element: AXElement, pid: JxaRef<number>): number;
 };

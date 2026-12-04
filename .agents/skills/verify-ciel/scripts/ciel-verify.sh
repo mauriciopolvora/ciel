@@ -301,18 +301,29 @@ fail_with_evidence() {
 }
 
 menu_item() {
-    local pid
+    local pid state
     guard_input menu
     pid="$(ciel_pid)"
-    # WARNING: a click on a menu bar icon waits until its menu closes, so the first call ignores the answer and the second one picks the item.
+    state="$(osa -l JavaScript "$here/menu-open.js" "$pid")" || return 1
+    if [[ $state != closed ]]; then
+        echo "the menu of the menu bar icon is open already" >&2
+        return 1
+    fi
+    # WARNING: a click on a menu bar icon waits until its menu closes, so the click ignores the answer, and the item is picked only after the menu window shows.
     osa -e 'on run argv' -e 'tell application "System Events" to tell (first process whose unix id is (item 1 of argv as integer))' \
-        -e 'if exists menu 1 of menu bar item 1 of (last menu bar) then error "the menu of the menu bar icon is open already"' \
         -e 'ignoring application responses' -e 'click menu bar item 1 of (last menu bar)' -e 'end ignoring' \
         -e 'end tell' -e 'end run' "$pid" >/dev/null || return 1
+    for _ in {1..20}; do
+        state="$(osa -l JavaScript "$here/menu-open.js" "$pid")" || return 1
+        [[ $state == open ]] && break
+        sleep 0.25
+    done
+    if [[ $state != open ]]; then
+        echo "the menu of the menu bar icon did not open" >&2
+        return 1
+    fi
     osa -e 'on run argv' -e 'tell application "System Events" to tell (first process whose unix id is (item 1 of argv as integer))' \
-        -e 'set extra to menu bar item 1 of (last menu bar)' \
-        -e 'repeat 20 times' -e 'if exists menu item (item 2 of argv) of menu 1 of extra then exit repeat' -e 'delay 0.25' -e 'end repeat' \
-        -e 'click menu item (item 2 of argv) of menu 1 of extra' -e 'end tell' -e 'end run' "$pid" "$1" >/dev/null
+        -e 'click menu item (item 2 of argv) of menu 1 of menu bar item 1 of (last menu bar)' -e 'end tell' -e 'end run' "$pid" "$1" >/dev/null
 }
 
 open_again() {

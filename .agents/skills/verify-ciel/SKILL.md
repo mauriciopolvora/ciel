@@ -49,7 +49,7 @@ Find elements by the labels Ciel sets, never by coordinates or row order. The se
 | `type "left half"` | Types into the focused field |
 | `menu "Open Ciel"` | Opens the menu of the menu bar icon and chooses that item |
 | `open-again` | Opens the running copy again, as a click in Applications does. Fails when that starts a second copy |
-| `click-row 'Calculator, '` | Posts a mouse click at the middle of the first launcher row whose name starts with that text. Refuses when a window of another app is in front at that point |
+| `click-row 'Calculator, '` | Posts a mouse click at the middle of the first launcher row whose name starts with that text. Refuses when the accessibility hit test at that point gives another app |
 | `click 'Ciel Settings' 'Keyboard Guide…'` | Clicks the button with that title in that window |
 | `click-labeled 'Ciel Settings' 'Left Half shortcut'` | Clicks the button with that accessibility label in the scroll area of that window |
 | `tab 'Ciel Settings' 'Files'` | Clicks that section of the Settings sidebar |
@@ -104,4 +104,4 @@ For a PR that changes something a user sees on the site, the `ui agent reviewer`
 - System Events types into the key window. Do not touch the Mac while a journey runs.
 - When a role, title or description fails to read, the tree ends with `AXReadError`, and `wait-gone` does not count that read. A `value` that fails to read is empty.
 - `open-app` and `file-search` fail when TextEdit runs, and `open-app` also when Calculator runs, because then they cannot prove that Ciel opened it. Quit them first.
-- `menu` clicks the icon without a wait for the answer, because System Events waits until the menu closes. Then it waits up to 5 s for the item. It fails when the menu is open already.
+- `menu` clicks the icon without a wait for the answer, because System Events waits until the menu closes. Then it waits up to 5 s for the menu window of the copy, and chooses the item. It fails when the menu is open already or does not open. `menu-open.js` reads the window list, because the accessibility tree shows the menu of a menu bar icon also when it is closed.

@@ -33,6 +33,7 @@
           ".agents/skills/verify-ciel/scripts/click-at.js",
           ".agents/skills/verify-ciel/scripts/check-tags.mjs",
           ".agents/skills/verify-ciel/scripts/close-alerts.js",
+          ".agents/skills/verify-ciel/scripts/menu-open.js",
           ".agents/skills/verify-ciel/scripts/window-frame.js"
         ]
       },
