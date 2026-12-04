@@ -4,7 +4,7 @@
   "type": "module",
   "packageManager": "bun@1.4.5",
   "scripts": {
-    "format": "oxfmt"
+    "format": "oxfmt '**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}'"
   },
   "devDependencies": {
     "@cloudflare/oxlint-config": "^0.2.0",
