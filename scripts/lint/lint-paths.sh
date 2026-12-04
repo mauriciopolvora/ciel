@@ -11,7 +11,7 @@ listed="$(git ls-files -z -- .github/workflows .githooks scripts .agents/skills 
 files=()
 while IFS= read -r file; do
     case "$file" in
-        "" | scripts/lint/check-lint-*.sh) continue ;;
+        "" | scripts/lint/tests/check-lint-*.sh) continue ;;
     esac
     [[ -f "$file" && ! -L "$file" ]] && files+=("$file")
 done <<<"$listed"

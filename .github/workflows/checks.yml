@@ -126,7 +126,7 @@ jobs:
         run: bash scripts/resolve-packages.sh
       - name: Count Swift comments under the BSD awk of macOS
         if: ${{ !cancelled() && needs.passed.outputs.check != 'true' }}
-        run: bash scripts/lint/check-lint-comments.sh
+        run: bash scripts/lint/tests/check-lint-comments.sh
       - name: Check format, metadata, unit tests, search budgets, and native app
         if: ${{ !cancelled() && needs.passed.outputs.check != 'true' }}
         env:

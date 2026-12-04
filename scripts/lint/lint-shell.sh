@@ -22,7 +22,7 @@ fi
 checked=()
 for file in ${files[@]+"${files[@]}"}; do
     [[ -f "$file" && -r "$file" ]] || { echo "lint-shell.sh: cannot read $file" >&2; exit 2; }
-    [[ "$file" -ef scripts/lint/check-syntax.sh || "$file" -ef scripts/lint/lint-shell.sh || "$file" -ef scripts/lint/check-lint-shell.sh ]] || checked+=("$file")
+    [[ "$file" -ef scripts/lint/check-syntax.sh || "$file" -ef scripts/lint/lint-shell.sh || "$file" -ef scripts/lint/tests/check-lint-shell.sh ]] || checked+=("$file")
 done
 [[ ${#checked[@]} -gt 0 ]] || exit 0
 

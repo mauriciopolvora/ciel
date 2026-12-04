@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, lstatSync, readFileSync } from "node:fs";
+import { extname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 process.chdir(fileURLToPath(new URL("../..", import.meta.url)));
@@ -309,24 +310,101 @@ function jsLexer() {
   };
 }
 
+function cssLexer() {
+  let start = -1;
+  let quote = "";
+  return (line) => {
+    const found = [];
+    let from = start < 0 ? -1 : 0;
+    for (let i = 0; i < line.length; i++) {
+      if (from >= 0) {
+        if (line.startsWith("*/", i)) {
+          found.push(line.slice(from, i + 2));
+          from = -1;
+          i++;
+        }
+      } else if (quote) {
+        if (line[i] === "\\") {
+          i++;
+        } else if (line[i] === quote) {
+          quote = "";
+        }
+      } else if (line[i] === '"' || line[i] === "'") {
+        quote = line[i];
+      } else if (line.startsWith("/*", i)) {
+        from = i;
+        i++;
+      }
+    }
+    if (from >= 0) {
+      found.push(line.slice(from));
+    }
+    start = from;
+    return found;
+  };
+}
+
+function htmlLexer() {
+  let inScript = false;
+  let script = jsLexer();
+  return (line) => {
+    const found = [];
+    let rest = line;
+    while (rest) {
+      if (inScript) {
+        const end = rest.indexOf("</script>");
+        found.push(...script(end < 0 ? rest : rest.slice(0, end)));
+        if (end < 0) {
+          break;
+        }
+        inScript = false;
+        rest = rest.slice(end + "</script>".length);
+        continue;
+      }
+      const open = /<script\b[^>]*>/.exec(rest);
+      const comment = rest.indexOf("<!--");
+      if (comment >= 0 && (!open || comment < open.index)) {
+        found.push(rest.slice(comment));
+        break;
+      }
+      if (!open) {
+        break;
+      }
+      inScript = true;
+      script = jsLexer();
+      rest = rest.slice(open.index + open[0].length);
+    }
+    return found;
+  };
+}
+
 const isPin = (line, at) =>
   /^\s*(?:-\s+)?uses:\s+\S+@[0-9a-f]{40}\s+$/.test(line.slice(0, at)) &&
   /^#\s*v\d/.test(line.slice(at));
 
 const files = git("ls-files", "-z")
   .split("\0")
-  .filter((file) => /\.(sh|ya?ml|m?js)$|^\.githooks\//.test(file) && !vendored.test(file))
+  .filter((file) => /\.(sh|ya?ml|m?js|ts|py|awk|toml|css|html)$|^\.githooks\//.test(file) && !vendored.test(file))
   .filter((file) => existsSync(file) && !lstatSync(file).isSymbolicLink());
+const lexers = new Map([
+  [".yml", yamlLexer],
+  [".yaml", yamlLexer],
+  [".js", jsLexer],
+  [".mjs", jsLexer],
+  [".ts", jsLexer],
+  [".css", cssLexer],
+  [".html", htmlLexer],
+]);
 const hits = [];
 for (const file of files) {
-  const lex = /\.ya?ml$/.test(file) ? yamlLexer() : /\.m?js$/.test(file) ? jsLexer() : shellLexer();
+  const lex = (lexers.get(extname(file)) ?? shellLexer)();
   readFileSync(file, "utf8")
     .split("\n")
     .forEach((line, n) => {
       if (n === 0 && line.startsWith("#!")) {
         return;
       }
-      if (lex(line).some((text) => cast.test(text) || !allowed.test(text.replace(/^(#+|\/\/+|\/\*+)\s*/, "")))) {
+      if (lex(line).some((text) => cast.test(text) || !allowed.test(text.replace(/^(#+|\/\/+|\/\*+|<!--)\s*/, "")))) {
         hits.push(`${file}:${n + 1}: ${line}`);
       }
     });

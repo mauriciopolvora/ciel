@@ -1,6 +1,6 @@
 #!/bin/bash
 set -euo pipefail
-cd "$(dirname "$0")/../.."
+cd "$(dirname "$0")/../../.."
 
 # WARNING: a hook sets GIT_DIR and other git variables, which would point the scratch repo at the real one.
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR
@@ -65,6 +65,18 @@ expect 0 "slashes in a template" site/a.js "const url = \`https:${slashes}\${hos
 expect 0 "a JS regex with slashes" site/a.js "const re = /\\/\\//; const n = a / b / c;"
 expect 0 "a JS WARNING line" site/a.js "$slashes WARNING: Safari fires this twice."
 expect 0 "a vendored file" site/public/assets/lenis/lenis.min.js "$slashes vendored"
+expect 1 "a TypeScript comment" e2e/a.spec.ts "test(); $slashes note"
+expect 0 "a TypeScript WARNING line" e2e/a.spec.ts "$slashes WARNING: WebKit drops this event."
+expect 1 "a Python comment" scripts/release/a.py "$hash note"
+expect 0 "a hash in a Python string" scripts/release/a.py "name = \"a $hash b\""
+expect 1 "an awk comment" scripts/lint/a.awk "$hash note"
+expect 1 "a TOML comment" bunfig.toml $'[install]\n'"$hash note"
+expect 1 "a CSS comment" site/a.css $'a {\n  /* note */\n}'
+expect 1 "a CSS comment over lines" site/a.css $'/* note\n   more */\na { color: red; }'
+expect 0 "a slash in a CSS string" site/a.css 'a::after { content: "/* not a comment */"; }'
+expect 1 "an HTML comment" site/a.html '<p>hi</p> <!-- note -->'
+expect 1 "a comment in an inline script" site/a.html $'<script>\n  run(); '"$slashes"$' note\n</script>'
+expect 0 "slashes in an HTML link" site/a.html "<a href=\"https:${slashes}example.test\">x</a>"
 expect 0 "a Swift file" Sources/A.swift "$slashes Swift is checked by lint-comments.sh"
 track=no expect 0 "an untracked file" scripts/a.sh "$hash note"
 output="$(node scripts/lint/check-comments.mjs 2>&1)" || { printf 'FAIL the current tree:\n%s\n' "$output"; failures=$((failures + 1)); }
