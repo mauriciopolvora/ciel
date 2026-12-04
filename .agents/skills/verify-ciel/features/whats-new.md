@@ -13,7 +13,7 @@ After an update to a version with an entry in `Resources/WhatsNew/whats-new.json
 
 - Update Ciel to a version with an entry and open it. Driven by **Launch**.
 - Close What's New in Ciel, then press Control-Option-Space within 7 days. The row is the one selected row. Press Return. Driven by **Row** and **Open**.
-- Open the launcher from the menu or by opening Ciel again, type `new`, click the row or press Command-1. Not covered: the journey opens the launcher with Control-Option-Space and the row with Return.
+- Open the launcher from the menu or by opening Ciel again, type `new`, click the row or press Command-1, or scroll What's New in Ciel with the keys. Not covered: the journey opens the launcher with Control-Option-Space and the row with Return.
 - Press Continue, Return or Escape in What's New in Ciel. Not covered: the journey closes it with the close button.
 - Press Return on the `Update to Ciel <version>` row. Not covered: it needs a newer appcast, see Gotchas.
 

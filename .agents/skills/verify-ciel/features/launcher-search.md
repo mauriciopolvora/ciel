@@ -1,6 +1,6 @@
 # Launcher search
 
-The launcher is a black panel with one search field. Control-Option-Space opens and closes it from any app. Typing lists matching apps and commands at once, and files under All. The empty launcher shows at most one notice row, under All, see [whats-new.md](./whats-new.md). Escape closes it.
+The launcher is a black panel with one search field. Control-Option-Space opens and closes it from any app. Typing lists matching apps and commands at once, and, with Search files on, files under All for 2 or more characters. The empty launcher shows at most one notice row, under All, see [whats-new.md](./whats-new.md). Escape closes it.
 
 ## Sub-features
 
@@ -12,7 +12,7 @@ The launcher is a black panel with one search field. Control-Option-Space opens 
 
 ## How to get to it (user POV)
 
-- Press Control-Option-Space in any app. Driven by **Open**.
+- Press Control-Option-Space in any app, type, press Tab to change the category and Escape to close. Driven by **Open**, **Match**, **Category** and **Close**.
 - Choose Open Ciel in the menu of the menu bar icon. Driven by **Menu**.
 - Open Ciel from Applications while it runs. Driven by **Open again**.
 - Press Down to move the selection to a lower row. Driven by **Files** in [typography.md](./typography.md).

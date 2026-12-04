@@ -18,7 +18,7 @@ Ciel Settings is one black window with a sidebar of four sections: General (star
 - Click Keyboard Guide… or About Ciel… on General. Driven by **Guide** and **About**.
 - Click Shortcuts, Files or General in the sidebar. Driven by **Sections**.
 - Choose Window Shortcuts… in the menu of the menu bar icon. Ciel Settings opens on Shortcuts. Driven by **Shortcut** in [window-commands.md](./window-commands.md).
-- Click the Ciel Settings row or press its Command-number in the launcher, press Command-1 to Command-4, press an arrow on a sidebar row, or click Dictation. Not covered: the journey reaches each window and section by Return and a click only.
+- Click the Ciel Settings row or press its Command-number in the launcher, press Command-1 to Command-4, press an arrow on a sidebar row, click Dictation or use its controls, flip a General switch, press Allow Access…, or use the launcher shortcut recorder. Not covered: the journey reaches each window and section by Return and a click only.
 - Run a window command without Accessibility access. Ciel opens Settings and asks for access. Not covered: `doctor` needs the access, so a run never has it denied.
 - Choose Check for Updates… in the menu of the menu bar icon, or click its button on General. Not covered: it asks the update feed over the network and can replace the app, so a verify run never chooses it.
 - Choose License Notices… in the menu of the menu bar icon. Not covered: it opens the notices file in the default text app, and no journey reads that app back.

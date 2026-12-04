@@ -22,7 +22,7 @@ Preconditions:
 - **Fonts.** At launch Ciel resolves the family of each role at 13 pt, not from the drawn controls, and writes `type faces: voice <family>, number <family>, body <family>, key <family>, heading <family>, mono <family>` to `ciel.log`. Before any capture, the journey fails unless each role draws Mona Sans VF, and mono draws Mona Sans Mono VF. A face that does not load names the system family. Each time Settings Files lays out with another font, Ciel writes `type drawn: files count <font>`: its family, size and variation axes, from the font set on the large count. After the Files capture the journey fails unless the count is Mona Sans VF at `wdth 125 wght 300`.
 - **Apps.** The journey types `ao`, waits for the three file rows, and saves `typography-launcher.ax.txt` and `typography-launcher-apps.png`, which shows the app rows at the top.
 - **Files.** It counts the rows, presses Down to the last row, checks that a file row is selected, and saves `typography-launcher-files.png`.
-- **Settings.** Command-Comma opens Settings on General, then the journey clicks Files. It saves `typography-settings-general.png` and `typography-settings-files.png`.
+- **Settings.** Command-Comma opens Settings on General, then the journey clicks Files. It saves `typography-settings-general.png` and `typography-settings-files.png`. The role log, the screenshots and the assertion on the Files count font are three separate pieces of proof.
 
 ## Gotchas
 

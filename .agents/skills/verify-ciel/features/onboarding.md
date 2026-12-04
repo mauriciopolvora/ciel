@@ -1,6 +1,6 @@
 # Onboarding
 
-The first launch opens Set Up Ciel. It asks the user to choose a launcher shortcut. Continue then opens the launcher when Ciel has window access, and otherwise the page that asks for it. A start as a login item shows nothing.
+The first launch opens Set Up Ciel. It asks the user to choose a launcher shortcut. Continue then opens the launcher when Ciel has window access, and otherwise the page that asks for it. A start as a login item skips Set Up Ciel and the launcher, but can still show a HUD and a pending What's New.
 
 ## Sub-features
 
@@ -13,7 +13,7 @@ The first launch opens Set Up Ciel. It asks the user to choose a launcher shortc
 - Choose Open Ciel in the menu of the menu bar icon, or open Ciel again, before setup is done. Set Up Ciel opens again. Not covered: the journey finishes setup at once.
 - Choose Command-Space or Record Shortcut… in the shortcut menu, or use the Spotlight card. Not covered: a new shortcut can open System Settings when Spotlight holds it, so the journey keeps Control-Option-Space.
 - Close Set Up Ciel with its close button. That also finishes setup. Not covered: the journey finishes by Continue.
-- Press Open Settings… on the access page. Not covered: it opens System Settings, see Gotchas.
+- Press Open Settings… on the access page, or grant window access while it shows. Not covered: it opens System Settings, see Gotchas.
 
 ## Driving it with ciel-verify.sh
 
