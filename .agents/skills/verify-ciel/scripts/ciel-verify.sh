@@ -8,6 +8,7 @@ readme_decoys=1500
 readme_root=""
 type_dir=""
 type_root=""
+matched_tree=""
 bundle_id="$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$repo/Resources/Info.plist").verify"
 app="$run_dir/CielVerify.app"
 binary="$app/Contents/MacOS/Ciel"
@@ -169,6 +170,7 @@ ax_match() {
     tree="$(ax_tree 2>/dev/null)" || return 3
     if [[ "${2:-}" == complete ]] && grep -q 'AXReadError' <<<"$tree"; then return 3; fi
     grep -Eq -- "$1" <<<"$tree" || status=$?
+    matched_tree="$tree"
     return "$status"
 }
 
@@ -314,15 +316,25 @@ menu_item() {
 }
 
 open_again() {
-    local pid
+    local pid others other
     guard_input open-again
     pid="$(ciel_pid)"
     open "$app" || return 1
     sleep 1
-    # WARNING: when the copy quit before open, Launch Services starts a new one that cleanup cannot see. Fail on it.
+    # WARNING: when the copy quit before open, Launch Services starts a new one that cleanup cannot see. Stop it and fail.
+    others="$(copy_pids | grep -vx "$pid" || true)"
+    if [[ -n "$others" ]]; then
+        while read -r other; do kill "$other" 2>/dev/null || true; done <<<"$others"
+        fail "open-again: open started another copy next to pid $pid, so it did not open the running copy again. Stopped: $(tr '\n' ' ' <<<"$others")"
+    fi
     [[ "$(ciel_pid)" == "$pid" ]] || fail "open-again: copy pid $pid stopped, so open did not open the running copy again."
-    [[ "$(pgrep -f "$binary" | grep -cvx "$pid")" -eq 0 ]] ||
-        fail "open-again: open started a second copy next to pid $pid: $(pgrep -f "$binary" | grep -vx "$pid" | tr '\n' ' ')"
+}
+
+copy_pids() {
+    local pid comm
+    ps -axo pid=,comm= | while read -r pid comm; do
+        if [[ "$comm" == "$binary" ]]; then printf '%s\n' "$pid"; fi
+    done
 }
 
 click_row() {
@@ -563,7 +575,7 @@ journey_open_app() {
         fail_with_evidence open-app-rescan-menu "open-app: cannot choose Rescan Applications in the menu of the menu bar icon."
     wait_for 'value="Refreshing applications"' 3 ||
         fail_with_evidence open-app-rescan-menu "open-app: Rescan Applications in the menu of the menu bar icon showed no Refreshing applications message."
-    snapshot open-app-rescan-menu >/dev/null
+    printf '%s\n' "$matched_tree" >"$(evidence_dir)/open-app-rescan-menu.ax.txt"
     step "open-app: Rescan Applications in the menu of the menu bar icon shows Refreshing applications"
 }
 

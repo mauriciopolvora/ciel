@@ -102,6 +102,6 @@ For a PR that changes something a user sees on the site, the `ui agent reviewer`
 
 - The script needs Accessibility access for the terminal, and the screenshot needs Screen Recording access. GitHub's macOS runners have both.
 - System Events types into the key window. Do not touch the Mac while a journey runs.
-- The tree treats an attribute that it cannot read as empty. `wait-gone` needs two reads in a row without the match, but read the saved tree when a pass looks wrong.
+- When a role, title or description fails to read, the tree ends with `AXReadError`, and `wait-gone` does not count that read. A `value` that fails to read is empty.
 - `open-app` and `file-search` fail when TextEdit runs, and `open-app` also when Calculator runs, because then they cannot prove that Ciel opened it. Quit them first.
 - `menu` clicks the icon without a wait for the answer, because System Events waits until the menu closes. Then it waits up to 5 s for the item. It fails when the menu is open already.

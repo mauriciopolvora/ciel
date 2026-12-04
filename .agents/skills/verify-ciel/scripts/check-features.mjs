@@ -71,8 +71,9 @@ for (const [file, found] of parsed) {
   for (const entry of entries) {
     const covered = entry.match(/ Not covered: \S/);
     const driven = entry.match(proof);
+    if (entry.split(" Driven by ").length > 2) say(file, `the entry point "${entry}" says Driven by more than once. Name each step in one Driven by.`);
     if (covered && entry.includes(" Driven by ")) say(file, `the entry point "${entry}" says both Driven by and Not covered. Split it.`);
-    if (!covered && !driven) {
+    if (!covered && (!driven || entry.split(" Driven by ").length > 2)) {
       say(file, `the entry point "${entry}" names no proof. End it with "Driven by **<Step>**.", "Driven by **<Step>** and **<Step>**.", "Driven by **<Step>** in [<file>](./<file>)." or "Not covered: <the precondition that is missing>."`);
       continue;
     }

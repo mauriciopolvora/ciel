@@ -46,6 +46,8 @@ expect 1 "an entry point with another list marker" 'the line "* Click an app row
     'sed -i.bak "s/^- Click an app row. Driven by \*\*Click\*\*\.$/* Click an app row./" features/open-app.md'
 expect 1 "a Driven by with other text" 'the entry point "- Click an app row. Driven by bogus **Click** more" names no proof' \
     'sed -i.bak "s/Driven by \*\*Click\*\*\.$/Driven by bogus **Click** more/" features/open-app.md'
+expect 1 "a second Driven by" "says Driven by more than once" \
+    'sed -i.bak "s/Driven by \*\*Click\*\*\.$/Driven by **Missing**. Driven by **Click**./" features/open-app.md'
 expect 1 "a second Gotchas" "A feature file has exactly Sub-features" \
     'printf "\n## Gotchas\n\n- x\n" >>features/onboarding.md'
 expect 1 "an empty Sub-features" "lists no sub-feature" \
