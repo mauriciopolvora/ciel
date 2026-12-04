@@ -6,7 +6,7 @@ cd "$(dirname "$0")/../.."
 rules=""
 rule() { rules+="$1"$'\t'"$2"$'\t'"$3"$'\n'; }
 rule Sources/CielCore/SettingsStore.swift \
-    '(^|[^A-Za-z0-9_])(NSUserDefaults|UserDefaults|CFPreferences[A-Za-z]*|AppStorage|NSUbiquitousKeyValueStore)([^A-Za-z0-9_]|$)' \
+    '(?<!\p{XID_Continue})(NSUserDefaults|UserDefaults|CFPreferences\p{XID_Continue}*|AppStorage|NSUbiquitousKeyValueStore)(?!\p{XID_Continue})' \
     'Read and write settings through SettingsStore, and add a SettingsKey there for a new setting.'
 
 listed="$(git ls-files -z -- 'Sources/*.swift' | tr '\0' '\n')" ||
@@ -20,33 +20,25 @@ for file in "${files[@]}"; do
     [[ -r "$file" ]] || { echo "lint-wrappers: cannot read $file" >&2; exit 2; }
 done
 
-# WARNING: the C locale makes awk read bytes, so the class below can mark each byte of a non-ASCII letter as part of a name.
-export LC_ALL=C
-status=0
-awk -v emit=1 -f scripts/lint/comment-lines.awk "${files[@]}" | RULES="$rules" awk -F '\t' '
-    BEGIN {
-        count = split(ENVIRON["RULES"], lines, "\n")
-        for (r = 1; r <= count; r++) {
-            if (lines[r] == "") continue
-            split(lines[r], fields, "\t")
-            rules++
-            wrapper[rules] = fields[1]; pattern[rules] = fields[2]; fix[rules] = fields[3]
+set +e
+awk -v emit=1 -f scripts/lint/comment-lines.awk "${files[@]}" | RULES="$rules" perl -CSD -e '
+    my @rules = map { [split /\t/] } grep { length } split /\n/, $ENV{RULES};
+    my (%hit, $failed);
+    while (my $row = <STDIN>) {
+        chomp $row;
+        my ($file, $line, $code) = $row =~ /^(.*)\t(\d+)\t([^\t]*)$/ or next;
+        for my $r (0 .. $#rules) {
+            my ($wrapper, $pattern) = @{$rules[$r]};
+            next if $file eq $wrapper || $code !~ /$pattern/;
+            print STDERR "lint-wrappers: $file:$line:$code\n";
+            $hit{$r} = $failed = 1;
         }
     }
-    {
-        code = $3
-        gsub(/[\200-\377]/, "_", code)
-        for (r = 1; r <= rules; r++) {
-            if ($1 == wrapper[r] || code !~ pattern[r]) continue
-            print "lint-wrappers: " $1 ":" $2 ":" $3 > "/dev/stderr"
-            hit[r] = 1
-            failed = 1
-        }
-    }
-    END {
-        for (r = 1; r <= rules; r++) if (hit[r]) print "lint-wrappers: " fix[r] " Only " wrapper[r] " calls this API." > "/dev/stderr"
-        exit failed
-    }
-' || status=$?
-[[ "$status" -le 1 ]] || { echo "lint-wrappers: cannot scan the Swift files" >&2; exit 2; }
-exit "$status"
+    print STDERR "lint-wrappers: $rules[$_][2] Only $rules[$_][0] calls this API.\n" for sort keys %hit;
+    exit($failed ? 1 : 0);
+'
+status=("${PIPESTATUS[@]}")
+set -e
+[[ "${status[0]}" -eq 0 && "${status[1]}" -le 1 ]] ||
+    { echo "lint-wrappers: cannot scan the Swift files (awk exit ${status[0]}, perl exit ${status[1]})" >&2; exit 2; }
+exit "${status[1]}"
