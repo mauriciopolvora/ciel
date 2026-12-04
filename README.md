@@ -28,7 +28,7 @@ bash scripts/install.sh
 open ~/Applications/Ciel.app
 ```
 
-A local build has an ad-hoc signature, so macOS can ask for window access again after a rebuild. The [release guide](docs/releasing.md) covers Developer ID signing and notarization.
+Quit the installed Ciel from its menu bar menu before you install a new build. A local build has an ad-hoc signature, so macOS can ask for window access again after a rebuild. The [release guide](docs/releasing.md) covers Developer ID signing and notarization.
 
 ## Use
 
@@ -44,7 +44,7 @@ The default shortcut is **Control–Option–Space**. Change it in Settings.
 | Escape | Close Ciel |
 | ⌘, | Open Settings |
 
-Search takes prefixes, abbreviations such as `vsc`, typing errors such as `safrai`, and words in any order. Drag the input to move Ciel. It snaps to guides at a quarter, half and three quarters of the display, and Option places it freely.
+Search takes prefixes, abbreviations such as `vsc`, typing errors such as `safrai`, and words in any order. Drag the empty input, or its border once you have typed, to move Ciel. It snaps to guides at a quarter, half and three quarters of the display, and Option places it freely.
 
 The cloud icon in the menu bar opens Settings, the Keyboard Guide, Window Shortcuts and Check for Updates. To hide it, turn off **Settings → Show menu bar icon**. Press **⌘,** in the launcher to open Settings again.
 
@@ -60,7 +60,7 @@ If macOS shows access as on but Ciel reports no access after a local rebuild, qu
 
 ## Speech to text
 
-Turn on **Settings → Speech to text**, choose **Download** next to Speech model (550 MB), and set a dictation shortcut. Hold the shortcut and speak, or tap it to start and stop. Ciel pastes the text into the front app, or copies it without window access. The shortcut can be a single key: right Command, right Option or fn. To use fn, set **System Settings → Keyboard → Press 🌐 key to** to **Do Nothing**. The Parakeet Ultra model runs on your Mac with [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp).
+Turn on **Settings → Speech to text**, choose **Download** next to Speech model (550 MB), and set a dictation shortcut. Hold the shortcut and speak, or tap it to start and stop. Ciel pastes the text into the front app, or copies it without window access. The shortcut can be a single key: right Command, right Option or fn. A single key needs window access. To use fn, set **System Settings → Keyboard → Press 🌐 key to** to **Do Nothing**. The Parakeet Ultra model runs on your Mac with [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp).
 
 ## Privacy
 
