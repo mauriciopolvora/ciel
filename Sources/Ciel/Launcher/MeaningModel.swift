@@ -7,8 +7,8 @@ struct Ticker: Sendable {
     let sleep: @Sendable (Duration) async throws -> Void
 
     static let system: Ticker = {
-        let origin = ContinuousClock.now
-        return Ticker(now: { origin.duration(to: .now) }, sleep: { try await Task.sleep(for: $0) })
+        let origin = Now.instant
+        return Ticker(now: { origin.duration(to: Now.instant) }, sleep: { try await Task.sleep(for: $0) })
     }()
 }
 

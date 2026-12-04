@@ -291,7 +291,7 @@ import CielCore
         }
         writer.startSession(atSourceTime: .zero)
 
-        let start = ContinuousClock.now
+        let start = Now.instant
         var typed = 0
         var released = false
         for frame in 0..<(fps * seconds) {
@@ -392,9 +392,9 @@ import CielCore
     }
 
     private static func until(_ what: String, seconds: Int = 5, _ condition: () -> Bool) async {
-        let deadline = ContinuousClock.now + .seconds(seconds)
+        let deadline = Now.instant + .seconds(seconds)
         while !condition() {
-            guard ContinuousClock.now < deadline else { fail("waiting for \(what) timed out") }
+            guard Now.instant < deadline else { fail("waiting for \(what) timed out") }
             try? await Task.sleep(for: .milliseconds(5))
         }
     }

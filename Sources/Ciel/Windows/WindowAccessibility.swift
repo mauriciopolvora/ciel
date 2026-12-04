@@ -1,4 +1,5 @@
 import ApplicationServices
+import CielCore
 import Foundation
 
 enum WindowAttribute {
@@ -113,7 +114,7 @@ private final class SystemWindowAccess: WindowAccess {
     }
 
     func frame(timeout: TimeInterval) throws -> CGRect {
-        let deadline = ProcessInfo.processInfo.systemUptime + timeout
+        let deadline = Now.uptime + timeout
         try setTimeout(window, timeout)
         var values: CFArray?
         let result = AXUIElementCopyMultipleAttributeValues(
@@ -124,10 +125,10 @@ private final class SystemWindowAccess: WindowAccess {
             guard
                 let p = try value(
                     window, kAXPositionAttribute,
-                    timeout: deadline - ProcessInfo.processInfo.systemUptime),
+                    timeout: deadline - Now.uptime),
                 let s = try value(
                     window, kAXSizeAttribute,
-                    timeout: deadline - ProcessInfo.processInfo.systemUptime)
+                    timeout: deadline - Now.uptime)
             else { throw WindowError.noWindow }
             position = p
             size = s
@@ -156,17 +157,17 @@ private final class SystemWindowAccess: WindowAccess {
 
     /// Asks the window to leave full screen, and presses its green button when the app refuses the attribute.
     func exitFullScreen(timeout: TimeInterval) throws {
-        let deadline = ProcessInfo.processInfo.systemUptime + timeout
+        let deadline = Now.uptime + timeout
         do {
             try set(window, "AXFullScreen", value: kCFBooleanFalse, timeout: timeout)
         } catch WindowError.rejected(_) {
             guard
                 let found = try value(
                     window, kAXFullScreenButtonAttribute,
-                    timeout: deadline - ProcessInfo.processInfo.systemUptime),
+                    timeout: deadline - Now.uptime),
                 let button = element(found)
             else { throw WindowError.fullScreen }
-            try setTimeout(button, deadline - ProcessInfo.processInfo.systemUptime)
+            try setTimeout(button, deadline - Now.uptime)
             try check(AXUIElementPerformAction(button, kAXPressAction as CFString))
         }
     }

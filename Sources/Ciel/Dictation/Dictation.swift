@@ -74,7 +74,7 @@ private let logger = Logger(subsystem: AppIdentity.bundleIdentifier, category: "
             do {
                 let engine = try transcriber()
                 try recorder.start()
-                let since = ContinuousClock.now
+                let since = Now.instant
                 phase = .pressed(since: since)
                 listen(engine)
                 showHold(since: since)
@@ -88,8 +88,8 @@ private let logger = Logger(subsystem: AppIdentity.bundleIdentifier, category: "
 
     func release() {
         switch phase {
-        case .pressed(let since) where ContinuousClock.now - since < tapLimit,
-            .holding(let since) where ContinuousClock.now - since < tapLimit:
+        case .pressed(let since) where Now.instant - since < tapLimit,
+            .holding(let since) where Now.instant - since < tapLimit:
             phase = .toggled
         case .pressed, .holding, .stopping: finish()
         case .idle, .toggled, .transcribing: break
@@ -123,9 +123,9 @@ private let logger = Logger(subsystem: AppIdentity.bundleIdentifier, category: "
             while !Task.isCancelled {
                 try? await Task.sleep(for: pause)
                 guard let self, !Task.isCancelled else { return }
-                let started = ContinuousClock.now
+                let started = Now.instant
                 await self.refresh(engine)
-                pause = max(interval, .now - started)
+                pause = max(interval, Now.instant - started)
             }
         }
     }

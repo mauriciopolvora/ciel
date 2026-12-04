@@ -189,7 +189,7 @@ actor FileIndexStore {
         let lister = lister
         let published = published
         walking = Task.detached(priority: .utility) { [weak self] in
-            let begin = ContinuousClock.now
+            let begin = Now.instant
             var fresh = FileIndex(scope: scope)
             _ = fresh.walk(lister: lister) { level in
                 let observers = published.withLock { state -> [Observer] in
@@ -206,8 +206,8 @@ actor FileIndexStore {
             guard !Task.isCancelled else { return }
             fresh.lastEventID = since
             fresh.deviceUUID = device
-            fresh.updated = Date()
-            let elapsed = (ContinuousClock.now - begin).components
+            fresh.updated = Now.date
+            let elapsed = (Now.instant - begin).components
             let seconds = Double(elapsed.seconds) + Double(elapsed.attoseconds) / 1e18
             NSLog("Ciel: file index walked %d files in %.2f s", fresh.count, seconds)
             await self?.finish(fresh, generation: generation)
@@ -322,9 +322,8 @@ struct IndexFileSource: FileSearching {
     }
 
     func files(for query: String, usage: Usage) async -> [SearchEntry] {
-        let clock = ContinuousClock()
-        let deadline = clock.now + waitLimit
-        while store.isIndexing, clock.now < deadline {
+        let deadline = Now.instant + waitLimit
+        while store.isIndexing, Now.instant < deadline {
             guard (try? await Task.sleep(for: .milliseconds(150))) != nil else { return [] }
         }
         guard !Task.isCancelled else { return [] }

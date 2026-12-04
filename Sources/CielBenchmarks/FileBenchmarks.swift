@@ -91,11 +91,11 @@ enum FileBenchmarks {
     }
 
     static func milliseconds(since start: UInt64) -> Double {
-        Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000
+        Double(Now.nanoseconds - start) / 1_000_000
     }
 
     static func timed<T>(_ body: () throws -> T) rethrows -> (T, Double) {
-        let start = DispatchTime.now().uptimeNanoseconds
+        let start = Now.nanoseconds
         let value = try body()
         return (value, milliseconds(since: start))
     }
@@ -244,7 +244,7 @@ extension FileBenchmarks {
                     decodeMilliseconds: decode, search: search, withinBudget: within))
         }
         let report = FilesReport(
-            schemaVersion: 1, kind: "file-index", measuredAt: ISO8601DateFormatter().string(from: Date()),
+            schemaVersion: 1, kind: "file-index", measuredAt: ISO8601DateFormatter().string(from: Now.date),
             runtime: runtime(),
             parameters: .init(
                 sizes: sizes, budgetP95Milliseconds: budget, maximumBytesPerEntry: maximumBytes,
@@ -326,7 +326,7 @@ extension FileBenchmarks {
         let decode = try median(3) { _ = try FileIndex(decoding: data, scope: scope) }
         let report = IndexReport(
             schemaVersion: 1, kind: "file-index-home",
-            measuredAt: ISO8601DateFormatter().string(from: Date()),
+            measuredAt: ISO8601DateFormatter().string(from: Now.date),
             runtime: runtime(), home: scope.home, lister: name, protected: !scope.protected.isEmpty,
             wallMilliseconds: wall, cpuMilliseconds: cpuMilliseconds, directories: stats.directories,
             entries: index.count, skipped: stats.skipped, denied: stats.denied,

@@ -729,11 +729,11 @@ final class TipView: SurfaceView {
         let status = store.status
         intent = Intent(
             style: Theme.motion(pointer: pointerInput()), access: status.access,
-            fullDisk: status.fullDiskAllowed, at: ProcessInfo.processInfo.systemUptime)
+            fullDisk: status.fullDiskAllowed, at: Now.uptime)
     }
 
     private func bannerStyle(_ status: FileIndexStatus) -> MotionStyle {
-        guard let intent, view.window != nil, ProcessInfo.processInfo.systemUptime - intent.at < 5 else {
+        guard let intent, view.window != nil, Now.uptime - intent.at < 5 else {
             intent = nil
             return .still
         }

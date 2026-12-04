@@ -73,10 +73,10 @@ import CielCore
         _ read: @escaping () -> Value, within seconds: TimeInterval, until done: @escaping (Value) -> Bool,
         then body: @escaping (Value) -> Void
     ) {
-        let deadline = ProcessInfo.processInfo.systemUptime + seconds
+        let deadline = Now.uptime + seconds
         Task {
             var value = read()
-            while !done(value), ProcessInfo.processInfo.systemUptime < deadline {
+            while !done(value), Now.uptime < deadline {
                 try? await Task.sleep(for: .milliseconds(10))
                 value = read()
             }
@@ -208,9 +208,9 @@ import CielCore
             return
         }
         let (action, expected) = steps.removeFirst()
-        let started = ProcessInfo.processInfo.systemUptime
+        let started = Now.uptime
         controller.perform(action, on: target) { [self] result in
-            let elapsed = (ProcessInfo.processInfo.systemUptime - started) * 1000
+            let elapsed = (Now.uptime - started) * 1000
             switch result {
             case .failure(let error):
                 failures += 1
@@ -264,9 +264,9 @@ import CielCore
 
     private func checkMinimumSize(original: CGRect, visible: CGRect) {
         let target = controller.capture(ForeignProcess(child.processIdentifier))
-        let started = ProcessInfo.processInfo.systemUptime
+        let started = Now.uptime
         controller.perform(.rightHalf, on: target) { [self] result in
-            let elapsed = ProcessInfo.processInfo.systemUptime - started
+            let elapsed = Now.uptime - started
             switch result {
             case .failure(let error):
                 failures += 1
@@ -389,10 +389,10 @@ import CielCore
         else { return false }
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, 0.5)
-        let deadline = ProcessInfo.processInfo.systemUptime + 2
+        let deadline = Now.uptime + 2
         var queue = [app]
         var index = 0
-        while index < queue.count, index < 6000, ProcessInfo.processInfo.systemUptime < deadline {
+        while index < queue.count, index < 6000, Now.uptime < deadline {
             let element = queue[index]
             index += 1
             for attribute in [kAXTitleAttribute, kAXValueAttribute, kAXDescriptionAttribute] {

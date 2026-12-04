@@ -42,7 +42,7 @@ public final class UsageHistory {
             picks: picks)
     }
 
-    public func record(_ id: String, query: String? = nil, at date: Date = Date()) {
+    public func record(_ id: String, query: String? = nil, at date: Date = Now.date) {
         usage.counts[id] = min(Int.max - 1, max(0, usage.counts[id, default: 0])) + 1
         usage.lastUsed[id] = date.timeIntervalSince1970
         defaults.set(usage.counts, forKey: .usage)
