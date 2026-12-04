@@ -5,7 +5,9 @@ import { fileURLToPath } from "node:url";
 
 export const repoRoot = fileURLToPath(new URL("../../../..", import.meta.url));
 
-export const featureMap = JSON.parse(readFileSync(new URL("../features.json", import.meta.url), "utf8"));
+export const featureMap = JSON.parse(
+  readFileSync(new URL("../features.json", import.meta.url), "utf8"),
+);
 
 export const matches = (file, pattern) =>
   existsSync(resolve(repoRoot, pattern)) ? file === pattern : matchesGlob(file, pattern);
@@ -13,7 +15,9 @@ export const matches = (file, pattern) =>
 export function select(files, map = featureMap) {
   const tags = new Set();
   for (const file of files) {
-    const owners = Object.keys(map.tags).filter((tag) => map.tags[tag]?.some((pattern) => matches(file, pattern)));
+    const owners = Object.keys(map.tags).filter((tag) =>
+      map.tags[tag]?.some((pattern) => matches(file, pattern)),
+    );
     if (owners.length > 0) {
       for (const tag of owners) tags.add(tag);
     } else if (!map.criticalOnly.some((pattern) => matches(file, pattern))) {
@@ -34,7 +38,10 @@ export function grep(selection, map = featureMap) {
 }
 
 function changedFiles(base) {
-  const diff = spawnSync("git", ["diff", "--name-only", "--no-renames", `${base}...HEAD`], { cwd: repoRoot, encoding: "utf8" });
+  const diff = spawnSync("git", ["diff", "--name-only", "--no-renames", `${base}...HEAD`], {
+    cwd: repoRoot,
+    encoding: "utf8",
+  });
   if (diff.status !== 0) throw new Error(`git diff ${base}...HEAD failed: ${diff.stderr.trim()}`);
   return diff.stdout.split("\n").filter(Boolean);
 }

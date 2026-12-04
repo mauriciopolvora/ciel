@@ -14,7 +14,9 @@ let entries = [];
 try {
   entries = JSON.parse(readFileSync(join(folder, list), "utf8"));
 } catch (error) {
-  console.error(`check-whats-new: cannot read ${folder}/${list}: ${error instanceof Error ? error.message : error}`);
+  console.error(
+    `check-whats-new: cannot read ${folder}/${list}: ${error instanceof Error ? error.message : error}`,
+  );
   process.exit(1);
 }
 
@@ -31,7 +33,9 @@ if (!Array.isArray(entries)) problems.push(`${folder}/${list} must be a list of 
 for (const entry of Array.isArray(entries) ? entries : []) {
   const version = entry?.version;
   if (typeof version !== "string" || !/^\d+\.\d+\.\d+$/.test(version)) {
-    problems.push(`an entry has the version ${JSON.stringify(version)}, not <major>.<minor>.<patch>.`);
+    problems.push(
+      `an entry has the version ${JSON.stringify(version)}, not <major>.<minor>.<patch>.`,
+    );
   } else if (versions.has(version)) {
     problems.push(`two entries name version ${version}.`);
   }
@@ -49,18 +53,24 @@ for (const entry of Array.isArray(entries) ? entries : []) {
     for (const field of ["title", "detail"]) {
       for (const { pattern, what } of markers) {
         if (pattern.test(feature[field])) {
-          problems.push(`the ${field} ${JSON.stringify(feature[field])} of ${version} has ${what} in the release notes. Reword it.`);
+          problems.push(
+            `the ${field} ${JSON.stringify(feature[field])} of ${version} has ${what} in the release notes. Reword it.`,
+          );
         }
       }
     }
     if (feature.video === undefined) continue;
     const { file, label } = feature.video ?? {};
     if (typeof file !== "string" || !/^[a-z0-9-]+\.mp4$/.test(file)) {
-      problems.push(`the video ${JSON.stringify(file)} of ${version} must be a lowercase <name>.mp4 file in ${folder}.`);
+      problems.push(
+        `the video ${JSON.stringify(file)} of ${version} must be a lowercase <name>.mp4 file in ${folder}.`,
+      );
       continue;
     }
     if (!text(label) || label.trim().toLowerCase() === feature.title.trim().toLowerCase()) {
-      problems.push(`the video ${file} of ${version} needs a label that says what the clip shows, not the feature title.`);
+      problems.push(
+        `the video ${file} of ${version} needs a label that says what the clip shows, not the feature title.`,
+      );
     }
     named.add(file);
     if (!existsSync(join(folder, file))) {
@@ -79,13 +89,17 @@ for (const name of readdirSync(folder)) {
   total += stats.size;
   if (name === list) continue;
   if (!named.has(name)) {
-    problems.push(`${folder}/${name} is not named by an entry in ${list}, but the app bundle would carry it. Delete it.`);
+    problems.push(
+      `${folder}/${name} is not named by an entry in ${list}, but the app bundle would carry it. Delete it.`,
+    );
   } else if (stats.size > videoLimit) {
     problems.push(`${folder}/${name} has ${stats.size} bytes, more than ${videoLimit}. ${fix}`);
   }
 }
 if (total > folderLimit) {
-  problems.push(`${folder} has ${total} bytes, more than ${folderLimit}. Delete the entries of old versions.`);
+  problems.push(
+    `${folder} has ${total} bytes, more than ${folderLimit}. Delete the entries of old versions.`,
+  );
 }
 
 if (problems.length) {

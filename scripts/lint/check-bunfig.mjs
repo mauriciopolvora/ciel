@@ -10,11 +10,18 @@ const problems = [];
 function gate(config) {
   const result = spawnSync(
     "bun",
-    ["--config=/dev/null", "-e", "process.stdout.write(JSON.stringify(Bun.TOML.parse(await Bun.file(process.argv.at(-1)).text())))", config],
+    [
+      "--config=/dev/null",
+      "-e",
+      "process.stdout.write(JSON.stringify(Bun.TOML.parse(await Bun.file(process.argv.at(-1)).text())))",
+      config,
+    ],
     { encoding: "utf8" },
   );
   if (result.error) {
-    console.error(`check-bunfig: bun did not run, so no bunfig.toml was read: ${result.error.message}`);
+    console.error(
+      `check-bunfig: bun did not run, so no bunfig.toml was read: ${result.error.message}`,
+    );
     process.exit(2);
   }
   if (result.status !== 0) {
@@ -25,9 +32,13 @@ function gate(config) {
   return typeof seconds === "number" ? seconds : undefined;
 }
 
-const folders = execFileSync("git", ["ls-files", "-z", "-co", "--exclude-standard", "--", "package.json", "**/package.json"], {
-  encoding: "utf8",
-})
+const folders = execFileSync(
+  "git",
+  ["ls-files", "-z", "-co", "--exclude-standard", "--", "package.json", "**/package.json"],
+  {
+    encoding: "utf8",
+  },
+)
   .split("\0")
   .filter((path) => path && existsSync(path))
   .map((path) => dirname(path));

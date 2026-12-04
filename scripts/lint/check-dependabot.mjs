@@ -14,7 +14,9 @@ if (!existsSync(file)) {
     const doc = readYaml(file);
     updates = doc?.updates === undefined ? [] : doc.updates;
   } catch (error) {
-    problems.push(`${file} is not valid YAML: ${error instanceof Error ? error.message : String(error)}`);
+    problems.push(
+      `${file} is not valid YAML: ${error instanceof Error ? error.message : String(error)}`,
+    );
   }
 }
 

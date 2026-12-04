@@ -21,7 +21,9 @@ const result = spawnSync(
   { encoding: "utf8" },
 );
 if (result.error || result.status !== 0) {
-  console.error(`check-git-auth: bun did not parse the YAML files, so no workflow was read: ${result.error?.message ?? result.stderr.trim()}`);
+  console.error(
+    `check-git-auth: bun did not parse the YAML files, so no workflow was read: ${result.error?.message ?? result.stderr.trim()}`,
+  );
   process.exit(2);
 }
 const parsed = JSON.parse(result.stdout);
@@ -42,7 +44,9 @@ for (const file of files) {
   const document = parsed[file];
   if (!runsScript(document)) continue;
   if (!file.startsWith(".github/workflows/") || !isObject(document) || !isObject(document.jobs)) {
-    problems.push(`${file} names ${script}. Only a step of a workflow job may run it, so this lint can read its token.`);
+    problems.push(
+      `${file} names ${script}. Only a step of a workflow job may run it, so this lint can read its token.`,
+    );
     continue;
   }
   const everyJob = runsScript({ ...document, jobs: null });
@@ -50,18 +54,25 @@ for (const file of files) {
   if (!jobs.length) continue;
   const on = events(document.on);
   for (const event of banned.filter((name) => on.includes(name))) {
-    problems.push(`${file} runs ${script} and starts on ${event}, which can give a job a token from another context.`);
+    problems.push(
+      `${file} runs ${script} and starts on ${event}, which can give a job a token from another context.`,
+    );
   }
   for (const [name, job] of jobs) {
-    const permissions = isObject(job) && "permissions" in job ? job.permissions : document.permissions;
+    const permissions =
+      isObject(job) && "permissions" in job ? job.permissions : document.permissions;
     if (!readOnly(permissions)) {
-      problems.push(`${file}: job ${name} runs ${script} with permissions ${JSON.stringify(permissions ?? null)}. It needs exactly {"contents":"read"}.`);
+      problems.push(
+        `${file}: job ${name} runs ${script} with permissions ${JSON.stringify(permissions ?? null)}. It needs exactly {"contents":"read"}.`,
+      );
     }
   }
 }
 
 if (problems.length) {
   console.error(problems.map((problem) => `check-git-auth: ${problem}`).join("\n"));
-  console.error(`check-git-auth: ${script} puts the job token in the env of every later step, so it runs only in a job whose token can only read the repo.`);
+  console.error(
+    `check-git-auth: ${script} puts the job token in the env of every later step, so it runs only in a job whose token can only read the repo.`,
+  );
   process.exit(1);
 }

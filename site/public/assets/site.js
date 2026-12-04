@@ -6,11 +6,14 @@ const sleep = (ms) =>
     setTimeout(resolve, ms);
   });
 
-
 const lenis = reduceMotion
   ? null
-  : new Lenis({ duration: 1.2, easing: (t) => Math.min(1, 1.001 - 2 ** (-10 * t)), autoRaf: true, anchors: true });
-
+  : new Lenis({
+      duration: 1.2,
+      easing: (t) => Math.min(1, 1.001 - 2 ** (-10 * t)),
+      autoRaf: true,
+      anchors: true,
+    });
 
 const revealer = new IntersectionObserver(
   (entries) => {
@@ -23,7 +26,6 @@ const revealer = new IntersectionObserver(
   { rootMargin: "0px 0px -10% 0px" },
 );
 document.querySelectorAll(".reveal").forEach((el) => revealer.observe(el));
-
 
 const burger = document.querySelector(".burger");
 const menu = document.getElementById("menu");
@@ -39,9 +41,12 @@ function setMenu(open) {
     requestAnimationFrame(() => requestAnimationFrame(() => menu.classList.add("open")));
   } else {
     menu.classList.remove("open");
-    setTimeout(() => {
-      if (burger.getAttribute("aria-expanded") === "false") menu.hidden = true;
-    }, reduceMotion ? 0 : 700);
+    setTimeout(
+      () => {
+        if (burger.getAttribute("aria-expanded") === "false") menu.hidden = true;
+      },
+      reduceMotion ? 0 : 700,
+    );
   }
 }
 
@@ -71,12 +76,13 @@ const sectionSpy = new IntersectionObserver(
 );
 document.querySelectorAll("main section").forEach((section) => sectionSpy.observe(section));
 
-
 const tagline = document.querySelector("[data-words]");
 if (tagline) {
   const words = tagline.textContent.trim().split(/\s+/);
   tagline.setAttribute("aria-label", tagline.textContent.trim());
-  tagline.innerHTML = words.map((word) => `<span class="w" aria-hidden="true">${word}</span>`).join(" ");
+  tagline.innerHTML = words
+    .map((word) => `<span class="w" aria-hidden="true">${word}</span>`)
+    .join(" ");
   const spans = [...tagline.children];
   let queued = false;
   const update = () => {
@@ -102,7 +108,6 @@ if (tagline) {
     }).observe(tagline);
   }
 }
-
 
 const WINDOW_COMMANDS = [
   ["Left Half", [0, 0, 0.5, 1]],
@@ -162,7 +167,9 @@ function shapeSVG(action) {
 
 const shapes = document.querySelector("[data-shapes]");
 if (shapes) {
-  shapes.innerHTML = WINDOW_COMMANDS.map((command) => `<span title="${command.title}">${shapeSVG(command.action)}</span>`).join("");
+  shapes.innerHTML = WINDOW_COMMANDS.map(
+    (command) => `<span title="${command.title}">${shapeSVG(command.action)}</span>`,
+  ).join("");
   const tiles = [...shapes.children];
   let index = 0;
   let timer = 0;
@@ -178,7 +185,6 @@ if (shapes) {
     }).observe(shapes);
   }
 }
-
 
 const DICTATED = [
   "Move the design review to Thursday at ten.",
@@ -206,7 +212,8 @@ function pillPlayer(pill) {
     placeBars();
   };
 
-  const fitLine = () => line.classList.toggle("overflow", line.firstElementChild.offsetWidth > line.clientWidth);
+  const fitLine = () =>
+    line.classList.toggle("overflow", line.firstElementChild.offsetWidth > line.clientWidth);
   pill.addEventListener("transitionend", (event) => event.propertyName === "width" && fitLine());
 
   const showWords = (words, count) => {
@@ -265,7 +272,9 @@ function pillPlayer(pill) {
 
 const append = (note, text) => (note.textContent += (note.textContent ? "\n" : "") + text);
 
-document.querySelectorAll("[data-pill-still]").forEach((pill) => pillPlayer(pill).still(DICTATED[1]));
+document
+  .querySelectorAll("[data-pill-still]")
+  .forEach((pill) => pillPlayer(pill).still(DICTATED[1]));
 
 const talk = document.querySelector("[data-talk]");
 if (talk) initTalk(talk);
@@ -302,9 +311,7 @@ function initTalk(stage) {
   })();
 }
 
-
-const fold = (text) =>
-  text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
+const fold = (text) => text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
 
 function editDistance(a, b) {
   const rows = Array.from({ length: a.length + 1 }, (_, i) => [i]);
@@ -327,7 +334,14 @@ function score(entry, query) {
   if (title === query) return 1000;
   if (title.startsWith(query)) return 900;
   if (terms.every((term) => words.some((word) => word.startsWith(term)))) return 800;
-  if (query.length > 1 && words.map((word) => word[0]).join("").startsWith(query)) return 760;
+  if (
+    query.length > 1 &&
+    words
+      .map((word) => word[0])
+      .join("")
+      .startsWith(query)
+  )
+    return 760;
   let typos = 0;
   const close = terms.every((term) => {
     if (term.length < 3) return words.some((word) => word.startsWith(term));
@@ -343,10 +357,10 @@ function score(entry, query) {
   });
   if (close) return 600 - typos * 20;
   const keywords = fold(entry.keywords).split(" ");
-  if (terms.every((term) => [...words, ...keywords].some((word) => word.startsWith(term)))) return 300;
+  if (terms.every((term) => [...words, ...keywords].some((word) => word.startsWith(term))))
+    return 300;
   return 0;
 }
-
 
 const demo = document.getElementById("demo");
 if (demo) initDemo(demo);
@@ -415,7 +429,9 @@ function initDemo(stage) {
   const select = (index) => {
     if (!results.length) return;
     selected = (index + results.length) % results.length;
-    list.querySelectorAll(".row").forEach((row, i) => row.setAttribute("aria-selected", String(i === selected)));
+    list
+      .querySelectorAll(".row")
+      .forEach((row, i) => row.setAttribute("aria-selected", String(i === selected)));
     input.setAttribute("aria-activedescendant", `demo-row-${selected}`);
     list.children[selected]?.scrollIntoView({ block: "nearest" });
   };
@@ -429,7 +445,12 @@ function initDemo(stage) {
 
   const place = (rect) => {
     const [x, y, w, h] = rect;
-    Object.assign(win.style, { left: `${x * 100}%`, top: `${y * 100}%`, width: `${w * 100}%`, height: `${h * 100}%` });
+    Object.assign(win.style, {
+      left: `${x * 100}%`,
+      top: `${y * 100}%`,
+      width: `${w * 100}%`,
+      height: `${h * 100}%`,
+    });
     frame = rect;
   };
 
@@ -461,7 +482,8 @@ function initDemo(stage) {
       previous = now;
       return place(target);
     }
-    const target = action === "center" ? [(1 - now[2]) / 2, (1 - now[3]) / 2, now[2], now[3]] : action;
+    const target =
+      action === "center" ? [(1 - now[2]) / 2, (1 - now[3]) / 2, now[2], now[3]] : action;
     if (target.every((value, i) => Math.abs(value - now[i]) < 0.001)) return;
     previous = now;
     place(target);
@@ -567,7 +589,10 @@ function initDemo(stage) {
     takeOver();
     clearTimeout(reopenTimer);
     launcher.classList.remove("closed");
-    if (lenis) lenis.scrollTo(scrollY + stage.getBoundingClientRect().top - (innerHeight - stage.offsetHeight) / 2);
+    if (lenis)
+      lenis.scrollTo(
+        scrollY + stage.getBoundingClientRect().top - (innerHeight - stage.offsetHeight) / 2,
+      );
     else stage.scrollIntoView({ block: "center" });
     input.focus({ preventScroll: true });
   });
@@ -597,7 +622,19 @@ function initDemo(stage) {
       await wait(600);
       launcher.classList.remove("closed");
     };
-    const script = ["say", "left", "safrai", "almost", "notes", "say", "top right", "vsc", "center th", "calclator", "notes"];
+    const script = [
+      "say",
+      "left",
+      "safrai",
+      "almost",
+      "notes",
+      "say",
+      "top right",
+      "vsc",
+      "center th",
+      "calclator",
+      "notes",
+    ];
     try {
       await wait(1200);
       for (let turn = 0, said = 0; ; turn = (turn + 1) % script.length) {

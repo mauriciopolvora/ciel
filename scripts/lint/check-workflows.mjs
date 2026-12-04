@@ -101,7 +101,9 @@ const workflows = files.flatMap((file) => {
   try {
     doc = readYaml(file);
   } catch (error) {
-    problems.push(`${file} is not valid YAML: ${error instanceof Error ? error.message : String(error)}`);
+    problems.push(
+      `${file} is not valid YAML: ${error instanceof Error ? error.message : String(error)}`,
+    );
     return [];
   }
   return [

@@ -91,6 +91,11 @@ declare const $: {
   CGEventPost(tap: number, event: CGEvent): void;
   CGWindowListCopyWindowInfo(option: number, relativeToWindow: number): CGWindowRef;
   AXUIElementCreateSystemWide(): AXElement;
-  AXUIElementCopyElementAtPosition(system: AXElement, x: number, y: number, element: JxaRef<AXElement>): number;
+  AXUIElementCopyElementAtPosition(
+    system: AXElement,
+    x: number,
+    y: number,
+    element: JxaRef<AXElement>,
+  ): number;
   AXUIElementGetPid(element: AXElement, pid: JxaRef<number>): number;
 };

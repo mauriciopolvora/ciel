@@ -319,14 +319,22 @@ const files = git("ls-files", "-z")
   .filter((file) => existsSync(file) && !lstatSync(file).isSymbolicLink());
 const hits = [];
 for (const file of files) {
-  const lex = /\.ya?ml$/.test(file) ? yamlLexer() : /\.(m?js|ts)$/.test(file) ? jsLexer() : shellLexer();
+  const lex = /\.ya?ml$/.test(file)
+    ? yamlLexer()
+    : /\.(m?js|ts)$/.test(file)
+      ? jsLexer()
+      : shellLexer();
   readFileSync(file, "utf8")
     .split("\n")
     .forEach((line, n) => {
       if (n === 0 && line.startsWith("#!")) {
         return;
       }
-      if (lex(line).some((text) => cast.test(text) || !allowed.test(text.replace(/^(#+|\/\/+|\/\*+)\s*/, "")))) {
+      if (
+        lex(line).some(
+          (text) => cast.test(text) || !allowed.test(text.replace(/^(#+|\/\/+|\/\*+)\s*/, "")),
+        )
+      ) {
         hits.push(`${file}:${n + 1}: ${line}`);
       }
     });

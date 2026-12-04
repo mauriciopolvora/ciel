@@ -6,8 +6,12 @@ const list = "Resources/WhatsNew/whats-new.json";
 const [latest, releasing] = process.argv.slice(2);
 const pattern = /^\d+\.\d+\.\d+$/;
 if (!latest || !releasing || !pattern.test(latest) || !pattern.test(releasing)) {
-  console.error("Usage: whats-new-version.mjs <latest release x.y.z> <version being released x.y.z>");
-  console.error("Fails when an entry in " + list + " names a version newer than the latest release,");
+  console.error(
+    "Usage: whats-new-version.mjs <latest release x.y.z> <version being released x.y.z>",
+  );
+  console.error(
+    "Fails when an entry in " + list + " names a version newer than the latest release,",
+  );
   console.error("other than the version being released.");
   process.exit(64);
 }
@@ -25,7 +29,9 @@ let entries;
 try {
   entries = JSON.parse(readFileSync(list, "utf8"));
 } catch (error) {
-  console.error(`whats-new-version: cannot read ${list}: ${error instanceof Error ? error.message : error}`);
+  console.error(
+    `whats-new-version: cannot read ${list}: ${error instanceof Error ? error.message : error}`,
+  );
   process.exit(1);
 }
 const stray = (Array.isArray(entries) ? entries : [])

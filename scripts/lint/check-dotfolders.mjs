@@ -18,7 +18,11 @@ function present(path) {
   try {
     return lstatSync(path, { throwIfNoEntry: false });
   } catch (error) {
-    if (error instanceof Error && "code" in error && (error.code === "ENOTDIR" || error.code === "ELOOP")) {
+    if (
+      error instanceof Error &&
+      "code" in error &&
+      (error.code === "ENOTDIR" || error.code === "ELOOP")
+    ) {
       return undefined;
     }
     throw error;
@@ -45,7 +49,9 @@ const folders = new Set(
     const link = present(path)?.isSymbolicLink() && linkedFolder(path);
     return parts
       .slice(0, link ? parts.length : -1)
-      .flatMap((name, index) => (name.startsWith(".") ? [parts.slice(0, index + 1).join("/")] : []));
+      .flatMap((name, index) =>
+        name.startsWith(".") ? [parts.slice(0, index + 1).join("/")] : [],
+      );
   }),
 );
 
@@ -58,7 +64,9 @@ if (!existsSync(list)) {
     .split("\n")
     .flatMap((line, index) => {
       if (line !== line.trim()) {
-        problems.push(`${list} line ${index + 1} has a space or a CR at its start or end. Remove it.`);
+        problems.push(
+          `${list} line ${index + 1} has a space or a CR at its start or end. Remove it.`,
+        );
       }
       return line.trim() ? [line.trim()] : [];
     });
@@ -73,7 +81,9 @@ if (!existsSync(list)) {
     }
   }
   for (const folder of allowed.filter((folder) => !folders.has(folder))) {
-    problems.push(`${folder} is on the dotfolder list in ${list}, but no file is in it. Remove it from the list.`);
+    problems.push(
+      `${folder} is on the dotfolder list in ${list}, but no file is in it. Remove it from the list.`,
+    );
   }
 }
 
