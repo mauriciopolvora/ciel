@@ -60,10 +60,12 @@ FNR == 1 { mode = "code"; depth = 0; frames = 0 }
     n = length(line)
     counted = (mode == "block")
     opened = 1
+    kept = ""
     i = 1
     while (i <= n) {
         two = substr(line, i, 2)
         c = substr(line, i, 1)
+        keep = ""
         if (mode == "block") {
             if (two == "/*") { depth++; i += 2 }
             else if (two == "*/") {
@@ -102,7 +104,8 @@ FNR == 1 { mode = "code"; depth = 0; frames = 0 }
         else if (c == "\"") i = open(i)
         else if (c == "#") {
             after = substr(line, i + run(line, i, "#"), 1)
-            i = (after == "\"" || after == "/") ? open(i) : i + run(line, i, "#")
+            if (after == "\"" || after == "/") i = open(i)
+            else { keep = substr(line, i, run(line, i, "#")); i += length(keep) }
         }
         else {
             if (frames > 0 && c == "(") parens[frames]++
@@ -115,8 +118,13 @@ FNR == 1 { mode = "code"; depth = 0; frames = 0 }
                     frames--
                 }
             }
+            keep = c
             i++
         }
+        if (emit) kept = kept (keep == "" ? " " : keep)
     }
-    if (counted) print FILENAME "\t" FNR
+    if (emit) {
+        gsub(/[\t ]+/, " ", kept)
+        print FILENAME "\t" FNR "\t" kept
+    } else if (counted) print FILENAME "\t" FNR
 }

@@ -20,7 +20,10 @@ for file in "${files[@]}"; do
     [[ -r "$file" ]] || { echo "lint-wrappers: cannot read $file" >&2; exit 2; }
 done
 
-RULES="$rules" awk '
+# WARNING: the C locale makes awk read bytes, so the class below can mark each byte of a non-ASCII letter as part of a name.
+export LC_ALL=C
+status=0
+awk -v emit=1 -f scripts/lint/comment-lines.awk "${files[@]}" | RULES="$rules" awk -F '\t' '
     BEGIN {
         count = split(ENVIRON["RULES"], lines, "\n")
         for (r = 1; r <= count; r++) {
@@ -30,41 +33,12 @@ RULES="$rules" awk '
             wrapper[rules] = fields[1]; pattern[rules] = fields[2]; fix[rules] = fields[3]
         }
     }
-    FNR == 1 { block = 0; ender = "" }
     {
-        code = ""
-        n = length($0)
-        for (i = 1; i <= n; i++) {
-            two = substr($0, i, 2)
-            if (block > 0) {
-                if (two == "*/") { block--; i++; if (block == 0) code = code " " } else if (two == "/*") { block++; i++ }
-            } else if (ender != "") {
-                if (substr($0, i, length(ender)) == ender) { i += length(ender) - 1; ender = ""; code = code " " }
-                else if (substr($0, i, 1) == "\\" && ender == "\"\"\"") i++
-            } else if (two == "//") {
-                break
-            } else if (two == "/*") {
-                block = 1; i++
-            } else if (match(substr($0, i), /^#*"/)) {
-                hashes = substr($0, i, RLENGTH - 1)
-                i += RLENGTH - 1
-                if (substr($0, i, 3) == "\"\"\"") {
-                    ender = "\"\"\"" hashes; i += 2
-                } else if (hashes == "") {
-                    for (i++; i <= n && substr($0, i, 1) != "\""; i++) if (substr($0, i, 1) == "\\") i++
-                    code = code " "
-                } else {
-                    k = index(substr($0, i + 1), "\"" hashes)
-                    i = k ? i + k + length(hashes) : n
-                    code = code " "
-                }
-            } else {
-                code = code substr($0, i, 1)
-            }
-        }
+        code = $3
+        gsub(/[\200-\377]/, "_", code)
         for (r = 1; r <= rules; r++) {
-            if (FILENAME == wrapper[r] || code !~ pattern[r]) continue
-            print "lint-wrappers: " FILENAME ":" FNR ": " $0 > "/dev/stderr"
+            if ($1 == wrapper[r] || code !~ pattern[r]) continue
+            print "lint-wrappers: " $1 ":" $2 ":" $3 > "/dev/stderr"
             hit[r] = 1
             failed = 1
         }
@@ -73,4 +47,6 @@ RULES="$rules" awk '
         for (r = 1; r <= rules; r++) if (hit[r]) print "lint-wrappers: " fix[r] " Only " wrapper[r] " calls this API." > "/dev/stderr"
         exit failed
     }
-' "${files[@]}"
+' || status=$?
+[[ "$status" -le 1 ]] || { echo "lint-wrappers: cannot scan the Swift files" >&2; exit 2; }
+exit "$status"

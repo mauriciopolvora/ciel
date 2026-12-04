@@ -21,7 +21,7 @@ expect() {
 tree() {
     local root="$scratch/$1" path="$2" line="$3"
     mkdir -p "$root/scripts/lint" "$root/Sources/CielCore" "$(dirname "$root/$path")"
-    cp scripts/lint/lint-wrappers.sh "$root/scripts/lint/"
+    cp scripts/lint/lint-wrappers.sh scripts/lint/comment-lines.awk "$root/scripts/lint/"
     printf 'import Foundation\n' >"$root/Sources/CielCore/Clean.swift"
     printf 'import Foundation\n%s\n' "$line" >"$root/$path"
     git -C "$root" init -q
@@ -41,6 +41,13 @@ expect 0 "UserDefaults in a test" "$(tree test Tests/CielAppTests/Other.swift 'l
 expect 0 "UserDefaults in a line comment" "$(tree line Sources/Ciel/Other.swift 'let a = 1 // UserDefaults.standard')"
 expect 0 "UserDefaults in a block comment" "$(tree block Sources/Ciel/Other.swift $'/*\nUserDefaults.standard\n*/')"
 expect 0 "UserDefaults in a string" "$(tree string Sources/Ciel/Other.swift 'let a = "UserDefaults"')"
+expect 1 "UserDefaults in a string interpolation" "$(tree interpolation Sources/Ciel/Other.swift 'let a = "\(UserDefaults.standard.bool(forKey: "b"))"')"
+expect 1 "UserDefaults in a raw string interpolation" "$(tree raw-interpolation Sources/Ciel/Other.swift 'let a = #"b \#(UserDefaults.standard)"#')"
+expect 1 "UserDefaults in a multiline string interpolation" "$(tree multiline-interpolation Sources/Ciel/Other.swift $'let a = """\n\\(UserDefaults.standard)\n"""')"
+expect 0 "UserDefaults after an escaped quote in a raw string" "$(tree raw-quote Sources/Ciel/Other.swift 'let a = #"b \#"# UserDefaults c"#')"
+expect 1 "UserDefaults after a regex literal with slashes" "$(tree after-regex Sources/Ciel/Other.swift 'let a = #/https://b/#; let c = UserDefaults.standard')"
+expect 0 "UserDefaults in a regex literal" "$(tree regex Sources/Ciel/Other.swift 'let a = #/UserDefaults/#')"
+expect 0 "a name with a non-ASCII letter" "$(tree non-ascii Sources/Ciel/Other.swift 'let caféUserDefaults = 1')"
 expect 0 "a longer name" "$(tree longer Sources/Ciel/Other.swift 'let a = MyUserDefaultsStore()')"
 untracked="$(tree untracked Sources/Ciel/Other.swift 'let a = 1')"
 printf 'let a = UserDefaults.standard\n' >"$untracked/Sources/Ciel/New.swift"
