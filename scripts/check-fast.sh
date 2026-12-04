@@ -70,6 +70,7 @@ step check-types node scripts/lint/check-types.mjs
 step check-lint-types bash scripts/lint/tests/check-lint-types.sh
 step check-site-tags bun .agents/skills/verify-ciel/scripts/check-tags.mjs
 step check-verify-features node .agents/skills/verify-ciel/scripts/check-features.mjs
+step check-verify-helpers bash .agents/skills/verify-ciel/scripts/check-helpers.sh
 step check-lint-features bash scripts/lint/tests/check-lint-features.sh
 
 if [[ ${#failed[@]} -gt 0 ]]; then

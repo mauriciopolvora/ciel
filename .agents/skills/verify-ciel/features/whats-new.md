@@ -26,7 +26,7 @@ Preconditions:
 - **Launch.** The tree shows `AXWindow title="What's New in Ciel"`. Run `ciel-verify.sh close "What's New in Ciel"`.
 - **Row.** Run `ciel-verify.sh press ctrl+opt+space`, then `ciel-verify.sh wait-for "AXCell description=\"What's New in Ciel 0\.8\.0\"" 5` with the version of the copy. The list has one row, and it is selected. The tree names it once, on the `AXCell`.
 - **Open.** Run `ciel-verify.sh press return`. `What's New in Ciel` opens and the launcher closes.
-- **Gone.** Close What's New in Ciel, open the launcher, then `wait-gone` on the same row.
+- **Gone.** Close What's New in Ciel, open the launcher, then `wait-gone` on the same row. A complete tree of the launcher has its search field and 0 rows.
 - **Proof.** `journey whats-new` saves `whats-new-launcher.ax.txt`, `whats-new-launcher.png` (the launcher with the row), `whats-new-window.ax.txt`, `whats-new-window.png`, `whats-new-gone.ax.txt` and `whats-new-gone.png` (the empty launcher with no row).
 
 ## Gotchas
