@@ -24,7 +24,6 @@ network|README.md|Ciel turns each file name and its two parent folders into numb
 network|README.md|File contents are never read.
 network|site/public/privacy.html|Ciel downloads the speech model and the meaning search model from Hugging Face only when you choose Download in Settings.
 network|site/public/privacy.html|It never reads file contents, and nothing it makes is sent anywhere.
-network|docs/releasing.md|The app reads the feed at `https://github.com/mauriciopolvora/ciel/releases/latest/download/appcast.xml`
 network|site/public/index.html|Ciel finds apps and files, moves windows, and types what you say, all on your Mac.
 network|site/public/index.html|Ciel keeps its own index of file names and folders on your Mac.
 network|site/public/index.html|The EmbeddingGemma 2 model runs on your Mac and is a 309.9 MB download that starts only when you choose Download.
@@ -36,20 +35,22 @@ network|site/public/index.html|It never reads what is in a file, and it works wi
 network|site/public/index.html|The index holds names and folders, never what is in a file.
 network|site/public/index.html|It finds files by name, and by meaning once you turn that on, but it does not search inside files or the web.
 network|site/public/privacy.html|It never reads file contents, and the index is never sent anywhere.
+network|site/public/privacy.html|This site sets no cookies, loads no third party scripts or fonts, and runs no analytics.
 audio|README.md|Dictated audio stays in memory on your Mac and is never saved or sent anywhere.
 audio|site/public/index.html|your dictated audio never leaves your Mac
 audio|site/public/index.html|with speech to text that runs on your Mac
 audio|site/public/privacy.html|The audio stays in memory and is never saved or sent anywhere.
 audio|site/public/index.html|Audio stays in memory while you talk and is never saved or sent.
+audio|site/public/index.html|macOS asks for microphone access the first time.
 arch|README.md|Requires an **Apple Silicon Mac**
 arch|site/public/index.html|"processorRequirements": "Apple silicon"
 arch|site/public/index.html|macOS 14 or later · Apple silicon · Free and MIT licensed
 arch|site/public/index.html|macOS 14 or later · Apple silicon · Signed and notarized
 arch|site/public/index.html|It does not run on Intel Macs.
-arch|docs/releasing.md|Ciel runs on Apple Silicon only
-arch|docs/releasing.md|keeps only their arm64 slices
 fullscreen|README.md|A command on a full screen window first takes it out of full screen
 fullscreen|site/public/index.html|Window commands work on full screen windows too.
+fullscreen|site/public/index.html|Does it work with full screen apps and Spaces?
 spaces|README.md|Moving windows between Spaces is not supported.
 spaces|site/public/index.html|Ciel does not move windows between Spaces.
+spaces|site/public/index.html|Does it work with full screen apps and Spaces?
 network|Resources/WhatsNew/whats-new.json|It reads each file name and its two parent folders, never the contents.

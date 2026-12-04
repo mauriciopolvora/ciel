@@ -33,6 +33,8 @@ step check-lint-script-comments bash scripts/lint/tests/check-lint-script-commen
 step lint-casts bash scripts/lint/lint-casts.sh
 step lint-core-imports bash scripts/lint/lint-core-imports.sh
 step check-lint-core-imports bash scripts/lint/tests/check-lint-core-imports.sh
+step lint-concurrency bash scripts/lint/lint-concurrency.sh
+step check-lint-concurrency bash scripts/lint/tests/check-lint-concurrency.sh
 step lint-wrappers bash scripts/lint/lint-wrappers.sh
 step check-lint-wrappers bash scripts/lint/tests/check-lint-wrappers.sh
 step lint-paths bash scripts/lint/lint-paths.sh

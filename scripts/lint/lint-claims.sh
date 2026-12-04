@@ -45,6 +45,32 @@ while IFS='|' read -r fact file quote; do
 done < <(lines "$claims")
 changes=$(lines "$live" | comm -3 "$snapshot" -) || fail 'comm failed on the facts.'
 status=0
+words() {
+    case $1 in
+        network) echo '[Nn]etwork|[Oo]ffline|[Ii]nternet|[Tt]elemetry|[Aa]nalytics|leaves your Mac|sent anywhere' ;;
+        arch) echo 'Apple [Ss]ilicon|arm64|Intel|[Uu]niversal|x86' ;;
+        fullscreen) echo '[Ff]ull[ -]?[Ss]creen' ;;
+        spaces) echo 'Spaces|[Dd]esktop [Ss]pace' ;;
+        audio) echo '[Aa]udio|[Mm]icrophone|[Rr]ecording' ;;
+    esac
+}
+for fact in $known; do
+    for file in README.md site/public/*.html Resources/WhatsNew/whats-new.json; do
+        hits=$(grep -nE -e "$(words "$fact")" -- "$file")
+        [ $? -le 1 ] || fail "cannot read $file."
+        while IFS= read -r hit; do
+            text=${hit#*:} covered=
+            while IFS='|' read -r name path quote; do
+                if [ "$name|$path" = "$fact|$file" ] && [[ "$text" == *"$quote"* ]]; then covered=1 && break; fi
+            done < <(lines "$claims")
+            [ -n "$covered" ] || {
+                printf 'lint-claims: %s:%s mentions the %s fact, and %s has no %s line that quotes it. Add the line "%s|%s|<exact words from it>", so this lint lists it when the %s code changes.\n' \
+                    "$file" "${hit%%:*}" "$fact" "$ledger" "$fact" "$fact" "$file" "$fact" >&2
+                status=1
+            }
+        done < <(lines "$hits")
+    done
+done
 if [ -n "$changes" ]; then
     changes=$(lines "$changes" | awk '{ print (substr($0, 1, 1) == "\t" ? "+ " substr($0, 2) : "- " $0) }') || fail 'awk failed.'
     changed=$(lines "$changes" | sed -e 's/^[-+] //' -e 's/|.*//' | sort -u) || fail 'sed or sort failed on the changes.'

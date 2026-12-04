@@ -41,7 +41,7 @@ expect 1 "a doc not on the list" "docs/new.md is not on the docs list" 'printf "
 expect 1 "a doc over its cap" "docs/artwork.md has" 'for i in $(seq 20); do echo line; done >>docs/artwork.md'
 expect 1 "a cap far over its doc" "README.md has 60 lines, $(($(sed -n 's/^  "README.md": \([0-9]*\),$/\1/p' scripts/lint/check-docs.mjs) - 60)) under its cap" 'head -n 60 README.md >short && mv short README.md'
 expect 1 "a listed doc git does not track" "docs/artwork.md is on the docs list" 'rm docs/artwork.md'
-expect 1 "AGENTS.md over 4096 bytes" "byte cap" 'head -c 4097 /dev/zero | tr "\0" a >>AGENTS.md'
+expect 1 "AGENTS.md over its byte cap" "byte cap" 'head -c 4097 /dev/zero | tr "\0" a >>AGENTS.md'
 expect 1 "README.md over 6144 bytes" "over the 6144 byte cap" 'head -c 6145 /dev/zero | tr "\0" a >>README.md'
 expect 1 "a CLAUDE.md file" "CLAUDE.md must be a symlink" 'rm CLAUDE.md && cp AGENTS.md CLAUDE.md'
 expect 1 "a CLAUDE.md link to another file" "CLAUDE.md must be a symlink" 'ln -sfn README.md CLAUDE.md'

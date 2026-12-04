@@ -1,0 +1,7 @@
+# count|file of the Swift concurrency escapes. scripts/lint/lint-concurrency.sh fails when a file has more or fewer, so the count only goes down.
+1|Sources/Ciel/App/Updater.swift
+1|Sources/CielBenchmarks/MeaningBenchmark.swift
+1|Sources/CielBenchmarks/WatchBenchmark.swift
+1|Sources/CielCore/FileEvents.swift
+1|Sources/CielCore/FileIndex.swift
+1|Tests/CielCoreTests/FileIndexTests.swift
