@@ -61,6 +61,7 @@ step check-tag-absent bash scripts/release/check-tag-absent.sh
 step "bun install" bash -c 'bun install --frozen-lockfile --silent && cd site && bun install --frozen-lockfile --silent'
 step knip node_modules/.bin/knip --treat-config-hints-as-errors
 step oxlint node_modules/.bin/oxlint --deny-warnings
+step oxfmt node_modules/.bin/oxfmt --check
 step check-lint-casts bash scripts/lint/tests/check-lint-casts.sh
 step check-workflows node scripts/lint/check-workflows.mjs
 step check-dependabot node scripts/lint/check-dependabot.mjs

@@ -16,7 +16,7 @@ Native UI checks run only under a separate bundle identifier. They do not change
 
 Deploy the site with `cd site && bun install --frozen-lockfile && bun run deploy`. The deploy needs Node.js 22.23 or later on the `PATH`, because wrangler loads its config with Node.
 
-Format Swift changes before running checks:
+Format TypeScript and JavaScript changes with `bun run format`. `check-fast.sh` runs `oxfmt --check`. Format Swift changes before running checks:
 
 ```sh
 swift format format --in-place --recursive Sources Tests scripts/GenerateIcon.swift scripts/release/GenerateDMGBackground.swift scripts/release/VerifyUpdate.swift Package.swift
