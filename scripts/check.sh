@@ -11,6 +11,8 @@ for arg in "$@"; do
     esac
 done
 [[ $fast -eq 0 ]] || bash scripts/check-fast.sh
+# WARNING: check-fast runs the SwiftSyntax lint on Linux, so it runs here too, to prove that it builds and passes with the Swift of Xcode.
+[[ $fast -eq 1 ]] || bash scripts/lint/tests/check-lint-wrappers.sh
 plutil -lint Resources/Info.plist Resources/Ciel.entitlements
 if [[ "$(plutil -extract SUFeedURL raw Resources/Info.plist)" != https://* ]] ||
     ! plutil -extract SUPublicEDKey raw Resources/Info.plist | grep -qE '^[A-Za-z0-9+/]{43}=$'; then
@@ -19,7 +21,7 @@ fi
 if [[ -n "${CI:-}" && ! -f "${CIEL_MEANING_MODEL:-}" ]]; then
     printf 'CI runs the meaning reference test, so set CIEL_MEANING_MODEL to the pinned embeddinggemma-2-Q8_0.gguf that checks.yml downloads.\n' >&2; exit 1
 fi
-swift format lint --strict --recursive Sources Tests scripts/GenerateIcon.swift scripts/release/GenerateDMGBackground.swift scripts/release/VerifyUpdate.swift Package.swift
+swift format lint --strict --recursive Sources Tests scripts/GenerateIcon.swift scripts/release/GenerateDMGBackground.swift scripts/release/VerifyUpdate.swift scripts/lint/wrappers Package.swift
 bash scripts/test.sh -c release -Xswiftc -warnings-as-errors
 bash scripts/benchmark.sh
 bash scripts/release/check-appcast.sh
