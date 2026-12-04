@@ -65,7 +65,7 @@ expect 1 "a stale path after a quote that ends in an open fence" "$skill:$(($(wc
 expect 0 "a fence in a nested quote" "" 'printf ">  > %sbash\n>  > Run %sscripts/gone.sh%s.\n>  > %s\n" "$tick$tick$tick" "$tick" "$tick" "$tick$tick$tick" >>"$skill"'
 expect 0 "code spans and links in a skill that git tracks" "" 'printf "%s\n" "%s%sa %stick%s and [a link in code](gone.md)%s%s and %s[a link](gone.md)%s" "%s.claude/skills/verify-ciel/SKILL.md%s, [a link through the skill](../../../../.claude/skills/verify-ciel/SKILL.md) and %s./scripts/check-fast.sh%s" | sed "s/%s/$tick/g" >>.agents/skills/verify-ciel/features/README.md'
 expect 0 "words in a skill that are not stale repo paths" "" 'printf "%s\n" "%shttps://example.com/scripts/gone.mjs%s, %sorigin/main%s, %s~/.config/gone.env%s, %sscripts/*.sh%s and %sSources/<name>.swift%s" "%sscripts/check-fast.sh%s, %s.build/out/gone.json%s (ignored), [the list](features/README.md) and [a page](https://example.com/gone.md)" "~~~" "node scripts/made-by-this-block.mjs > .github/gone.json" "~~~" | sed "s/%s/$tick/g" >>"$skill"'
-expect 0 "a stale path in a doc that is not AGENTS.md or a skill" "" 'printf "Run %sscripts/check-doc.mjs%s.\n" "$tick" "$tick" >>CONTRIBUTING.md'
+expect 0 "a stale path in a doc that is not AGENTS.md or a skill" "" 'printf "Run %sscripts/check-doc.mjs%s.\n" "$tick" "$tick" >>README.md'
 
 if [[ "$failures" -gt 0 ]]; then
     printf 'check-lint-docs: %s cases failed\n' "$failures" >&2

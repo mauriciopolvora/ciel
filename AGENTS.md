@@ -14,7 +14,7 @@ A rule that a machine can check goes in a lint, a test or a CI check, not here. 
 
 Nothing checks these, so read them before you start.
 
-- **Minimal black UI.** No chrome, no color beyond the gray tokens, and no added text, counts, hints, tabs or controls unless the operator asks. For UI work, read `docs/design-system.md`. Past failure: filter tabs, a branding footer and "soft sky colors", each rejected with "minimal clean style" and "make it black".
+- **Minimal UI.** Add no text, counts, hints, tabs or controls unless the operator asks. Past failure: filter tabs and a branding footer, each rejected with "minimal clean style".
 - **Window access after a rebuild.** An ad-hoc rebuild or install gets a new code identity. macOS still shows Ciel as enabled, but `AXIsProcessTrusted()` returns false and window commands fail. After any rebuild or install, run a window command on the installed app before you report done. If access is gone, tell the operator to re-grant it (README, Window commands). Never run `tccutil`.
 - **Read each new version in a `bun.lock` change.** The 7 day `minimumReleaseAge` does not hold back a version that the lockfile already has.
 

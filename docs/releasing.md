@@ -55,6 +55,10 @@ To change the disk image window, edit the geometry at the top of `scripts/releas
 5. Download the release on a clean Mac. Verify Gatekeeper acceptance and the checksum.
 6. Check macOS 14 runtime behavior on an Apple Silicon Mac.
 
+## Deploy the site
+
+Run `cd site && bun install --frozen-lockfile && bun run deploy`. Wrangler loads its config with Node, so it needs Node.js 22.23 or later on the `PATH`.
+
 ## Upgrade identity
 
 Saved shortcuts and launch history belong to the bundle identifier `app.mauriciopolvora.ciel`, so keep it, and sign each public update with the same Developer ID certificate. An ad-hoc signature changes when the code changes, so after a local rebuild re-authorize window access for the installed Ciel. `scripts/install.sh` saves the old bundle under `.build/backups`: to roll back, quit Ciel and copy it back to `~/Applications`.

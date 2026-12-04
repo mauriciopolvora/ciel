@@ -310,7 +310,8 @@ jobs:
         run: |
           bash scripts/fetch.sh "https://github.com/github/gh-actions-lock/releases/download/v${ACTIONS_LOCK_VERSION}/linux-amd64" "$ACTIONS_LOCK_SHA256" "$RUNNER_TEMP/gh-actions-lock"
           chmod +x "$RUNNER_TEMP/gh-actions-lock"
-          "$RUNNER_TEMP/gh-actions-lock" --verify --fail-on-warning
+          "$RUNNER_TEMP/gh-actions-lock" --verify --fail-on-warning ||
+            { echo "::error::actions.lock does not match the workflows. Run gh actions-lock, then commit .github/workflows/actions.lock."; exit 1; }
       - name: zizmor on the workflows, with the pins of actions.lock
         if: ${{ !cancelled() }}
         env:

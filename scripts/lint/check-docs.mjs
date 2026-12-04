@@ -22,10 +22,8 @@ const docLineCaps = {
   ".agents/skills/verify-ciel/features/whats-new.md": 35,
   ".github/ISSUE_TEMPLATE.md": 15,
   "AGENTS.md": 30,
-  "CONTRIBUTING.md": 30,
   "README.md": 85,
   "docs/artwork.md": 10,
-  "docs/design-system.md": 15,
   "docs/releasing.md": 75,
 };
 
@@ -44,7 +42,7 @@ if (!existsSync("AGENTS.md")) {
 }
 if (existsSync("README.md") && statSync("README.md").size > readmeCap) {
   problems.push(
-    `README.md has ${statSync("README.md").size} bytes, over the ${readmeCap} byte cap. Keep what a user needs to install and use Ciel, and move contributor detail to CONTRIBUTING.md.`,
+    `README.md has ${statSync("README.md").size} bytes, over the ${readmeCap} byte cap. Keep what a user needs to install and use Ciel, and move release detail to docs/releasing.md.`,
   );
 }
 if (link("CLAUDE.md") !== "AGENTS.md") {
