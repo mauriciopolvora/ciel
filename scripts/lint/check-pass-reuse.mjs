@@ -14,8 +14,8 @@ try {
 
 const lookupIf =
   "github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository";
-const restore = /^actions\/cache\/restore@[0-9a-f]{40}$/;
-const save = /^actions\/cache\/save@[0-9a-f]{40}$/;
+const restore = /^actions\/cache\/restore@v\d+\.\d+\.\d+$/;
+const save = /^actions\/cache\/save@v\d+\.\d+\.\d+$/;
 const passed = jobs.passed;
 const outputs = passed?.outputs ?? {};
 const steps = passed?.steps ?? [];
@@ -24,7 +24,7 @@ if (!passed) {
 }
 const readTree = "tree=$(git rev-parse 'HEAD^{tree}')";
 const recordRun = `${readTree}\nmkdir -p ".build/passed/$JOB"\necho "$RUN" >".build/passed/$JOB/run"\necho "tree=$tree" >>"$GITHUB_OUTPUT"\n`;
-const checkout = /^actions\/checkout@[0-9a-f]{40}$/;
+const checkout = /^actions\/checkout@v\d+\.\d+\.\d+$/;
 const checksOut = (job, jobSteps) => {
   const first = jobSteps[0];
   if (!checkout.test(first?.uses ?? "") || first.with?.ref !== undefined || first.with?.repository !== undefined) {

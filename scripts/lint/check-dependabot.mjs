@@ -29,7 +29,7 @@ if (updates !== undefined && !Array.isArray(updates)) {
 } else if (updates) {
   if (!updates.some((update) => update["package-ecosystem"] === "github-actions")) {
     problems.push(
-      `${file} has no github-actions entry. Add one, so the pinned action SHAs get updates.`,
+      `${file} has no github-actions entry. Add one, so the locked actions and actions.lock get updates.`,
     );
   }
   for (const update of updates) {

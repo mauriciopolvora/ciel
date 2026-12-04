@@ -27,7 +27,7 @@ jobs:
       CIEL_SPEECH_MODEL: ${{ github.workspace }}/.build/speech/parakeet-ultra-Q5_K_M.gguf
       CIEL_SPEECH_FIXTURES: ${{ github.workspace }}/.build/speech/fixtures
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
       - name: Send the read-only job token on the git calls to github.com
@@ -36,7 +36,7 @@ jobs:
         run: bash scripts/git-auth.sh
       - name: Select Swift 6 toolchain
         run: sudo xcode-select -s /Applications/Xcode_16.4.app/Contents/Developer
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - uses: actions/cache@v6.1.0
         with:
           path: .build/speech/parakeet-ultra-Q5_K_M.gguf
           key: parakeet-ultra-Q5_K_M-f6e3d8172547a3bb468e92ff395696e6d2e0371a9e52690a27741b4e8561c997
@@ -60,7 +60,7 @@ jobs:
       - name: Summarize
         if: always()
         run: grep "SPEECH BENCH" .build/speech/bench.log >> "$GITHUB_STEP_SUMMARY" || true
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
           name: Ciel-speech-bench
