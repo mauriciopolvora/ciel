@@ -11,14 +11,14 @@ command -v swift >/dev/null || { echo "lint-wrappers: found no swift on PATH. In
 # WARNING: a cold release build of swift-syntax takes minutes (on a 4 core Linux host: 9 minutes with whole-module optimization, 3 without it, and the lint then runs in 1.3 seconds instead of 0.4), so the build turns it off, and every worktree of this clone and each detached checkout of the pre-push hook shares one build directory in the git common dir.
 build="$(git rev-parse --path-format=absolute --git-common-dir)/ciel-lint-wrappers"
 lock="$build.lock"
-# WARNING: two checkouts with different sources share the build directory, so the script holds a lock on it from the build to the copy of the binary, and each checkout then runs its own copy. Perl holds the lock and releases it when it exits, also on a kill, and every macOS and Linux host has it.
+# WARNING: two checkouts with different sources share the build directory, so the script holds a lock on it from the build to the copy of the binary, and each checkout then runs its own copy. Perl takes the lock and passes its file to the script and to each process that the script starts, so the lock stays until the last of them exits, also when a kill stops the script during a build. Every macOS and Linux host has Perl.
 if [[ "${CIEL_LINT_WRAPPERS_LOCK:-}" != "$lock" ]]; then
     mkdir -p "$build"
-    CIEL_LINT_WRAPPERS_LOCK="$lock" exec perl -MFcntl=:flock -e '
+    CIEL_LINT_WRAPPERS_LOCK="$lock" exec perl -MFcntl=:DEFAULT,:flock -e '
         open(my $lock, ">>", shift) or die "lint-wrappers: cannot open the build lock: $!\n";
         flock($lock, LOCK_EX) or die "lint-wrappers: cannot lock the build: $!\n";
-        system { $ARGV[0] } @ARGV;
-        exit($? == -1 ? 127 : ($? & 127) ? 128 + ($? & 127) : $? >> 8);
+        fcntl($lock, F_SETFD, 0) or die "lint-wrappers: cannot pass the build lock on: $!\n";
+        exec { $ARGV[0] } @ARGV or die "lint-wrappers: cannot run $ARGV[0]: $!\n";
     ' "$lock" bash "$script" "$@"
 fi
 
@@ -37,7 +37,7 @@ if ! output="$(swift test "${flags[@]}" --disable-testable-imports 2>&1)"; then
     printf '%s\nlint-wrappers: the Swift tests of scripts/lint/wrappers failed. Fix the failures above.\n' "$output" >&2
     exit 1
 fi
-if ! grep -qE 'Test run with [1-9][0-9]* tests? passed' <<<"$output"; then
+if ! grep -qE 'Test run with [1-9][0-9]* tests? (in [0-9]+ suites? )?passed' <<<"$output"; then
     printf '%s\nlint-wrappers: the Swift tests of scripts/lint/wrappers ran no Swift Testing test. Add the tests back.\n' "$output" >&2
     exit 1
 fi

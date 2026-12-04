@@ -18,7 +18,7 @@ public enum Wrapper: String, CaseIterable, Sendable {
         case .settings:
             "Read and write settings through SettingsStore, and add a SettingsKey there for a new setting."
         case .environment:
-            "Read environment variables through LaunchEnvironment, and add an EnvironmentName there for a new variable."
+            "Read environment variables through LaunchEnvironment, and add an EnvironmentName there for a new variable. The lint cannot see the type of an implicit .processInfo, so it allows one only with a type annotation that names a type of Sources: write the type."
         case .clock:
             "Read the clock through Now. The lint cannot see the type of an implicit .now or .init(), so it allows one only with a type annotation that names a type of Sources: write the type."
         case .mediaTime:
@@ -137,23 +137,36 @@ private func callee(of expression: some SyntaxProtocol) -> FunctionCallExprSynta
 }
 
 private struct Project {
-    var aliases: [String: Syntax] = [:]
+    var aliases: [String: [Syntax]] = [:]
     var types: Set<String> = []
+    var declared: Set<String> = []
 
     mutating func collect(_ tree: SourceFileSyntax) {
         let collector = Collector(viewMode: .sourceAccurate)
         collector.walk(tree)
-        aliases.merge(collector.aliases) { first, _ in first }
+        aliases.merge(collector.aliases) { $0 + $1 }
         types.formUnion(collector.types)
+        declared.formUnion(collector.declared)
     }
 }
 
 private final class Collector: SyntaxVisitor {
-    var aliases: [String: Syntax] = [:]
+    var aliases: [String: [Syntax]] = [:]
     var types: Set<String> = []
+    var declared: Set<String> = []
+
+    override func visit(_ token: TokenSyntax) -> SyntaxVisitorContinueKind {
+        guard case .identifier = token.tokenKind, let parent = token.parent else { return .skipChildren }
+        if !parent.is(DeclReferenceExprSyntax.self) && !parent.is(IdentifierTypeSyntax.self)
+            && !parent.is(MemberTypeSyntax.self)
+        {
+            declared.insert(name(token))
+        }
+        return .skipChildren
+    }
 
     override func visit(_ node: TypeAliasDeclSyntax) -> SyntaxVisitorContinueKind {
-        aliases[name(node.name)] = Syntax(node.initializer.value)
+        aliases[name(node.name), default: []].append(Syntax(node.initializer.value))
         return .visitChildren
     }
 
@@ -162,7 +175,7 @@ private final class Collector: SyntaxVisitor {
             let value = node.initializer?.value.as(MemberAccessExprSyntax.self),
             name(value.declName) == "self", let base = value.base
         {
-            aliases[name(pattern.identifier)] = Syntax(base)
+            aliases[name(pattern.identifier), default: []].append(Syntax(base))
         }
         return .visitChildren
     }
@@ -192,15 +205,25 @@ private struct Resolver {
     let project: Project
 
     func resolve(_ name: String, seen: Set<String> = []) -> String {
-        guard !Names.banned.contains(name), !seen.contains(name), let target = project.aliases[name] else {
+        guard !Names.banned.contains(name), !seen.contains(name), let targets = project.aliases[name] else {
             return name
         }
         let seen = seen.union([name])
-        if let type = target.as(TypeSyntax.self) { return typeName(type, selfType: nil, seen: seen) ?? name }
-        if let expression = target.as(ExprSyntax.self) {
-            return typeName(expression, selfType: nil, seen: seen) ?? name
+        let names = targets.map { target in
+            if let type = target.as(TypeSyntax.self) {
+                return typeName(type, selfType: nil, seen: seen) ?? name
+            }
+            if let expression = target.as(ExprSyntax.self) {
+                return typeName(expression, selfType: nil, seen: seen) ?? name
+            }
+            return name
         }
-        return name
+        return names.min { rank($0) < rank($1) } ?? name
+    }
+
+    func rank(_ name: String) -> Int {
+        if Names.banned.contains(name) { return 0 }
+        return isDeclared(name) ? 2 : 1
     }
 
     func typeName(_ type: TypeSyntax, selfType: String?, seen: Set<String> = []) -> String? {
@@ -214,9 +237,13 @@ private struct Resolver {
             {
                 return name(member.name)
             }
-            guard let base = typeName(member.baseType, selfType: selfType, seen: seen) else { return nil }
-            let joined = "\(base).\(name(member.name))"
-            return Names.nested.contains(joined) ? joined : nil
+            let text = name(member.name)
+            if let base = typeName(member.baseType, selfType: selfType, seen: seen),
+                Names.nested.contains("\(base).\(text)")
+            {
+                return "\(base).\(text)"
+            }
+            return project.aliases[text] == nil ? nil : resolve(text, seen: seen)
         }
         if let optional = type.as(OptionalTypeSyntax.self) {
             return typeName(optional.wrappedType, selfType: selfType, seen: seen)
@@ -247,9 +274,12 @@ private struct Resolver {
         if let module = base.as(DeclReferenceExprSyntax.self), Names.modules.contains(name(module)) {
             return text
         }
-        guard let baseType = typeName(base, selfType: selfType, seen: seen) else { return nil }
-        let joined = "\(baseType).\(text)"
-        return Names.nested.contains(joined) ? joined : nil
+        if let baseType = typeName(base, selfType: selfType, seen: seen),
+            Names.nested.contains("\(baseType).\(text)")
+        {
+            return "\(baseType).\(text)"
+        }
+        return project.aliases[text] == nil ? nil : resolve(text, seen: seen)
     }
 
     func selfType(of node: some SyntaxProtocol) -> String? {
@@ -262,7 +292,8 @@ private struct Resolver {
                 let inherited = decl.inheritanceClause?.inheritedTypes.compactMap {
                     typeName($0.type, selfType: nil)
                 }
-                return inherited?.first { Names.implicitSelfTypes.contains($0) } ?? name(decl.name)
+                return inherited?.first { Names.implicitSelfTypes.union(Names.processes).contains($0) }
+                    ?? name(decl.name)
             }
             if let decl = current.as(StructDeclSyntax.self) { return name(decl.name) }
             if let decl = current.as(EnumDeclSyntax.self) { return name(decl.name) }
@@ -318,8 +349,7 @@ private struct Resolver {
             }
         }
         return typeName(expression, selfType: nil) == "DispatchQueue"
-            && !project.types.contains("DispatchQueue")
-            && project.aliases["DispatchQueue"] == nil
+            && !project.declared.contains("DispatchQueue") && project.aliases["DispatchQueue"] == nil
     }
 }
 
@@ -405,7 +435,9 @@ private final class Checker: SyntaxVisitor {
         if Names.clockMembers.contains(member) { flag(node.declName, .clock) }
         guard let base = node.base else {
             if member == "now" && !implicitNowAllowed(node) { flag(node, .clock) }
-            if member == "processInfo" { checkProcessInfo(ExprSyntax(node)) }
+            if member == "processInfo" && !implicitProcessInfoAllowed(node) {
+                checkProcessInfo(ExprSyntax(node))
+            }
             if member == "init" && readsTimeIntervalSinceNow(node.declName) { flag(node, .clock) }
             return .visitChildren
         }
@@ -506,6 +538,14 @@ private final class Checker: SyntaxVisitor {
         }
         if properties.contains(where: Names.clockMembers.contains) { flag(node, .clock) }
         return .visitChildren
+    }
+
+    func implicitProcessInfoAllowed(_ member: MemberAccessExprSyntax) -> Bool {
+        if outermostParentheses(Syntax(member)).parent?.is(ExpressionPatternSyntax.self) == true {
+            return true
+        }
+        guard let type = annotation(of: Syntax(member)) else { return false }
+        return resolver.declaresType(type)
     }
 
     func implicitNowAllowed(_ member: MemberAccessExprSyntax) -> Bool {

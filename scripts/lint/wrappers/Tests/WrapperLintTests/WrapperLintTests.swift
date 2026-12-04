@@ -145,6 +145,17 @@ let environment: [Case] = [
     Case(
         "a ProcessInfo alias in an inactive #if branch", .environment,
         "#if NEVER\ntypealias ProcessInfo = Model\n#endif\nlet a = ProcessInfo.processInfo.environment"),
+    Case(
+        "a processInfo case of another enum", nil,
+        "enum Service { case processInfo, other }\nlet service: Service = .processInfo"),
+    Case(
+        "a processInfo case in a switch pattern", nil,
+        "switch service { case .processInfo: break; default: break }"),
+    Case("an implicit .processInfo as an argument", .environment, "run(.processInfo)"),
+    Case(
+        "a bare environment in a Process subclass", .environment,
+        "final class Child: Process, @unchecked Sendable {\n    var values: [String: String]? { environment }\n}"
+    ),
 ]
 
 let clock: [Case] = [
@@ -337,6 +348,24 @@ let clock: [Case] = [
     Case(
         "a Date type alias with timeIntervalSinceNow", .clock,
         "typealias Stamp = Date\nlet a = Stamp(timeIntervalSinceNow: 1)"),
+    Case(
+        "an asyncAfter of a value named DispatchQueue", .clock,
+        "struct Scheduler { func asyncAfter(deadline: DispatchTime, execute: () -> Void) {} }\nlet DispatchQueue = Scheduler()\nDispatchQueue.asyncAfter(deadline: .now()) {}"
+    ),
+    Case(
+        "a nested Date alias with timeIntervalSinceNow", .clock,
+        "enum Model { typealias Stamp = Date }\nlet a = Model.Stamp(timeIntervalSinceNow: 1)"),
+    Case(
+        "a nested Date alias with an implicit .now", .clock,
+        "enum Model { typealias Stamp = Date }\nlet a: Model.Stamp = .now"),
+    Case(
+        "a Date alias with a nested alias of the same name after it", .clock,
+        "enum Activation { case now }\ntypealias Timing = Date\nstruct Box { typealias Timing = Activation }\nlet value: Timing = .now"
+    ),
+    Case(
+        "a Date alias with a nested alias of the same name before it", .clock,
+        "enum Activation { case now }\nstruct Box { typealias Timing = Activation }\ntypealias Timing = Date\nlet value: Timing = .now"
+    ),
     Case(
         "a now case of an enum through a type alias", nil,
         "enum Activation { case now }\ntypealias Timing = Activation\nlet value: Timing = .now"),
