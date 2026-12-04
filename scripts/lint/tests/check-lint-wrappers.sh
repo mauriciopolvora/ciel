@@ -34,17 +34,11 @@ if [[ "$status" -ne 0 ]]; then
     printf 'FAIL the current tree: exit %s, expected 0\n' "$status"
     exit 1
 fi
-build="$(git rev-parse --path-format=absolute --git-common-dir)/ciel-lint-wrappers"
-# WARNING: the test build passes the same flags as lint-wrappers.sh, so it reuses the swift-syntax build of the lint.
-if ! output="$(swift test -c release --disable-testable-imports --package-path scripts/lint/wrappers --scratch-path "$build" --only-use-versions-from-resolved-file -Xswiftc -no-whole-module-optimization 2>&1)"; then
-    printf 'FAIL the Swift tests of scripts/lint/wrappers:\n%s\n' "$output"
+if ! bash scripts/lint/wrappers/build.sh --test; then
+    printf 'FAIL the Swift tests of scripts/lint/wrappers\n'
     failures=$((failures + 1))
 fi
-if ! grep -qE 'Test run with [1-9][0-9]* tests? passed' <<<"$output"; then
-    printf 'FAIL the Swift tests of scripts/lint/wrappers ran no Swift Testing test. Output:\n%s\n' "$output"
-    failures=$((failures + 1))
-fi
-lint="$build/release/lint-wrappers"
+lint="$PWD/.build/lint-wrappers/lint-wrappers"
 
 expect 1 "UserDefaults in the app" "$(tree app Sources/Ciel/Other.swift 'let a = UserDefaults.standard')"
 expect 0 "UserDefaults in a test" "$(tree test Tests/CielAppTests/Other.swift 'let a = UserDefaults.standard')"

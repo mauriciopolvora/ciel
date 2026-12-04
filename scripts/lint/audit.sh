@@ -9,6 +9,7 @@ trap 'rm -f "$report"' EXIT
 status=0
 "$scanner" scan source --format json \
     -L Package.resolved \
+    -L scripts/lint/wrappers/Package.resolved \
     -L bun.lock \
     -L site/bun.lock \
     -L requirements.txt:scripts/release/dmg-requirements.txt >"$report" || status=$?
@@ -31,7 +32,7 @@ high="$(jq -r '
     | "\($p.package.ecosystem) \($p.package.name) \($p.package.version): \($g.ids | join(", ")) (CVSS \($g.max_severity // "unknown"))"]
   | unique[]' "$report")"
 if [[ -n "$high" ]]; then
-    printf 'audit.sh: high or critical advisories:\n%s\nUpdate each package to a version that fixes its advisory: swift package update <name> for Package.resolved, bun update <name> in the folder of bun.lock or site/bun.lock, and a new pin in scripts/release/dmg-requirements.txt.\n' "$high" >&2
+    printf 'audit.sh: high or critical advisories:\n%s\nUpdate each package to a version that fixes its advisory: swift package update <name> in the folder of Package.resolved or scripts/lint/wrappers/Package.resolved, bun update <name> in the folder of bun.lock or site/bun.lock, and a new pin in scripts/release/dmg-requirements.txt.\n' "$high" >&2
     exit 1
 fi
 printf 'audit: no high or critical advisory\n'

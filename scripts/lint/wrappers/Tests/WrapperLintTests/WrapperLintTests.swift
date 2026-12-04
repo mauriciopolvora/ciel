@@ -133,6 +133,18 @@ let environment: [Case] = [
     Case("a processInfo property of another type", nil, "let a = Model().processInfo.environment"),
     Case("a child Process", nil, "let a = Process()\na.arguments = []"),
     Case("a backticked getenv after return", .environment, #"func a() { return`getenv`("A") }"#),
+    Case(
+        "an implicit .processInfo", .environment,
+        "let info: ProcessInfo = .processInfo\nlet a = info.environment[\"A\"]"),
+    Case(
+        "a bare processInfo in a ProcessInfo extension", .environment,
+        "extension ProcessInfo {\n    static var all: [String: String] { processInfo.environment }\n}"),
+    Case(
+        "a bare environment in a ProcessInfo extension", .environment,
+        "extension ProcessInfo {\n    var all: [String: String] { environment }\n}"),
+    Case(
+        "a ProcessInfo alias in an inactive #if branch", .environment,
+        "#if NEVER\ntypealias ProcessInfo = Model\n#endif\nlet a = ProcessInfo.processInfo.environment"),
 ]
 
 let clock: [Case] = [
@@ -285,6 +297,53 @@ let clock: [Case] = [
         "a now case of an enum type alias", .clock,
         "enum Activation { case now, later }\ntypealias Moment = Date\nlet a: Moment = .now"),
     Case("a timeIntervalSinceNow key path", .clock, #"let a = \Date.timeIntervalSinceNow"#),
+    Case(
+        "a Date type alias in an inactive #if branch", .clock,
+        "#if NEVER\ntypealias Date = Int\n#endif\nlet a = Date()"),
+    Case(
+        "a qualified Date with a nested Date alias", .clock,
+        "struct Stamp {}\nstruct Box { typealias Date = Stamp }\nlet a = Foundation.Date()"),
+    Case(
+        "an asyncAfter function of the app", .clock,
+        "func asyncAfter(deadline: DispatchTime, _ work: () -> Void) {}\nasyncAfter(deadline: .now()) {}"),
+    Case("an asyncAfter method of another type", .clock, "Scheduler.main.asyncAfter(deadline: .now()) {}"),
+    Case("an asyncAfter of a stored queue", .clock, "queue.asyncAfter(deadline: .now() + 1) {}"),
+    Case(
+        "an asyncAfter of a global queue", nil,
+        "DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 1) {}"),
+    Case(
+        "an asyncAfter of a qualified queue", nil,
+        "Dispatch.DispatchQueue.main.asyncAfter(deadline: .now()) {}"),
+    Case(
+        "an asyncAfter of a DispatchQueue type of the app", .clock,
+        "struct DispatchQueue { static let main = DispatchQueue() }\nDispatchQueue.main.asyncAfter(deadline: .now()) {}"
+    ),
+    Case(
+        "a CPU clock name that the app declares", .clock,
+        "let CLOCK_PROCESS_CPUTIME_ID = CLOCK_REALTIME\nclock_gettime(CLOCK_PROCESS_CPUTIME_ID, &time)"),
+    Case(
+        "a CPU clock name as a parameter", .clock,
+        "func read(CLOCK_THREAD_CPUTIME_ID: clockid_t) { clock_gettime(CLOCK_THREAD_CPUTIME_ID, &time) }"),
+    Case("a timeIntervalSinceNow label of a function", nil, "describe(timeIntervalSinceNow: 1)"),
+    Case("a timeIntervalSinceNow label of a method", nil, "model.describe(timeIntervalSinceNow: 1)"),
+    Case(
+        "a timeIntervalSinceNow label of another type", nil, "let a = Model.init(timeIntervalSinceNow: 1)"),
+    Case(
+        "a Date.init(timeIntervalSinceNow:) reference", .clock, "let make = Date.init(timeIntervalSinceNow:)"),
+    Case("an implicit .init(timeIntervalSinceNow:)", .clock, "let a: Date = .init(timeIntervalSinceNow: 1)"),
+    Case(
+        "Self(timeIntervalSinceNow:) in a Date extension", .clock,
+        "extension Date {\n    static var soon: Date { Self(timeIntervalSinceNow: 5) }\n}"),
+    Case(
+        "a Date type alias with timeIntervalSinceNow", .clock,
+        "typealias Stamp = Date\nlet a = Stamp(timeIntervalSinceNow: 1)"),
+    Case(
+        "a now case of an enum through a type alias", nil,
+        "enum Activation { case now }\ntypealias Timing = Activation\nlet value: Timing = .now"),
+    Case(
+        "a now case of an enum with a Date alias in an inactive #if branch", .clock,
+        "enum Activation { case now }\n#if NEVER\ntypealias Activation = Date\n#endif\nlet value: Activation = .now"
+    ),
 ]
 
 let mediaTime: [Case] = [

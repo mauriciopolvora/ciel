@@ -84,7 +84,10 @@ private enum Names {
         "SuspendingClock.Instant", "DispatchTime", "DispatchWallTime",
     ]
     static let emptyInitTypes: Set = ["Date", "NSDate", "ContinuousClock", "SuspendingClock"]
+    static let dates: Set = ["Date", "NSDate"]
+    static let processes: Set = ["ProcessInfo", "Process"]
     static let implicitSelfTypes = nowTypes.union(["ProcessInfo"])
+    static let banned = implicitSelfTypes.union(processes).union(["DispatchQueue"])
     static let implicitSelfReads: Set = [
         "now", "systemUptime", "timeIntervalSinceNow", "timeIntervalSinceReferenceDate",
     ]
@@ -189,7 +192,9 @@ private struct Resolver {
     let project: Project
 
     func resolve(_ name: String, seen: Set<String> = []) -> String {
-        guard !seen.contains(name), let target = project.aliases[name] else { return name }
+        guard !Names.banned.contains(name), !seen.contains(name), let target = project.aliases[name] else {
+            return name
+        }
         let seen = seen.union([name])
         if let type = target.as(TypeSyntax.self) { return typeName(type, selfType: nil, seen: seen) ?? name }
         if let expression = target.as(ExprSyntax.self) {
@@ -207,7 +212,7 @@ private struct Resolver {
             if let base = member.baseType.as(IdentifierTypeSyntax.self),
                 Names.modules.contains(name(base.name))
             {
-                return resolve(name(member.name), seen: seen)
+                return name(member.name)
             }
             guard let base = typeName(member.baseType, selfType: selfType, seen: seen) else { return nil }
             let joined = "\(base).\(name(member.name))"
@@ -240,7 +245,7 @@ private struct Resolver {
         let text = name(member.declName)
         if text == "self" { return typeName(base, selfType: selfType, seen: seen) }
         if let module = base.as(DeclReferenceExprSyntax.self), Names.modules.contains(name(module)) {
-            return resolve(text, seen: seen)
+            return text
         }
         guard let baseType = typeName(base, selfType: selfType, seen: seen) else { return nil }
         let joined = "\(baseType).\(text)"
@@ -287,14 +292,34 @@ private struct Resolver {
             return declaresType(optional.wrappedType)
         }
         if let identifier = type.as(IdentifierTypeSyntax.self) {
-            let text = name(identifier.name)
-            return project.aliases[text] == nil && project.types.contains(text)
-                && !Names.implicitSelfTypes.contains(text)
+            return isDeclared(resolve(name(identifier.name)))
         }
         if let member = type.as(MemberTypeSyntax.self) {
-            return declaresType(member.baseType) && project.types.contains(name(member.name))
+            return declaresType(member.baseType) && isDeclared(name(member.name))
         }
         return false
+    }
+
+    func isDeclared(_ name: String) -> Bool {
+        project.aliases[name] == nil && project.types.contains(name) && !Names.banned.contains(name)
+    }
+
+    func isDispatchQueue(_ expression: ExprSyntax) -> Bool {
+        var expression = unwrapParentheses(expression)
+        while true {
+            if let call = expression.as(FunctionCallExprSyntax.self) {
+                expression = unwrapParentheses(call.calledExpression)
+            } else if let member = expression.as(MemberAccessExprSyntax.self), let base = member.base,
+                typeName(expression, selfType: nil) == nil
+            {
+                expression = unwrapParentheses(base)
+            } else {
+                break
+            }
+        }
+        return typeName(expression, selfType: nil) == "DispatchQueue"
+            && !project.types.contains("DispatchQueue")
+            && project.aliases["DispatchQueue"] == nil
     }
 }
 
@@ -330,6 +355,9 @@ private final class Checker: SyntaxVisitor {
         if Names.clockFunctions.contains(text) { flag(token, .clock) }
         if text == "CACurrentMediaTime" { flag(token, .mediaTime) }
         if text == "clock_gettime" && !isCPUClockCall(token) { flag(token, .clock) }
+        if Names.cpuClocks.contains(text) && token.parent?.is(DeclReferenceExprSyntax.self) != true {
+            flag(token, .clock)
+        }
         return .skipChildren
     }
 
@@ -357,13 +385,18 @@ private final class Checker: SyntaxVisitor {
     }
 
     override func visit(_ node: DeclReferenceExprSyntax) -> SyntaxVisitorContinueKind {
-        guard Names.implicitSelfReads.contains(name(node)) else { return .visitChildren }
         if let member = node.parent?.as(MemberAccessExprSyntax.self), member.declName.id == node.id {
             return .visitChildren
         }
-        if let type = resolver.selfType(of: node), Names.implicitSelfTypes.contains(type) {
+        let text = name(node)
+        guard Names.implicitSelfReads.contains(text) || text == "environment" || text == "processInfo",
+            let type = resolver.selfType(of: node)
+        else { return .visitChildren }
+        if Names.implicitSelfReads.contains(text) && Names.implicitSelfTypes.contains(type) {
             flag(node, .clock)
         }
+        if text == "environment" && Names.processes.contains(type) { flag(node, .environment) }
+        if text == "processInfo" && type == "ProcessInfo" { checkProcessInfo(ExprSyntax(node)) }
         return .visitChildren
     }
 
@@ -372,9 +405,16 @@ private final class Checker: SyntaxVisitor {
         if Names.clockMembers.contains(member) { flag(node.declName, .clock) }
         guard let base = node.base else {
             if member == "now" && !implicitNowAllowed(node) { flag(node, .clock) }
+            if member == "processInfo" { checkProcessInfo(ExprSyntax(node)) }
+            if member == "init" && readsTimeIntervalSinceNow(node.declName) { flag(node, .clock) }
             return .visitChildren
         }
         let baseType = resolver.typeName(of: base)
+        if member == "init" && readsTimeIntervalSinceNow(node.declName)
+            && baseType.map(Names.dates.contains) ?? true
+        {
+            flag(node, .clock)
+        }
         switch member {
         case "now" where baseType.map(Names.nowTypes.contains) == true:
             flag(node, .clock)
@@ -394,17 +434,26 @@ private final class Checker: SyntaxVisitor {
         return .visitChildren
     }
 
+    func readsTimeIntervalSinceNow(_ reference: DeclReferenceExprSyntax) -> Bool {
+        reference.argumentNames?.arguments.contains { name($0.name) == "timeIntervalSinceNow" } ?? false
+    }
+
     func readsEnvironment(_ base: ExprSyntax) -> Bool {
         let base = unwrapParentheses(base)
         if let call = base.as(FunctionCallExprSyntax.self), isEmptyCall(call) {
-            return ["ProcessInfo", "Process"].contains(resolver.constructedType(call))
+            return Names.processes.contains(resolver.constructedType(call) ?? "")
+        }
+        if let reference = base.as(DeclReferenceExprSyntax.self), name(reference) == "processInfo",
+            resolver.selfType(of: reference) == "ProcessInfo"
+        {
+            return true
         }
         if let member = base.as(MemberAccessExprSyntax.self), name(member.declName) == "processInfo",
             let root = member.base, resolver.typeName(of: root) == "ProcessInfo"
         {
             return true
         }
-        return ["ProcessInfo", "Process"].contains(resolver.typeName(of: base))
+        return Names.processes.contains(resolver.typeName(of: base) ?? "")
     }
 
     func checkProcessInfo(_ value: ExprSyntax) {
@@ -415,7 +464,9 @@ private final class Checker: SyntaxVisitor {
     }
 
     override func visit(_ node: FunctionCallExprSyntax) -> SyntaxVisitorContinueKind {
-        if node.arguments.contains(where: { $0.label.map(name) == "timeIntervalSinceNow" }) {
+        if node.arguments.contains(where: { $0.label.map(name) == "timeIntervalSinceNow" })
+            && constructsDate(node)
+        {
             flag(node, .clock)
         }
         guard isEmptyCall(node) else { return .visitChildren }
@@ -437,11 +488,20 @@ private final class Checker: SyntaxVisitor {
         return .visitChildren
     }
 
+    func constructsDate(_ call: FunctionCallExprSyntax) -> Bool {
+        let called = unwrapParentheses(call.calledExpression)
+        if let member = called.as(MemberAccessExprSyntax.self), name(member.declName) == "init" {
+            guard let base = member.base else { return true }
+            return resolver.typeName(of: base).map(Names.dates.contains) ?? true
+        }
+        return resolver.constructedType(call).map(Names.dates.contains) ?? false
+    }
+
     override func visit(_ node: KeyPathExprSyntax) -> SyntaxVisitorContinueKind {
         let properties = node.components.compactMap { $0.component.as(KeyPathPropertyComponentSyntax.self) }
             .map { name($0.declName) }
         let root = node.root.flatMap { resolver.typeName($0, selfType: resolver.selfType(of: node)) }
-        if ["ProcessInfo", "Process"].contains(root) && properties.contains("environment") {
+        if Names.processes.contains(root ?? "") && properties.contains("environment") {
             flag(node, .environment)
         }
         if properties.contains(where: Names.clockMembers.contains) { flag(node, .clock) }
@@ -473,11 +533,10 @@ private final class Checker: SyntaxVisitor {
             let label = argument.label, Names.deadlineLabels.contains(name(label)),
             let call = argument.parent?.parent?.as(FunctionCallExprSyntax.self)
         else { return false }
-        let called = unwrapParentheses(call.calledExpression)
-        if let member = called.as(MemberAccessExprSyntax.self) {
-            return name(member.declName) == "asyncAfter"
-        }
-        return called.as(DeclReferenceExprSyntax.self).map(name) == "asyncAfter"
+        guard let member = unwrapParentheses(call.calledExpression).as(MemberAccessExprSyntax.self),
+            name(member.declName) == "asyncAfter", let base = member.base
+        else { return false }
+        return resolver.isDispatchQueue(base)
     }
 
     func annotation(of expression: Syntax) -> TypeSyntax? {
