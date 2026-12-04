@@ -379,7 +379,7 @@ type_text() {
 snapshot() {
     local file
     file="$(evidence_dir)/$1.ax.txt"
-    ax_tree >"$file"
+    ax_tree >"$file" || return
     cat "$file"
 }
 
@@ -533,6 +533,7 @@ wait_front() {
     while left=$((end - SECONDS)); ((left > 0)); do
         front="$(osa_limit="$left" frontmost_app)" || front=""
         [[ "$front" == "$1, "* ]] && return 0
+        ((end > SECONDS)) || break
         sleep 0.25
     done
     printf '%s\n' "$front"
@@ -1101,7 +1102,7 @@ launcher_rows_in() {
         /AXReadError/ { bad = 1 }
         /^AXWindow / { inside = /^AXWindow title="Ciel" /; windows += inside }
         inside && /^  AXTextField description="Search apps and commands"/ { field++ }
-        inside && /^ +AXRow / { rows++ }
+        inside && /^ +AXRow( |$)/ { rows++ }
         END { if (bad || windows != 1 || field != 1) exit 1; print rows + 0 }
     ' "$1"
 }
@@ -1113,6 +1114,18 @@ first_app_row_font() {
     line="$(log_line 'type drawn: first app row ' "${2:-10}" "$1")" || { printf 'Ciel wrote no type drawn line for the first app row after the query\n'; return 1; }
     [[ "$line" == "$first: Mona Sans VF 16 pt"* ]] || { printf 'the first app row is "%s", and the last line is: %s\n' "$first" "$line"; return 1; }
     printf '%s\n' "${line#"$first: "}"
+}
+
+launcher_rows_now() {
+    local rows
+    for _ in 1 2 3 4 5; do
+        if snapshot "$1" >/dev/null && rows="$(launcher_rows_in "$(evidence_dir)/$1.ax.txt")"; then
+            printf '%s\n' "$rows"
+            return 0
+        fi
+        sleep 0.3
+    done
+    return 1
 }
 
 log_count() {
@@ -1210,12 +1223,8 @@ journey_whats_new() {
     wait_for 'Search apps and commands' 5 || fail "whats-new: Control-Option-Space did not open the launcher."
     wait_gone "$row" 5 || fail_with_evidence whats-new-gone "whats-new: the launcher still offers What's New after it was opened from there."
     # WARNING: an empty launcher has no scroll area, so count the rows in a complete tree, not with launcher_rows.
-    for _ in 1 2 3 4 5; do
-        snapshot whats-new-gone >/dev/null
-        rows="$(launcher_rows_in "$(evidence_dir)/whats-new-gone.ax.txt")" && break
-        sleep 0.3
-    done
-    [[ -n "$rows" ]] || fail_with_evidence whats-new-gone "whats-new: 5 reads of the launcher tree were not complete or had no search field."
+    rows="$(launcher_rows_now whats-new-gone)" ||
+        fail_with_evidence whats-new-gone "whats-new: 5 reads of the launcher tree failed, were not complete or had no search field."
     [[ "$rows" == 0 ]] || fail_with_evidence whats-new-gone "whats-new: the empty launcher lists $rows rows after What's New was opened, not 0."
     shot_window whats-new-gone Ciel >/dev/null
     step "whats-new: after that, the empty launcher lists 0 rows and no longer offers What's New"

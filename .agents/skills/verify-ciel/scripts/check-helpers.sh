@@ -7,7 +7,7 @@ mkdir -p .build
 scratch="$(mktemp -d "$PWD/.build/check-verify-helpers.XXXXXX")"
 trap 'rm -rf "$scratch"' EXIT
 failures=0
-eval "$(awk '/^(launcher_rows_in|first_app_row_font|log_count|log_line|wait_front)\(\) \{/,/^\}/' "$script")"
+eval "$(awk '/^(launcher_rows_in|launcher_rows_now|snapshot|first_app_row_font|log_count|log_line|wait_front)\(\) \{/,/^\}/' "$script")"
 evidence_dir() { printf '%s\n' "$scratch"; }
 
 expect() {
@@ -45,6 +45,38 @@ expect 0 "rows of another window do not count" "$(rows_of "$window
 $field
 AXWindow title=\"Ciel Settings\" description=\"dialog\"
 $two_rows")"
+expect 1 "a row with no title or description" "$(rows_of "$window
+$field
+  AXScrollArea description=\"scroll area\"
+    AXTable description=\"Search results\"
+      AXRow
+        AXCell description=\"Calculator, Application\"")"
+
+empty="$window
+$field"
+# WARNING: bash runs each read in a subshell, so the stub counts its reads in a file.
+ax_tree() {
+    local n
+    n=$(($(wc -l <"$scratch/reads") + 1))
+    printf 'read\n' >>"$scratch/reads"
+    ((n > failed_reads)) || return 3
+    printf '%s\n' "$empty"
+}
+sleep() { :; }
+rows_now() {
+    : >"$scratch/reads"
+    failed_reads="$1"
+    launcher_rows_now gone || printf 'exit %s' "$?"
+    printf ' after %s reads' "$(wc -l <"$scratch/reads" | tr -d ' ')"
+}
+expect "exit 3" "snapshot returns the failure of the AX read" "$(
+    : >"$scratch/reads"
+    failed_reads=1
+    if snapshot gone >/dev/null; then printf 'exit 0'; else printf 'exit %s' "$?"; fi
+)"
+expect "0
+ after 2 reads" "a failed AX read is read again" "$(rows_now 1)"
+expect "exit 1 after 5 reads" "5 failed AX reads fail" "$(rows_now 5)"
 
 row_one="Automator, Application"
 launcher_rows() { printf '%s\n' "$row_one"; }
