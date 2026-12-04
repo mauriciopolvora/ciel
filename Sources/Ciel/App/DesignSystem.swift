@@ -1,4 +1,5 @@
 import AppKit
+import CielCore
 import QuartzCore
 
 @MainActor enum Theme {
@@ -356,7 +357,7 @@ final class Meter: FlippedView {
         reduceMotionObserver = NSWorkspace.shared.notificationCenter.observe(
             NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, handler: changed)
         animationsObserver = NotificationCenter.default.observe(
-            UserDefaults.didChangeNotification, handler: changed)
+            SettingsStore.didChange, handler: changed)
     }
     required init?(coder: NSCoder) { fatalError() }
 

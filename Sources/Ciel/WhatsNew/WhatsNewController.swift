@@ -118,7 +118,7 @@ final class WhatsNewController: NSWindowController, NSWindowDelegate {
         reduceMotionObserver = NSWorkspace.shared.notificationCenter.observe(
             NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, handler: stopWhenStill)
         animationsObserver = NotificationCenter.default.observe(
-            UserDefaults.didChangeNotification, handler: stopWhenStill)
+            SettingsStore.didChange, handler: stopWhenStill)
         scroll.contentView.postsBoundsChangedNotifications = true
         let clipView = ObjectIdentifier(scroll.contentView)
         scrollObserver = NotificationCenter.default.observe(NSView.boundsDidChangeNotification) {

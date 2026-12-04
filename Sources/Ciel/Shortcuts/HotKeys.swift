@@ -85,7 +85,7 @@ enum HotKeyCommand: Hashable, Sendable {
     private(set) var registrationErrors: [String] = []
     private var shortcuts: [String: Shortcut] = [:]
     private var registrations: [HotKeyCommand: Cleanup] = [:]
-    private let defaults: UserDefaults
+    private let defaults: SettingsStore
     private let registrar: any HotKeyRegistrar
     private let onPress: (HotKeyCommand) -> Void
     private let onRelease: (HotKeyCommand) -> Void
@@ -93,7 +93,7 @@ enum HotKeyCommand: Hashable, Sendable {
     private let onChange: () -> Void
 
     init(
-        defaults: UserDefaults = .standard, registrar: any HotKeyRegistrar,
+        defaults: SettingsStore = SettingsStore(), registrar: any HotKeyRegistrar,
         onPress: @escaping (HotKeyCommand) -> Void, onRelease: @escaping (HotKeyCommand) -> Void = { _ in },
         onCancel: @escaping (HotKeyCommand) -> Void = { _ in }, onChange: @escaping () -> Void
     ) {
@@ -103,7 +103,7 @@ enum HotKeyCommand: Hashable, Sendable {
         self.onRelease = onRelease
         self.onCancel = onCancel
         self.onChange = onChange
-        if let data = defaults.data(forKey: "shortcuts"),
+        if let data = defaults.data(forKey: .shortcuts),
             let saved = try? JSONDecoder().decode([String: Shortcut].self, from: data)
         {
             shortcuts = saved
@@ -157,7 +157,7 @@ enum HotKeyCommand: Hashable, Sendable {
     }
 
     private func save() throws {
-        defaults.set(try JSONEncoder().encode(shortcuts), forKey: "shortcuts")
+        defaults.set(try JSONEncoder().encode(shortcuts), forKey: .shortcuts)
     }
 
     private func register(_ command: HotKeyCommand, _ shortcut: Shortcut) throws {
