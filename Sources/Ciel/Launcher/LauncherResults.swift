@@ -115,6 +115,7 @@ final class ResultCell: NSTableCellView {
     private var currentIconPath: String?
     private var isFile = false
     private var isNotice = false
+    private static var loggedAppFont: String?
     private let grayscale: [CIFilter] = {
         guard let filter = CIFilter(name: "CIColorControls") else { return [] }
         filter.setValue(0, forKey: kCIInputSaturationKey)
@@ -197,7 +198,12 @@ final class ResultCell: NSTableCellView {
         }
         commandIcon.action = entry.action
         setAccessibilityLabel(entry.subtitle.isEmpty ? entry.title : entry.title + ", " + entry.subtitle)
+        guard entry.kind == .application, drawnFont != Self.loggedAppFont else { return }
+        Self.loggedAppFont = drawnFont
+        NSLog("Ciel: type drawn: app row %@", drawnFont)
     }
+
+    var drawnFont: String { titleLabel.font.map(Typography.describe) ?? "none" }
 }
 
 extension UtilityCommand {

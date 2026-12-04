@@ -7,6 +7,16 @@ import Testing
 @Suite(.timeLimit(.minutes(1)))
 @MainActor
 struct LauncherCellTests {
+    @Test func theDrawnFontNamesTheFaceOfAnAppRowTitle() {
+        Typography.load(fonts: TypographyTests.fonts)
+        defer { Typography.load(fonts: nil) }
+        let cell = ResultCell()
+        let app = SearchEntry(
+            id: "app", title: "TextEdit", subtitle: "Applications", kind: .application, path: "/TextEdit.app")
+        cell.configure(app, index: 0, icons: IconCache(loader: { _ in nil }), selected: true, showKeys: false)
+        #expect(cell.drawnFont.hasPrefix("Mona Sans VF 16 pt"), "\(cell.drawnFont)")
+    }
+
     @Test func lateApplicationIconDoesNotReplaceUtilitySymbolInReusedCell() async throws {
         let loader = CellIconLoader()
         let icons = IconCache(loader: { await loader.load($0) })

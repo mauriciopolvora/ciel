@@ -503,7 +503,8 @@ journey_launcher_search() {
     wait_for 'AXCell description="Left Half, ' 5 || fail "launcher-search: the All category does not list Left Half."
     step "launcher-search: a third Tab switches back to All, which lists Left Half"
     type_text "zzqx"
-    wait_for 'value="No matches"' 5 || fail "launcher-search: a query with no match does not say No matches."
+    # WARNING: No matches shows only after the file and meaning searches end, and the first file index can take 10 s.
+    wait_for 'value="No matches"' 15 || fail "launcher-search: a query with no match does not say No matches within 15 s."
     snapshot launcher-search-no-match >/dev/null
     if grep -qE 'AXRow|AXReadError' "$(evidence_dir)/launcher-search-no-match.ax.txt"; then
         fail "launcher-search: a query with no match still lists rows, or part of the tree could not be read."
@@ -527,8 +528,19 @@ journey_launcher_search() {
     wait_gone 'Search apps and commands' 5 || fail "launcher-search: Escape did not close the launcher."
 }
 
+wait_front() {
+    local front=""
+    for _ in {1..40}; do
+        front="$(frontmost_app)" || front=""
+        [[ "$front" == "$1, "* ]] && return 0
+        sleep 0.25
+    done
+    printf '%s\n' "$front"
+    return 1
+}
+
 journey_open_app() {
-    local pid comm
+    local pid comm first selected front
     [[ -z "$(app_pid TextEdit)" ]] ||
         fail "open-app: TextEdit is already running, so the journey cannot prove that Return opens it. Quit TextEdit first."
     [[ -z "$(app_pid Calculator)" ]] ||
@@ -537,7 +549,11 @@ journey_open_app() {
     type_text "textedit"
     wait_for 'AXCell description="TextEdit, ' 10 || fail "open-app: typing \"textedit\" showed no TextEdit row."
     snapshot open-app-results >/dev/null
-    step "open-app: \"textedit\" lists TextEdit"
+    first="$(launcher_rows first)" || first=""
+    selected="$(launcher_rows selected)" || selected=""
+    [[ "$first" == "TextEdit, "* && "$selected" == "$first" ]] ||
+        fail_with_evidence open-app-results "open-app: \"textedit\" ranks \"$first\" first and selects \"$selected\", not TextEdit."
+    step "open-app: \"textedit\" lists TextEdit as the first row and selects it"
     [[ -z "$(app_pid TextEdit)" ]] || fail "open-app: TextEdit started before Return, so the journey cannot prove that Return opens it."
     press return
     for _ in {1..40}; do
@@ -549,8 +565,9 @@ journey_open_app() {
     comm="$(ps -p "$pid" -o comm=)"
     printf '%s\t%s\n' "$pid" "$comm" >>"$started_file"
     wait_gone 'Search apps and commands' 5 || fail "open-app: Return did not close the launcher."
+    front="$(wait_front "$pid")" || fail_with_evidence open-app "open-app: TextEdit (pid $pid) did not come to the front. The front app is $front."
     shot open-app >/dev/null
-    step "open-app: Return opens TextEdit (pid $pid) and closes the launcher"
+    step "open-app: Return opens TextEdit (pid $pid), brings it to the front and closes the launcher"
     press ctrl+opt+space
     wait_for 'Search apps and commands' 5 || fail "open-app: Control-Option-Space did not open the launcher over TextEdit."
     type_text "rescan applications"
@@ -574,8 +591,10 @@ journey_open_app() {
     [[ -n "$pid" ]] || fail_with_evidence open-app-click "open-app: a click on the Calculator row did not start Calculator."
     printf '%s\t%s\n' "$pid" "$(ps -p "$pid" -o comm=)" >>"$started_file"
     wait_gone 'Search apps and commands' 5 || fail "open-app: a click on the Calculator row did not close the launcher."
+    front="$(wait_front "$pid")" ||
+        fail_with_evidence open-app-click "open-app: Calculator (pid $pid) did not come to the front. The front app is $front."
     shot open-app-click >/dev/null
-    step "open-app: a click on the Calculator row opens Calculator (pid $pid) and closes the launcher"
+    step "open-app: a click on the Calculator row opens Calculator (pid $pid), brings it to the front and closes the launcher"
     wait_gone 'value="Refreshing applications"' 5 || fail "open-app: the Refreshing applications message from Return did not close."
     menu_item "Rescan Applications" ||
         fail_with_evidence open-app-rescan-menu "open-app: cannot choose Rescan Applications in the menu of the menu bar icon."
@@ -1072,21 +1091,26 @@ type_fixture() {
 launcher_rows() {
     local read='return count rows'
     [[ "$1" == selected ]] && read='return description of UI element 1 of (first row whose selected is true)'
+    [[ "$1" == first ]] && read='return description of UI element 1 of row 1'
     osa -e 'on run argv' -e 'tell application "System Events" to tell (first process whose unix id is (item 1 of argv as integer))' \
         -e 'tell table 1 of scroll area 1 of window "Ciel"' -e "$read" -e 'end tell' -e 'end tell' -e 'end run' "$(ciel_pid)"
 }
 
+log_count() {
+    wc -l <"$(evidence_dir)/ciel.log" | tr -d ' '
+}
+
 log_line() {
-    local prefix="$1" line="" end=$((SECONDS + $2))
+    local prefix="$1" line="" end=$((SECONDS + $2)) after="${3:-0}"
     while ((SECONDS <= end)); do
-        line="$(grep -F "Ciel: $prefix" "$(evidence_dir)/ciel.log" | tail -1)" && break
+        line="$(tail -n +$((after + 1)) "$(evidence_dir)/ciel.log" | grep -F "Ciel: $prefix" | tail -1)" && break
         sleep 0.25
     done
     [[ -n "$line" ]] && printf '%s\n' "${line#*Ciel: "$prefix"}"
 }
 
 journey_typography() {
-    local shown="~/${type_dir#"$HOME"/}" faces line name rows selected n
+    local shown="~/${type_dir#"$HOME"/}" faces line name rows selected n before
     faces="voice Mona Sans VF, number Mona Sans VF, body Mona Sans VF, key Mona Sans VF, heading Mona Sans VF, mono Mona Sans Mono VF"
     line="$(log_line 'type faces: ' 15)" ||
         fail "typography: Ciel wrote no type faces line within 15 s. See $(evidence_dir)/ciel.log."
@@ -1104,12 +1128,17 @@ journey_typography() {
     snapshot typography-launcher >/dev/null
     rows="$(launcher_rows count)" || fail_with_evidence typography-files "typography: cannot count the launcher rows."
     shot_window typography-launcher-apps Ciel >/dev/null
+    line="$(log_line 'type drawn: app row ' 10)" ||
+        fail "typography: Ciel wrote no type drawn line for an app row. See $(evidence_dir)/ciel.log."
+    [[ "$line" == "Mona Sans VF 16 pt"* ]] || fail "typography: the launcher does not draw an app row in Mona Sans VF at 16 pt: $line"
+    step "typography: the launcher draws an app row in $line"
     for ((n = 1; n < rows; n++)); do press down; done
     selected="$(launcher_rows selected)" || selected=""
     [[ "$selected" == *", $shown" ]] ||
         fail_with_evidence typography-files "typography: Down to the last of $rows rows selected \"$selected\", not a file row."
     shot_window typography-launcher-files Ciel >/dev/null
     step "typography: typing \"ao\" lists $rows rows with ${type_names[*]}, and Down to the last row selects a file row"
+    before="$(log_count)"
     press cmd+comma
     wait_for 'Keyboard Guide…' 5 || fail "typography: Command-Comma did not open Ciel Settings on General."
     shot_window typography-settings-general 'Ciel Settings' >/dev/null
@@ -1118,11 +1147,12 @@ journey_typography() {
     wait_for 'Rebuild Index' 5 ||
         fail_with_evidence typography-settings-files "typography: the Files section does not show Rebuild Index."
     shot_window typography-settings-files 'Ciel Settings' >/dev/null
-    line="$(log_line 'type drawn: ' 10)" ||
-        fail "typography: Ciel wrote no type drawn line after Settings Files opened. See $(evidence_dir)/ciel.log."
-    [[ "$line" == "files count Mona Sans VF "*" wdth 125 wght 300" ]] ||
+    # WARNING: Settings lays out Files when it opens on General. Read only the lines from after Command-Comma.
+    line="$(log_line 'type drawn: files count ' 10 "$before")" ||
+        fail "typography: Ciel wrote no type drawn line for the Files count after Command-Comma. See $(evidence_dir)/ciel.log."
+    [[ "$line" == "Mona Sans VF "*" wdth 125 wght 300" ]] ||
         fail "typography: Settings Files does not draw the count in Mona Sans VF at wdth 125 wght 300: $line"
-    step "typography: Settings Files draws the $line"
+    step "typography: Settings Files draws the files count in $line"
     close_window 'Ciel Settings'
     wait_gone 'AXWindow title="Ciel Settings"' 5 || fail "typography: the close button did not close Ciel Settings."
 }
@@ -1160,9 +1190,11 @@ journey_whats_new() {
     press ctrl+opt+space
     wait_for 'Search apps and commands' 5 || fail "whats-new: Control-Option-Space did not open the launcher."
     wait_gone "$row" 5 || fail_with_evidence whats-new-gone "whats-new: the launcher still offers What's New after it was opened from there."
+    rows="$(launcher_rows count)" || fail_with_evidence whats-new-gone "whats-new: cannot count the launcher rows."
+    [[ "$rows" == 0 ]] || fail_with_evidence whats-new-gone "whats-new: the empty launcher lists $rows rows after What's New was opened, not 0."
     snapshot whats-new-gone >/dev/null
     shot_window whats-new-gone Ciel >/dev/null
-    step "whats-new: after that, the launcher no longer offers What's New"
+    step "whats-new: after that, the empty launcher lists 0 rows and no longer offers What's New"
     press escape
     wait_gone 'Search apps and commands' 5 || fail "whats-new: Escape did not close the launcher."
 }
