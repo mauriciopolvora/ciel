@@ -36,7 +36,7 @@ if [[ "$status" -ne 0 ]]; then
 fi
 build="$(git rev-parse --path-format=absolute --git-common-dir)/ciel-lint-wrappers"
 # WARNING: the test build passes the same flags as lint-wrappers.sh, so it reuses the swift-syntax build of the lint.
-if ! output="$(swift test -c release --disable-testable-imports --quiet --package-path scripts/lint/wrappers --scratch-path "$build" --only-use-versions-from-resolved-file -Xswiftc -no-whole-module-optimization 2>&1)"; then
+if ! output="$(swift test -c release --disable-testable-imports --package-path scripts/lint/wrappers --scratch-path "$build" --only-use-versions-from-resolved-file -Xswiftc -no-whole-module-optimization 2>&1)"; then
     printf 'FAIL the Swift tests of scripts/lint/wrappers:\n%s\n' "$output"
     failures=$((failures + 1))
 fi
