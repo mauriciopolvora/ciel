@@ -38,6 +38,9 @@ calls=(
     'NSAnimationContext.runAnimationGroup { $0.duration = 0.16 }'
     'UNUserNotificationCenter.current().getNotificationSettings { settings in }'
     'NSWorkspace.shared.open([url], withApplicationAt: appURL, configuration: config, completionHandler: handler)'
+    'writer.finishWriting { done.resume() }'
+    'writer.finishWriting(completionHandler: handler)'
+    'await writer.finishWriting()'
 )
 i=0
 for call in "${calls[@]}"; do
@@ -46,6 +49,8 @@ for call in "${calls[@]}"; do
     expect 0 "call $i inside the wrapper: $call" "$(tree "wrapped$i" Sources/Ciel/App/OffMainCallbacks.swift "$call")"
 done
 expect 1 "a call in Tests" "$(tree tests Tests/MicrophoneTests.swift 'AVCaptureDevice.requestAccess(for: .audio) { _ in }')"
+expect 0 "a call through the wrapper" "$(tree through "$other" 'OffMainCallbacks.finishWriting(writer) { done.resume() }')"
+expect 1 "a raw call after a wrapper call" "$(tree after "$other" 'OffMainCallbacks.animate(changes); writer.finishWriting { }')"
 expect 0 "a call in a comment" "$(tree comment "$other" '    // NSWorkspace.shared.openApplication(at: url)')"
 expect 0 "the current tree" "$PWD"
 
