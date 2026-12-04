@@ -289,6 +289,14 @@ jobs:
       - uses: oven-sh/setup-bun@v2.2.0
         with:
           bun-version-file: package.json
+      - name: Read the Swift version for the key of the lint-wrappers build
+        id: swift
+        run: echo "version=$(swift --version 2>&1 | sha256sum | cut -c1-16)" >>"$GITHUB_OUTPUT"
+      # WARNING: a cold release build of swift-syntax for lint-wrappers.sh takes minutes, so the job keeps the build directory of lint-wrappers.sh. SwiftPM builds again each source that is newer than its build.
+      - uses: actions/cache@v6.1.0
+        with:
+          path: .git/ciel-lint-wrappers
+          key: ciel-lint-wrappers-${{ runner.os }}-${{ runner.arch }}-${{ steps.swift.outputs.version }}-${{ hashFiles('scripts/lint/wrappers/Package.swift', 'scripts/lint/wrappers/Package.resolved') }}
       - name: Check scripts, docs, workflows, lints, and site types
         env:
           CIEL_COMMENT_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}

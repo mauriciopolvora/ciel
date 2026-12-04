@@ -2,7 +2,7 @@
 
 Ciel is a small native macOS app. Keep search fast and the interface clear.
 
-Use macOS 14 or later, a Swift 6 toolchain and [bun](https://bun.sh), which installs the JavaScript lint tools. Install Xcode or Apple's Command Line Tools. Run:
+Use macOS 14 or later, a Swift 6 toolchain and [bun](https://bun.sh), which installs the JavaScript lint tools. Install Xcode or Apple's Command Line Tools. `scripts/check-fast.sh` needs `swift` 6.1 or later on Linux too: `scripts/lint/lint-wrappers.sh` builds the SwiftSyntax lint of `scripts/lint/wrappers` once per clone, in `.git/ciel-lint-wrappers`, which takes some minutes. Run:
 
 ```sh
 bash scripts/check.sh
@@ -19,7 +19,7 @@ Deploy the site with `cd site && bun install --frozen-lockfile && bun run deploy
 Format TypeScript and JavaScript changes with `bun run format`. `check-fast.sh` runs `oxfmt --check`. Format Swift changes before running checks:
 
 ```sh
-swift format format --in-place --recursive Sources Tests scripts/GenerateIcon.swift scripts/release/GenerateDMGBackground.swift scripts/release/VerifyUpdate.swift Package.swift
+swift format format --in-place --recursive Sources Tests scripts/GenerateIcon.swift scripts/release/GenerateDMGBackground.swift scripts/release/VerifyUpdate.swift scripts/lint/wrappers Package.swift
 ```
 
 After a `uses:` change in a workflow, run `gh actions-lock` and commit `.github/workflows/actions.lock`. `scripts/check-fast.sh` does not check the lock. The `check-fast` CI job checks it.
