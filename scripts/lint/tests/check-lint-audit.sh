@@ -1,6 +1,6 @@
 #!/bin/bash
 set -euo pipefail
-cd "$(dirname "$0")/../.."
+cd "$(dirname "$0")/../../.."
 
 mkdir -p .build
 scratch="$(mktemp -d "$PWD/.build/check-lint-audit.XXXXXX")"

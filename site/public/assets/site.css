@@ -15,13 +15,11 @@
 }
 
 :root {
-  /* Backgrounds */
   --bg: #000000;
   --raised: #181818;
   --raised-2: #1f1f1f;
   --selection: #272727;
   --line-strong: #313131;
-  /* Ciel's own gray tokens, from DesignSystem.swift */
   --text: #f0f0f0;
   --accent: #ebebeb;
   --secondary: #9e9e9e;
@@ -60,7 +58,6 @@ html {
   -webkit-text-size-adjust: 100%;
 }
 
-/* Lenis animates the scroll itself, so native smoothing would fight it */
 html.lenis {
   scroll-behavior: auto;
 }
@@ -188,8 +185,6 @@ kbd {
   transform: none;
 }
 
-/* Buttons */
-
 .btn {
   display: inline-flex;
   align-items: center;
@@ -229,8 +224,6 @@ kbd {
   line-height: 20px;
 }
 
-/* Navigation */
-
 .nav-wrap {
   position: fixed;
   inset: 0 0 auto;
@@ -250,9 +243,6 @@ kbd {
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 9999px;
   background: rgba(24, 24, 24, 0.6);
-  /* The pill blurs the page under it again on every scroll frame. At 24px
-     with saturate() that alone dropped about 1 frame in 80; 8px looks
-     nearly the same and costs next to nothing */
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   pointer-events: auto;
@@ -391,8 +381,6 @@ kbd {
 .menu li:nth-child(6) a { transition-delay: 350ms; }
 .menu li:nth-child(7) a { transition-delay: 400ms; }
 
-/* Scroll reveal */
-
 .js .reveal {
   opacity: 0;
   filter: blur(12px);
@@ -408,8 +396,6 @@ kbd {
   filter: none;
   transform: none;
 }
-
-/* Hero */
 
 main > section {
   padding: var(--s-900) var(--s-300) 0;
@@ -462,8 +448,6 @@ main > section {
   line-height: 20px;
 }
 
-/* Demo stage */
-
 .stage {
   position: relative;
   width: 100%;
@@ -494,8 +478,6 @@ main > section {
   gap: var(--s-200);
   height: 24px;
   padding: 0 var(--s-200);
-  /* The sky behind the bar never moves, so the bar shows a still render of
-     backdrop-filter: blur(24px) instead of blurring again on every frame */
   background:
     linear-gradient(rgba(0, 0, 0, 0.24), rgba(0, 0, 0, 0.24)),
     url("menubar-sky.jpg") 0 0 / 100% 100%;
@@ -613,8 +595,6 @@ main > section {
 .w40 { width: 40%; }
 .w60 { width: 60%; }
 .w80 { width: 80%; }
-
-/* Launcher, after Ciel's own layout: 640 wide, 68 tall when empty, 44 point rows */
 
 .launcher {
   position: absolute;
@@ -819,8 +799,6 @@ main > section {
   transform: translate(-50%, 0);
 }
 
-/* Stats */
-
 .stats dl {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -854,8 +832,6 @@ main > section {
   line-height: 20px;
 }
 
-/* Tagline reveal */
-
 .tagline {
   display: flex;
   justify-content: center;
@@ -883,8 +859,6 @@ main > .tagline {
 .tagline-text .w.on {
   color: var(--text);
 }
-
-/* Sections */
 
 .section-title {
   max-width: var(--measure);
@@ -1075,8 +1049,6 @@ main > .tagline {
   animation: guide 5600ms var(--ease) infinite;
 }
 
-/* Translate percentages use the box's own 48% by 16% size, so these move it
-   to left 34% and top 36% of the card without a layout on every frame */
 @keyframes snap {
   0%, 12% { transform: translate(-83.333%, -137.5%); }
   30%, 62% { transform: translate(-50%, -50%); }
@@ -1088,8 +1060,6 @@ main > .tagline {
   30%, 56% { opacity: 1; }
   70%, 100% { opacity: 0.12; }
 }
-
-/* Dictation, after Ciel's pill: 96 by 32 while listening, 360 wide once words arrive */
 
 .talk {
   position: relative;
@@ -1337,8 +1307,6 @@ main > .tagline {
   outline: none;
 }
 
-/* How it works */
-
 .steps {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -1387,8 +1355,6 @@ main > .tagline {
   font-size: 14px;
   line-height: 20px;
 }
-
-/* FAQ */
 
 .faq-list {
   display: grid;
@@ -1447,8 +1413,6 @@ main > .tagline {
   text-underline-offset: 4px;
 }
 
-/* Final call to action */
-
 .final {
   display: flex;
   flex-direction: column;
@@ -1465,8 +1429,6 @@ main > .final {
   height: 128px;
   margin-bottom: var(--s-300);
 }
-
-/* Footer */
 
 .footer {
   display: flex;
@@ -1494,8 +1456,6 @@ main > .final {
 .footer a:hover {
   color: var(--text);
 }
-
-/* Narrow screens */
 
 @media (max-width: 960px) {
   .stats dl {
@@ -1549,7 +1509,6 @@ main > .final {
     aspect-ratio: 4 / 5;
   }
 
-  /* The 4 by 5 stage shows only the middle of the sky */
   .menubar {
     background:
       linear-gradient(rgba(0, 0, 0, 0.24), rgba(0, 0, 0, 0.24)),
@@ -1634,8 +1593,6 @@ main > .final {
     transform: none;
   }
 }
-
-/* Privacy and 404 */
 
 .doc {
   max-width: var(--measure);

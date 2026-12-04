@@ -315,11 +315,11 @@ const isPin = (line, at) =>
 
 const files = git("ls-files", "-z")
   .split("\0")
-  .filter((file) => /\.(sh|ya?ml|m?js)$|^\.githooks\//.test(file) && !vendored.test(file))
+  .filter((file) => /\.(sh|ya?ml|m?js|ts)$|^\.githooks\//.test(file) && !vendored.test(file))
   .filter((file) => existsSync(file) && !lstatSync(file).isSymbolicLink());
 const hits = [];
 for (const file of files) {
-  const lex = /\.ya?ml$/.test(file) ? yamlLexer() : /\.m?js$/.test(file) ? jsLexer() : shellLexer();
+  const lex = /\.ya?ml$/.test(file) ? yamlLexer() : /\.(m?js|ts)$/.test(file) ? jsLexer() : shellLexer();
   readFileSync(file, "utf8")
     .split("\n")
     .forEach((line, n) => {

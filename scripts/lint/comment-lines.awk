@@ -1,6 +1,3 @@
-# Prints "<file><TAB><line>" for each line of a Swift file that holds comment text. A // comment whose text is a
-# directive does not count: WARNING:, swift-format-ignore, color-lint: and swift-tools-version: on line 1 of
-# Package.swift. Runs under gawk, mawk, BusyBox awk and the BSD awk of macOS.
 function run(s, i, ch,   n) {
     n = 0
     while (substr(s, i + n, 1) == ch) n++
@@ -16,7 +13,6 @@ function directive(text) {
         || (FNR == 1 && FILENAME ~ /(^|\/)Package\.swift$/ && text ~ /^swift-tools-version:/)
 }
 
-# Opens the string or regex literal whose hashes start at i, and returns the index after its opening delimiter.
 function open(i,   marks) {
     marks = substr(line, i, run(line, i, "#"))
     if (substr(line, i + length(marks), 1) == "/") {
@@ -30,10 +26,6 @@ function open(i,   marks) {
     return i + length(close_with)
 }
 
-# Returns the index after the bare /regex/ that starts at i, or 0 when that / is an operator. Under SE-0354 a bare
-# regex starts where an expression can start, does not start with a space or tab, holds no unbalanced ) or ] outside
-# a [...] class, and ends on its line at an unescaped / outside a class. Thus the / in reduce(1.0, /), f(/, x) and
-# x!/2 is an operator. It reads the line as code, where each block comment is blank.
 function bare_regex(i,   before, j, ch, parens, brackets) {
     ch = substr(line, i + 1, 1)
     if (ch == "" || index(" \t)]", ch)) return 0
