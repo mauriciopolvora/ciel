@@ -34,7 +34,7 @@ jobs:
         run: |
           echo "::error::This pull request is closed, so this run checks nothing. Reopen it to check it again."
           exit 1
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
       - name: Read the tree of the commit that this run checks
@@ -45,35 +45,35 @@ jobs:
       - name: Look up a pass of check on this tree
         if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
         id: check
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/restore@v6.1.0
         with:
           path: .build/passed/check
           key: ciel-passed-check-${{ steps.tree.outputs.tree }}
       - name: Look up a pass of mutants-1 on this tree
         if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
         id: mutants_1
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/restore@v6.1.0
         with:
           path: .build/passed/mutants-1
           key: ciel-passed-mutants-1-${{ steps.tree.outputs.tree }}
       - name: Look up a pass of mutants-2 on this tree
         if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
         id: mutants_2
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/restore@v6.1.0
         with:
           path: .build/passed/mutants-2
           key: ciel-passed-mutants-2-${{ steps.tree.outputs.tree }}
       - name: Look up a pass of coverage on this tree
         if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
         id: coverage
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/restore@v6.1.0
         with:
           path: .build/passed/coverage
           key: ciel-passed-coverage-${{ steps.tree.outputs.tree }}
       - name: Look up a pass of dead-code on this tree
         if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
         id: dead_code
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/restore@v6.1.0
         with:
           path: .build/passed/dead-code
           key: ciel-passed-dead-code-${{ steps.tree.outputs.tree }}
@@ -92,7 +92,7 @@ jobs:
       CIEL_SPEECH_MODEL: ${{ github.workspace }}/.build/speech/parakeet-ultra-Q5_K_M.gguf
       CIEL_MEANING_MODEL: ${{ github.workspace }}/.build/meaning/embeddinggemma-2-Q8_0.gguf
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
         if: needs.passed.outputs.check != 'true'
         with:
           fetch-depth: 0
@@ -105,7 +105,7 @@ jobs:
       - name: Select Swift 6 toolchain
         if: needs.passed.outputs.check != 'true'
         run: sudo xcode-select -s /Applications/Xcode_16.4.app/Contents/Developer
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - uses: actions/cache@v6.1.0
         if: needs.passed.outputs.check != 'true'
         with:
           path: .build/speech/parakeet-ultra-Q5_K_M.gguf
@@ -113,7 +113,7 @@ jobs:
       - name: Download the speech model
         if: needs.passed.outputs.check != 'true'
         run: bash scripts/fetch.sh https://huggingface.co/handy-computer/parakeet-ultra-gguf/resolve/a1539be1b849ea7463b88343e5277b373d0c4ea9/parakeet-ultra-Q5_K_M.gguf f6e3d8172547a3bb468e92ff395696e6d2e0371a9e52690a27741b4e8561c997 "$CIEL_SPEECH_MODEL"
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - uses: actions/cache@v6.1.0
         if: needs.passed.outputs.check != 'true'
         with:
           path: .build/meaning/embeddinggemma-2-Q8_0.gguf
@@ -134,7 +134,7 @@ jobs:
         run: bash scripts/check.sh --no-fast
       - name: Archive performance report
         if: ${{ always() && needs.passed.outputs.check != 'true' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: Ciel-search-performance
           path: .build/performance/search-engine.json
@@ -149,7 +149,7 @@ jobs:
           done
       - name: Archive native check reports
         if: ${{ always() && needs.passed.outputs.check != 'true' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: Ciel-native-checks
           path: |
@@ -162,7 +162,7 @@ jobs:
           retention-days: 14
       - name: Archive the What's New videos
         if: ${{ always() && needs.passed.outputs.check != 'true' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: Ciel-whats-new-videos
           path: .build/whats-new/*.mp4
@@ -206,7 +206,7 @@ jobs:
           screencapture -x dist/dmg-window.png
       - name: Archive the disk image window
         if: ${{ always() && needs.passed.outputs.check != 'true' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: Ciel-disk-image-window
           path: dist/dmg-window.png
@@ -235,7 +235,7 @@ jobs:
         run: bash .agents/skills/verify-ciel/scripts/ciel-verify.sh journey all
       - name: Archive the verify-ciel evidence
         if: ${{ always() && needs.passed.outputs.check != 'true' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: Ciel-verify-evidence
           path: .build/verify/evidence
@@ -244,7 +244,7 @@ jobs:
       - name: Archive development app
         if: needs.passed.outputs.check != 'true'
         run: ditto -c -k --sequesterRsrc --keepParent dist/Ciel.app dist/Ciel-development.zip
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: actions/upload-artifact@v7.0.2
         if: needs.passed.outputs.check != 'true'
         with:
           name: Ciel-development
@@ -262,7 +262,7 @@ jobs:
           mkdir -p ".build/passed/$JOB"
           echo "$RUN" >".build/passed/$JOB/run"
           echo "tree=$tree" >>"$GITHUB_OUTPUT"
-      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - uses: actions/cache/save@v6.1.0
         if: needs.passed.outputs.check != 'true'
         with:
           path: .build/passed/check
@@ -271,17 +271,37 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - uses: oven-sh/setup-bun@v2.2.0
         with:
           bun-version-file: package.json
       - name: Check scripts, docs, workflows, lints, and site types
         env:
           CIEL_COMMENT_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
         run: bash scripts/check-fast.sh
+      - name: actions.lock pins every action that the workflows run
+        if: ${{ !cancelled() }}
+        env:
+          ACTIONS_LOCK_VERSION: 0.5.1
+          ACTIONS_LOCK_SHA256: 94009f287cfcc046ff371824824c203a8a44c981ca2dac344052744897c29c3a
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bash scripts/fetch.sh "https://github.com/github/gh-actions-lock/releases/download/v${ACTIONS_LOCK_VERSION}/linux-amd64" "$ACTIONS_LOCK_SHA256" "$RUNNER_TEMP/gh-actions-lock"
+          chmod +x "$RUNNER_TEMP/gh-actions-lock"
+          "$RUNNER_TEMP/gh-actions-lock" --verify --fail-on-warning
+      - name: zizmor on the workflows, with the pins of actions.lock
+        if: ${{ !cancelled() }}
+        env:
+          ZIZMOR_VERSION: 1.33.1
+          ZIZMOR_SHA256: 3e6a301c7a820a2501915f5a9de8c0486da82bdec7965f068477538a98743d43
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bash scripts/fetch.sh "https://github.com/zizmorcore/zizmor/releases/download/v${ZIZMOR_VERSION}/zizmor-x86_64-unknown-linux-gnu.tar.gz" "$ZIZMOR_SHA256" "$RUNNER_TEMP/zizmor.tar.gz"
+          tar -xzf "$RUNNER_TEMP/zizmor.tar.gz" -C "$RUNNER_TEMP" zizmor
+          "$RUNNER_TEMP/zizmor" --no-progress .
       - name: gitleaks on the new commits
         if: ${{ !cancelled() && github.event_name != 'workflow_dispatch' }}
         env:
@@ -316,7 +336,7 @@ jobs:
     runs-on: ${{ needs.passed.outputs.mutants_1 == 'true' && 'ubuntu-latest' || 'macos-15' }}
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
         if: needs.passed.outputs.mutants_1 != 'true'
         with:
           persist-credentials: false
@@ -338,7 +358,7 @@ jobs:
         run: bash scripts/mutants.sh --shard "$SHARD"
       - name: Archive mutant logs
         if: ${{ always() && needs.passed.outputs.mutants_1 != 'true' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: Ciel-mutants-1
           path: .build/mutants
@@ -355,7 +375,7 @@ jobs:
           mkdir -p ".build/passed/$JOB"
           echo "$RUN" >".build/passed/$JOB/run"
           echo "tree=$tree" >>"$GITHUB_OUTPUT"
-      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - uses: actions/cache/save@v6.1.0
         if: needs.passed.outputs.mutants_1 != 'true'
         with:
           path: .build/passed/mutants-1
@@ -365,7 +385,7 @@ jobs:
     runs-on: ${{ needs.passed.outputs.mutants_2 == 'true' && 'ubuntu-latest' || 'macos-15' }}
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
         if: needs.passed.outputs.mutants_2 != 'true'
         with:
           persist-credentials: false
@@ -387,7 +407,7 @@ jobs:
         run: bash scripts/mutants.sh --shard "$SHARD"
       - name: Archive mutant logs
         if: ${{ always() && needs.passed.outputs.mutants_2 != 'true' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: Ciel-mutants-2
           path: .build/mutants
@@ -404,7 +424,7 @@ jobs:
           mkdir -p ".build/passed/$JOB"
           echo "$RUN" >".build/passed/$JOB/run"
           echo "tree=$tree" >>"$GITHUB_OUTPUT"
-      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - uses: actions/cache/save@v6.1.0
         if: needs.passed.outputs.mutants_2 != 'true'
         with:
           path: .build/passed/mutants-2
@@ -414,7 +434,7 @@ jobs:
     runs-on: ${{ needs.passed.outputs.coverage == 'true' && 'ubuntu-latest' || 'macos-15' }}
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
         if: needs.passed.outputs.coverage != 'true'
         with:
           persist-credentials: false
@@ -434,7 +454,7 @@ jobs:
         run: bash scripts/coverage.sh
       - name: Archive the coverage report
         if: ${{ always() && needs.passed.outputs.coverage != 'true' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: Ciel-coverage
           path: .build/coverage
@@ -451,7 +471,7 @@ jobs:
           mkdir -p ".build/passed/$JOB"
           echo "$RUN" >".build/passed/$JOB/run"
           echo "tree=$tree" >>"$GITHUB_OUTPUT"
-      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - uses: actions/cache/save@v6.1.0
         if: needs.passed.outputs.coverage != 'true'
         with:
           path: .build/passed/coverage
@@ -464,7 +484,7 @@ jobs:
       PERIPHERY_VERSION: 3.8.0
       PERIPHERY_SHA256: 07d4e286e31dd79164df39097e0b59f533c94badbe18158464a455ea88a166d7
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
         if: needs.passed.outputs.dead_code != 'true'
         with:
           persist-credentials: false
@@ -499,7 +519,7 @@ jobs:
           mkdir -p ".build/passed/$JOB"
           echo "$RUN" >".build/passed/$JOB/run"
           echo "tree=$tree" >>"$GITHUB_OUTPUT"
-      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - uses: actions/cache/save@v6.1.0
         if: needs.passed.outputs.dead_code != 'true'
         with:
           path: .build/passed/dead-code
@@ -508,11 +528,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - uses: oven-sh/setup-bun@v2.2.0
         with:
           bun-version-file: package.json
       - name: Install
@@ -533,7 +553,7 @@ jobs:
         run: node_modules/.bin/playwright test --grep "$GREP" --project=desktop
       - name: Archive the Playwright report
         if: ${{ failure() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: Ciel-playwright-report
           path: |
