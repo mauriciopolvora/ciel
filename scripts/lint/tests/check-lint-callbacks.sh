@@ -50,6 +50,10 @@ for call in "${calls[@]}"; do
 done
 expect 1 "a call in Tests" "$(tree tests Tests/MicrophoneTests.swift 'AVCaptureDevice.requestAccess(for: .audio) { _ in }')"
 expect 0 "a call through the wrapper" "$(tree through "$other" 'OffMainCallbacks.finishWriting(writer) { done.resume() }')"
+expect 0 "a call through the wrapper over two lines" "$(tree split "$other" "$(printf '%s\n' 'OffMainCallbacks' '    .finishWriting(writer) { done.resume() }')")"
+expect 1 "a raw call after a wrapper call over two lines" "$(tree splitraw "$other" "$(printf '%s\n' 'OffMainCallbacks' '    .animate(changes)' 'writer.finishWriting { }')")"
+expect 1 "a raw call with a backtick name" "$(tree backtick "$other" 'writer.`finishWriting` { done.resume() }')"
+expect 0 "a call through the wrapper with a backtick name" "$(tree backtickwrapped "$other" 'OffMainCallbacks.`finishWriting`(writer) { done.resume() }')"
 expect 1 "a raw call after a wrapper call" "$(tree after "$other" 'OffMainCallbacks.animate(changes); writer.finishWriting { }')"
 expect 0 "a call in a comment" "$(tree comment "$other" '    // NSWorkspace.shared.openApplication(at: url)')"
 expect 0 "the current tree" "$PWD"
