@@ -13,7 +13,7 @@ import UniformTypeIdentifiers
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(400))
             let output =
-                ProcessInfo.processInfo.environment["CIEL_SMOKE_OUTPUT"] ?? NSTemporaryDirectory()
+                LaunchEnvironment[.smokeOutput] ?? NSTemporaryDirectory()
                 + "ciel-smoke"
             try? FileManager.default.createDirectory(atPath: output, withIntermediateDirectories: true)
             launcher.fileSource = CheckFileSource(held: false)

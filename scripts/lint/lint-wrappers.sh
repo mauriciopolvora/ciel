@@ -8,6 +8,9 @@ rule() { rules+="$1"$'\t'"$2"$'\t'"$3"$'\n'; }
 rule Sources/CielCore/SettingsStore.swift \
     '(?<!\p{XID_Continue})(NSUserDefaults|UserDefaults|CFPreferences\p{XID_Continue}*|AppStorage|NSUbiquitousKeyValueStore)(?!\p{XID_Continue})' \
     'Read and write settings through SettingsStore, and add a SettingsKey there for a new setting.'
+rule Sources/CielCore/LaunchEnvironment.swift \
+    '(?<!\p{XID_Continue})(getenv|setenv|unsetenv|putenv|environ|_NSGetEnviron)(?!\p{XID_Continue})|[.]environment(?!\p{XID_Continue}|\s*\()' \
+    'Read environment variables through LaunchEnvironment, and add an EnvironmentName there for a new variable.'
 
 listed="$(git ls-files -z -- 'Sources/*.swift' | tr '\0' '\n')" ||
     { echo "lint-wrappers: git ls-files failed" >&2; exit 2; }

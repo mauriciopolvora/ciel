@@ -36,7 +36,7 @@ import CielCore
         guard let bundled = WhatsNewController.folder, !WhatsNew.load(from: bundled).isEmpty else {
             fail("the app bundle has no What's New list")
         }
-        if let target = ProcessInfo.processInfo.environment["CIEL_RECORD_WHATS_NEW"] {
+        if let target = LaunchEnvironment[.recordWhatsNew] {
             let folder = URL(fileURLWithPath: target, isDirectory: true)
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             let shipped = launcher.entries

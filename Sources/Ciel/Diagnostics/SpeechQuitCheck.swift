@@ -3,7 +3,7 @@ import CielCore
 
 @MainActor enum SpeechQuitCheck {
     static func run(loadSpeech: (URL) -> TranscribeCppTranscriber) {
-        guard let model = ProcessInfo.processInfo.environment["CIEL_SPEECH_MODEL"] else {
+        guard let model = LaunchEnvironment[.speechModel] else {
             print("FAIL the speech quit check needs CIEL_SPEECH_MODEL to name a speech model file")
             exit(1)
         }
