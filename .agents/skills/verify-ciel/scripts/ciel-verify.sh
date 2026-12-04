@@ -56,7 +56,7 @@ fail() {
 
 on_exit() {
     local status=$?
-    if [[ $owned -eq 1 && $status -ne 0 ]] && ciel_pid >/dev/null; then
+    if [[ $owned -eq 1 && $status -ne 0 ]]; then
         printf 'Doctor after the failure:\n'
         (doctor) || true
     fi
@@ -192,13 +192,15 @@ wait_for() {
 }
 
 wait_gone() {
-    local deadline=$((SECONDS + ${2:-10})) status
+    local deadline=$((SECONDS + ${2:-10})) status gone=0
     check_regex wait-gone "$1"
     while :; do
         ((deadline > SECONDS)) || return 1
         status=0
         ax_match "$1" complete || status=$?
-        [[ $status -eq 1 ]] && return 0
+        # WARNING: a read that drops one label looks like a pass. Two reads in a row without the match make it gone.
+        if [[ $status -eq 1 ]]; then gone=$((gone + 1)); else gone=0; fi
+        ((gone < 2)) || return 0
         sleep 0.3
     done
     return 1
@@ -302,8 +304,9 @@ menu_item() {
     pid="$(ciel_pid)"
     # WARNING: a click on a menu bar icon waits until its menu closes, so the first call ignores the answer and the second one picks the item.
     osa -e 'on run argv' -e 'tell application "System Events" to tell (first process whose unix id is (item 1 of argv as integer))' \
+        -e 'if exists menu 1 of menu bar item 1 of (last menu bar) then error "the menu of the menu bar icon is open already"' \
         -e 'ignoring application responses' -e 'click menu bar item 1 of (last menu bar)' -e 'end ignoring' \
-        -e 'end tell' -e 'end run' "$pid" >/dev/null
+        -e 'end tell' -e 'end run' "$pid" >/dev/null || return 1
     osa -e 'on run argv' -e 'tell application "System Events" to tell (first process whose unix id is (item 1 of argv as integer))' \
         -e 'set extra to menu bar item 1 of (last menu bar)' \
         -e 'repeat 20 times' -e 'if exists menu item (item 2 of argv) of menu 1 of extra then exit repeat' -e 'delay 0.25' -e 'end repeat' \
@@ -311,8 +314,15 @@ menu_item() {
 }
 
 open_again() {
+    local pid
     guard_input open-again
-    open "$app"
+    pid="$(ciel_pid)"
+    open "$app" || return 1
+    sleep 1
+    # WARNING: when the copy quit before open, Launch Services starts a new one that cleanup cannot see. Fail on it.
+    [[ "$(ciel_pid)" == "$pid" ]] || fail "open-again: copy pid $pid stopped, so open did not open the running copy again."
+    [[ "$(pgrep -f "$binary" | grep -cvx "$pid")" -eq 0 ]] ||
+        fail "open-again: open started a second copy next to pid $pid: $(pgrep -f "$binary" | grep -vx "$pid" | tr '\n' ' ')"
 }
 
 click_row() {
@@ -329,7 +339,7 @@ click_row() {
         -e 'error "no launcher row starts with " & (item 2 of argv)' -e 'end run' "$pid" "$1")" || return 1
     # WARNING: click at of System Events sends no mouse event, so the table never sees a click. Post a real one.
     read -r x y <<<"$point"
-    osa -l JavaScript "$here/click-at.js" "$x" "$y" >/dev/null
+    osa -l JavaScript "$here/click-at.js" "$pid" "$x" "$y" >/dev/null
 }
 
 click_labeled() {
@@ -553,6 +563,7 @@ journey_open_app() {
         fail_with_evidence open-app-rescan-menu "open-app: cannot choose Rescan Applications in the menu of the menu bar icon."
     wait_for 'value="Refreshing applications"' 3 ||
         fail_with_evidence open-app-rescan-menu "open-app: Rescan Applications in the menu of the menu bar icon showed no Refreshing applications message."
+    snapshot open-app-rescan-menu >/dev/null
     step "open-app: Rescan Applications in the menu of the menu bar icon shows Refreshing applications"
 }
 
@@ -995,12 +1006,14 @@ journey_settings() {
     menu_item "Keyboard Guide…" || fail_with_evidence settings-menu-guide "settings: cannot choose Keyboard Guide… in the menu of the menu bar icon."
     wait_for 'AXWindow title="Ciel Keyboard Guide"' 5 ||
         fail_with_evidence settings-menu-guide "settings: Keyboard Guide… in the menu of the menu bar icon did not open Ciel Keyboard Guide."
+    snapshot settings-menu-guide >/dev/null
     close_window 'Ciel Keyboard Guide'
     wait_gone 'AXWindow title="Ciel Keyboard Guide"' 5 || fail "settings: the close button did not close Ciel Keyboard Guide."
     step "settings: Keyboard Guide… in the menu of the menu bar icon opens Ciel Keyboard Guide"
     menu_item "About Ciel…" || fail_with_evidence settings-menu-about "settings: cannot choose About Ciel… in the menu of the menu bar icon."
     wait_for 'AXWindow title="About Ciel"' 5 ||
         fail_with_evidence settings-menu-about "settings: About Ciel… in the menu of the menu bar icon did not open About Ciel."
+    snapshot settings-menu-about >/dev/null
     close_window 'About Ciel'
     wait_gone 'AXWindow title="About Ciel"' 5 || fail "settings: the close button did not close About Ciel."
     step "settings: About Ciel… in the menu of the menu bar icon opens About Ciel"

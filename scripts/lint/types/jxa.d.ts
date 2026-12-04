@@ -49,7 +49,22 @@ interface NSScreen {
   visibleFrame: NSRect;
 }
 
-declare const ObjC: { import(framework: "AppKit" | "CoreGraphics"): void };
+interface CGWindowRef {
+  readonly kind: "CGWindowList";
+}
+
+interface CGWindowInfo {
+  kCGWindowOwnerPID: number;
+  kCGWindowOwnerName: string;
+  kCGWindowAlpha: number;
+  kCGWindowBounds: { X: number; Y: number; Width: number; Height: number };
+}
+
+declare const ObjC: {
+  import(framework: "AppKit" | "CoreGraphics"): void;
+  castRefToObject(ref: CGWindowRef): CGWindowRef;
+  deepUnwrap(list: CGWindowRef): Array<CGWindowInfo>;
+};
 
 interface CGEvent {
   readonly kind: "CGEvent";
@@ -65,4 +80,5 @@ declare const $: {
   CGPointMake(x: number, y: number): CGPoint;
   CGEventCreateMouseEvent(source: null, type: number, point: CGPoint, button: number): CGEvent;
   CGEventPost(tap: number, event: CGEvent): void;
+  CGWindowListCopyWindowInfo(option: number, relativeToWindow: number): CGWindowRef;
 };

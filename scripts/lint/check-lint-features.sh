@@ -42,6 +42,19 @@ expect 1 "a journey with no feature file" "journey typography has no features/ty
 expect 1 "a feature file with no journey" "dictation.md: has no journey" 'cp features/onboarding.md features/dictation.md && printf -- "- [Dictation](./dictation.md): x\n" >>features/README.md'
 expect 1 "a feature file not in the index" "is not listed under Features" 'sed -i.bak "/(\.\/whats-new\.md)/d" features/README.md'
 expect 1 "a journey that journey all skips" "journey all runs" 'sed -i.bak "s/for name in launcher-search open-app /for name in launcher-search /" scripts/ciel-verify.sh'
+expect 1 "an entry point with another list marker" 'the line "* Click an app row." under How to get to it' \
+    'sed -i.bak "s/^- Click an app row. Driven by \*\*Click\*\*\.$/* Click an app row./" features/open-app.md'
+expect 1 "a Driven by with other text" 'the entry point "- Click an app row. Driven by bogus **Click** more" names no proof' \
+    'sed -i.bak "s/Driven by \*\*Click\*\*\.$/Driven by bogus **Click** more/" features/open-app.md'
+expect 1 "a second Gotchas" "A feature file has exactly Sub-features" \
+    'printf "\n## Gotchas\n\n- x\n" >>features/onboarding.md'
+expect 1 "an empty Sub-features" "lists no sub-feature" \
+    'sed -i.bak "/^## Sub-features$/,/^## /{/^- /d;}" features/onboarding.md'
+expect 0 "a paragraph on two lines" "every entry point names its proof" \
+    'sed -i.bak "3s/\. /.\\
+/" features/onboarding.md'
+expect 1 "a journey with no function" "journey open-app has no function journey_open_app()" \
+    'sed -i.bak "s/^journey_open_app() {$/journey_open() {/" scripts/ciel-verify.sh'
 
 [[ "$failures" -eq 0 ]] || exit 1
 echo "check-lint-features: every case gave the expected result."

@@ -48,14 +48,14 @@ Find elements by the labels Ciel sets, never by coordinates or row order. The se
 | `press ctrl+opt+space` | The launcher shortcut. Also `escape`, `return`, `tab`, `down`, `up`, `cmd+comma`, `ctrl+opt+cmd+j` |
 | `type "left half"` | Types into the focused field |
 | `menu "Open Ciel"` | Opens the menu of the menu bar icon and chooses that item |
-| `open-again` | Opens the running copy again, as a click in Applications does |
-| `click-row 'Calculator, '` | Posts a mouse click at the middle of the first launcher row whose name starts with that text |
+| `open-again` | Opens the running copy again, as a click in Applications does. Fails when that starts a second copy |
+| `click-row 'Calculator, '` | Posts a mouse click at the middle of the first launcher row whose name starts with that text. Refuses when a window of another app is in front at that point |
 | `click 'Ciel Settings' 'Keyboard Guide…'` | Clicks the button with that title in that window |
 | `click-labeled 'Ciel Settings' 'Left Half shortcut'` | Clicks the button with that accessibility label in the scroll area of that window |
 | `tab 'Ciel Settings' 'Files'` | Clicks that section of the Settings sidebar |
 | `close 'Ciel Settings'` | Clicks the close button of that window. Ciel has no main menu, so no Command-W |
 | `wait-for 'Left Half' 5` | Waits up to 5 s for a read of the tree to match an extended regex |
-| `wait-gone 'Search apps and commands'` | Waits for a full read that does not match. A failed read never counts as gone |
+| `wait-gone 'Search apps and commands'` | Waits for two full reads in a row that do not match. A failed read never counts as gone |
 | `snapshot <name>`, `shot <name>` | Saves the tree, or a screenshot of the screen |
 
 ## Coverage
@@ -102,6 +102,6 @@ For a PR that changes something a user sees on the site, the `ui agent reviewer`
 
 - The script needs Accessibility access for the terminal, and the screenshot needs Screen Recording access. GitHub's macOS runners have both.
 - System Events types into the key window. Do not touch the Mac while a journey runs.
-- The tree treats an attribute that it cannot read as empty, so a `wait-gone` can pass when only that label fails to read. Read the saved tree when a pass looks wrong.
+- The tree treats an attribute that it cannot read as empty. `wait-gone` needs two reads in a row without the match, but read the saved tree when a pass looks wrong.
 - `open-app` and `file-search` fail when TextEdit runs, and `open-app` also when Calculator runs, because then they cannot prove that Ciel opened it. Quit them first.
-- `menu` clicks the icon without a wait for the answer, because System Events waits until the menu closes. Then it waits up to 5 s for the item.
+- `menu` clicks the icon without a wait for the answer, because System Events waits until the menu closes. Then it waits up to 5 s for the item. It fails when the menu is open already.

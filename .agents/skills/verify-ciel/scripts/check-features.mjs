@@ -19,11 +19,15 @@ const accepted = listed?.[1]?.split("|").map((name) => name.trim()) ?? [];
 if (all && listed && journeys.join(" ") !== accepted.join(" ")) {
   problems.push(`${skill}/scripts/ciel-verify.sh: journey all runs ${journeys.join(" ")}, but journey accepts ${accepted.join(" ")}.`);
 }
+for (const name of journeys.filter((name) => !script.includes(`\njourney_${name.replaceAll("-", "_")}() {\n`))) {
+  problems.push(`${skill}/scripts/ciel-verify.sh: journey ${name} has no function journey_${name.replaceAll("-", "_")}().`);
+}
 
 const harness = { "site.md": "Playwright Test" };
 const files = readdirSync(features).filter((name) => name.endsWith(".md") && name !== "README.md");
 const readme = readFileSync(join(features, "README.md"), "utf8");
 
+const headings = (text) => text.split("\n").flatMap((line) => line.match(/^## (.+)$/)?.[1] ?? []);
 const sections = (text) => {
   const found = new Map();
   let name = null;
@@ -32,10 +36,12 @@ const sections = (text) => {
     if (heading) {
       name = heading[1];
       found.set(name, []);
-    } else if (name) found.get(name).push(line);
+    } else if (name) found.get(name)?.push(line);
   }
   return found;
 };
+const step = String.raw`\*\*[^*]+\*\*`;
+const proof = new RegExp(`^- .+ Driven by (${step}(?:(?:, ${step})*,? and ${step})?)(?: in \\[[^\\]]+\\]\\(\\./([a-z-]+\\.md)\\))?\\.$`);
 const steps = (lines) => new Set(lines.flatMap((line) => line.match(/^- \*\*(.+?)\.\*\* /)?.[1] ?? []));
 const parsed = new Map(files.map((file) => [file, sections(readFileSync(join(features, file), "utf8"))]));
 const driving = (found) => [...found.keys()].find((name) => name.startsWith("Driving it with ")) ?? "";
@@ -44,30 +50,35 @@ for (const [file, found] of parsed) {
   const text = readFileSync(join(features, file), "utf8");
   const tool = harness[file] ?? "ciel-verify.sh";
   const want = ["Sub-features", "How to get to it (user POV)", `Driving it with ${tool}`, "Gotchas"];
-  if (![...found.keys()].every((name, index) => name === want[index]) || found.size !== want.length) {
-    say(file, `has the H2s ${[...found.keys()].join(", ")}. A feature file has exactly ${want.join(", ")}, in this order.`);
+  const order = headings(text);
+  if (order.join("\n") !== want.join("\n")) {
+    say(file, `has the H2s ${order.join(", ")}. A feature file has exactly ${want.join(", ")}, in this order.`);
   }
-  const intro = (text.split("\n## ")[0] ?? "").split("\n").filter((line) => line.trim());
-  const paragraph = intro[1] ?? "";
-  if (!intro[0]?.startsWith("# ") || intro.length !== 2 || paragraph.startsWith("#") || paragraph.startsWith("-")) {
+  const [title = "", ...blocks] = (text.split("\n## ")[0] ?? "").split(/\n\s*\n/).map((block) => block.trim()).filter(Boolean);
+  const paragraph = blocks[0] ?? "";
+  if (!/^# [^\n]+$/.test(title) || blocks.length !== 1 || /^(#|- |\* |\d+\. )/m.test(paragraph)) {
     say(file, "does not start with an H1 and one paragraph on what the user sees.");
   }
+  if (!(found.get("Sub-features") ?? []).some((line) => line.startsWith("- "))) say(file, "lists no sub-feature under Sub-features.");
   const drive = (found.get(driving(found)) ?? []).filter((line) => line.trim());
   if (drive[0] !== "Preconditions:") say(file, `its ${driving(found) || "Driving"} section does not start with Preconditions:.`);
-  const entries = (found.get("How to get to it (user POV)") ?? []).filter((line) => line.startsWith("- "));
+  const lines = (found.get("How to get to it (user POV)") ?? []).filter((line) => line.trim());
+  for (const line of lines.filter((line) => !line.startsWith("- "))) {
+    say(file, `the line "${line}" under How to get to it (user POV) is not an entry point. Write each entry point as "- <how>. Driven by **<Step>**." or "- <how>. Not covered: <why>."`);
+  }
+  const entries = lines.filter((line) => line.startsWith("- "));
   if (entries.length === 0) say(file, "lists no entry point under How to get to it (user POV).");
   for (const entry of entries) {
     const covered = entry.match(/ Not covered: \S/);
-    const driven = entry.match(/ Driven by (.+)$/);
-    if (covered && driven) say(file, `the entry point "${entry}" says both Driven by and Not covered. Split it.`);
+    const driven = entry.match(proof);
+    if (covered && entry.includes(" Driven by ")) say(file, `the entry point "${entry}" says both Driven by and Not covered. Split it.`);
     if (!covered && !driven) {
-      say(file, `the entry point "${entry}" names no proof. End it with "Driven by **<Step>**." or with "Not covered: <the precondition that is missing>."`);
+      say(file, `the entry point "${entry}" names no proof. End it with "Driven by **<Step>**.", "Driven by **<Step>** and **<Step>**.", "Driven by **<Step>** in [<file>](./<file>)." or "Not covered: <the precondition that is missing>."`);
       continue;
     }
-    if (!driven) continue;
-    const target = driven[1].match(/ in \[[^\]]+\]\(\.\/([a-z-]+\.md)\)\.$/)?.[1] ?? file;
-    const names = [...driven[1].matchAll(/\*\*(.+?)\*\*/g)].map((match) => match[1]);
-    if (names.length === 0) say(file, `the entry point "${entry}" says Driven by but names no **<Step>**.`);
+    if (!driven || covered) continue;
+    const target = driven[2] ?? file;
+    const names = [...(driven[1] ?? "").matchAll(/\*\*(.+?)\*\*/g)].map((match) => match[1]);
     if (!parsed.has(target)) say(file, `the entry point "${entry}" names ${target}, which is not a feature file.`);
     const known = steps(parsed.get(target)?.get(driving(parsed.get(target) ?? new Map())) ?? []);
     for (const name of names.filter((name) => parsed.has(target) && !known.has(name))) {

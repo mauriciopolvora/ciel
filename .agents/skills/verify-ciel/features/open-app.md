@@ -34,5 +34,5 @@ Preconditions:
 
 - The Rescan step proves that the command runs and shows its message. It does not prove that a newly installed app shows up.
 - TextEdit opens its Open dialog at launch. That is TextEdit's behavior, not a Ciel failure.
-- `click-row` reads the place of the row through System Events, then posts a real mouse click at its middle with `click-at.js`. The `click at` command of System Events sends no mouse event. A row with no click action fails it, and only this step finds that.
+- `click-row` reads the place of the row through System Events, then posts a real mouse click at its middle with `click-at.js`, only when a window of the copy is in front at that point. The `click at` command of System Events sends no mouse event. A row with no click action fails it, and only this step finds that.
 - In CI, cleanup stops TextEdit and Calculator by the pid the journey saved, after it checks that the pid still runs TextEdit. On your Mac it leaves TextEdit running and prints its pid, because the app that Return used can be one you opened.
