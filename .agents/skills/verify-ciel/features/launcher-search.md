@@ -1,6 +1,6 @@
 # Launcher search
 
-The launcher is a black panel with one search field. Control-Option-Space opens and closes it from any app. Typing lists matching apps and commands at once, and Escape closes it.
+The launcher is a black panel with one search field. Control-Option-Space opens and closes it from any app. Typing lists matching apps and commands at once, and files under All. The empty launcher shows at most one notice row, under All, see [whats-new.md](./whats-new.md). Escape closes it.
 
 ## Sub-features
 
@@ -15,6 +15,9 @@ The launcher is a black panel with one search field. Control-Option-Space opens 
 - Press Control-Option-Space in any app. Driven by **Open**.
 - Choose Open Ciel in the menu of the menu bar icon. Driven by **Menu**.
 - Open Ciel from Applications while it runs. Driven by **Open again**.
+- Press Down to move the selection to a lower row. Driven by **Files** in [typography.md](./typography.md).
+- Press Up, Shift-Tab or a Command-number, click the category button, drag the panel (Option turns off the snap), press the shortcut again to close it, or click outside it to close it. Not covered: the journey moves the category by Tab and closes the launcher by Escape.
+- Open Ciel from Applications when it does not run, or start it as a login item. Not covered: `launch` starts the binary with `nohup`, not through Launch Services, and a login item start shows no launcher.
 
 ## Driving it with ciel-verify.sh
 
@@ -24,7 +27,7 @@ Preconditions:
 
 - **Close.** Press Escape. Run `ciel-verify.sh press escape`, then `ciel-verify.sh wait-gone 'Search apps and commands' 5`. The launcher window is gone.
 - **Open.** Press the shortcut. Run `ciel-verify.sh press ctrl+opt+space`, then `ciel-verify.sh wait-for 'Search apps and commands' 5`. The search field is back.
-- **Match.** Type `left half`. Run `ciel-verify.sh type "left half"`, then `ciel-verify.sh wait-for 'Left Half' 5`. The tree lists a `Left Half` row.
+- **Match.** Type `left half`. Run `ciel-verify.sh type "left half"`, then `ciel-verify.sh wait-for 'AXCell description="Left Half, ' 5`. The tree lists a `Left Half` row.
 - **Category.** Press Tab three times. Run `ciel-verify.sh press tab` and `ciel-verify.sh wait-for 'Search category: Apps' 5`: the `Left Half` row is gone. A second Tab gives `Search category: Windows` and `Left Half` is back. A third gives `Search category: All` with `Left Half` listed. The journey saves `launcher-search-windows.ax.txt`.
 - **No match.** Type `zzqx` after it. Run `ciel-verify.sh type zzqx`, then `ciel-verify.sh wait-for 'value="No matches"' 5`. The tree shows `No matches` and no `AXRow`.
 - **Menu.** Close the launcher, then choose Open Ciel. Run `ciel-verify.sh press escape`, `ciel-verify.sh menu "Open Ciel"` and `ciel-verify.sh wait-for 'Search apps and commands' 5`. The launcher opens.

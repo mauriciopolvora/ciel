@@ -41,7 +41,9 @@ The site has tagged Playwright Test specs in `e2e/`. The `verify` job of `checks
 7. Read back each side effect from outside Ciel: the app that opened, the frame of the window that moved.
 8. Stop after about 10 minutes. Write what you did not reach in the verdict.
 
-Find elements by the labels Ciel sets, never by coordinates or row order. The search field is `Search apps and commands`, each result row is an `AXCell` named `<title>, <subtitle>`, and the category button is `Search category: <name>`. The windows are `Ciel` (the launcher), `Ciel Settings`, `Ciel Keyboard Guide`, `About Ciel`, `Set Up Ciel` and `What's New in Ciel`. The commands below refuse to send input when the copy is not running or another Ciel runs:
+Find elements by the labels Ciel sets, never by coordinates or row order. The search field is `Search apps and commands`, each result row is an `AXCell` named `<title>, <subtitle>`, or only `<title>` for a row with no subtitle (the update and What's New rows), and the category button is `Search category: <name>`. The windows are `Ciel` (the launcher), `Ciel Settings`, `Ciel Keyboard Guide`, `About Ciel`, `Set Up Ciel` and `What's New in Ciel`.
+
+The commands below refuse to send input when the copy is not running or another Ciel runs:
 
 | Command | What it does |
 | --- | --- |
@@ -93,10 +95,6 @@ A verdict covers one head. After a new commit, verify again the features that it
 ## Maintenance
 
 The weekly Garden runs the Verify maintenance pass of the mauricio-taste test standard on this skill. It edits only this folder, and `scripts/lint/check-docs.mjs` when it adds, moves or deletes a feature file.
-
-## Agent review of a site PR
-
-For a PR that changes something a user sees on the site, the `ui agent reviewer` of `pstack-models.md` serves `site/` with `cd site && bun run dev` and drives it with the Playwright CLI (`npx @playwright/cli`) for about 10 minutes. It starts at the features of the changed tags, then tries the flows next to them: a reload, back and forward, empty and long demo input, a phone width. It reproduces each failure from a new page load. A failure seen two times is a blocker when it is a broken flow, a missing control, a failed readback, a console error or a 5xx. The review then requests changes, and the author adds a tagged spec that fails before the fix. Until 2026-12-10 a site PR can skip it with `Agent review: skipped, <reason>` in its Verification section.
 
 ## Gotchas
 

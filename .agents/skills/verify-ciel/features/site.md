@@ -10,11 +10,14 @@ Each feature tag tags the tests in `e2e/` that prove it. [features.json](../feat
 - `@download` (`e2e/home.spec.ts`): every Download link goes to the latest release DMG. `bash site/check-downloads.sh` proves that link answers 200. It needs the network.
 - `@demo` (`e2e/demo.spec.ts`): Left Half moves the demo window on Return, Tab cycles the category, Escape closes the launcher, and Return opens Calculator.
 - `@pages` (`e2e/pages.spec.ts`): the Features and Privacy links, the 404 page, and the phone menu at 390 points.
-- `@files` (`e2e/files.spec.ts`): the Files link scrolls to the file search and meaning search clips. Each one plays muted and inline when it shows, from sources that answer 200. With Reduce Motion, each one stays on its poster and shows controls.
+- `@files` (`e2e/files.spec.ts`): the Files link scrolls to the file search and meaning search clips. Each one waits paused on its poster with controls, muted and inline, from sources that answer 200. A tap on a phone, or Space on a focused clip, plays it and pauses it again.
 
 ## How to get to it (user POV)
 
 - Open the site, use the demo, and click Download, Features or Privacy. Driven by **Run**.
+- Click Features or Files in the header or the phone menu, press Escape in the phone menu, click Privacy in the footer, and tap or press Space on a clip. Driven by **Run**.
+- In the demo, press Shift-Tab or a Command-number, click a row or a category chip, or press Control-Option-Space. Not covered: no test in `e2e/demo.spec.ts` does it.
+- Click Privacy in the header (it goes to `#privacy`), the README link of the FAQ, Source on GitHub or a link of the privacy page, or press Return on the 404 page. Not covered: no test in `e2e/` does it.
 
 ## Driving it with Playwright Test
 
@@ -32,7 +35,7 @@ Preconditions:
 - **Run.** `bun install && (cd site && bun install)`, then `node_modules/.bin/playwright test --grep @verify --project=desktop`, then `--grep @demo` with each tag that your change touches. The `webServer` of `playwright.config.ts` serves `site/` with `cf dev`. Set `PLAYWRIGHT_BASE_URL` to drive another server. `bun .agents/skills/verify-ciel/scripts/select.mjs origin/main` prints the grep that the `verify` job runs.
 - **Coverage.** `scripts/check-tags.mjs` in this skill fails when a page in `site/public/` is in no tag, a tag tags no test, or a test has no feature tag. `check-fast.sh` runs it. Add the test and its tag in the PR that adds the page.
 - **Nightly.** `nightly.yml` runs every test on `desktop` and `mobile` with one retry and a trace on the retry, and `bash site/prod-smoke.sh`, the signed-out GETs of prod that `bun run deploy` also runs. A red nightly opens or updates the issue "nightly is red". It is not a check on PRs.
-- **Proof.** Paste each passed line (`✓ ... @verify`) in the PR body. A failure saves its screenshot and trace in `test-results/`.
+- **Proof.** Paste each passed line (`✓ ... @verify`) in the PR body. A failure saves its screenshot in `test-results/`. In CI a failed test runs once more, and only that first retry saves a trace.
 
 ## Gotchas
 
