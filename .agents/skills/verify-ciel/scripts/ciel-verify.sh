@@ -529,9 +529,9 @@ journey_launcher_search() {
 }
 
 wait_front() {
-    local front=""
-    for _ in {1..40}; do
-        front="$(frontmost_app)" || front=""
+    local front="" end=$((SECONDS + 10)) left
+    while left=$((end - SECONDS)); ((left > 0)); do
+        front="$(osa_limit="$left" frontmost_app)" || front=""
         [[ "$front" == "$1, "* ]] && return 0
         sleep 0.25
     done
@@ -1096,6 +1096,25 @@ launcher_rows() {
         -e 'tell table 1 of scroll area 1 of window "Ciel"' -e "$read" -e 'end tell' -e 'end tell' -e 'end run' "$(ciel_pid)"
 }
 
+launcher_rows_in() {
+    awk '
+        /AXReadError/ { bad = 1 }
+        /^AXWindow / { inside = /^AXWindow title="Ciel" /; windows += inside }
+        inside && /^  AXTextField description="Search apps and commands"/ { field++ }
+        inside && /^ +AXRow / { rows++ }
+        END { if (bad || windows != 1 || field != 1) exit 1; print rows + 0 }
+    ' "$1"
+}
+
+first_app_row_font() {
+    local first line
+    first="$(launcher_rows first)" || first=""
+    [[ "$first" == *", Application" ]] || { printf 'the first row is "%s", not an app\n' "$first"; return 1; }
+    line="$(log_line 'type drawn: first app row ' "${2:-10}" "$1")" || { printf 'Ciel wrote no type drawn line for the first app row after the query\n'; return 1; }
+    [[ "$line" == "$first: Mona Sans VF 16 pt"* ]] || { printf 'the first app row is "%s", and the last line is: %s\n' "$first" "$line"; return 1; }
+    printf '%s\n' "${line#"$first: "}"
+}
+
 log_count() {
     wc -l <"$(evidence_dir)/ciel.log" | tr -d ' '
 }
@@ -1110,7 +1129,7 @@ log_line() {
 }
 
 journey_typography() {
-    local shown="~/${type_dir#"$HOME"/}" faces line name rows selected n before
+    local shown="~/${type_dir#"$HOME"/}" faces line name rows selected n before font
     faces="voice Mona Sans VF, number Mona Sans VF, body Mona Sans VF, key Mona Sans VF, heading Mona Sans VF, mono Mona Sans Mono VF"
     line="$(log_line 'type faces: ' 15)" ||
         fail "typography: Ciel wrote no type faces line within 15 s. See $(evidence_dir)/ciel.log."
@@ -1120,6 +1139,7 @@ journey_typography() {
         fail "typography: Ciel wrote no first index line within 180 s. See $(evidence_dir)/ciel.log."
     step "typography: Ciel indexed the fixture: $line"
     reopen_launcher typography
+    before="$(log_count)"
     type_text "ao"
     for name in "${type_names[@]}"; do
         wait_for "AXCell description=\"${name//./\\.}, $shown\"" 30 ||
@@ -1128,10 +1148,9 @@ journey_typography() {
     snapshot typography-launcher >/dev/null
     rows="$(launcher_rows count)" || fail_with_evidence typography-files "typography: cannot count the launcher rows."
     shot_window typography-launcher-apps Ciel >/dev/null
-    line="$(log_line 'type drawn: app row ' 10)" ||
-        fail "typography: Ciel wrote no type drawn line for an app row. See $(evidence_dir)/ciel.log."
-    [[ "$line" == "Mona Sans VF 16 pt"* ]] || fail "typography: the launcher does not draw an app row in Mona Sans VF at 16 pt: $line"
-    step "typography: the launcher draws an app row in $line"
+    font="$(first_app_row_font "$before")" ||
+        fail_with_evidence typography-files "typography: typing \"ao\" does not show the first app row in Mona Sans VF at 16 pt: $font. See $(evidence_dir)/ciel.log."
+    step "typography: the first row of \"ao\", an app, draws in $font"
     for ((n = 1; n < rows; n++)); do press down; done
     selected="$(launcher_rows selected)" || selected=""
     [[ "$selected" == *", $shown" ]] ||
@@ -1190,9 +1209,14 @@ journey_whats_new() {
     press ctrl+opt+space
     wait_for 'Search apps and commands' 5 || fail "whats-new: Control-Option-Space did not open the launcher."
     wait_gone "$row" 5 || fail_with_evidence whats-new-gone "whats-new: the launcher still offers What's New after it was opened from there."
-    rows="$(launcher_rows count)" || fail_with_evidence whats-new-gone "whats-new: cannot count the launcher rows."
+    # WARNING: an empty launcher has no scroll area, so count the rows in a complete tree, not with launcher_rows.
+    for _ in 1 2 3 4 5; do
+        snapshot whats-new-gone >/dev/null
+        rows="$(launcher_rows_in "$(evidence_dir)/whats-new-gone.ax.txt")" && break
+        sleep 0.3
+    done
+    [[ -n "$rows" ]] || fail_with_evidence whats-new-gone "whats-new: 5 reads of the launcher tree were not complete or had no search field."
     [[ "$rows" == 0 ]] || fail_with_evidence whats-new-gone "whats-new: the empty launcher lists $rows rows after What's New was opened, not 0."
-    snapshot whats-new-gone >/dev/null
     shot_window whats-new-gone Ciel >/dev/null
     step "whats-new: after that, the empty launcher lists 0 rows and no longer offers What's New"
     press escape
