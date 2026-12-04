@@ -29,6 +29,7 @@
           "scripts/lint/check-whats-new.mjs",
           "scripts/lint/check-workflows.mjs",
           ".agents/skills/verify-ciel/scripts/ax-tree.js",
+          ".agents/skills/verify-ciel/scripts/check-features.mjs",
           ".agents/skills/verify-ciel/scripts/check-tags.mjs",
           ".agents/skills/verify-ciel/scripts/close-alerts.js",
           ".agents/skills/verify-ciel/scripts/window-frame.js"

@@ -12,8 +12,10 @@ The launcher lists window commands such as Left Half, Maximize and Center. Retur
 
 ## How to get to it (user POV)
 
-- Open the launcher over a window, type the command name, and press Return.
-- Press a window shortcut set in the Shortcuts section of Ciel Settings. Window Shortcuts… in the menu bar icon's menu opens Ciel Settings on Shortcuts.
+- Open the launcher over a window, type the command name, and press Return. Driven by **Run** and **Each layout, then center**.
+- Open the launcher while the active app has no window. The command moves the window in front. Driven by **No active window**.
+- Choose Window Shortcuts… in the menu of the menu bar icon. Ciel Settings opens on Shortcuts. Driven by **Shortcut**.
+- Press a window shortcut that you set in Shortcuts of Ciel Settings. Driven by **Shortcut**.
 
 ## Driving it with ciel-verify.sh
 
@@ -26,8 +28,10 @@ Preconditions:
 - **Run.** Open the launcher, type `left half` and press Return. Run `ciel-verify.sh press ctrl+opt+space`, `ciel-verify.sh type "left half"`, `ciel-verify.sh wait-for 'Left Half' 5` and `ciel-verify.sh press return`. The launcher closes.
 - **Maximize, then restore.** Run `ciel-verify.sh press ctrl+opt+space`, `ciel-verify.sh type "maximize"` and `ciel-verify.sh press return`. The frame reads `layout maximized`. Then run `ciel-verify.sh press ctrl+opt+space`, `ciel-verify.sh type "restore previous size"` and `ciel-verify.sh press return`. The frame reads `layout left-half` again.
 - **Each layout, then center.** Open the launcher before each command, as above: `ciel-verify.sh type "right half"` then `ciel-verify.sh press return`, `ciel-verify.sh type "first three fourths"` then `ciel-verify.sh press return`, `ciel-verify.sh type "last three fourths"` then `ciel-verify.sh press return`, `ciel-verify.sh type "center three fourths"` then `ciel-verify.sh press return`, `ciel-verify.sh type "almost maximize"` then `ciel-verify.sh press return`, `ciel-verify.sh type "top half"` then `ciel-verify.sh press return`, `ciel-verify.sh type "bottom half"` then `ciel-verify.sh press return`, `ciel-verify.sh type "top left quarter"` then `ciel-verify.sh press return`, `ciel-verify.sh type "top right quarter"` then `ciel-verify.sh press return`, `ciel-verify.sh type "bottom left quarter"` then `ciel-verify.sh press return`, `ciel-verify.sh type "bottom right quarter"` then `ciel-verify.sh press return`. After each one the frame reads that layout, for example `layout right-half`. Last, `ciel-verify.sh type "center"` then `ciel-verify.sh press return`, and the frame reads `centered yes` at the size the window had before.
+- **Shortcut.** Run `ciel-verify.sh menu "Window Shortcuts…"`. Ciel Settings opens on Shortcuts, and the tree shows `AXButton title="Set shortcut" description="Left Half shortcut"`. Run `ciel-verify.sh click-labeled 'Ciel Settings' 'Left Half shortcut'`: the title reads `Press shortcut…`. Run `ciel-verify.sh press ctrl+opt+cmd+j`: the title reads `⌃⌥⌘J`. Close Settings, bring the Finder window to the front, and press `ctrl+opt+cmd+j` again. The frame reads `layout left-half`.
+- **No active window.** Close the Finder window, open a TextEdit window at 700 x 500, then make Finder the active app with no window. Open the launcher and run Right Half. The TextEdit window reads `layout right-half`.
 - **Read back.** `scripts/window-frame.js` reads the Finder window frame through System Events and picks the screen the window overlaps most, as Ciel does. After Return it compares the frame with the visible area of the screen the window started on, within 3 points, so a window that lands on another display fails. It prints the `layout` the frame fills (`none` when it fills none) and whether it is `centered`, and the journey reads it again for up to 5 s until it prints the expected line. `window-commands.frame.txt` holds the frame before and after each command.
-- **Proof.** `journey window-commands` saves `window-commands.frame.txt` and `window-commands.png`.
+- **Proof.** `journey window-commands` saves `window-commands.frame.txt`, `window-commands.png` and `window-commands-shortcut.ax.txt`.
 
 ## Gotchas
 

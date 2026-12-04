@@ -22,8 +22,14 @@ usage() {
 Usage: ciel-verify.sh <command>
   launch [--fresh]        copy dist/Ciel.app as $bundle_id and start it.
                           --fresh keeps onboarding; without it the launcher opens at launch.
-  doctor                  check that the instance is ours, alive and driveable.
-  press <key>             press a key: ctrl+opt+space, escape, return, tab, down, up, cmd+comma.
+  doctor                  check that the instance is ours, runs the HEAD commit, and is driveable.
+  press <key>             press a key: ctrl+opt+space, escape, return, tab, down, up, cmd+comma,
+                          ctrl+opt+cmd+j.
+  menu <item>             click the item with that title in the menu of Ciel's menu bar icon.
+  open-again              open the running copy again from its app bundle, as a double-click in Applications does.
+  click-row <text>        click the launcher row whose accessibility description starts with that text.
+  click-labeled <title> <label>
+                          click the button with that accessibility description in Ciel's window with that title.
   close <title>           click the close button of Ciel's window with that title.
   click <title> <button>  click the button with that title in Ciel's window with that title.
   tab <title> <section>   click the Settings section with that title in Ciel's window with that title.
@@ -49,6 +55,11 @@ fail() {
 }
 
 on_exit() {
+    local status=$?
+    if [[ $owned -eq 1 && $status -ne 0 ]] && ciel_pid >/dev/null; then
+        printf 'Doctor after the failure:\n'
+        (doctor) || true
+    fi
     if [[ $owned -eq 1 ]]; then cleanup; fi
     if [[ -n "$type_root" ]]; then rm -rf "$type_root" && printf 'removed %s\n' "$type_root"; fi
 }
@@ -194,13 +205,23 @@ wait_gone() {
 }
 
 doctor() {
-    local pid trusted tree
+    local pid trusted tree built head changed
     pid="$(ciel_pid)" || fail "doctor: no Ciel instance from this script is running."
     printf 'ok   process %s runs %s\n' "$pid" "$binary"
     [[ "$(defaults read "$app/Contents/Info" CFBundleIdentifier)" == "$bundle_id" ]] ||
         fail "doctor: the copy does not run as $bundle_id."
     printf 'ok   bundle id %s, so the installed Ciel keeps its settings\n' "$bundle_id"
     printf 'ok   build %s\n' "$(defaults read "$app/Contents/Info" CFBundleShortVersionString)"
+    built="$(/usr/libexec/PlistBuddy -c 'Print CielGitCommit' "$app/Contents/Info.plist" 2>/dev/null)" ||
+        fail "doctor: dist/Ciel.app has no CielGitCommit, so no one can tell which commit it runs. Build it with bash scripts/build.sh from the git checkout."
+    head="$(git -C "$repo" rev-parse -q --verify --short=7 'HEAD^{commit}')" || fail "doctor: cannot read the HEAD commit of $repo."
+    [[ "$built" == "$head" ]] ||
+        fail "doctor: dist/Ciel.app was built from $built, not from HEAD $head. Run bash scripts/build.sh again."
+    printf 'ok   commit %s, the HEAD that you drive\n' "$head"
+    changed="$(git -C "$repo" status --porcelain -- Sources Resources Package.swift Package.resolved)"
+    if [[ -n "$changed" ]]; then
+        printf 'note the tree has changes that are not in a commit, so this run proves no commit. A verdict needs a clean tree:\n%s\n' "$changed"
+    fi
     trusted="$(osa -l JavaScript -e 'ObjC.import("ApplicationServices"); $.AXIsProcessTrusted()')"
     [[ "$trusted" == true ]] ||
         fail "doctor: this terminal has no Accessibility access. Grant it in System Settings > Privacy & Security > Accessibility."
@@ -229,6 +250,7 @@ press() {
     down) code=125 ;;
     up) code=126 ;;
     cmd+comma) code=43 mods=" using {command down}" ;;
+    ctrl+opt+cmd+j) code=38 mods=" using {control down, option down, command down}" ;;
     *) fail "press: unknown key $1" ;;
     esac
     guard_input press
@@ -272,6 +294,50 @@ fail_with_evidence() {
     snapshot "$1" >/dev/null 2>&1 || true
     shot "$1" >/dev/null 2>&1 || true
     fail "$2 See $1.ax.txt and $1.png."
+}
+
+menu_item() {
+    local pid
+    guard_input menu
+    pid="$(ciel_pid)"
+    # WARNING: a click on a menu bar icon waits until its menu closes, so the first call ignores the answer and the second one picks the item.
+    osa -e 'on run argv' -e 'tell application "System Events" to tell (first process whose unix id is (item 1 of argv as integer))' \
+        -e 'ignoring application responses' -e 'click menu bar item 1 of (last menu bar)' -e 'end ignoring' \
+        -e 'end tell' -e 'end run' "$pid" >/dev/null
+    osa -e 'on run argv' -e 'tell application "System Events" to tell (first process whose unix id is (item 1 of argv as integer))' \
+        -e 'set extra to menu bar item 1 of (last menu bar)' \
+        -e 'repeat 20 times' -e 'if exists menu item (item 2 of argv) of menu 1 of extra then exit repeat' -e 'delay 0.25' -e 'end repeat' \
+        -e 'click menu item (item 2 of argv) of menu 1 of extra' -e 'end tell' -e 'end run' "$pid" "$1" >/dev/null
+}
+
+open_again() {
+    guard_input open-again
+    open "$app"
+}
+
+click_row() {
+    local pid
+    guard_input click-row
+    pid="$(ciel_pid)"
+    osa -e 'on run argv' -e 'tell application "System Events" to tell (first process whose unix id is (item 1 of argv as integer))' \
+        -e 'tell table 1 of scroll area 1 of window "Ciel"' -e 'repeat with i from 1 to count of rows' \
+        -e 'set target to UI element 1 of row i' \
+        -e 'if description of target starts with (item 2 of argv) then' \
+        -e 'set {x, y} to position of target' -e 'set {w, h} to size of target' \
+        -e 'tell application "System Events" to click at {x + w div 2, y + h div 2}' -e 'return' \
+        -e 'end if' -e 'end repeat' -e 'end tell' -e 'end tell' \
+        -e 'error "no launcher row starts with " & (item 2 of argv)' -e 'end run' "$pid" "$1" >/dev/null
+}
+
+click_labeled() {
+    local pid
+    guard_input click-labeled
+    pid="$(ciel_pid)"
+    osa -e 'on run argv' -e 'tell application "System Events" to tell (first process whose unix id is (item 1 of argv as integer))' \
+        -e 'tell scroll area 1 of window (item 2 of argv)' -e 'repeat with i from 1 to count of buttons' \
+        -e 'if description of button i is (item 3 of argv) then' -e 'click button i' -e 'return' -e 'end if' \
+        -e 'end repeat' -e 'end tell' -e 'end tell' \
+        -e 'error "no button is labeled " & (item 3 of argv)' -e 'end run' "$pid" "$1" "$2" >/dev/null
 }
 
 type_text() {
@@ -414,12 +480,28 @@ journey_launcher_search() {
     step "launcher-search: a query with no match lists no rows and says No matches"
     press escape
     wait_gone 'Search apps and commands' 5 || fail "launcher-search: Escape did not close the launcher."
+    menu_item "Open Ciel" || fail_with_evidence launcher-search-menu "launcher-search: cannot choose Open Ciel in the menu of the menu bar icon."
+    wait_for 'Search apps and commands' 5 ||
+        fail_with_evidence launcher-search-menu "launcher-search: Open Ciel in the menu of the menu bar icon did not open the launcher."
+    snapshot launcher-search-menu >/dev/null
+    step "launcher-search: Open Ciel in the menu of the menu bar icon opens the launcher"
+    press escape
+    wait_gone 'Search apps and commands' 5 || fail "launcher-search: Escape did not close the launcher that the menu opened."
+    open_again || fail "launcher-search: open could not open the running copy again."
+    wait_for 'Search apps and commands' 5 ||
+        fail_with_evidence launcher-search-open-again "launcher-search: opening the running Ciel again, as from Applications, did not open the launcher."
+    snapshot launcher-search-open-again >/dev/null
+    step "launcher-search: opening the running Ciel again, as from Applications, opens the launcher"
+    press escape
+    wait_gone 'Search apps and commands' 5 || fail "launcher-search: Escape did not close the launcher."
 }
 
 journey_open_app() {
     local pid comm
     [[ -z "$(app_pid TextEdit)" ]] ||
         fail "open-app: TextEdit is already running, so the journey cannot prove that Return opens it. Quit TextEdit first."
+    [[ -z "$(app_pid Calculator)" ]] ||
+        fail "open-app: Calculator is already running, so the journey cannot prove that a click opens it. Quit Calculator first."
     reopen_launcher open-app
     type_text "textedit"
     wait_for 'AXCell description="TextEdit, ' 10 || fail "open-app: typing \"textedit\" showed no TextEdit row."
@@ -446,6 +528,29 @@ journey_open_app() {
     wait_for 'value="Refreshing applications"' 3 || fail "open-app: Return on Rescan Applications showed no Refreshing applications message."
     wait_gone 'Search apps and commands' 5 || fail "open-app: Return on Rescan Applications did not close the launcher."
     step "open-app: Return on Rescan Applications closes the launcher and shows Refreshing applications"
+    press ctrl+opt+space
+    wait_for 'Search apps and commands' 5 || fail "open-app: Control-Option-Space did not open the launcher."
+    type_text "calculator"
+    wait_for 'AXCell description="Calculator, ' 10 || fail "open-app: typing \"calculator\" showed no Calculator row."
+    [[ -z "$(app_pid Calculator)" ]] || fail "open-app: Calculator started before the click, so the journey cannot prove that the click opens it."
+    click_row "Calculator, " || fail_with_evidence open-app-click "open-app: cannot click the Calculator row."
+    pid=""
+    for _ in {1..40}; do
+        pid="$(app_pid Calculator)"
+        [[ -n "$pid" ]] && break
+        sleep 0.25
+    done
+    [[ -n "$pid" ]] || fail_with_evidence open-app-click "open-app: a click on the Calculator row did not start Calculator."
+    printf '%s\t%s\n' "$pid" "$(ps -p "$pid" -o comm=)" >>"$started_file"
+    wait_gone 'Search apps and commands' 5 || fail "open-app: a click on the Calculator row did not close the launcher."
+    shot open-app-click >/dev/null
+    step "open-app: a click on the Calculator row opens Calculator (pid $pid) and closes the launcher"
+    wait_gone 'value="Refreshing applications"' 5 || fail "open-app: the Refreshing applications message from Return did not close."
+    menu_item "Rescan Applications" ||
+        fail_with_evidence open-app-rescan-menu "open-app: cannot choose Rescan Applications in the menu of the menu bar icon."
+    wait_for 'value="Refreshing applications"' 3 ||
+        fail_with_evidence open-app-rescan-menu "open-app: Rescan Applications in the menu of the menu bar icon showed no Refreshing applications message."
+    step "open-app: Rescan Applications in the menu of the menu bar icon shows Refreshing applications"
 }
 
 file_fixture() {
@@ -681,7 +786,41 @@ journey_window_commands() {
     frame="$(window_frame Finder "$name" "$screen")" || fail "window-commands: cannot read the frame of the Finder window $name."
     grep -qx "window [^ ]* [^ ]* $size" <<<"$frame" || fail "window-commands: Center changed the Finder window size from $size: $frame"
     step "window-commands: Center moves the Finder window to the middle of screen $screen and keeps its $size size"
+    window_shortcut "$name" "$screen"
     window_target_with_no_active_window "$screen"
+}
+
+window_shortcut() {
+    local name="$1" screen="$2" frame="" recorder='AXButton title="%s" description="Left Half shortcut"'
+    menu_item "Window Shortcuts…" ||
+        fail_with_evidence window-commands-shortcuts "window-commands: cannot choose Window Shortcuts… in the menu of the menu bar icon."
+    wait_for "$(printf "$recorder" 'Set shortcut')" 5 ||
+        fail_with_evidence window-commands-shortcuts "window-commands: Window Shortcuts… did not open Ciel Settings on Shortcuts with an empty Left Half shortcut."
+    step "window-commands: Window Shortcuts… in the menu of the menu bar icon opens Ciel Settings on Shortcuts"
+    click_labeled 'Ciel Settings' 'Left Half shortcut' ||
+        fail_with_evidence window-commands-shortcut-set "window-commands: cannot click the Left Half shortcut recorder."
+    wait_for "$(printf "$recorder" 'Press shortcut…')" 5 ||
+        fail_with_evidence window-commands-shortcut-set "window-commands: a click on the Left Half shortcut recorder did not start a recording."
+    press ctrl+opt+cmd+j
+    wait_for "$(printf "$recorder" '⌃⌥⌘[Jj]')" 5 ||
+        fail_with_evidence window-commands-shortcut-set "window-commands: the Left Half shortcut recorder did not record Control-Option-Command-J."
+    snapshot window-commands-shortcut >/dev/null
+    step "window-commands: the Left Half shortcut recorder records Control-Option-Command-J"
+    close_window 'Ciel Settings'
+    wait_gone 'AXWindow title="Ciel Settings"' 5 || fail "window-commands: the close button did not close Ciel Settings."
+    osa -e 'on run argv' -e 'tell application "Finder"' -e 'set index of (first Finder window whose name is (item 1 of argv)) to 1' \
+        -e 'activate' -e 'end tell' -e 'end run' "$name" >/dev/null || fail "window-commands: cannot bring the Finder window $name to the front."
+    frame="$(window_frame Finder "$name" "$screen")" || fail "window-commands: cannot read the frame of the Finder window $name."
+    ! grep -q '^layout left-half$' <<<"$frame" || fail "window-commands: the Finder window is on the left half before the shortcut: $frame"
+    press ctrl+opt+cmd+j
+    for _ in {1..20}; do
+        frame="$(window_frame Finder "$name" "$screen")" || fail "window-commands: cannot read the frame of the Finder window $name."
+        grep -q '^layout left-half$' <<<"$frame" && break
+        sleep 0.25
+    done
+    printf 'after the Left Half shortcut\n%s\n' "$frame" >>"$(evidence_dir)/window-commands.frame.txt"
+    grep -q '^layout left-half$' <<<"$frame" || fail "window-commands: Control-Option-Command-J did not put the Finder window on the left half: $frame"
+    step "window-commands: Control-Option-Command-J, set as the Left Half shortcut, puts the Finder window on the left half of screen $screen"
 }
 
 frontmost_app() {
@@ -843,6 +982,25 @@ journey_settings() {
     close_window 'Ciel Settings'
     wait_gone 'AXWindow title="Ciel Settings"' 5 || fail "settings: the close button did not close Ciel Settings."
     step "settings: About Ciel… opens About Ciel, and the close buttons close it and Ciel Settings"
+    menu_item "Settings…" || fail_with_evidence settings-menu "settings: cannot choose Settings… in the menu of the menu bar icon."
+    wait_for 'AXWindow title="Ciel Settings"' 5 ||
+        fail_with_evidence settings-menu "settings: Settings… in the menu of the menu bar icon did not open Ciel Settings."
+    snapshot settings-menu >/dev/null
+    close_window 'Ciel Settings'
+    wait_gone 'AXWindow title="Ciel Settings"' 5 || fail "settings: the close button did not close Ciel Settings."
+    step "settings: Settings… in the menu of the menu bar icon opens Ciel Settings"
+    menu_item "Keyboard Guide…" || fail_with_evidence settings-menu-guide "settings: cannot choose Keyboard Guide… in the menu of the menu bar icon."
+    wait_for 'AXWindow title="Ciel Keyboard Guide"' 5 ||
+        fail_with_evidence settings-menu-guide "settings: Keyboard Guide… in the menu of the menu bar icon did not open Ciel Keyboard Guide."
+    close_window 'Ciel Keyboard Guide'
+    wait_gone 'AXWindow title="Ciel Keyboard Guide"' 5 || fail "settings: the close button did not close Ciel Keyboard Guide."
+    step "settings: Keyboard Guide… in the menu of the menu bar icon opens Ciel Keyboard Guide"
+    menu_item "About Ciel…" || fail_with_evidence settings-menu-about "settings: cannot choose About Ciel… in the menu of the menu bar icon."
+    wait_for 'AXWindow title="About Ciel"' 5 ||
+        fail_with_evidence settings-menu-about "settings: About Ciel… in the menu of the menu bar icon did not open About Ciel."
+    close_window 'About Ciel'
+    wait_gone 'AXWindow title="About Ciel"' 5 || fail "settings: the close button did not close About Ciel."
+    step "settings: About Ciel… in the menu of the menu bar icon opens About Ciel"
 }
 
 journey_onboarding() {
@@ -1013,6 +1171,10 @@ close) [[ $# -eq 1 ]] || usage; close_window "$1" ;;
 click) [[ $# -eq 2 ]] || usage; click_button "$1" "$2" ;;
 tab) [[ $# -eq 2 ]] || usage; click_tab "$1" "$2" ;;
 type) [[ $# -eq 1 ]] || usage; type_text "$1" ;;
+menu) [[ $# -eq 1 ]] || usage; menu_item "$1" ;;
+open-again) [[ $# -eq 0 ]] || usage; open_again ;;
+click-row) [[ $# -eq 1 ]] || usage; click_row "$1" ;;
+click-labeled) [[ $# -eq 2 ]] || usage; click_labeled "$1" "$2" ;;
 snapshot) [[ $# -eq 1 ]] || usage; snapshot "$1" ;;
 shot) [[ $# -eq 1 ]] || usage; shot "$1" ;;
 fixture)

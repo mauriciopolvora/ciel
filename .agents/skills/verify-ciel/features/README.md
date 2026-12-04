@@ -24,12 +24,12 @@ This directory is the maintained source for verifying what a Ciel user sees. Rea
 
 ## Feature entry contract
 
-Each feature file starts with an H1 and one paragraph on what the user sees. Then four H2 sections in this order: `Sub-features`, `How to get to it (user POV)`, `Driving it with <driver>`, `Gotchas`. The driver is `ciel-verify.sh` for the app and `Playwright Test` for the site.
+Each feature file starts with an H1 and one paragraph on what the user sees. Then four H2 sections in this order: `Sub-features`, `How to get to it (user POV)`, `Driving it with <driver>`, `Gotchas`. The driver is `ciel-verify.sh` for the app and `Playwright Test` for the site. The Driving section starts with `Preconditions:`, then one `- **<Step>.**` bullet for each step. Each entry point ends with `Driven by **<Step>**.` or with `Not covered:` and the missing precondition. `scripts/check-features.mjs` checks this.
 
 ## Features
 
 - [Launcher search](./launcher-search.md): the shortcut opens the launcher, typing lists matches, Escape closes it.
-- [Open an app](./open-app.md): Return on an app result opens the app and closes the launcher.
+- [Open an app](./open-app.md): Return on an app result, or a click on it, opens the app and closes the launcher.
 - [File search](./file-search.md): under All, typing also lists matching files below the app rows, and Return opens one.
 - [Window commands](./window-commands.md): Return on a window command moves the window that was in front.
 - [Settings](./settings.md): Command-Comma or the Ciel Settings command opens Ciel Settings, which opens the guide and About.

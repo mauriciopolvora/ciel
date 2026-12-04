@@ -1,80 +1,107 @@
 ---
 name: verify-ciel
-description: Drives the real Ciel macOS app the way a user does (the launcher shortcut, typing, Return, Settings, onboarding) and captures accessibility trees and screenshots as proof. Use to prove a Ciel change in the built app, to screenshot a Ciel screen, or when a native check passes but you need to see the user path work.
+description: The Verify recipe of Ciel. Drives the real Ciel macOS app the way a user does (the launcher shortcut, the menu bar icon, clicks, typing, Settings, onboarding), drives the site with Playwright, and gives a PASS or FAIL verdict with accessibility trees and screenshots as evidence. Use to verify a Ciel PR that you did not write, to prove a Ciel change in the built app, or to screenshot a Ciel screen.
 ---
 
 # Verify Ciel
 
-Ciel is a menu bar launcher for macOS. A user presses Control-Option-Space, types, and presses Return to open an app or run a window command. This skill drives a disposable copy of the built app through those keys with System Events, reads Ciel's windows through the accessibility tree, and saves the proof.
+Ciel is a menu bar launcher for macOS. A user presses Control-Option-Space, types, and presses Return to open an app or run a window command. This skill drives a disposable copy of the built app with System Events, reads its windows through the accessibility tree, and saves the proof. The site in `site/` is a Cloudflare Worker that Playwright Test drives on Linux.
 
-Every command below runs from the repo root on a Mac. Agent hosts run Linux: there, the app journeys run only in CI, where the `Drive the built app with verify-ciel` step of `.github/workflows/checks.yml` runs `journey all` and uploads the `Ciel-verify-evidence` artifact. The site runs on Linux: its journeys are tagged Playwright Test specs in `e2e/`, and [features/site.md](features/site.md) says how the tags pick what runs.
+Verify is an agent that drives the change and gives a verdict. The verifier did not write the PR, and it runs on a different model from the author. The owning thread does not merge a product PR until a Verify verdict says PASS for the head. Verify is not a GitHub check: `gate` is the only required check. Every command runs from the repo root, and `ciel-verify.sh` below is `bash .agents/skills/verify-ciel/scripts/ciel-verify.sh`.
+
+Agent hosts run Linux. There the app journeys run only in CI: the `Drive the built app with verify-ciel` step of the `check` job in `.github/workflows/checks.yml` runs `journey all` on the head and uploads the `Ciel-verify-evidence` artifact. When the `passed` job finds a pass of `check` on the same tree, the job skips, and its step summary names the run that passed: read the evidence of that run. To drive a step that no journey has, add it to the journey in the PR and let CI run it.
 
 ## Launch
 
-1. Build once: `bash scripts/build.sh`. It writes `dist/Ciel.app`. Rebuild after each source change.
-2. Start the copy: `bash .agents/skills/verify-ciel/scripts/ciel-verify.sh launch`. Add `--fresh` to see onboarding.
+1. Build: `bash scripts/build.sh`. It writes `dist/Ciel.app` and the `HEAD` commit as `CielGitCommit`. Build again after each source change.
+2. Start the copy: `ciel-verify.sh launch`. Add `--fresh` to see onboarding.
 
-`launch` copies `dist/Ciel.app` to `.build/verify/CielVerify.app` with the bundle id from `Resources/Info.plist` plus `.verify` (`app.mauriciopolvora.ciel.verify`), so it reads and writes its own defaults and caches, never the installed Ciel's. It turns off Sparkle's update checks and, without `--fresh`, marks onboarding done, so the launcher opens at launch. It is ready when the accessibility tree shows the `Search apps and commands` field (or `Set Up Ciel` with `--fresh`), and it prints `PASS launch pid <pid>, evidence in <dir>`.
+`launch` copies `dist/Ciel.app` to `.build/verify/CielVerify.app` with the bundle id `app.mauriciopolvora.ciel.verify`, so it has its own defaults and caches, never those of the installed Ciel. It turns off the update checks and, without `--fresh`, marks onboarding done. It is ready when the tree shows `Search apps and commands` (or `Set Up Ciel` with `--fresh`), and it prints `PASS launch pid <pid>, evidence in <dir>`.
 
-`launch` refuses to start while another Ciel runs or another run of this script holds the lock on `.build/verify/run.lock`, and a refused `launch` or `journey` leaves the running copy alone. Two copies fight over Control-Option-Space and the later one shows `Launcher shortcut unavailable`. Ask the operator to quit their Ciel. Never quit it for them.
+`launch` refuses to start while another Ciel runs, or while another run holds the lock on `.build/verify/run.lock`. Two copies fight over Control-Option-Space. Ask the operator to quit their Ciel. Never quit it for them.
 
 ## Doctor
 
-Run `bash .agents/skills/verify-ciel/scripts/ciel-verify.sh doctor` first whenever a step fails. Each line is `ok` or a `FAIL` that names the fix. Every `osascript` call stops after 20 s, so a stuck System Events fails the step instead of hanging. A wait starts no new read after its time is up, but a read that started before then can finish: with two windows open, one read can take about 5 s on a CI runner. It checks that the process is the copy this script started, that it runs as the verify bundle id, the build version, that the terminal has Accessibility access, and that Ciel shows no `Launcher shortcut unavailable` warning. The `launcher-search`, `open-app` and `window-commands` journeys prove the shortcut itself: each one closes the launcher and opens it again with Control-Option-Space.
+Run `ciel-verify.sh doctor`. Each line is `ok`, `note` or a `FAIL` that names the fix. It passes only when the process is the copy that this script started, with the verify bundle id, the build was made from the `HEAD` that you drive (`CielGitCommit`), the terminal has Accessibility access, and Ciel shows no `Launcher shortcut unavailable`. A `note` says that `Sources`, `Resources` or the package files have changes that `HEAD` does not have, which the build can hold.
 
-The copy is started from the terminal, so it uses the terminal's Accessibility grant. That grant never touches the installed Ciel's grant. Never run `tccutil`.
+Run Doctor before the first drive, after each failed drive, and before the second try of a FAIL. `journey` runs it after `launch`, and runs it again when a step fails. When Doctor fails because this skill is wrong (a renamed label, a moved window), write it under Notes: that is drift for the maintenance pass, not a bug of the PR. The copy uses the Accessibility grant of the terminal, never the grant of the installed Ciel. Never run `tccutil`.
+
+## Browser tests
+
+The site has tagged Playwright Test specs in `e2e/`. The `verify` job of `checks.yml` runs `@smoke` and the `@verify` tests of the site features that the PR changes, through `gate`. `nightly.yml` runs every test. [features/site.md](features/site.md) has the tags and the commands. The app has no browser tests.
 
 ## Drive
 
-One feature end to end, with launch, doctor and cleanup included:
+1. Find the scope from the full diff. An app feature is in the scope when the diff changes code that it runs, shared code (`Sources/CielCore`, `Sources/Ciel/App`), the build or `Resources`. A site feature is in the scope when the diff changes a file of its tag in [features.json](features.json). When you cannot rule a feature out, it is in the scope.
+2. For each feature, read its file in `features/`. [features/README.md](features/README.md) maps each feature to its file.
+3. Run each app feature with `ciel-verify.sh journey <feature>` on a Mac, or read its lines in CI. `journey all` runs `launcher-search`, `open-app`, `file-search`, `window-commands`, `settings`, `onboarding`, `typography` and `whats-new`, each in a new copy. Each step prints a `PASS` line. The first failure prints one `FAIL` line, runs Doctor, exits 1, and cleans up.
+4. Drive each entry point that the feature file lists, not only the easiest one. Each entry point names the step that drives it, or says `Not covered:` with the missing precondition.
+5. Use the path of a real user: the shortcut, the menu bar icon, a click, the keys. Never call a check mode (`--ui-test` and the others in `check.sh`) or write defaults that a user cannot set, other than the onboarding and update keys that `launch` sets.
+6. Never make a step easier so that it passes: no longer wait, no looser regex, no other entry point. When a step needs what the run does not have (a microphone, the network), write it under Not covered.
+7. Read back each side effect from outside Ciel: the app that opened, the frame of the window that moved.
+8. Stop after about 10 minutes. Write what you did not reach in the verdict.
 
-```bash
-bash .agents/skills/verify-ciel/scripts/ciel-verify.sh journey launcher-search
-```
-
-The app features are `launcher-search`, `open-app`, `file-search`, `window-commands`, `settings`, `onboarding`, `typography` and `whats-new`. `journey all` runs each one in a new instance. Every step prints a `PASS` line. The first failure prints one `FAIL` line, exits 1, and still cleans up.
-
-To drive by hand, launch, then use the same commands the journeys use. `press`, `type` and `close` refuse to send input when the copy is not running or another Ciel runs, so the keys never drive the installed Ciel:
+Find elements by the labels Ciel sets, never by coordinates or row order. The search field is `Search apps and commands`, each result row is an `AXCell` named `<title>, <subtitle>`, and the category button is `Search category: <name>`. The windows are `Ciel` (the launcher), `Ciel Settings`, `Ciel Keyboard Guide`, `About Ciel`, `Set Up Ciel` and `What's New in Ciel`. The commands below refuse to send input when the copy is not running or another Ciel runs:
 
 | Command | What it does |
 | --- | --- |
-| `press ctrl+opt+space` | The launcher shortcut. Also `escape`, `return`, `tab`, `down`, `up`, `cmd+comma` |
-| `close 'Ciel Settings'` | Clicks the close button of that Ciel window. Settings has no Command-W: Ciel has no main menu |
-| `click 'Ciel Settings' 'Keyboard Guide…'` | Clicks the button with that title in that Ciel window. A failed click step saves `<step>-missing.ax.txt` and `.png` |
+| `press ctrl+opt+space` | The launcher shortcut. Also `escape`, `return`, `tab`, `down`, `up`, `cmd+comma`, `ctrl+opt+cmd+j` |
 | `type "left half"` | Types into the focused field |
-| `wait-for 'Left Half' 5` | Waits up to 5 s for a read of the accessibility tree to match an extended regex |
-| `wait-gone 'Search apps and commands'` | Waits for a full read that no longer matches, such as the launcher closing. A failed read, or a tree with an `AXReadError` line, never counts as gone |
-| `snapshot <name>` | Saves and prints the accessibility tree |
-| `shot <name>` | Saves a screenshot of the whole screen |
-| `fixture file-search` | Writes a file with a unique word under `~/Documents/Ciel Verify <run id>/` and waits up to 150 s for Spotlight to list it |
+| `menu "Open Ciel"` | Opens the menu of the menu bar icon and chooses that item |
+| `open-again` | Opens the running copy again, as a click in Applications does |
+| `click-row 'Calculator, '` | Clicks the middle of the first launcher row whose name starts with that text |
+| `click 'Ciel Settings' 'Keyboard Guide…'` | Clicks the button with that title in that window |
+| `click-labeled 'Ciel Settings' 'Left Half shortcut'` | Clicks the button with that accessibility label in the scroll area of that window |
+| `tab 'Ciel Settings' 'Files'` | Clicks that section of the Settings sidebar |
+| `close 'Ciel Settings'` | Clicks the close button of that window. Ciel has no main menu, so no Command-W |
+| `wait-for 'Left Half' 5` | Waits up to 5 s for a read of the tree to match an extended regex |
+| `wait-gone 'Search apps and commands'` | Waits for a full read that does not match. A failed read never counts as gone |
+| `snapshot <name>`, `shot <name>` | Saves the tree, or a screenshot of the screen |
 
-Assert on the accessibility labels Ciel sets, never on coordinates or row order. The search field is `Search apps and commands`, the result list is `Search results`, each result row is an `AXCell` named `<title>, <subtitle>` (a notice row has only its title), and the category button is `Search category: <name>`. Window titles are `Ciel` (the launcher), `Ciel Settings`, `Ciel Keyboard Guide`, `About Ciel`, `Set Up Ciel` and `What's New in Ciel`. [features/README.md](features/README.md) maps each feature to its recipe.
+## Coverage
+
+`scripts/check-features.mjs` in `check-fast.sh` fails when a feature file does not have the shape below, when an entry point names no proof or names a step that is not there, when a journey has no feature file, when an app feature file has no journey, and when the index does not list a file. `scripts/check-tags.mjs` covers the site pages and their tags. `VerifyRecipeTests` fails when a window or utility command has no recipe. In the PR that adds a feature or an entry point, add its journey step and its line in the feature file.
+
+Dictation has no feature file. It needs a microphone and the 550 MB speech model, so no journey can drive it. The native checks in `check.sh` cover its pill and the press before the model is ready. A dictation PR writes this under Not covered.
+
+## Feature files
+
+A feature file is for an agent that never saw the app. It starts with an H1 and one paragraph on what a user can do. Then it has these four H2s, in this order:
+
+1. `Sub-features`: one line for each behavior, with a short id, for example `settings-open`.
+2. `How to get to it (user POV)`: each way a user gets to the feature. Each line ends with `Driven by **<Step>**.` (a step of the Driving section, or of a linked feature file) or with `Not covered:` and the precondition that is missing.
+3. `Driving it with ciel-verify.sh` (`Driving it with Playwright Test` for the site): it starts with `Preconditions:`. Then one bullet for each step, `- **<Step>.**` with the action of the user, the commands, and what you see after it.
+4. `Gotchas`: what can waste a run or make its proof wrong.
 
 ## Evidence
 
-Each `launch` makes `.build/verify/evidence/<run id>/`, and `.build/verify/evidence/latest` points at it. A journey writes `<step>.ax.txt` (the accessibility tree after the action), `<step>.png`, any readback it makes (such as `window-commands.frame.txt`), and `ciel.log` with the app's output.
+Each `launch` makes `.build/verify/evidence/<run id>/`, and `.build/verify/evidence/latest` points at it. A journey writes `<step>.ax.txt` (the tree after the action), `<step>.png`, each readback (such as `window-commands.frame.txt`) and `ciel.log`. Keep the action and the state after it for each entry point, not only the last screen. Record no video.
 
-A proof drives the user path: the shortcut, the keys and the visible result. It never calls a check mode (`--ui-test` and the others in `check.sh`) or writes defaults that a user cannot set, other than the onboarding and update keys that `launch` sets. Capture the state after the action, not only the last screen. Check side effects outside Ciel too: the app that opened, or the window frame that changed. Paste the `PASS` lines in the PR body.
+## Verdict
+
+- A FAIL needs the same failure two times, each from a new `launch` (a new `journey` does this).
+- Only a bug that a user would hit makes a FAIL: a broken flow, a missing control, a failed readback. A "looks off" note goes under Notes.
+- A PASS needs evidence for each feature in the scope. Never report an entry point as verified because a different entry point worked.
+- Post the verdict as one PR comment: `## Verify: PASS` (or `FAIL`), `Head:` with the sha and the commit that Doctor read, `Verifier:`, `Scope:`, a table with the columns Feature, Entry point, What I did, What I saw and Evidence, then `Not covered:`, `Notes:` and `Time:`.
+
+A verdict covers one head. After a new commit, verify again the features that it touches. When a FAIL is real, the author first adds a check that fails on the bug (a test, a lint, a journey step), then fixes the bug in the same PR.
 
 ## Cleanup
 
-`bash .agents/skills/verify-ciel/scripts/ciel-verify.sh cleanup` stops the Ciel copy by the pid it saved, in CI also stops each app that a journey started by the pid it saved, closes the Finder windows named after the folder that `window-commands` made for this run, keeps that folder (Finder shows "The file can't be found" when the folder of a window it just closed goes away), deletes the copy and its defaults, and keeps `.build/verify/evidence/`. It takes the same lock as `launch`, so it refuses while a journey runs, because that journey cleans up when it ends. Before each stop it checks that the pid still runs the same executable. It never stops an app by name. On a CI runner the "The file can't be found." alert of CoreServicesUIAgent can still cover the screen after that, so with `CI=true` each `shot` and `shot_window` first runs `close-alerts.js`. It clicks OK only in a CoreServicesUIAgent window whose text is exactly that sentence, waits until the window is gone, and only then prints `closed`. When the alert has no OK button or stays 2 s after OK, the capture fails. Outside CI nothing clicks in other apps. Outside CI it leaves the apps a journey opened running and prints their pids, because Launch Services can hand Return an instance the operator opened. A journey runs cleanup on exit, also after a failure, but only once its own `launch` has started a copy.
+`ciel-verify.sh cleanup` stops the copy by the pid it saved. In CI it also stops each app that a journey started, by its saved pid, after it checks that the pid still runs the same executable. It never stops an app by name. It closes the Finder windows of the folder that `window-commands` made, deletes the copy and its defaults, and keeps `.build/verify/evidence/`. Outside CI it leaves the apps that a journey opened running and prints their pids, because Launch Services can give Return an app that the operator opened. A journey runs cleanup on exit, also after a failure. With `CI=true`, each `shot` first runs `close-alerts.js`, which clicks OK only on the "The file can't be found." alert of CoreServicesUIAgent.
+
+## Maintenance
+
+The weekly Garden runs the Verify maintenance pass of the mauricio-taste test standard on this skill. It edits only this folder, and `scripts/lint/check-docs.mjs` when it adds, moves or deletes a feature file.
 
 ## Agent review of a site PR
 
-The specs prove the flows they know. For a PR that changes something a user sees on the site, the PR reviewer (a different model from the author, the `ui agent reviewer` of `pstack-models.md`) serves `site/` with `cd site && bun run dev` and drives it with the Playwright CLI (`npx @playwright/cli`) for about 10 minutes:
-
-1. It starts at the features of the tags that the PR changes, then tries the flows next to them: a reload, back and forward, empty and long demo input, a phone width.
-2. It reproduces each failure a second time from a fresh page load. A failure that it reproduces twice is a **blocker** when it is a broken flow, a missing control, a failed readback, a console error or a 5xx response. A blocker makes the review request changes, with the steps, the URL and the evidence. A "looks off" note (spacing, copy) does not block.
-3. For each blocker, the author first adds a spec with the feature tag that fails, then fixes the code in the same PR.
-
-The gate is soft until 2026-12-10. A site PR can skip the review with the line `Agent review: skipped, <reason>` in the Verification section of its body. Count the skips with `gh pr list -R mauriciopolvora/ciel --state merged --search '"Agent review: skipped" in:body merged:>=2026-11-26'`.
+For a PR that changes something a user sees on the site, the `ui agent reviewer` of `pstack-models.md` serves `site/` with `cd site && bun run dev` and drives it with the Playwright CLI (`npx @playwright/cli`) for about 10 minutes. It starts at the features of the changed tags, then tries the flows next to them: a reload, back and forward, empty and long demo input, a phone width. It reproduces each failure from a new page load. A failure seen two times is a blocker when it is a broken flow, a missing control, a failed readback, a console error or a 5xx. The review then requests changes, and the author adds a tagged spec that fails before the fix. Until 2026-12-10 a site PR can skip it with `Agent review: skipped, <reason>` in its Verification section.
 
 ## Gotchas
 
-- The script needs Accessibility access for the terminal that runs it, for System Events key presses and for Ciel's window commands. The screenshot needs Screen Recording access. GitHub's macOS runners have both.
-- System Events types into the key window. A click elsewhere during a run sends the keys to another app. The script checks that its copy runs and no other Ciel does, but it cannot see which app gets the keys. Do not touch the Mac while a journey runs.
-- The accessibility tree treats an attribute it cannot read as empty. A `wait-gone` on a label can pass when only that label fails to read. Read the saved tree when a pass looks wrong.
-- `journey open-app` and `journey file-search` fail when TextEdit is already running, because then they cannot prove that Return opened it. Quit TextEdit first. `journey file-search` also needs Spotlight indexing on for the home folder, and it keeps its `~/Documents/Ciel Verify <run id>/` folder. It then writes `~/Developer/ciel-verify-<run id>/app/README` beside 1500 `node_modules` READMEs, types `readme`, needs that README row (the CI home has many README files, so the fixture is an exact, newest name to reach the five rows) and no `node_modules` row, prints how long the row took, and removes that folder.
-- Dictation needs a microphone and the 550 MB speech model, so no journey covers it. The native checks in `check.sh` cover its pill and the press before the model is ready.
-- No journey opens the menu bar icon's menu, so Window Shortcuts…, License Notices and the other menu items stay unproven here. The smoke check proves that Window Shortcuts… opens Ciel Settings on Shortcuts.
+- The script needs Accessibility access for the terminal, and the screenshot needs Screen Recording access. GitHub's macOS runners have both.
+- System Events types into the key window. Do not touch the Mac while a journey runs.
+- The tree treats an attribute that it cannot read as empty, so a `wait-gone` can pass when only that label fails to read. Read the saved tree when a pass looks wrong.
+- `open-app` and `file-search` fail when TextEdit runs, and `open-app` also when Calculator runs, because then they cannot prove that Ciel opened it. Quit them first.
+- `menu` clicks the icon without a wait for the answer, because System Events waits until the menu closes. Then it waits up to 5 s for the item.

@@ -18,13 +18,14 @@ function run(argv) {
             if (value && value !== "missing value") fields.push(property + '="' + value.replaceAll("\n", " ") + '"');
         }
         lines.push("  ".repeat(depth) + fields.join(" "));
-        let children = [];
+        // WARNING: uiElements() names each child by its title, so 18 buttons titled "Set shortcut" all read as the first one. Read each child by its index.
+        let count = 0;
         try {
-            children = element.uiElements();
+            count = element.uiElements.length;
         } catch {
             lines.push("  ".repeat(depth + 1) + "AXReadError");
         }
-        for (const child of children) walk(child, depth + 1);
+        for (let index = 0; index < count; index++) walk(element.uiElements[index], depth + 1);
     };
     for (const window of processes[0].windows()) walk(window, 0);
     return lines.join("\n");
