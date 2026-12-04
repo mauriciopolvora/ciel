@@ -16,25 +16,34 @@ done
 
 awk '
     BEGIN { split("Foundation CoreGraphics CoreText CoreServices Darwin Glibc", names, " "); for (i in names) allowed[names[i]] = 1 }
-    FNR == 1 { block = 0; multi = 0 }
+    FNR == 1 { block = 0; ender = "" }
     {
         code = ""
         n = length($0)
         for (i = 1; i <= n; i++) {
             two = substr($0, i, 2)
             if (block > 0) {
-                if (two == "*/") { block--; i++ } else if (two == "/*") { block++; i++ }
-            } else if (multi) {
-                if (substr($0, i, 3) == "\"\"\"") { multi = 0; i += 2 }
+                if (two == "*/") { block--; i++; if (block == 0) code = code " " } else if (two == "/*") { block++; i++ }
+            } else if (ender != "") {
+                if (substr($0, i, length(ender)) == ender) { i += length(ender) - 1; ender = ""; code = code " " }
+                else if (substr($0, i, 1) == "\\" && ender == "\"\"\"") i++
             } else if (two == "//") {
                 break
             } else if (two == "/*") {
                 block = 1; i++
-            } else if (substr($0, i, 3) == "\"\"\"") {
-                multi = 1; i += 2
-            } else if (substr($0, i, 1) == "\"") {
-                for (i++; i <= n && substr($0, i, 1) != "\""; i++) if (substr($0, i, 1) == "\\") i++
-                code = code " "
+            } else if (match(substr($0, i), /^#*"/)) {
+                hashes = substr($0, i, RLENGTH - 1)
+                i += RLENGTH - 1
+                if (substr($0, i, 3) == "\"\"\"") {
+                    ender = "\"\"\"" hashes; i += 2
+                } else if (hashes == "") {
+                    for (i++; i <= n && substr($0, i, 1) != "\""; i++) if (substr($0, i, 1) == "\\") i++
+                    code = code " "
+                } else {
+                    k = index(substr($0, i + 1), "\"" hashes)
+                    i = k ? i + k + length(hashes) : n
+                    code = code " "
+                }
             } else {
                 code = code substr($0, i, 1)
             }

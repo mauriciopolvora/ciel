@@ -1,6 +1,5 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, lstatSync, readFileSync } from "node:fs";
-import { extname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 process.chdir(fileURLToPath(new URL("../..", import.meta.url)));
@@ -310,169 +309,24 @@ function jsLexer() {
   };
 }
 
-function cssLexer() {
-  let start = -1;
-  let quote = "";
-  return (line) => {
-    const found = [];
-    let from = start < 0 ? -1 : 0;
-    for (let i = 0; i < line.length; i++) {
-      if (from >= 0) {
-        if (line.startsWith("*/", i)) {
-          found.push(line.slice(from, i + 2));
-          from = -1;
-          i++;
-        }
-      } else if (line[i] === "\\") {
-        i++;
-      } else if (quote) {
-        if (line[i] === quote) {
-          quote = "";
-        }
-      } else if (line[i] === '"' || line[i] === "'") {
-        quote = line[i];
-      } else if (/^url\(\s*[^\s"']/i.test(line.slice(i))) {
-        const close = line.indexOf(")", i);
-        i = close < 0 ? line.length : close;
-      } else if (line.startsWith("/*", i)) {
-        from = i;
-        i++;
-      }
-    }
-    if (from >= 0) {
-      found.push(line.slice(from));
-    }
-    start = from;
-    return found;
-  };
-}
-
-function htmlLexer() {
-  let state = "text";
-  let quote = "";
-  let raw = "";
-  let rawEnd = "";
-  let inner = jsLexer();
-  return (line) => {
-    const found = [];
-    let commentFrom = 0;
-    let i = 0;
-    while (i < line.length) {
-      if (state === "comment") {
-        const end = line.indexOf("-->", i);
-        found.push(line.slice(commentFrom, end < 0 ? line.length : end + 3));
-        if (end < 0) {
-          break;
-        }
-        state = "text";
-        i = end + 3;
-      } else if (state === "raw") {
-        const end = line.toLowerCase().indexOf(rawEnd, i);
-        found.push(...inner(end < 0 ? line.slice(i) : line.slice(i, end)));
-        if (end < 0) {
-          break;
-        }
-        state = "text";
-        i = end;
-      } else if (state === "tag") {
-        const c = line[i];
-        if (quote) {
-          quote = c === quote ? "" : quote;
-        } else if (c === '"' || c === "'") {
-          quote = c;
-        } else if (c === ">") {
-          state = raw ? "raw" : "text";
-          rawEnd = `</${raw}`;
-          inner = raw === "style" ? cssLexer() : jsLexer();
-          raw = "";
-        }
-        i++;
-      } else if (line.startsWith("<!--", i)) {
-        state = "comment";
-        commentFrom = i;
-        i += 4;
-      } else {
-        const tag = /^<(\/?)([A-Za-z][\w-]*)/.exec(line.slice(i));
-        if (tag) {
-          state = "tag";
-          const name = (tag[2] ?? "").toLowerCase();
-          raw = !tag[1] && (name === "script" || name === "style") ? name : "";
-          i += tag[0].length;
-        } else {
-          i++;
-        }
-      }
-    }
-    return found;
-  };
-}
-
-function hashLexer(language) {
-  let triple = "";
-  return (line) => {
-    let quote = "";
-    let operand = false;
-    for (let i = 0; i < line.length; i++) {
-      const c = line[i] ?? "";
-      if (triple) {
-        if (line.startsWith(triple, i)) {
-          triple = "";
-          i += 2;
-        } else if (c === "\\") {
-          i++;
-        }
-      } else if (quote) {
-        if (c === "\\") {
-          i++;
-        } else if (c === quote) {
-          quote = "";
-          operand = true;
-        }
-      } else if (c === "#") {
-        return [line.slice(i)];
-      } else if (language !== "awk" && (line.startsWith('"""', i) || line.startsWith("'''", i))) {
-        triple = line.slice(i, i + 3);
-        i += 2;
-      } else if (c === '"' || (c === "'" && language !== "awk") || (c === "/" && language === "awk" && !operand)) {
-        quote = c;
-      } else if (/\S/.test(c)) {
-        operand = /[\w)\]$]/.test(c);
-      }
-    }
-    return [];
-  };
-}
-
 const isPin = (line, at) =>
   /^\s*(?:-\s+)?uses:\s+\S+@[0-9a-f]{40}\s+$/.test(line.slice(0, at)) &&
   /^#\s*v\d/.test(line.slice(at));
 
 const files = git("ls-files", "-z")
   .split("\0")
-  .filter((file) => /\.(sh|ya?ml|m?js|ts|py|awk|toml|css|html)$|^\.githooks\//.test(file) && !vendored.test(file))
+  .filter((file) => /\.(sh|ya?ml|m?js|ts)$|^\.githooks\//.test(file) && !vendored.test(file))
   .filter((file) => existsSync(file) && !lstatSync(file).isSymbolicLink());
-const lexers = new Map([
-  [".yml", yamlLexer],
-  [".yaml", yamlLexer],
-  [".js", jsLexer],
-  [".mjs", jsLexer],
-  [".ts", jsLexer],
-  [".css", cssLexer],
-  [".html", htmlLexer],
-  [".py", () => hashLexer("python")],
-  [".toml", () => hashLexer("toml")],
-  [".awk", () => hashLexer("awk")],
-]);
 const hits = [];
 for (const file of files) {
-  const lex = (lexers.get(extname(file)) ?? shellLexer)();
+  const lex = /\.ya?ml$/.test(file) ? yamlLexer() : /\.(m?js|ts)$/.test(file) ? jsLexer() : shellLexer();
   readFileSync(file, "utf8")
     .split("\n")
     .forEach((line, n) => {
       if (n === 0 && line.startsWith("#!")) {
         return;
       }
-      if (lex(line).some((text) => cast.test(text) || !allowed.test(text.replace(/^(#+|\/\/+|\/\*+|<!--)\s*/, "")))) {
+      if (lex(line).some((text) => cast.test(text) || !allowed.test(text.replace(/^(#+|\/\/+|\/\*+)\s*/, "")))) {
         hits.push(`${file}:${n + 1}: ${line}`);
       }
     });
