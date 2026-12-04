@@ -13,8 +13,12 @@ public enum EnvironmentName: String, CaseIterable {
     case nativeMaxGrowth = "CIEL_NATIVE_MAX_GROWTH_MIB"
 }
 
-public enum LaunchEnvironment {
-    public static subscript(name: EnvironmentName) -> String? {
-        ProcessInfo.processInfo.environment[name.rawValue]
-    }
+public struct LaunchEnvironment: Sendable {
+    private let values: [String: String]
+
+    public init() { values = ProcessInfo.processInfo.environment }
+
+    public subscript(name: EnvironmentName) -> String? { values[name.rawValue] }
+
+    public static subscript(name: EnvironmentName) -> String? { LaunchEnvironment()[name] }
 }

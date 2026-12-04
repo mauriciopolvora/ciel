@@ -44,16 +44,18 @@ struct NativePerformanceBudget {
     private static func measure(
         launcher: LauncherView, panel: LauncherPanel, open: () -> Void, startupMilliseconds: Double
     ) async throws {
-        let cycles = try integer(.nativeCycles, default: 300, range: 10...100_000)
-        let idleSeconds = try number(.nativeIdleSeconds, default: 5)
+        let environment = LaunchEnvironment()
+        let cycles = try integer(.nativeCycles, default: 300, range: 10...100_000, environment: environment)
+        let idleSeconds = try number(.nativeIdleSeconds, default: 5, environment: environment)
         guard idleSeconds <= 300 else {
             throw DiagnosticError.invalid(EnvironmentName.nativeIdleSeconds.rawValue)
         }
         var budget = NativePerformanceBudget()
-        budget.maximumP95Milliseconds = try number(.nativeMaxP95, default: 50)
-        budget.maximumStartupMilliseconds = try number(.nativeMaxStartup, default: 2_500)
-        budget.maximumIdleCPUPercent = try number(.nativeMaxIdleCPU, default: 10)
-        budget.maximumGrowthMiB = try number(.nativeMaxGrowth, default: 24)
+        budget.maximumP95Milliseconds = try number(.nativeMaxP95, default: 50, environment: environment)
+        budget.maximumStartupMilliseconds = try number(
+            .nativeMaxStartup, default: 2_500, environment: environment)
+        budget.maximumIdleCPUPercent = try number(.nativeMaxIdleCPU, default: 10, environment: environment)
+        budget.maximumGrowthMiB = try number(.nativeMaxGrowth, default: 24, environment: environment)
 
         let firstStarted = ProcessInfo.processInfo.systemUptime
         let firstUpdate = update("calclator", launcher: launcher, panel: panel)
@@ -126,7 +128,7 @@ struct NativePerformanceBudget {
             ],
         ]
         let output =
-            LaunchEnvironment[.performanceOutput] ?? NSTemporaryDirectory() + "ciel-performance.json"
+            environment[.performanceOutput] ?? NSTemporaryDirectory() + "ciel-performance.json"
         let data = try JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys])
         try FileManager.default.createDirectory(
             at: URL(fileURLWithPath: output).deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -186,18 +188,20 @@ struct NativePerformanceBudget {
             residentBytes: UInt64(info.resident_size))
     }
 
-    private static func number(_ name: EnvironmentName, default value: Double) throws -> Double {
-        guard let raw = LaunchEnvironment[name] else { return value }
+    private static func number(_ name: EnvironmentName, default value: Double, environment: LaunchEnvironment)
+        throws -> Double
+    {
+        guard let raw = environment[name] else { return value }
         guard let parsed = Double(raw), parsed.isFinite, parsed > 0 else {
             throw DiagnosticError.invalid(name.rawValue)
         }
         return parsed
     }
 
-    private static func integer(_ name: EnvironmentName, default value: Int, range: ClosedRange<Int>) throws
-        -> Int
-    {
-        guard let raw = LaunchEnvironment[name] else { return value }
+    private static func integer(
+        _ name: EnvironmentName, default value: Int, range: ClosedRange<Int>, environment: LaunchEnvironment
+    ) throws -> Int {
+        guard let raw = environment[name] else { return value }
         guard let parsed = Int(raw), range.contains(parsed) else {
             throw DiagnosticError.invalid(name.rawValue)
         }

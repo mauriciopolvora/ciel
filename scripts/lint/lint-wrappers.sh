@@ -6,10 +6,10 @@ cd "$(dirname "$0")/../.."
 rules=""
 rule() { rules+="$1"$'\t'"$2"$'\t'"$3"$'\n'; }
 rule Sources/CielCore/SettingsStore.swift \
-    '(?<!\p{XID_Continue})(NSUserDefaults|UserDefaults|CFPreferences\p{XID_Continue}*|AppStorage|NSUbiquitousKeyValueStore)(?!\p{XID_Continue})' \
+    '(?<!{id})(NSUserDefaults|UserDefaults|CFPreferences{id}*|AppStorage|NSUbiquitousKeyValueStore)(?!{id})' \
     'Read and write settings through SettingsStore, and add a SettingsKey there for a new setting.'
 rule Sources/CielCore/LaunchEnvironment.swift \
-    '(?<!\p{XID_Continue})(getenv|setenv|unsetenv|putenv|environ|_NSGetEnviron)(?!\p{XID_Continue})|[.]environment(?!\p{XID_Continue}|\s*\()' \
+    '(?<!{id})(getenv|setenv|unsetenv|putenv|environ|_NSGetEnviron)(?!{id})|(?<!{id})(processInfo|ProcessInfo|Process)\s*(\(\s*\))?\s*[.]\s*environment(?!{id})' \
     'Read environment variables through LaunchEnvironment, and add an EnvironmentName there for a new variable.'
 
 listed="$(git ls-files -z -- 'Sources/*.swift' | tr '\0' '\n')" ||
@@ -25,14 +25,17 @@ done
 
 set +e
 awk -v emit=1 -f scripts/lint/comment-lines.awk "${files[@]}" | RULES="$rules" perl -CSD -e '
+    my $swift_name_char = q{[^\s\x00-\x2F\x3A-\x40\x5B-\x5E\x60\x7B-\x7F\x{A1}-\x{A7}\x{A9}\x{AB}\x{AC}\x{AE}\x{B0}\x{B1}\x{B6}\x{BB}\x{BF}\x{D7}\x{F7}\x{2016}\x{2017}\x{2020}-\x{2027}\x{2030}-\x{203E}\x{2041}-\x{2053}\x{2055}-\x{205E}\x{2190}-\x{23FF}\x{2500}-\x{2775}\x{2794}-\x{2BFF}\x{2E00}-\x{2E7F}\x{3001}-\x{3003}\x{3008}-\x{3020}\x{3030}]};
     my @rules = map { [split /\t/] } grep { length } split /\n/, $ENV{RULES};
+    $_->[1] =~ s/\{id\}/$swift_name_char/g for @rules;
     my (%hit, $failed);
     while (my $row = <STDIN>) {
         chomp $row;
         my ($file, $line, $code) = $row =~ /^(.*)\t(\d+)\t([^\t]*)$/ or next;
+        (my $plain = $code) =~ tr/`//d;
         for my $r (0 .. $#rules) {
             my ($wrapper, $pattern) = @{$rules[$r]};
-            next if $file eq $wrapper || $code !~ /$pattern/;
+            next if $file eq $wrapper || $plain !~ /$pattern/;
             print STDERR "lint-wrappers: $file:$line:$code\n";
             $hit{$r} = $failed = 1;
         }
