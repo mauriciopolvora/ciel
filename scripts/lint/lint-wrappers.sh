@@ -9,7 +9,7 @@ rule Sources/CielCore/SettingsStore.swift \
     '(?<!{id})(NSUserDefaults|UserDefaults|CFPreferences{id}*|AppStorage|NSUbiquitousKeyValueStore)(?!{id})' \
     'Read and write settings through SettingsStore, and add a SettingsKey there for a new setting.'
 rule Sources/CielCore/LaunchEnvironment.swift \
-    '(?<!{id})(getenv|setenv|unsetenv|putenv|environ|_NSGetEnviron)(?!{id})|(?<!{id})(processInfo|ProcessInfo|Process)\s*(\(\s*\))?\s*[.]\s*environment(?!{id})' \
+    '(?<!{id})(getenv|setenv|unsetenv|putenv|environ|_NSGetEnviron)(?!{id})|(?<!{id})(ProcessInfo|Process)\s*(\(\s*\))?\s*[.]\s*environment(?!{id})|(?<!{id})ProcessInfo\s*([.]\s*processInfo(?!{id})|\(\s*\))(?!\s*[.]\s*(?!environment(?!{id})){id})' \
     'Read environment variables through LaunchEnvironment, and add an EnvironmentName there for a new variable.'
 
 listed="$(git ls-files -z -- 'Sources/*.swift' | tr '\0' '\n')" ||
@@ -28,18 +28,35 @@ awk -v emit=1 -f scripts/lint/comment-lines.awk "${files[@]}" | RULES="$rules" p
     my $swift_name_char = q{[^\s\x00-\x2F\x3A-\x40\x5B-\x5E\x60\x7B-\x7F\x{A1}-\x{A7}\x{A9}\x{AB}\x{AC}\x{AE}\x{B0}\x{B1}\x{B6}\x{BB}\x{BF}\x{D7}\x{F7}\x{2016}\x{2017}\x{2020}-\x{2027}\x{2030}-\x{203E}\x{2041}-\x{2053}\x{2055}-\x{205E}\x{2190}-\x{23FF}\x{2500}-\x{2775}\x{2794}-\x{2BFF}\x{2E00}-\x{2E7F}\x{3001}-\x{3003}\x{3008}-\x{3020}\x{3030}]};
     my @rules = map { [split /\t/] } grep { length } split /\n/, $ENV{RULES};
     $_->[1] =~ s/\{id\}/$swift_name_char/g for @rules;
-    my (%hit, $failed);
+    my (%hit, $failed, @chain);
+    my $flush = sub {
+        return unless @chain;
+        my $text = join "", map { $_->[3] } @chain;
+        for my $r (0 .. $#rules) {
+            my ($wrapper, $pattern) = @{$rules[$r]};
+            next if $chain[0][0] eq $wrapper;
+            my %reported;
+            while ($text =~ /$pattern/g) {
+                my ($at, $segment) = ($-[0], 0);
+                $at -= length $chain[$segment++][3] while $segment < $#chain && $at >= length $chain[$segment][3];
+                next if $reported{$segment}++;
+                my ($file, $line, $code) = @{$chain[$segment]};
+                print STDERR "lint-wrappers: $file:$line:$code\n";
+                $hit{$r} = $failed = 1;
+            }
+        }
+        @chain = ();
+    };
     while (my $row = <STDIN>) {
         chomp $row;
         my ($file, $line, $code) = $row =~ /^(.*)\t(\d+)\t([^\t]*)$/ or next;
-        (my $plain = $code) =~ tr/`//d;
-        for my $r (0 .. $#rules) {
-            my ($wrapper, $pattern) = @{$rules[$r]};
-            next if $file eq $wrapper || $plain !~ /$pattern/;
-            print STDERR "lint-wrappers: $file:$line:$code\n";
-            $hit{$r} = $failed = 1;
-        }
+        (my $plain = $code) =~ s{($swift_name_char?)`([^`]*)`}{my ($before, $name) = ($1, $2); $before . ($before eq "" ? "" : " ") . ($name =~ /\A$swift_name_char+\z/ ? $name : " _ ")}ge;
+        $plain =~ tr/`/ /;
+        next if @chain && $chain[0][0] eq $file && $plain =~ /\A\s*\z/;
+        $flush->() unless @chain && $chain[0][0] eq $file && $plain =~ /\A\s*[.]/;
+        push @chain, [$file, $line, $code, $plain];
     }
+    $flush->();
     print STDERR "lint-wrappers: $rules[$_][2] Only $rules[$_][0] calls this API.\n" for sort keys %hit;
     exit($failed ? 1 : 0);
 '
