@@ -9,7 +9,7 @@ The first launch opens Set Up Ciel. It asks the user to choose a launcher shortc
 
 ## How to get to it (user POV)
 
-- Open Ciel for the first time.
+- Open Ciel for the first time. Driven by **First launch** and **Finish**.
 
 ## Driving it with ciel-verify.sh
 

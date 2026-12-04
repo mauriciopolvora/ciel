@@ -11,8 +11,8 @@ After an update to a version with an entry in `Resources/WhatsNew/whats-new.json
 
 ## How to get to it (user POV)
 
-- Update Ciel to a version with an entry and open it. Close What's New in Ciel.
-- Press Control-Option-Space within 7 days. The row is the one selected row. Press Return.
+- Update Ciel to a version with an entry and open it. Driven by **Launch**.
+- Close What's New in Ciel, then press Control-Option-Space within 7 days. The row is the one selected row. Press Return. Driven by **Row** and **Open**.
 
 ## Driving it with ciel-verify.sh
 

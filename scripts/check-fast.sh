@@ -65,6 +65,8 @@ step check-lint-workflows bash scripts/lint/check-lint-workflows.sh
 step check-types node scripts/lint/check-types.mjs
 step check-lint-types bash scripts/lint/check-lint-types.sh
 step check-site-tags bun .agents/skills/verify-ciel/scripts/check-tags.mjs
+step check-verify-features node .agents/skills/verify-ciel/scripts/check-features.mjs
+step check-lint-features bash scripts/lint/check-lint-features.sh
 
 if [[ ${#failed[@]} -gt 0 ]]; then
     printf 'check-fast: failed: %s\n' "$(IFS=,; echo "${failed[*]}" | sed 's/,/, /g')" >&2

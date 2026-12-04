@@ -12,9 +12,9 @@ The launcher is a black panel with one search field. Control-Option-Space opens 
 
 ## How to get to it (user POV)
 
-- Press Control-Option-Space in any app.
-- Choose Open Ciel in the menu bar icon's menu.
-- Open Ciel from Applications while it runs.
+- Press Control-Option-Space in any app. Driven by **Open**.
+- Choose Open Ciel in the menu of the menu bar icon. Driven by **Menu**.
+- Open Ciel from Applications while it runs. Driven by **Open again**.
 
 ## Driving it with ciel-verify.sh
 
@@ -27,7 +27,9 @@ Preconditions:
 - **Match.** Type `left half`. Run `ciel-verify.sh type "left half"`, then `ciel-verify.sh wait-for 'Left Half' 5`. The tree lists a `Left Half` row.
 - **Category.** Press Tab three times. Run `ciel-verify.sh press tab` and `ciel-verify.sh wait-for 'Search category: Apps' 5`: the `Left Half` row is gone. A second Tab gives `Search category: Windows` and `Left Half` is back. A third gives `Search category: All` with `Left Half` listed. The journey saves `launcher-search-windows.ax.txt`.
 - **No match.** Type `zzqx` after it. Run `ciel-verify.sh type zzqx`, then `ciel-verify.sh wait-for 'value="No matches"' 5`. The tree shows `No matches` and no `AXRow`.
-- **Proof.** `journey launcher-search` saves `launcher-search.ax.txt`, `launcher-search.png` and `launcher-search-no-match.ax.txt`.
+- **Menu.** Close the launcher, then choose Open Ciel. Run `ciel-verify.sh press escape`, `ciel-verify.sh menu "Open Ciel"` and `ciel-verify.sh wait-for 'Search apps and commands' 5`. The launcher opens.
+- **Open again.** Close the launcher, then open the running copy again, as a click in Applications does. Run `ciel-verify.sh press escape`, `ciel-verify.sh open-again` and `ciel-verify.sh wait-for 'Search apps and commands' 5`. The launcher opens.
+- **Proof.** `journey launcher-search` saves `launcher-search.ax.txt`, `launcher-search.png`, `launcher-search-no-match.ax.txt`, `launcher-search-menu.ax.txt` and `launcher-search-open-again.ax.txt`.
 
 ## Gotchas
 

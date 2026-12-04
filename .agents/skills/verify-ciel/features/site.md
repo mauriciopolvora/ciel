@@ -14,9 +14,13 @@ Each feature tag tags the tests in `e2e/` that prove it. [features.json](../feat
 
 ## How to get to it (user POV)
 
-- Open the site, use the demo, and click Download, Features or Privacy.
+- Open the site, use the demo, and click Download, Features or Privacy. Driven by **Run**.
 
 ## Driving it with Playwright Test
+
+Preconditions:
+
+- `bun` and the `cf` CLI are installed, so the `webServer` of `playwright.config.ts` can serve `site/`. No Ciel app and no macOS are needed.
 
 | Tag | Runs in | Holds |
 | --- | --- | --- |

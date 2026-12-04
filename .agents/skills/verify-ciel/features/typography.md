@@ -10,7 +10,7 @@ Ciel draws its text in the bundled Mona Sans: Mona Sans VF for text, light at `w
 
 ## How to get to it (user POV)
 
-- Open Ciel. Every screen draws in Mona Sans.
+- Open Ciel. Every screen draws in Mona Sans. Driven by **Fonts**, **Apps**, **Files** and **Settings**.
 
 ## Driving it with ciel-verify.sh
 
