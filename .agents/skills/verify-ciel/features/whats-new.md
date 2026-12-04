@@ -1,6 +1,6 @@
 # What's New
 
-After an update to a version with an entry in `Resources/WhatsNew/whats-new.json`, Ciel opens What's New in Ciel once at launch. For 7 days after that launch, the empty launcher shows one row, `What's New in Ciel <version>`, selected. Return opens What's New in Ciel again, and after that the row is gone for that version. While the row shows, typing `what's new` or `new` also finds it. When a Sparkle check in the last 3 days found a newer version, the row reads `Update to Ciel <version>` instead, and Return opens Sparkle's update window. A check that finds no update, or a feed that answers HTTP 404 or 410, removes it. While Sparkle cannot start a check (one already runs), the update row is not offered, and Return on it keeps the launcher open and shows the row that is left.
+After an update to a version with an entry in `Resources/WhatsNew/whats-new.json`, Ciel opens What's New in Ciel once at launch. For 7 days after that launch, the empty launcher shows one row, `What's New in Ciel <version>`, selected. Return opens What's New in Ciel again, and after that the row is gone for that version. While the row shows, typing `what's new` or `new` also finds it. When a Sparkle check in the last 3 days found a build with a higher build number, the row reads `Update to Ciel <version>` instead, and Return starts a manual Sparkle check, which opens Sparkle's update window. A check that finds no update, or a feed that answers HTTP 404 or 410, removes it. While Sparkle cannot start a check (one already runs), the update row is not offered, and Return on it keeps the launcher open and shows the row that is left.
 
 ## Sub-features
 
@@ -13,6 +13,9 @@ After an update to a version with an entry in `Resources/WhatsNew/whats-new.json
 
 - Update Ciel to a version with an entry and open it. Driven by **Launch**.
 - Close What's New in Ciel, then press Control-Option-Space within 7 days. The row is the one selected row. Press Return. Driven by **Row** and **Open**.
+- Open the launcher from the menu or by opening Ciel again, type `new`, click the row or press Command-1, or scroll What's New in Ciel with the keys. Not covered: the journey opens the launcher with Control-Option-Space and the row with Return.
+- Press Continue, Return or Escape in What's New in Ciel. Not covered: the journey closes it with the close button.
+- Press Return on the `Update to Ciel <version>` row. Not covered: it needs a newer appcast, see Gotchas.
 
 ## Driving it with ciel-verify.sh
 
