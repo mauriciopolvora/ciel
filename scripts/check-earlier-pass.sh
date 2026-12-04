@@ -59,6 +59,10 @@ expect 0 "a failure that a later attempt fixed" "check passed on $head in https:
 expect 1 "a pass that a later run on a new base failed" "check ended with failure on $head in https://example/7" "
 1 $head 1 check success
 4 $head 7 check failure" "$head" check
+expect 0 "a pass of the same tree after a failure on another base" "check passed on $head in https://example/9" "
+1 $head 1 check success
+4 $head 7 check failure
+6 $head 9 check success" "$head" check
 expect 1 "a cancelled job" "check ended with cancelled" "
 1 $head 1 check success
 4 $head 7 check cancelled" "$head" check
