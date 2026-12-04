@@ -404,7 +404,7 @@ struct LauncherFileSearchTests {
         try await waitUntil { held.asked.withLock { $0 } }
         type("", in: view)
         await held.release()
-        try await Task.sleep(for: .milliseconds(100))
+        try await waitUntil { view.history.log.entries.first?.meaning != .searching }
         #expect(view.history.log.entries.map(\.query) == ["tax", "no"])
         #expect(view.history.log.entries.first?.meaning == .stopped)
     }
@@ -424,7 +424,7 @@ struct LauncherFileSearchTests {
         let next = HeldMeaningSource(files: [], meaning: [])
         view.fileSource = next
         type("zz", in: view)
-        try await Task.sleep(for: .milliseconds(400))
+        try await waitUntil { next.asked.withLock { $0 } }
         #expect(view.history.log.entries.map(\.query) == ["zz", "tax"])
         #expect(view.history.log.entries.last?.meaning == .ran(.init(count: 1, milliseconds: 7)))
         #expect(view.history.log.entries.first?.meaning == .searching)
@@ -434,6 +434,7 @@ struct LauncherFileSearchTests {
     @Test func turningMeaningOffClearsItsRowsKeepsTheFileRowsAndDropsALateAnswer() async throws {
         let source = HeldMeaningSource(files: [file("notes.txt")], meaning: [file("journal.md")])
         let view = launcher(CheckFileSource())
+        view.history = SearchHistory()
         view.fileSource = source
         view.setMeaning(enabled: true)
         type("no", in: view)
@@ -448,7 +449,7 @@ struct LauncherFileSearchTests {
         try await waitUntil { held.asked.withLock { $0 } }
         view.setMeaning(enabled: false)
         await held.release()
-        try await Task.sleep(for: .milliseconds(100))
+        try await waitUntil { view.history.log.entries.first?.meaning != .searching }
         #expect(view.results.map(\.id) == ["notes", "notion", file("notes.txt").id])
     }
 
@@ -750,10 +751,10 @@ struct LauncherFileSearchTests {
     @Test func anEmptyAnswerWithEveryFolderOpenShowsNoNote() async throws {
         let source = CheckFileSource(held: false)
         let view = launcher(source)
+        view.history = SearchHistory()
         view.folderAccess = { FolderAccess() }
         type("no", in: view)
-        try await waitForQueries(source, ["no"])
-        try await Task.sleep(for: .milliseconds(500))
+        try await waitUntil { !view.history.log.entries.isEmpty && view.indicatorShownAt == nil }
         #expect(view.fileLine.isHidden)
     }
 
