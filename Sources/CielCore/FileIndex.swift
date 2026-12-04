@@ -236,7 +236,7 @@ extension FileIndex {
             self = FileIndex(scope: scope, lastEventID: lastEventID, deviceUUID: deviceUUID)
             let start = roots.map { Pending(node: $0, path: name($0), depth: 0, mtime: nil, descend: true) }
             let stats = run(start, lister: lister, workers: workers, onLevel: onLevel)
-            updated = Date()
+            updated = Now.date
             self = compacted()
             return stats
         }
@@ -262,7 +262,7 @@ extension FileIndex {
             }
         }
         compactIfSparse()
-        if changes != before { updated = Date() }
+        if changes != before { updated = Now.date }
     }
 
     public mutating func reconcile(directory: String, lister: some DirectoryLister) -> WalkStats {
@@ -299,7 +299,7 @@ extension FileIndex {
             level = next
             onLevel(self)
         }
-        if changes != before { updated = Date() }
+        if changes != before { updated = Now.date }
         compactIfSparse()
         return stats
     }

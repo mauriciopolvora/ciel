@@ -22,7 +22,7 @@ protocol WindowOperationClock {
 }
 
 private struct SystemWindowClock: WindowOperationClock {
-    var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
+    var now: TimeInterval { Now.uptime }
     func sleep(for interval: TimeInterval) { Thread.sleep(forTimeInterval: interval) }
 }
 

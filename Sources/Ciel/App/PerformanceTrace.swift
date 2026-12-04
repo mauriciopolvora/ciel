@@ -1,3 +1,4 @@
+import CielCore
 import Foundation
 import os
 
@@ -13,13 +14,13 @@ enum PerformanceTrace {
 }
 
 @MainActor enum AppPerformance {
-    private(set) static var launchedAt = ProcessInfo.processInfo.systemUptime
+    private(set) static var launchedAt = Now.uptime
 
     static func markLaunch() {
-        launchedAt = ProcessInfo.processInfo.systemUptime
+        launchedAt = Now.uptime
     }
 
     static var startupMilliseconds: Double {
-        (ProcessInfo.processInfo.systemUptime - launchedAt) * 1_000
+        (Now.uptime - launchedAt) * 1_000
     }
 }

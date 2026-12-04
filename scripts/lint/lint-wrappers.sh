@@ -11,6 +11,9 @@ rule Sources/CielCore/SettingsStore.swift \
 rule Sources/CielCore/LaunchEnvironment.swift \
     '(?<!{id})(getenv|setenv|unsetenv|putenv|environ|_NSGetEnviron)(?!{id})|(?<!{id})(ProcessInfo|Process)\s*(\(\s*\))?\s*[.]\s*environment(?!{id})|(?<!{id})ProcessInfo\s*([.]\s*processInfo(?!{id})|\(\s*\))(?!\s*[.]\s*(?!environment(?!{id})){id})' \
     'Read environment variables through LaunchEnvironment, and add an EnvironmentName there for a new variable.'
+rule Sources/CielCore/Now.swift \
+    '(?<!{id})(Date\s*\(\s*\)|Date\s*[.]\s*now|(ContinuousClock|SuspendingClock)\s*(\(\s*\)|[.]\s*now)|(DispatchTime|DispatchWallTime)\s*[.]\s*now|systemUptime|timeIntervalSinceNow|CFAbsoluteTimeGetCurrent|mach_absolute_time|mach_continuous_time|clock_gettime_nsec_np|gettimeofday)(?!{id})|(?<!{id})(?<![.)\]?!>])\s*[.]now(?!{id}|\s*\()' \
+    'Read the clock through Now.'
 
 listed="$(git ls-files -z -- 'Sources/*.swift' | tr '\0' '\n')" ||
     { echo "lint-wrappers: git ls-files failed" >&2; exit 2; }

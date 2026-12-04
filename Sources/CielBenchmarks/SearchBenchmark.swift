@@ -169,9 +169,9 @@ func run(_ configuration: Configuration) throws -> Report {
             var matchCount = 0
             var correct = true
             for iteration in 0..<(configuration.warmupIterations + configuration.iterations) {
-                let start = DispatchTime.now().uptimeNanoseconds
+                let start = Now.nanoseconds
                 let results = SearchEngine.search(query.query, entries: entries)
-                let elapsed = Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000
+                let elapsed = Double(Now.nanoseconds - start) / 1_000_000
                 matchCount = results.count
                 correct =
                     correct && (query.expectsMatches ? !results.isEmpty : results.isEmpty)
@@ -203,7 +203,7 @@ func run(_ configuration: Configuration) throws -> Report {
         }
     }
     return Report(
-        schemaVersion: 1, kind: "search-engine", measuredAt: ISO8601DateFormatter().string(from: Date()),
+        schemaVersion: 1, kind: "search-engine", measuredAt: ISO8601DateFormatter().string(from: Now.date),
         runtime: runtime(),
         parameters: .init(
             applicationCounts: configuration.applicationCounts, iterations: configuration.iterations,

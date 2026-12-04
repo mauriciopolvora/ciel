@@ -143,9 +143,9 @@ import CielCore
                 id: "ciel-check-missing", title: "Missing", subtitle: "", kind: .application,
                 path: "/var/empty/Ciel Check Missing.app"), "")
         Task { @MainActor in
-            let deadline = ProcessInfo.processInfo.systemUptime + 10
+            let deadline = Now.uptime + 10
             while hud.panel?.isVisible != true {
-                guard ProcessInfo.processInfo.systemUptime < deadline else {
+                guard Now.uptime < deadline else {
                     print("FAIL launching a missing application never showed its error")
                     exit(1)
                 }

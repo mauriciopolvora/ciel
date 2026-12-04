@@ -768,9 +768,9 @@ import UniformTypeIdentifiers
     }
 
     private static func waitFor(_ what: String, _ condition: () -> Bool) async {
-        let deadline = ProcessInfo.processInfo.systemUptime + 5
+        let deadline = Now.uptime + 5
         while !condition() {
-            guard ProcessInfo.processInfo.systemUptime < deadline else {
+            guard Now.uptime < deadline else {
                 print("FAIL smoke wait for " + what + " timed out")
                 exit(1)
             }
@@ -780,9 +780,9 @@ import UniformTypeIdentifiers
 
     private static func settleIcons(in launcher: LauncherView) async {
         launcher.layoutSubtreeIfNeeded()
-        let deadline = ProcessInfo.processInfo.systemUptime + 5
+        let deadline = Now.uptime + 5
         while launcher.pendingIconCount > 0 {
-            guard ProcessInfo.processInfo.systemUptime < deadline else {
+            guard Now.uptime < deadline else {
                 print("FAIL smoke icon loads timed out")
                 exit(1)
             }

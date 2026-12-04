@@ -39,7 +39,7 @@ actor MeaningStore {
         _ query: String, names: [SearchEntry], files: @Sendable () -> FileIndex?,
         home: String = NSHomeDirectory()
     ) async -> MeaningResult {
-        let began = ContinuousClock.now
+        let began = Now.instant
         guard !Task.isCancelled else { return MeaningResult(names, meaning: .stopped) }
         if let skip = MeaningSearch.skip(query: query, names: names.count) {
             return MeaningResult(names, meaning: .skipped(skip))
@@ -60,7 +60,7 @@ actor MeaningStore {
         }
         return MeaningResult(
             names: names, blended: MeaningSearch.blend(names: names, meaning: shown, home: home),
-            milliseconds: SearchLog.milliseconds(began.duration(to: .now)))
+            milliseconds: SearchLog.milliseconds(began.duration(to: Now.instant)))
     }
 
     nonisolated var stats: MeaningStats {
@@ -159,15 +159,15 @@ actor MeaningStore {
     }
 
     private func work(_ meaning: MeaningModel, run: Int) async {
-        let begin = ContinuousClock.now
+        let begin = Now.instant
         var seen = -1
         var prunedAt = begin
         var pending: [String] = []
         var added = 0
         while !Task.isCancelled {
-            if seen != version, pending.isEmpty || ContinuousClock.now - prunedAt > .seconds(60) {
+            if seen != version, pending.isEmpty || Now.instant - prunedAt > .seconds(60) {
                 seen = version
-                prunedAt = .now
+                prunedAt = Now.instant
                 pending = prune()
             }
             guard let size = pace.batch, !pending.isEmpty else { break }
@@ -191,7 +191,7 @@ actor MeaningStore {
             scheduleSave()
         }
         if added > 0 {
-            let seconds = (ContinuousClock.now - begin).components.seconds
+            let seconds = (Now.instant - begin).components.seconds
             logger.log("embedded \(added) file names in \(seconds) s")
         }
         saving?.cancel()

@@ -53,7 +53,7 @@ extension FileBenchmarks {
         static func load(over body: () throws -> Void) rethrows -> Load {
             let cpu = cpuSeconds()
             let before = resourceUsage()
-            let start = DispatchTime.now().uptimeNanoseconds
+            let start = Now.nanoseconds
             try body()
             let seconds = milliseconds(since: start) / 1000
             let after = resourceUsage()
@@ -67,7 +67,7 @@ extension FileBenchmarks {
         }
 
         static func wait(seconds: Double, until done: () -> Bool) -> Bool {
-            let start = DispatchTime.now().uptimeNanoseconds
+            let start = Now.nanoseconds
             while !done() {
                 if milliseconds(since: start) > seconds * 1000 { return false }
                 usleep(1000)
@@ -97,7 +97,7 @@ extension FileBenchmarks {
             let paths = (0..<samples).map { probe + "/probe \($0).txt" }
             let churn = load {
                 for path in paths {
-                    let start = DispatchTime.now().uptimeNanoseconds
+                    let start = Now.nanoseconds
                     files.createFile(atPath: path, contents: Data("x".utf8))
                     if wait(seconds: 10, until: { live.contains(path) }) {
                         latencies.append(milliseconds(since: start))
@@ -109,7 +109,7 @@ extension FileBenchmarks {
             latencies.sort()
             let report = WatchReport(
                 schemaVersion: 1, kind: "file-index-watch",
-                measuredAt: ISO8601DateFormatter().string(from: Date()),
+                measuredAt: ISO8601DateFormatter().string(from: Now.date),
                 runtime: runtime(), home: scope.home, walkMilliseconds: walk, entries: index.count,
                 samples: samples, found: latencies.count,
                 p50Milliseconds: latencies.isEmpty ? 0 : percentile(0.5, sorted: latencies),

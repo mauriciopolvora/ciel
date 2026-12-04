@@ -11,7 +11,7 @@ import CielCore
     private let meaningModel = ModelStore(model: .embeddingGemma2)
     private lazy var meaning = MeaningSetup(model: meaningModel)
     private lazy var updater = Updater { [weak self] found in
-        self?.notices.found(found.map { UpdateOffer(build: $0.build, version: $0.version, date: Date()) })
+        self?.notices.found(found.map { UpdateOffer(build: $0.build, version: $0.version, date: Now.date) })
         self?.refreshNotice()
     }
     private var canCheckObservation: NSKeyValueObservation?
@@ -144,7 +144,7 @@ import CielCore
             onboarded: Preferences().onboarded,
             checking: pendingCheck != nil, entries: notices.entries)
         if let version = whatsNewLaunch.remember { Preferences().lastSeenVersion = version }
-        notices.launched(whatsNewLaunch, at: Date())
+        notices.launched(whatsNewLaunch, at: Now.date)
         guard pendingCheck == nil else { return }
         FileIndexStore.shared.observe { [weak self] in self?.fileIndexChanged() }
         meaningLive = true
@@ -316,13 +316,15 @@ import CielCore
         panel.present()
     }
 
-    private func currentNotice() -> SearchEntry? { notices.current(at: Date(), canUpdate: updater.canCheck) }
+    private func currentNotice() -> SearchEntry? {
+        notices.current(at: Now.date, canUpdate: updater.canCheck)
+    }
 
     private func refreshNotice() { panel.launcher.setNotice(currentNotice()) }
 
     private func execute(_ entry: SearchEntry, query: String) {
         if entry.notice != nil {
-            guard let notice = notices.confirmed(entry, at: Date(), canUpdate: updater.canCheck) else {
+            guard let notice = notices.confirmed(entry, at: Now.date, canUpdate: updater.canCheck) else {
                 return refreshNotice()
             }
             panel.dismiss()

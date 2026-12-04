@@ -57,11 +57,11 @@ struct NativePerformanceBudget {
         budget.maximumIdleCPUPercent = try number(.nativeMaxIdleCPU, default: 10, environment: environment)
         budget.maximumGrowthMiB = try number(.nativeMaxGrowth, default: 24, environment: environment)
 
-        let firstStarted = ProcessInfo.processInfo.systemUptime
+        let firstStarted = Now.uptime
         let firstUpdate = update("calclator", launcher: launcher, panel: panel)
         try await settleIcons(launcher)
         panel.displayIfNeeded()
-        let firstSettled = (ProcessInfo.processInfo.systemUptime - firstStarted) * 1_000
+        let firstSettled = (Now.uptime - firstStarted) * 1_000
         let baseline = try resources()
         let queries = ["half", "safrai", "", "calclator", "zzzzzzzzzz", "center", "   ", "a"]
         var timings: [Double] = []
@@ -139,20 +139,20 @@ struct NativePerformanceBudget {
     }
 
     private static func update(_ query: String, launcher: LauncherView, panel: LauncherPanel) -> Double {
-        let started = DispatchTime.now().uptimeNanoseconds
+        let started = Now.nanoseconds
         PerformanceTrace.measure("NativeQueryDisplay") {
             launcher.searchField.stringValue = query
             launcher.updateResults()
             launcher.layoutSubtreeIfNeeded()
             panel.displayIfNeeded()
         }
-        return Double(DispatchTime.now().uptimeNanoseconds - started) / 1_000_000
+        return Double(Now.nanoseconds - started) / 1_000_000
     }
 
     private static func settleIcons(_ launcher: LauncherView) async throws {
-        let deadline = ProcessInfo.processInfo.systemUptime + 3
+        let deadline = Now.uptime + 3
         while launcher.pendingIconCount > 0 {
-            guard ProcessInfo.processInfo.systemUptime < deadline else { throw DiagnosticError.iconsTimedOut }
+            guard Now.uptime < deadline else { throw DiagnosticError.iconsTimedOut }
             try await Task.sleep(for: .milliseconds(5))
         }
     }
@@ -184,7 +184,7 @@ struct NativePerformanceBudget {
             Double(usage.ru_utime.tv_sec + usage.ru_stime.tv_sec)
             + Double(usage.ru_utime.tv_usec + usage.ru_stime.tv_usec) / 1_000_000
         return ResourceSample(
-            wallSeconds: ProcessInfo.processInfo.systemUptime, cpuSeconds: cpu,
+            wallSeconds: Now.uptime, cpuSeconds: cpu,
             residentBytes: UInt64(info.resident_size))
     }
 

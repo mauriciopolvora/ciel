@@ -447,7 +447,7 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
             graceTask = Task { [weak self] in
                 try? await Task.sleep(for: .milliseconds(150))
                 guard !Task.isCancelled, let self else { return }
-                indicatorShownAt = ContinuousClock.now
+                indicatorShownAt = Now.instant
                 resize()
             }
         }
@@ -459,11 +459,10 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
         fileTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(40))
             guard !Task.isCancelled else { return }
-            let clock = ContinuousClock()
-            let began = clock.now
+            let began = Now.instant
             let files = await source.files(for: key, usage: usage)
             let name = SearchLog.Pass(
-                count: files.count, milliseconds: SearchLog.milliseconds(began.duration(to: clock.now)))
+                count: files.count, milliseconds: SearchLog.milliseconds(began.duration(to: Now.instant)))
             guard !Task.isCancelled, let self else { return }
             let pending = SearchLog.Entry(query: key, name: name, meaning: meaningEnabled ? .searching : .off)
             let ticket = history.record(pending)

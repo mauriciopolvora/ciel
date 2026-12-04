@@ -33,7 +33,7 @@ enum MeaningBenchmark {
         let samples = wait {
             var samples: [Double] = []
             for query in queries {
-                let start = DispatchTime.now().uptimeNanoseconds
+                let start = Now.nanoseconds
                 _ = await built.nearest(to: query, limit: FileMatch.rowLimit * 2)
                 samples.append(FileBenchmarks.milliseconds(since: start))
             }
@@ -43,7 +43,7 @@ enum MeaningBenchmark {
         let p50 = percentile(0.5, sorted: samples)
         let superseded = 8
         let supersededCPU = FileBenchmarks.cpuSeconds()
-        let start = DispatchTime.now().uptimeNanoseconds
+        let start = Now.nanoseconds
         var tasks: [Task<[MeaningMatch], Never>] = []
         for query in queries.prefix(superseded) {
             if let last = tasks.last {

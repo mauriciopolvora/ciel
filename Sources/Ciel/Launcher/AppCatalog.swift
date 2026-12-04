@@ -89,7 +89,7 @@ final class AppCatalog {
         let impact = CatalogEventImpact.classify(events, roots: canonicalRoots)
         guard impact.requiresRefresh else { return }
         pendingImpact.merge(impact)
-        let now = ProcessInfo.processInfo.systemUptime
+        let now = Now.uptime
         let delay = max(0, debounce.deadline(afterEventAt: now) - now)
         pending?.cancel()
         pending = Task { [weak self] in
