@@ -18,8 +18,9 @@ enum PowerSource {
     }
 
     static var pace: MeaningPace {
-        let process = ProcessInfo.processInfo
-        return MeaningPace(onAC: onAC, lowPower: process.isLowPowerModeEnabled, thermal: process.thermalState)
+        MeaningPace(
+            onAC: onAC, lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled,
+            thermal: ProcessInfo.processInfo.thermalState)
     }
 
     @MainActor static func observe(_ handler: @escaping @MainActor @Sendable () -> Void) -> [Cleanup] {
