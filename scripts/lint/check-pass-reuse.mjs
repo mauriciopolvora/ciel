@@ -60,13 +60,40 @@ if (passed) {
   }
 }
 
+const editIf =
+  "github.event_name == 'pull_request' && github.event.action == 'edited' && github.event.changes.base == null && github.event.pull_request.head.repo.full_name == github.repository";
+const editRun = `bash scripts/earlier-pass.sh "$HEAD" ${Object.keys(outputs)
+  .map((output) => output.replaceAll("_", "-"))
+  .join(" ")}`;
+const edit = steps.find((step) => step.id === "edit");
+if (passed) {
+  if (edit?.if !== editIf) {
+    problems.push(
+      `the passed job has no step with the id edit and the condition ${editIf}, so an edit of the base or of a fork pull request could reuse a result that judged another merge commit.`,
+    );
+  }
+  if (
+    edit?.run !== editRun ||
+    edit?.env?.HEAD !== "${{ github.event.pull_request.head.sha }}" ||
+    edit?.env?.GH_TOKEN !== "${{ github.token }}"
+  ) {
+    problems.push(
+      `the edit step of the passed job does not run ${editRun} with HEAD set to the head sha and GH_TOKEN to github.token, so an edit could skip a macOS job that it does not judge.`,
+    );
+  }
+  if (passed.permissions?.actions !== "read") {
+    problems.push(
+      "the passed job does not have the permission actions: read, so its edit step cannot read the earlier runs.",
+    );
+  }
+}
+
 for (const [output, value] of Object.entries(outputs)) {
   const job = output.replaceAll("_", "-");
   const where = `passed output ${output}`;
-  if (value !== `\${{ steps.${output}.outputs.cache-hit }}`) {
-    problems.push(
-      `${where} is ${JSON.stringify(value)}. Set it to the cache-hit of the step with the id ${output}.`,
-    );
+  const reuse = `\${{ steps.edit.outputs.reuse == 'true' && 'true' || steps.${output}.outputs.cache-hit }}`;
+  if (value !== reuse) {
+    problems.push(`${where} is ${JSON.stringify(value)}. Set it to ${reuse}.`);
   }
   const lookup = steps.find((step) => step.id === output);
   if (!lookup || !restore.test(lookup.uses ?? "")) {
@@ -160,5 +187,5 @@ if (problems.length) {
   process.exit(1);
 }
 console.log(
-  `check-pass-reuse: ok, ${Object.keys(outputs).length} macOS jobs never reuse a pass on a push or a fork pull request`,
+  `check-pass-reuse: ok, ${Object.keys(outputs).length} macOS jobs never reuse a pass on a push or a fork pull request, and an edit of the title or the body reuses their newest result on the head`,
 );

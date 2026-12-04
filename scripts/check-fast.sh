@@ -66,6 +66,7 @@ step check-lint-casts bash scripts/lint/tests/check-lint-casts.sh
 step check-workflows node scripts/lint/check-workflows.mjs
 step check-dependabot node scripts/lint/check-dependabot.mjs
 step check-pass-reuse node scripts/lint/check-pass-reuse.mjs
+step check-earlier-pass bash scripts/check-earlier-pass.sh
 step check-lint-workflows bash scripts/lint/tests/check-lint-workflows.sh
 step check-types node scripts/lint/check-types.mjs
 step check-lint-types bash scripts/lint/tests/check-lint-types.sh

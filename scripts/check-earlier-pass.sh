@@ -1,0 +1,92 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+mkdir -p .build
+scratch="$(mktemp -d "$PWD/.build/check-earlier-pass.XXXXXX")"
+trap 'rm -rf "$scratch"' EXIT
+failures=0
+head=0123456789abcdef0123456789abcdef01234567
+
+mkdir "$scratch/bin"
+cat >"$scratch/bin/gh" <<'GH'
+#!/bin/bash
+set -euo pipefail
+[[ "$1 $2" == "api --paginate" && "$4" == --jq ]] || { echo "fake gh: unexpected $*" >&2; exit 1; }
+[[ -z "${API_FAILS:-}" ]] || { echo "fake gh: HTTP 502" >&2; exit 1; }
+case "$3" in
+"repos/owner/repo/actions/workflows/checks.yml/runs?event=pull_request&head_sha=$HEAD&per_page=100")
+    jq -c '{workflow_runs: [.[] | {id: .run, head_sha: .sha}] | unique}' "$JOBS" | jq -r "$5"
+    ;;
+repos/owner/repo/actions/runs/*/jobs\?filter=all\&per_page=100)
+    run="${3#repos/owner/repo/actions/runs/}"
+    jq -c --argjson run "${run%%/*}" '{jobs: [.[] | select(.run == $run) | {id, name, conclusion, html_url: "https://example/\(.id)"}]}' "$JOBS" | jq -r "$5"
+    ;;
+*) echo "fake gh: unexpected path $3" >&2; exit 1 ;;
+esac
+GH
+chmod +x "$scratch/bin/gh"
+
+expect() {
+    local want="$1" name="$2" text="$3" jobs="$4" output status=0
+    shift 4
+    jq -Rn '[inputs | select(length > 0) | split(" ") | {run: (.[0] | tonumber), sha: .[1], id: (.[2] | tonumber), name: .[3], conclusion: (.[4] | if . == "null" then null else . end)}]' \
+        <<<"$jobs" >"$scratch/jobs.json"
+    : >"$scratch/output"
+    output="$(PATH="$scratch/bin:$PATH" JOBS="$scratch/jobs.json" HEAD="$head" GITHUB_REPOSITORY=owner/repo GITHUB_RUN_ID=9 \
+        GITHUB_OUTPUT="$scratch/output" GITHUB_STEP_SUMMARY=/dev/null bash scripts/earlier-pass.sh "$@" 2>&1)" || status=$?
+    if [[ "$status" -ne "$want" || "$output" != *"$text"* ]]; then
+        printf 'FAIL %s: exit %s, expected %s with "%s". Output:\n%s\n' "$name" "$status" "$want" "$text" "$output"
+        failures=$((failures + 1))
+    elif [[ "$want" -eq 0 && "$(cat "$scratch/output")" != reuse=true ]]; then
+        printf 'FAIL %s: passed but wrote "%s" to GITHUB_OUTPUT, not reuse=true\n' "$name" "$(cat "$scratch/output")"
+        failures=$((failures + 1))
+    elif [[ "$want" -ne 0 && -s "$scratch/output" ]]; then
+        printf 'FAIL %s: failed but wrote "%s" to GITHUB_OUTPUT\n' "$name" "$(cat "$scratch/output")"
+        failures=$((failures + 1))
+    fi
+}
+
+expect 0 "each job passed" "mutants-1 passed on $head in https://example/2" "
+1 $head 1 check success
+1 $head 2 mutants-1 success
+1 $head 3 gate success" "$head" check mutants-1
+expect 1 "a failed job" "check ended with failure on $head in https://example/1" "
+1 $head 1 check failure
+1 $head 2 mutants-1 success" "$head" check mutants-1
+expect 0 "a failure that a later attempt fixed" "check passed on $head in https://example/5" "
+1 $head 1 check failure
+1 $head 5 check success" "$head" check
+expect 1 "a pass that a later run on a new base failed" "check ended with failure on $head in https://example/7" "
+1 $head 1 check success
+4 $head 7 check failure" "$head" check
+expect 0 "a pass of the same tree after a failure on another base" "check passed on $head in https://example/9" "
+1 $head 1 check success
+4 $head 7 check failure
+6 $head 9 check success" "$head" check
+expect 1 "a cancelled job" "check ended with cancelled" "
+1 $head 1 check success
+4 $head 7 check cancelled" "$head" check
+expect 0 "a skipped job after a pass" "check passed on $head in https://example/1" "
+1 $head 1 check success
+4 $head 7 check skipped" "$head" check
+expect 1 "a skipped job after a failure" "check ended with failure" "
+1 $head 1 check failure
+4 $head 7 check skipped" "$head" check
+expect 1 "a job of this run" "No earlier pull_request run of checks.yml finished check" "
+9 $head 1 check success" "$head" check
+expect 1 "a job that has not finished" "No earlier pull_request run of checks.yml finished check" "
+1 $head 1 check null" "$head" check
+expect 1 "a pass on another head" "No earlier pull_request run of checks.yml finished check" "
+1 fedcba9876543210fedcba9876543210fedcba98 1 check success" "$head" check
+expect 1 "a job that never ran" "finished dead-code" "
+1 $head 1 check success" "$head" check dead-code
+API_FAILS=1 expect 1 "an API error" "Could not read repos/owner/repo/actions/workflows/checks.yml" "
+1 $head 1 check success" "$head" check
+expect 64 "a short sha" "Usage:" "" 0123456 check
+expect 64 "no job" "Usage:" "" "$head"
+
+if [[ "$failures" -gt 0 ]]; then
+    echo "check-earlier-pass: $failures case(s) failed. Fix scripts/earlier-pass.sh so an edit reuses only the newest finished pass of each job on its head." >&2
+    exit 1
+fi
+echo "check-earlier-pass: ok"
