@@ -16,7 +16,7 @@ export function select(files, map = featureMap) {
     const owners = Object.keys(map.tags).filter((tag) => map.tags[tag]?.some((pattern) => matches(file, pattern)));
     if (owners.length > 0) {
       for (const tag of owners) tags.add(tag);
-    } else if (!map.smokeOnly.some((pattern) => matches(file, pattern))) {
+    } else if (!map.criticalOnly.some((pattern) => matches(file, pattern))) {
       return { all: true, tags: [] };
     }
   }
@@ -27,10 +27,10 @@ const escape = (name) => name.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`)
 
 const tag = (name) => ` ${escape(name)}( |$)`;
 
-export function grep(selection) {
-  if (selection.all) return `${tag("@smoke")}|${tag("@verify")}`;
-  if (selection.tags.length === 0) return tag("@smoke");
-  return `${tag("@smoke")}|(?=.*${tag("@verify")})(?=.* (${selection.tags.map(escape).join("|")})( |$))`;
+export function grep(selection, map = featureMap) {
+  const tags = selection.all ? Object.keys(map.tags) : selection.tags;
+  if (tags.length === 0) return tag("@critical");
+  return `${tag("@critical")}| (${tags.map(escape).join("|")})( |$)`;
 }
 
 function changedFiles(base) {
@@ -44,8 +44,8 @@ if (process.argv[1] === import.meta.filename) {
   const selection = base ? select(changedFiles(base)) : { all: true, tags: [] };
   process.stderr.write(
     selection.all
-      ? "Selected every @smoke and @verify test.\n"
-      : `Selected @smoke and the @verify tests of: ${selection.tags.join(", ") || "none"}.\n`,
+      ? "Selected every test.\n"
+      : `Selected @critical and the tests of: ${selection.tags.join(", ") || "none"}.\n`,
   );
   process.stdout.write(grep(selection) + "\n");
 }

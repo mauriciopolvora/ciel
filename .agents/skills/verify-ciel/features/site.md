@@ -28,15 +28,15 @@ Preconditions:
 
 | Tag | Runs in | Holds |
 | --- | --- | --- |
-| `@smoke` | the `verify` job of `checks.yml` on every PR and push | the home page, the Download links and the page links |
-| `@verify` | the `verify` job, when the PR changes a file of its feature tag | one test for each flow |
-| a feature tag | `--grep @demo` when you change that feature | every test of one feature |
-| no tier tag | `nightly.yml` only | slow and rare paths |
+| `@critical` | the `verify` job of `checks.yml` on every PR and push | the home page, the Download links and the page links |
+| a feature tag | the `verify` job, when the PR changes a file of that feature, and `--grep @demo` when you change that feature | every test of one feature |
 
-- **Run.** `bun install && (cd site && bun install)`, then `node_modules/.bin/playwright test --grep @verify --project=desktop`, then `--grep @demo` with each tag that your change touches. Add `--project=mobile` for the phone (WebKit) tests. The `webServer` of `playwright.config.ts` serves `site/` with `cf dev`. Set `PLAYWRIGHT_BASE_URL` to drive another server. `bun .agents/skills/verify-ciel/scripts/select.mjs origin/main` prints the grep that the `verify` job runs.
+A change to a file outside `features.json` runs every test in the `verify` job.
+
+- **Run.** `bun install && (cd site && bun install)`, then `node_modules/.bin/playwright test --project=desktop`, then `--grep @demo` with each tag that your change touches. Add `--project=mobile` for the phone (WebKit) tests. The `webServer` of `playwright.config.ts` serves `site/` with `cf dev`. Set `PLAYWRIGHT_BASE_URL` to drive another server. `bun .agents/skills/verify-ciel/scripts/select.mjs origin/main` prints the grep that the `verify` job runs.
 - **Coverage.** `scripts/check-tags.mjs` in this skill fails when a page in `site/public/` is in no tag, a tag tags no test, or a test has no feature tag. `check-fast.sh` runs it. Add the test and its tag in the PR that adds the page.
 - **Nightly.** `nightly.yml` runs every test on `desktop` and `mobile` with one retry and a trace on the retry, and `bash site/prod-smoke.sh`, the signed-out GETs of prod that `bun run deploy` also runs. A red nightly opens or updates the issue "nightly is red". It is not a check on PRs.
-- **Proof.** Paste each passed line (`✓ ... @verify`) in the PR body. A failure saves its screenshot in `test-results/`. In CI a failed test runs once more, and only that first retry saves a trace.
+- **Proof.** Paste each passed line (`✓ ... @demo`) in the PR body. A failure saves its screenshot in `test-results/`. In CI a failed test runs once more, and only that first retry saves a trace.
 
 ## Gotchas
 

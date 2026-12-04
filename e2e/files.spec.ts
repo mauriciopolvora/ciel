@@ -18,7 +18,7 @@ const expectStillOnPosters = async (page: Page) => {
   return clips;
 };
 
-test("the Files link scrolls to the file search and meaning search clips, which wait on their posters, muted and inline", { tag: ["@verify", "@files"] }, async ({ page, isMobile, request }) => {
+test("the Files link scrolls to the file search and meaning search clips, which wait on their posters, muted and inline", { tag: ["@files"] }, async ({ page, isMobile, request }) => {
   await page.goto("/");
   if (isMobile) {
     await page.getByRole("button", { name: "Open menu" }).click();
@@ -46,7 +46,7 @@ const toggle = async (page: Page, clip: Locator, isMobile: boolean) => {
   }
 };
 
-test("a tap on a phone, or Space on a focused clip, plays the clip and pauses it again", { tag: ["@verify", "@files"] }, async ({ page, isMobile }) => {
+test("a tap on a phone, or Space on a focused clip, plays the clip and pauses it again", { tag: ["@files"] }, async ({ page, isMobile }) => {
   await page.goto("/#files");
   for (const clip of await (await expectStillOnPosters(page)).all()) {
     await toggle(page, clip, isMobile);
@@ -60,7 +60,7 @@ test("a tap on a phone, or Space on a focused clip, plays the clip and pauses it
   }
 });
 
-test("a clip reached with Tab shows its whole focus ring", { tag: ["@verify", "@files"] }, async ({ page }) => {
+test("a clip reached with Tab shows its whole focus ring", { tag: ["@files"] }, async ({ page }) => {
   await page.goto("/#files");
   const clips = await expectStillOnPosters(page);
   for (const clip of await clips.all()) {
@@ -91,7 +91,7 @@ test("a clip reached with Tab shows its whole focus ring", { tag: ["@verify", "@
 test.describe("with reduced motion", () => {
   test.use({ contextOptions: { reducedMotion: "reduce" } });
 
-  test("the clips stay on their posters with controls", { tag: ["@verify", "@files"] }, async ({ page }) => {
+  test("the clips stay on their posters with controls", { tag: ["@files"] }, async ({ page }) => {
     await page.goto("/#files");
     await expectStillOnPosters(page);
   });

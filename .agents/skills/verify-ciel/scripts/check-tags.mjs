@@ -4,7 +4,7 @@ import { join, relative } from "node:path";
 import { featureMap, grep, matches, repoRoot, select } from "./select.mjs";
 
 const skill = relative(repoRoot, join(import.meta.dirname, ".."));
-const tiers = new Set(["@smoke", "@verify"]);
+const tiers = new Set(["@critical"]);
 const problems = [];
 
 const routes = globSync(featureMap.routes, { cwd: repoRoot });
@@ -30,9 +30,8 @@ const list = (...flags) => {
 
 const tests = list();
 const used = new Set(tests.flatMap((test) => test.tags));
-const verified = new Set(tests.filter((test) => test.tags.includes("@verify")).flatMap((test) => test.tags));
-for (const name of Object.keys(featureMap.tags).filter((name) => !verified.has(name))) {
-  problems.push(`${name} in ${skill}/features.json tags no @verify test that runs. Tag a @verify test in e2e/ with it.`);
+for (const name of Object.keys(featureMap.tags).filter((name) => !used.has(name))) {
+  problems.push(`${name} in ${skill}/features.json tags no test that runs. Tag a test in e2e/ with it.`);
 }
 for (const name of [...used].filter((name) => !tiers.has(name) && !(name in featureMap.tags))) {
   problems.push(`${name} tags a test in e2e/ but is not in ${skill}/features.json. Add it with the files of its feature.`);
@@ -42,7 +41,7 @@ for (const test of tests.filter((test) => !test.tags.some((name) => name in feat
 }
 
 const cases = [
-  { files: ["Sources/Ciel/App/AppDelegate.swift", "docs/releasing.md"], want: "smoke only" },
+  { files: ["Sources/Ciel/App/AppDelegate.swift", "docs/releasing.md"], want: "critical only" },
   { files: ["site/public/assets/site.js"], want: "@demo @files @pages" },
   { files: ["site/public/privacy.html"], want: "@pages" },
   { files: ["e2e/demo.spec.ts"], want: "all" },
@@ -50,20 +49,24 @@ const cases = [
 ];
 for (const { files, want } of cases) {
   const selection = select(files);
-  const got = selection.all ? "all" : selection.tags.join(" ") || "smoke only";
+  const got = selection.all ? "all" : selection.tags.join(" ") || "critical only";
   if (got !== want) problems.push(`select(${files.join(", ")}) gives ${got}, not ${want}. Fix ${skill}/scripts/select.mjs or features.json.`);
 }
 
 const special = new RegExp(grep({ all: false, tags: ["@demo+extra"] }));
-if (!special.test("a @verify @demo+extra") || special.test("a @verify @demooextra")) {
+if (!special.test("a @demo+extra") || special.test("a @demooextra")) {
   problems.push(`grep() does not escape regex characters in a tag. Fix ${skill}/scripts/select.mjs.`);
 }
 
 const titles = (found) => found.map((test) => test.title).toSorted((a, b) => a.localeCompare(b)).join("\n");
 const demo = list("--grep", grep({ all: false, tags: ["@demo"] }));
-const wantDemo = tests.filter((test) => test.tags.includes("@smoke") || (test.tags.includes("@verify") && test.tags.includes("@demo")));
+const wantDemo = tests.filter((test) => test.tags.includes("@critical") || test.tags.includes("@demo"));
 if (titles(demo) !== titles(wantDemo)) {
-  problems.push(`the grep for @demo runs:\n${titles(demo)}\nnot @smoke plus the @verify tests of @demo:\n${titles(wantDemo)}`);
+  problems.push(`the grep for @demo runs:\n${titles(demo)}\nnot @critical plus the tests of @demo:\n${titles(wantDemo)}`);
+}
+const all = list("--grep", grep({ all: true, tags: [] }));
+if (titles(all) !== titles(tests)) {
+  problems.push(`the grep for a change outside the feature map runs:\n${titles(all)}\nnot every test:\n${titles(tests)}`);
 }
 
 if (problems.length > 0) {

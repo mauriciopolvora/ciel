@@ -11,7 +11,7 @@ test.beforeEach(async ({ page }) => {
 
 const results = (page: Page) => page.locator("#demo-results .row-title");
 
-test("Return on Left Half moves the demo window to the left half", { tag: ["@verify", "@demo"] }, async ({ page }) => {
+test("Return on Left Half moves the demo window to the left half", { tag: ["@demo"] }, async ({ page }) => {
   const input = page.locator("#demo-input");
   await input.pressSequentially("left half");
   await expect(results(page).filter({ hasText: /^Left Half$/ }).first()).toBeVisible();
@@ -22,7 +22,7 @@ test("Return on Left Half moves the demo window to the left half", { tag: ["@ver
     .toBe("0% 0% 50% 100%");
 });
 
-test("Tab cycles the demo category from All to Apps to Windows", { tag: ["@verify", "@demo"] }, async ({ page }) => {
+test("Tab cycles the demo category from All to Apps to Windows", { tag: ["@demo"] }, async ({ page }) => {
   const input = page.locator("#demo-input");
   const chip = page.locator("[data-category]");
   await input.pressSequentially("safari");
@@ -34,7 +34,7 @@ test("Tab cycles the demo category from All to Apps to Windows", { tag: ["@verif
   await expect(page.locator("#demo-results")).toBeHidden();
 });
 
-test("Escape closes the demo launcher and reopens it empty and focused, and Return on Calculator opens it", { tag: ["@verify", "@demo"] }, async ({ page }) => {
+test("Escape closes the demo launcher and reopens it empty and focused, and Return on Calculator opens it", { tag: ["@demo"] }, async ({ page }) => {
   const input = page.locator("#demo-input");
   const launcher = page.locator("[data-launcher]");
   await input.pressSequentially("safari");
