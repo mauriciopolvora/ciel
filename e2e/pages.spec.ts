@@ -4,7 +4,7 @@ import { expect, test } from "./fixture.ts";
 const featuresTop = async (page: Page) =>
   Math.abs(await page.locator("#features").evaluate((section) => section.getBoundingClientRect().top));
 
-test("the Features link scrolls to Features, and the Privacy link opens the privacy page", { tag: ["@smoke", "@verify", "@pages"] }, async ({ page, isMobile }) => {
+test("the Features link scrolls to Features, and the Privacy link opens the privacy page", { tag: ["@critical", "@pages"] }, async ({ page, isMobile }) => {
   await page.goto("/");
   if (isMobile) {
     await page.getByRole("button", { name: "Open menu" }).click();
@@ -23,7 +23,7 @@ test("the Features link scrolls to Features, and the Privacy link opens the priv
 test.describe("a missing page", () => {
   test.use({ allowedConsole: [/status of 404/] });
 
-  test("answers 404 with the Page not found page", { tag: ["@verify", "@pages"] }, async ({ page }) => {
+  test("answers 404 with the Page not found page", { tag: ["@pages"] }, async ({ page }) => {
     const response = await page.goto("/no-such-page");
     expect(response?.status()).toBe(404);
     await expect(page).toHaveTitle("Page not found · Ciel");
@@ -34,7 +34,7 @@ test.describe("a missing page", () => {
 test.describe("at phone width", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
-  test("the menu button opens the menu and Escape closes it", { tag: ["@verify", "@pages"] }, async ({ page }) => {
+  test("the menu button opens the menu and Escape closes it", { tag: ["@pages"] }, async ({ page }) => {
     await page.goto("/");
     const burger = page.locator(".burger");
     await burger.click();
@@ -45,7 +45,7 @@ test.describe("at phone width", () => {
     await expect(burger).toHaveAttribute("aria-expanded", "false");
   });
 
-  test("a menu link reached with Tab shows its whole focus ring", { tag: ["@verify", "@pages"] }, async ({ page }) => {
+  test("a menu link reached with Tab shows its whole focus ring", { tag: ["@pages"] }, async ({ page }) => {
     await page.goto("/");
     await page.locator(".burger").click();
     for (const link of await page.locator("#menu a").all()) {
@@ -74,7 +74,7 @@ test.describe("at phone width", () => {
 test.describe("on a short phone screen", () => {
   test.use({ viewport: { width: 667, height: 420 } });
 
-  test("the menu starts below the header and scrolls to its last link", { tag: ["@verify", "@pages"] }, async ({ page, isMobile }) => {
+  test("the menu starts below the header and scrolls to its last link", { tag: ["@pages"] }, async ({ page, isMobile }) => {
     await page.goto("/");
     await page.locator(".burger").click();
     const menu = page.locator("#menu");

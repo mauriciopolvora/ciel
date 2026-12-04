@@ -28,7 +28,7 @@ Run Doctor before the first drive, after each failed drive, and before the secon
 
 ## Browser tests
 
-The site has tagged Playwright Test specs in `e2e/`. The `verify` job of `checks.yml` runs `@smoke` and the `@verify` tests of the site features that the PR changes, through `gate`. `nightly.yml` runs every test. [features/site.md](features/site.md) has the tags and the commands. The app has no browser tests.
+The site has tagged Playwright Test specs in `e2e/`. The `verify` job of `checks.yml` runs the `@critical` tests and the tests of the site features that the PR changes, through `gate`. `nightly.yml` runs every test. [features/site.md](features/site.md) has the tags and the commands. The app has no browser tests.
 
 ## Drive
 

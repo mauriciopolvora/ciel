@@ -527,7 +527,7 @@ jobs:
         run: |
           grep=$(bun .agents/skills/verify-ciel/scripts/select.mjs "$BASE")
           echo "grep=$grep" >> "$GITHUB_OUTPUT"
-      - name: Run @smoke and the selected @verify site tests
+      - name: Run @critical and the selected site tests
         env:
           GREP: ${{ steps.select.outputs.grep }}
         run: node_modules/.bin/playwright test --grep "$GREP" --project=desktop
