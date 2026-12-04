@@ -41,4 +41,4 @@ Preconditions:
 
 - Drive a local server, never the live site, so a proof shows the code under test. Prod gets only `site/prod-smoke.sh`.
 - The demo is a copy in `site/public/assets/site.js`, not the app. A pass here proves nothing about the app.
-- A test finds elements by role, label or text and waits on web-first assertions, never a fixed sleep. Each test fails on a console error or a 5xx through `e2e/fixture.ts`.
+- A test finds elements by role, label or text and waits on web-first assertions. A fixed wait is only for a check that a thing stays the same (the page stays at Features, a clip stays paused), then an assertion reads it again. Each test fails on a console error or a 5xx through `e2e/fixture.ts`.
