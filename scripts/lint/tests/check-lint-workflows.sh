@@ -60,6 +60,14 @@ expect 1 "a lookup of another tree" check-pass-reuse.mjs "has no step with the i
     "perl -0pi -e 's/rev-parse .HEAD\^\{tree\}.\)\n(          echo \"tree)/rev-parse \x27HEAD~1^{tree}\x27)\n\$1/' $checks && grep -q 'HEAD~1' $checks"
 expect 1 "a macOS job with no lookup" check-pass-reuse.mjs "runs on macOS but has no output in the passed job" \
     "perl -0pi -e 's/      dead_code: [^\n]*\n//' $checks"
+expect 1 "an edit of the base that reuses a result" check-pass-reuse.mjs "an edit of the base or of a fork pull request could reuse" \
+    "perl -0pi -e 's/ && github.event.changes.base == null//' $checks && ! grep -q 'changes.base == null' $checks"
+expect 1 "an edit that skips a job it does not judge" check-pass-reuse.mjs "so an edit could skip a macOS job that it does not judge" \
+    "perl -0pi -e 's/ coverage dead-code\n/ coverage\n/' $checks && grep -q 'mutants-2 coverage\$' $checks"
+expect 1 "an edit step that cannot read the runs" check-pass-reuse.mjs "does not have the permission actions: read" \
+    "perl -0pi -e 's/      actions: read\n//' $checks && ! grep -q 'actions: read' $checks"
+expect 1 "an output that ignores the edit reuse" check-pass-reuse.mjs "passed output coverage is" \
+    "perl -0pi -e 's/(      coverage: ).*\n/\$1\\\$\\{\\{ steps.coverage.outputs.cache-hit \\}\\}\n/' $checks && grep -q '^      coverage: \\\${{ steps.coverage' $checks"
 expect 0 "the current dependabot file" check-dependabot.mjs "" ":"
 expect 1 "no github-actions entry" check-dependabot.mjs "has no github-actions entry" \
     "sed -i.bak 's/package-ecosystem: github-actions/package-ecosystem: npm/' .github/dependabot.yml && rm .github/dependabot.yml.bak"

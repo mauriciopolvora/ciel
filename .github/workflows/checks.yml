@@ -22,12 +22,15 @@ jobs:
   passed:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
     outputs:
-      check: ${{ steps.check.outputs.cache-hit }}
-      mutants_1: ${{ steps.mutants_1.outputs.cache-hit }}
-      mutants_2: ${{ steps.mutants_2.outputs.cache-hit }}
-      coverage: ${{ steps.coverage.outputs.cache-hit }}
-      dead_code: ${{ steps.dead_code.outputs.cache-hit }}
+      check: ${{ steps.edit.outputs.reuse == 'true' && 'true' || steps.check.outputs.cache-hit }}
+      mutants_1: ${{ steps.edit.outputs.reuse == 'true' && 'true' || steps.mutants_1.outputs.cache-hit }}
+      mutants_2: ${{ steps.edit.outputs.reuse == 'true' && 'true' || steps.mutants_2.outputs.cache-hit }}
+      coverage: ${{ steps.edit.outputs.reuse == 'true' && 'true' || steps.coverage.outputs.cache-hit }}
+      dead_code: ${{ steps.edit.outputs.reuse == 'true' && 'true' || steps.dead_code.outputs.cache-hit }}
     steps:
       - name: Fail on an edit of a closed pull request
         if: github.event_name == 'pull_request' && github.event.pull_request.state != 'open'
@@ -42,6 +45,14 @@ jobs:
         run: |
           tree=$(git rev-parse 'HEAD^{tree}')
           echo "tree=$tree" >>"$GITHUB_OUTPUT"
+      # WARNING: an edit of the title or the body changes no file, so the macOS jobs take the newest result of each on this head, and a failed one still fails gate. An edit of the base changes the merge commit, so it runs them.
+      - name: Reuse the macOS results of this head on an edit of the title or the body
+        if: github.event_name == 'pull_request' && github.event.action == 'edited' && github.event.changes.base == null && github.event.pull_request.head.repo.full_name == github.repository
+        id: edit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: bash scripts/earlier-pass.sh "$HEAD" check mutants-1 mutants-2 coverage dead-code
       - name: Look up a pass of check on this tree
         if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
         id: check
