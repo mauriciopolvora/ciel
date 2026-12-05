@@ -34,7 +34,6 @@ expect() {
 expect 0 "a tracked path" README.md 'Run `bash scripts/real.sh`.'
 expect 1 "a missing path in README.md" README.md 'Run `bash scripts/missing.sh`.'
 expect 1 "a missing path in AGENTS.md" AGENTS.md '- bash scripts/missing.sh runs it.'
-expect 1 "a missing path in CONTRIBUTING.md" CONTRIBUTING.md 'Run scripts/missing.sh'
 expect 1 "a missing path in docs" docs/guide.md '(scripts/missing.sh)'
 expect 1 "a missing path in a workflow" .github/workflows/x.yml '        run: bash scripts/missing.sh'
 expect 1 "a missing path in a hook" .githooks/pre-push 'bash scripts/missing.sh'

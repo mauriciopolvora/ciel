@@ -5,7 +5,6 @@
 .swift-format
 AGENTS.md
 CLAUDE.md
-CONTRIBUTING.md
 LICENSE
 Package.resolved
 Package.swift

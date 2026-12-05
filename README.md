@@ -70,7 +70,7 @@ Preferences and your newest 500 launcher picks stay in the `app.mauriciopolvora.
 
 ## Development
 
-See [contributing](CONTRIBUTING.md) and the [design system](docs/design-system.md).
+Use macOS 14 or later, Swift 6 and [bun](https://bun.sh). Run `bun install`, then `bash scripts/check.sh`. Releases and site deploys: [releasing](docs/releasing.md).
 
 ## License
 

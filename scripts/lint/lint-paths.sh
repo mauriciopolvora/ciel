@@ -6,7 +6,7 @@ cd "$(dirname "$0")/../.."
     exit 64
 }
 
-listed="$(git ls-files -z -- .github/workflows .githooks scripts .agents/skills AGENTS.md README.md CONTRIBUTING.md docs |
+listed="$(git ls-files -z -- .github/workflows .githooks scripts .agents/skills AGENTS.md README.md docs |
     tr '\0' '\n')" || { echo "lint-paths: git ls-files failed" >&2; exit 2; }
 files=()
 while IFS= read -r file; do

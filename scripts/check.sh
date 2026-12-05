@@ -21,7 +21,7 @@ fi
 if [[ -n "${CI:-}" && ! -f "${CIEL_MEANING_MODEL:-}" ]]; then
     printf 'CI runs the meaning reference test, so set CIEL_MEANING_MODEL to the pinned embeddinggemma-2-Q8_0.gguf that checks.yml downloads.\n' >&2; exit 1
 fi
-swift format lint --strict --recursive Sources Tests scripts/GenerateIcon.swift scripts/release/GenerateDMGBackground.swift scripts/release/VerifyUpdate.swift scripts/lint/wrappers Package.swift
+bash scripts/format.sh --check
 bash scripts/test.sh -c release -Xswiftc -warnings-as-errors
 bash scripts/benchmark.sh
 bash scripts/release/check-appcast.sh

@@ -41,7 +41,7 @@ expect 1 "a doc not on the list" "docs/new.md is not on the docs list" 'printf "
 expect 1 "a doc over its cap" "docs/artwork.md has" 'for i in $(seq 20); do echo line; done >>docs/artwork.md'
 expect 1 "a cap far over its doc" "README.md has 60 lines, $(($(sed -n 's/^  "README.md": \([0-9]*\),$/\1/p' scripts/lint/check-docs.mjs) - 60)) under its cap" 'head -n 60 README.md >short && mv short README.md'
 expect 1 "a listed doc git does not track" "docs/artwork.md is on the docs list" 'rm docs/artwork.md'
-expect 1 "AGENTS.md over 4096 bytes" "byte cap" 'head -c 4097 /dev/zero | tr "\0" a >>AGENTS.md'
+expect 1 "AGENTS.md over its byte cap" "byte cap" 'head -c 4097 /dev/zero | tr "\0" a >>AGENTS.md'
 expect 1 "README.md over 6144 bytes" "over the 6144 byte cap" 'head -c 6145 /dev/zero | tr "\0" a >>README.md'
 expect 1 "a CLAUDE.md file" "CLAUDE.md must be a symlink" 'rm CLAUDE.md && cp AGENTS.md CLAUDE.md'
 expect 1 "a CLAUDE.md link to another file" "CLAUDE.md must be a symlink" 'ln -sfn README.md CLAUDE.md'
@@ -65,7 +65,7 @@ expect 1 "a stale path after a quote that ends in an open fence" "$skill:$(($(wc
 expect 0 "a fence in a nested quote" "" 'printf ">  > %sbash\n>  > Run %sscripts/gone.sh%s.\n>  > %s\n" "$tick$tick$tick" "$tick" "$tick" "$tick$tick$tick" >>"$skill"'
 expect 0 "code spans and links in a skill that git tracks" "" 'printf "%s\n" "%s%sa %stick%s and [a link in code](gone.md)%s%s and %s[a link](gone.md)%s" "%s.claude/skills/verify-ciel/SKILL.md%s, [a link through the skill](../../../../.claude/skills/verify-ciel/SKILL.md) and %s./scripts/check-fast.sh%s" | sed "s/%s/$tick/g" >>.agents/skills/verify-ciel/features/README.md'
 expect 0 "words in a skill that are not stale repo paths" "" 'printf "%s\n" "%shttps://example.com/scripts/gone.mjs%s, %sorigin/main%s, %s~/.config/gone.env%s, %sscripts/*.sh%s and %sSources/<name>.swift%s" "%sscripts/check-fast.sh%s, %s.build/out/gone.json%s (ignored), [the list](features/README.md) and [a page](https://example.com/gone.md)" "~~~" "node scripts/made-by-this-block.mjs > .github/gone.json" "~~~" | sed "s/%s/$tick/g" >>"$skill"'
-expect 0 "a stale path in a doc that is not AGENTS.md or a skill" "" 'printf "Run %sscripts/check-doc.mjs%s.\n" "$tick" "$tick" >>CONTRIBUTING.md'
+expect 0 "a stale path in a doc that is not AGENTS.md or a skill" "" 'printf "Run %sscripts/check-doc.mjs%s.\n" "$tick" "$tick" >>README.md'
 
 if [[ "$failures" -gt 0 ]]; then
     printf 'check-lint-docs: %s cases failed\n' "$failures" >&2

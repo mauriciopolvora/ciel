@@ -53,6 +53,20 @@ expect 'a Spaces call' 1 'spaces README.md:' \
     'printf "let space = CGSGetActiveSpace(connection)\n" >>Sources/Ciel/Windows/WindowOperationEngine.swift'
 expect 'samples saved from a new file' 1 'audio site/public/index.html:' \
     'printf "func saveSample(_ clip: AudioClip) {}\n" >Sources/Ciel/AudioDiagnostics.swift'
+expect 'a new network sentence in the README' 1 'README.md:' \
+    'printf "Ciel works offline.\n" >>README.md'
+expect 'a new architecture sentence on the site' 1 'mentions the arch fact' \
+    'edit "s#</main>#<p>Ciel now runs on Intel Macs.</p></main>#" site/public/index.html'
+expect 'a new audio sentence in What'"'"'s New' 1 'Resources/WhatsNew/whats-new.json:' \
+    'printf "\"Recording now keeps the last clip.\"\n" >>Resources/WhatsNew/whats-new.json'
+expect 'a new claim on a line that the ledger already quotes' 1 'search queries' \
+    'edit "s/with no account, server, or analytics\./with no account, server, or analytics. Ciel uses the network to send search queries./" README.md'
+expect 'a claim with inline markup on the site' 1 'uploads audio' \
+    'edit "s#</main>#<p>Ciel uploads <strong>audio</strong> to a server.</p></main>#" site/public/index.html'
+expect 'a claim after a quoted sentence' 1 'search queries' \
+    'edit "s/It runs locally, with no account, server, or analytics\./\"It runs locally, with no account, server, or analytics.\" Ciel uses the network to send search queries./" README.md'
+expect 'a new sentence with its ledger line' 0 '' \
+    'printf "Ciel works offline.\n" >>README.md && printf "network|README.md|Ciel works offline.\n" >>scripts/lint/claims.txt'
 expect 'two fact names in one ledger line' 2 "unknown fact 'network arch'" \
     'edit "s/^network|README.md|It makes/network arch|README.md|It makes/" scripts/lint/claims.txt'
 expect 'a missing ledger' 2 'cannot read scripts/lint/claims.txt' 'rm scripts/lint/claims.txt'

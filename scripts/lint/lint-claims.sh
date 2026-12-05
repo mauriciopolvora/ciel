@@ -45,6 +45,38 @@ while IFS='|' read -r fact file quote; do
 done < <(lines "$claims")
 changes=$(lines "$live" | comm -3 "$snapshot" -) || fail 'comm failed on the facts.'
 status=0
+words() {
+    case $1 in
+        network) echo '[Nn]etwork|[Oo]ffline|[Ii]nternet|[Tt]elemetry|[Aa]nalytics|leaves your Mac|sent anywhere' ;;
+        arch) echo 'Apple [Ss]ilicon|arm64|Intel|[Uu]niversal|x86' ;;
+        fullscreen) echo '[Ff]ull[ -]?[Ss]creen' ;;
+        spaces) echo 'Spaces|[Dd]esktop [Ss]pace' ;;
+        audio) echo '[Aa]udio|[Mm]icrophone|[Rr]ecording' ;;
+    esac
+}
+for fact in $known; do
+    for file in README.md site/public/*.html Resources/WhatsNew/whats-new.json; do
+        hits=$(grep -nE -e "$(words "$fact")" -- "$file")
+        [ $? -le 1 ] || fail "cannot read $file."
+        while IFS= read -r hit; do
+            # WARNING: one line can hold many claims, so each sentence that names the fact needs a quote that it holds or that holds it.
+            sentences=$(printf '%s\n' "${hit#*:}" | perl -pe 's/<\/?(?:a|abbr|b|code|em|i|kbd|span|strong)\b[^>]*>//g; s/<[^>]+>/\n/g; s/([.!?]["\x27)\x{201d}\x{2019}]*)\s+/$1\n/g') || fail 'perl failed on a sentence split.'
+            while IFS= read -r sentence; do
+                sentence=$(printf '%s' "$sentence" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')
+                printf '%s\n' "$sentence" | grep -qE -e "$(words "$fact")" || continue
+                covered=
+                while IFS='|' read -r name path quote; do
+                    if [ "$name|$path" = "$fact|$file" ] && [[ "$sentence" == *"$quote"* || "$quote" == *"$sentence"* ]]; then covered=1 && break; fi
+                done < <(lines "$claims")
+                [ -n "$covered" ] || {
+                    printf 'lint-claims: %s:%s mentions the %s fact in "%s", and %s has no %s line that quotes it. Add the line "%s|%s|<exact words from it>", so this lint lists it when the %s code changes.\n' \
+                        "$file" "${hit%%:*}" "$fact" "$sentence" "$ledger" "$fact" "$fact" "$file" "$fact" >&2
+                    status=1
+                }
+            done < <(lines "$sentences")
+        done < <(lines "$hits")
+    done
+done
 if [ -n "$changes" ]; then
     changes=$(lines "$changes" | awk '{ print (substr($0, 1, 1) == "\t" ? "+ " substr($0, 2) : "- " $0) }') || fail 'awk failed.'
     changed=$(lines "$changes" | sed -e 's/^[-+] //' -e 's/|.*//' | sort -u) || fail 'sed or sort failed on the changes.'
