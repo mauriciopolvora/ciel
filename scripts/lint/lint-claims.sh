@@ -60,7 +60,7 @@ for fact in $known; do
         [ $? -le 1 ] || fail "cannot read $file."
         while IFS= read -r hit; do
             # WARNING: one line can hold many claims, so each sentence that names the fact needs a quote that it holds or that holds it.
-            sentences=$(printf '%s\n' "${hit#*:}" | perl -pe 's/<[^>]+>/\n/g; s/([.!?])\s+/$1\n/g') || fail 'perl failed on a sentence split.'
+            sentences=$(printf '%s\n' "${hit#*:}" | perl -pe 's/<\/?(?:a|abbr|b|code|em|i|kbd|span|strong)\b[^>]*>//g; s/<[^>]+>/\n/g; s/([.!?]["\x27)\x{201d}\x{2019}]*)\s+/$1\n/g') || fail 'perl failed on a sentence split.'
             while IFS= read -r sentence; do
                 sentence=$(printf '%s' "$sentence" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')
                 printf '%s\n' "$sentence" | grep -qE -e "$(words "$fact")" || continue

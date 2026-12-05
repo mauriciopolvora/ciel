@@ -22,6 +22,8 @@ expect 'an unchecked Sendable on two lines' 1 'now:      1|Sources/CielCore/Box.
     'printf "final class Box:\n    @unchecked\n    Sendable {}\n" >Sources/CielCore/Box.swift'
 expect 'an escape in a new file' 1 'now:      1|Sources/CielCore/Race.swift' \
     'printf "nonisolated(unsafe) var shared = 0\n" >Sources/CielCore/Race.swift'
+expect 'a nonisolated unsafe on three lines' 1 'now:      1|Sources/CielCore/Race.swift' \
+    'printf "nonisolated(\n    unsafe\n) var shared = 0\n" >Sources/CielCore/Race.swift'
 expect 'a removed escape' 1 'baseline: 1|Sources/CielCore/Calm.swift' \
     'printf "final class Calm: Sendable {}\n" >Sources/CielCore/Calm.swift && printf "1|Sources/CielCore/Calm.swift\n" >>scripts/lint/concurrency-baseline.txt'
 expect 'Swift 5 mode' 1 'must keep swiftLanguageModes: [.v6]' \
