@@ -27,7 +27,7 @@ The workflow in `.github/workflows/checks.yml` checks each pull request and each
 
 A published release is live as soon as the workflow uploads it, even when the check after it fails. To stop new downloads and updates of a bad release, do one of these:
 
-- `gh release edit v<previous> --latest` points the download link and the appcast back to the previous release. Releases before 0.6.0 have no appcast and no `Ciel.dmg`, so after a rollback to one of them installed copies find no update, and the site download buttons return 404 until you point `site/public/index.html` at `Ciel.zip` and deploy the site.
+- `gh release edit v<previous> --latest` points the download link and the appcast back to the previous release. Releases before 0.6.0 have no appcast, so after a rollback to one of them installed copies find no update. Releases up to and including 0.6.0 have no `Ciel.dmg`, so after a rollback to one of them the site download buttons return 404 until you point `site/public/index.html` at `Ciel.zip` and deploy the site.
 - `gh release delete v<bad> --cleanup-tag` removes the release and its tag, so the workflow can release that version again.
 
 Sparkle never offers a lower or equal build, so copies that already updated stay on the bad build. To fix them, release a new version from a newer commit. A deleted release is not in the build number check, so after `gh release delete`, release from a commit whose build number is higher than the build of the deleted release.

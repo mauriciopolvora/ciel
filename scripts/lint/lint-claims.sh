@@ -59,15 +59,21 @@ for fact in $known; do
         hits=$(grep -nE -e "$(words "$fact")" -- "$file")
         [ $? -le 1 ] || fail "cannot read $file."
         while IFS= read -r hit; do
-            text=${hit#*:} covered=
-            while IFS='|' read -r name path quote; do
-                if [ "$name|$path" = "$fact|$file" ] && [[ "$text" == *"$quote"* ]]; then covered=1 && break; fi
-            done < <(lines "$claims")
-            [ -n "$covered" ] || {
-                printf 'lint-claims: %s:%s mentions the %s fact, and %s has no %s line that quotes it. Add the line "%s|%s|<exact words from it>", so this lint lists it when the %s code changes.\n' \
-                    "$file" "${hit%%:*}" "$fact" "$ledger" "$fact" "$fact" "$file" "$fact" >&2
-                status=1
-            }
+            # WARNING: one line can hold many claims, so each sentence that names the fact needs a quote that it holds or that holds it.
+            sentences=$(printf '%s\n' "${hit#*:}" | perl -pe 's/<[^>]+>/\n/g; s/([.!?])\s+/$1\n/g') || fail 'perl failed on a sentence split.'
+            while IFS= read -r sentence; do
+                sentence=$(printf '%s' "$sentence" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')
+                printf '%s\n' "$sentence" | grep -qE -e "$(words "$fact")" || continue
+                covered=
+                while IFS='|' read -r name path quote; do
+                    if [ "$name|$path" = "$fact|$file" ] && [[ "$sentence" == *"$quote"* || "$quote" == *"$sentence"* ]]; then covered=1 && break; fi
+                done < <(lines "$claims")
+                [ -n "$covered" ] || {
+                    printf 'lint-claims: %s:%s mentions the %s fact in "%s", and %s has no %s line that quotes it. Add the line "%s|%s|<exact words from it>", so this lint lists it when the %s code changes.\n' \
+                        "$file" "${hit%%:*}" "$fact" "$sentence" "$ledger" "$fact" "$fact" "$file" "$fact" >&2
+                    status=1
+                }
+            done < <(lines "$sentences")
         done < <(lines "$hits")
     done
 done

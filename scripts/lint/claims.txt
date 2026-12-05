@@ -54,3 +54,8 @@ spaces|README.md|Moving windows between Spaces is not supported.
 spaces|site/public/index.html|Ciel does not move windows between Spaces.
 spaces|site/public/index.html|Does it work with full screen apps and Spaces?
 network|Resources/WhatsNew/whats-new.json|It reads each file name and its two parent folders, never the contents.
+network|README.md|It runs locally, with no account, server, or analytics.
+arch|site/public/index.html|An Apple silicon Mac with macOS 14 Sonoma or later.
+fullscreen|site/public/index.html|Ciel takes the window out of full screen first, then moves it on the screen it returns to.
+audio|site/public/privacy.html|It uses the microphone only while you dictate, from the moment you press the dictation shortcut until you stop.
+audio|site/public/privacy.html|The Parakeet Ultra model turns the audio into text on your Mac.

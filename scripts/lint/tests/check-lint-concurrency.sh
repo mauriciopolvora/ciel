@@ -16,12 +16,14 @@ expect() {
     fi
 }
 expect 'the repo as it is' 0 '' ':'
-expect 'a new unchecked Sendable' 1 'now:      2|Sources/CielCore/FileIndex.swift' \
-    'printf "final class Box: @unchecked Sendable {}\n" >>Sources/CielCore/FileIndex.swift'
+expect 'a new unchecked Sendable' 1 'now:      1|Sources/CielCore/Box.swift' \
+    'printf "final class Box: @unchecked Sendable {}\n" >Sources/CielCore/Box.swift'
+expect 'an unchecked Sendable on two lines' 1 'now:      1|Sources/CielCore/Box.swift' \
+    'printf "final class Box:\n    @unchecked\n    Sendable {}\n" >Sources/CielCore/Box.swift'
 expect 'an escape in a new file' 1 'now:      1|Sources/CielCore/Race.swift' \
     'printf "nonisolated(unsafe) var shared = 0\n" >Sources/CielCore/Race.swift'
-expect 'a removed escape' 1 'baseline: 1|Sources/CielCore/FileEvents.swift' \
-    'sed -i.bak "s/: @unchecked Sendable/: Sendable/" Sources/CielCore/FileEvents.swift && rm Sources/CielCore/FileEvents.swift.bak'
+expect 'a removed escape' 1 'baseline: 1|Sources/CielCore/Calm.swift' \
+    'printf "final class Calm: Sendable {}\n" >Sources/CielCore/Calm.swift && printf "1|Sources/CielCore/Calm.swift\n" >>scripts/lint/concurrency-baseline.txt'
 expect 'Swift 5 mode' 1 'must keep swiftLanguageModes: [.v6]' \
     'sed -i.bak "s/swiftLanguageModes: \[.v6\]/swiftLanguageModes: [.v5]/" Package.swift && rm Package.swift.bak'
 expect 'a minimal concurrency flag' 1 'must keep swiftLanguageModes: [.v6]' \
