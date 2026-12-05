@@ -43,6 +43,8 @@ step check-root node scripts/lint/check-root.mjs
 step check-lint-root bash scripts/lint/tests/check-lint-root.sh
 step check-dotfolders node scripts/lint/check-dotfolders.mjs
 step check-lint-dotfolders bash scripts/lint/tests/check-lint-dotfolders.sh
+step check-folders node scripts/lint/check-folders.mjs
+step check-lint-folders bash scripts/lint/tests/check-lint-folders.sh
 step check-lint-commits bash scripts/lint/tests/check-lint-commits.sh
 step check-cleanup-branches bash scripts/check-cleanup-branches.sh
 step check-mutant-result bash scripts/check-mutant-result.sh
