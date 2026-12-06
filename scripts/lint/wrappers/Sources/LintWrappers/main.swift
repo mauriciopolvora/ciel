@@ -41,7 +41,8 @@ let files = paths.map { path in
 guard let baselineText = try? String(contentsOfFile: baseline, encoding: .utf8) else {
     fail("cannot read \(baseline)", status: 2)
 }
-let want = baselineText.split(separator: "\n").filter { !$0.hasPrefix("#") }.map(String.init).sorted()
+let want = baselineText.split(whereSeparator: \.isNewline).filter { !$0.hasPrefix("#") }.map(String.init)
+    .sorted()
 for row in want where row.wholeMatch(of: /[1-9][0-9]*\|Tests\/.+\.swift/) == nil {
     fail(
         "\(baseline) has the row \"\(row)\". Write each row as count|Tests/<path>.swift with a count of 1 or more, and delete the row of a file that has no real clock reads left.",
@@ -72,7 +73,8 @@ if have != want {
         lines += (reads[path] ?? []).map { "  \($0.path):\($0.line):\($0.column): \($0.code)" }
     }
     lines.append(
-        "lint-wrappers: \(Wrapper.testClock.message) When you removed a clock read, lower its count in \(baseline).")
+        "lint-wrappers: \(Wrapper.testClock.message) When you removed a clock read, lower its count in \(baseline)."
+    )
     FileHandle.standardError.write(Data((lines.joined(separator: "\n") + "\n").utf8))
 }
 exit(report.unparsable.isEmpty ? (banned.isEmpty && have == want ? 0 : 1) : 2)

@@ -69,7 +69,10 @@ public func lint(_ files: [SourceFile]) -> Report {
     }
     var seen = Set<String>()
     let unique = findings.sorted { ($0.path, $0.line, $0.column) < ($1.path, $1.line, $1.column) }
-        .filter { seen.insert("\($0.path)\t\($0.line)\t\($0.wrapper == .testClock ? $0.column : 0)\t\($0.wrapper)").inserted }
+        .filter {
+            seen.insert("\($0.path)\t\($0.line)\t\($0.wrapper == .testClock ? $0.column : 0)\t\($0.wrapper)")
+                .inserted
+        }
     return Report(findings: unique, unparsable: unparsable)
 }
 
@@ -82,7 +85,7 @@ private enum Names {
     ]
     static let modules: Set = [
         "Foundation", "Darwin", "Dispatch", "Glibc", "Musl", "Swift", "CoreFoundation", "QuartzCore",
-        "_Concurrency", "ObjectiveC",
+        "_Concurrency", "ObjectiveC", "CielCore",
     ]
     static let nested: Set = ["ContinuousClock.Instant", "SuspendingClock.Instant"]
     static let nowTypes: Set = [
@@ -456,7 +459,7 @@ private final class Checker: SyntaxVisitor {
             return .visitChildren
         }
         let baseType = resolver.typeName(of: base)
-        if isTest && member != "self" && (baseType == "Now" || isCielCoreNow(base)) { flag(node, .clock) }
+        if isTest && member != "self" && baseType == "Now" { flag(node, .clock) }
         if member == "init" && readsTimeIntervalSinceNow(node.declName)
             && baseType.map(Names.dates.contains) ?? true
         {
@@ -561,13 +564,6 @@ private final class Checker: SyntaxVisitor {
         }
         guard let type = annotation(of: Syntax(member)) else { return false }
         return resolver.declaresType(type)
-    }
-
-    func isCielCoreNow(_ base: ExprSyntax) -> Bool {
-        guard let member = unwrapParentheses(base).as(MemberAccessExprSyntax.self),
-            let module = member.base?.as(DeclReferenceExprSyntax.self)
-        else { return false }
-        return name(module) == "CielCore" && name(member.declName) == "Now"
     }
 
     func implicitNowAllowed(_ member: MemberAccessExprSyntax) -> Bool {
