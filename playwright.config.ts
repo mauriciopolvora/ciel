@@ -1,7 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
 const preview = process.env["PLAYWRIGHT_BASE_URL"];
-const port = process.env["CIEL_SITE_PORT"] ?? "4318";
+const port = "4318";
 const local = `http://localhost:${port}`;
 
 const config = defineConfig({

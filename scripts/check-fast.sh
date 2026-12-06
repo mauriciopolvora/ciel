@@ -41,6 +41,8 @@ step lint-wrappers bash scripts/lint/lint-wrappers.sh
 step check-lint-wrappers bash scripts/lint/tests/check-lint-wrappers.sh
 step lint-paths bash scripts/lint/lint-paths.sh
 step check-lint-paths bash scripts/lint/tests/check-lint-paths.sh
+step check-env node scripts/lint/check-env.mjs
+step check-lint-env bash scripts/lint/tests/check-lint-env.sh
 step check-git-auth node scripts/lint/check-git-auth.mjs
 step check-lint-git-auth bash scripts/lint/tests/check-lint-git-auth.sh
 step check-root node scripts/lint/check-root.mjs
