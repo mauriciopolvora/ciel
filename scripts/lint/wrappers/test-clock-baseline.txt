@@ -1,0 +1,5 @@
+# count|file of the real clock reads in the Swift tests. scripts/lint/lint-wrappers.sh fails when a file has more or fewer, so the count only goes down.
+7|Tests/CielAppTests/Dictation/SpeechBenchTests.swift
+4|Tests/CielAppTests/Launcher/FileSearchTests.swift
+2|Tests/CielAppTests/Launcher/MeaningEmbedderTests.swift
+2|Tests/CielAppTests/Support/WaitUntilTests.swift

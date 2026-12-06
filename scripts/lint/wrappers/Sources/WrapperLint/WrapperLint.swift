@@ -2,7 +2,7 @@ import SwiftParser
 import SwiftSyntax
 
 public enum Wrapper: String, CaseIterable, Sendable {
-    case settings, environment, clock, mediaTime
+    case settings, environment, clock, mediaTime, testClock
 
     public var path: String {
         switch self {
@@ -10,6 +10,7 @@ public enum Wrapper: String, CaseIterable, Sendable {
         case .environment: "Sources/CielCore/LaunchEnvironment.swift"
         case .clock: "Sources/CielCore/Now.swift"
         case .mediaTime: "Sources/Ciel/Diagnostics/InteractionTiming.swift"
+        case .testClock: "Tests/CielAppTests/Support/WaitUntil.swift"
         }
     }
 
@@ -23,6 +24,8 @@ public enum Wrapper: String, CaseIterable, Sendable {
             "Read the clock through Now. The lint cannot see the type of an implicit .now or .init(), so it allows one only with a type annotation that names a type of Sources: write the type."
         case .mediaTime:
             "Read the clock through Now. CACurrentMediaTime is only for the CADisplayLink timebase of InteractionTiming."
+        case .testClock:
+            "A test that reads the real clock bets that the work ends in time, but every main actor test shares one busy main thread (#65). Wait with waitUntil or waitFor, which count their own polls, or drive a fake clock such as fixture.clock in WindowOperationTests."
         }
     }
 }
@@ -358,10 +361,12 @@ private final class Checker: SyntaxVisitor {
     let converter: SourceLocationConverter
     let lines: [Substring]
     let resolver: Resolver
+    let isTest: Bool
     var findings: [Finding] = []
 
     init(file: SourceFile, tree: SourceFileSyntax, resolver: Resolver) {
         self.file = file
+        self.isTest = file.path.hasPrefix("Tests/")
         self.converter = SourceLocationConverter(fileName: file.path, tree: tree)
         self.lines = file.text.split(separator: "\n", omittingEmptySubsequences: false)
         self.resolver = resolver
@@ -369,7 +374,13 @@ private final class Checker: SyntaxVisitor {
     }
 
     func flag(_ node: some SyntaxProtocol, _ wrapper: Wrapper) {
-        guard file.path != wrapper.path else { return }
+        var wrapper = wrapper
+        if isTest {
+            guard wrapper == .clock || wrapper == .mediaTime else { return }
+            wrapper = .testClock
+        } else if file.path == wrapper.path {
+            return
+        }
         let location = converter.location(for: node.positionAfterSkippingLeadingTrivia)
         let code = location.line <= lines.count ? String(lines[location.line - 1]) : ""
         findings.append(
@@ -442,6 +453,7 @@ private final class Checker: SyntaxVisitor {
             return .visitChildren
         }
         let baseType = resolver.typeName(of: base)
+        if isTest && baseType == "Now" { flag(node, .clock) }
         if member == "init" && readsTimeIntervalSinceNow(node.declName)
             && baseType.map(Names.dates.contains) ?? true
         {
