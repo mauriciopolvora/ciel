@@ -37,6 +37,13 @@ expect 1 "a doc that git does not track" "reads $model," 'rm docs/run.md && prin
 expect 1 "a variable with a longer name in the doc" "reads $model," 'printf "Set %s_DIR.\n" "$model" >docs/run.md'
 expect 1 "a Swift read" "Sources/Main.swift:1 reads ${model}_TRACE" 'mkdir Sources && printf "let a = Environment.value(\"%s_TRACE\")\n" "$model" >Sources/Main.swift'
 expect 0 "a name of another project" "" 'printf "%s\n" "a=\${OTHER_MODEL:-small}" >>scripts/run.sh'
+expect 1 "a set in a comment" "reads $model," 'rm docs/run.md && printf "# An old example used %s=large\n" "$model" >>scripts/run.sh'
+expect 1 "a set in a quoted example" "reads $model," 'rm docs/run.md && printf "echo \"Example: %s=large\"\n" "$model" >>scripts/run.sh'
+expect 0 "a workflow that sets the variable and reads it" "" 'rm docs/run.md scripts/run.sh && mkdir -p .github/workflows && printf "env:\n  %s: large\njobs:\n  a:\n    steps:\n      - run: echo \"\$%s\"\n" "$model" "$model" >.github/workflows/ci.yml'
+expect 0 "a Node script that sets the variable and reads it" "" 'rm docs/run.md && printf "process.env.%s = \"large\";\nconsole.log(process.env.%s);\n" "$model" "$model" >scripts/run.mjs && rm scripts/run.sh'
+expect 1 "a Git config that adds the column" "scripts/run.sh:2 reads $model," 'rm docs/run.md && git config grep.column true'
+expect 1 "a file name that Git quotes" "scripts/café.sh:2 reads $model," 'rm docs/run.md && mv scripts/run.sh scripts/café.sh'
+expect 1 "a name with lowercase letters" "reads ${model}_Trace" 'printf "%s\n" "a=\${${model}_Trace:-x}" >>scripts/run.sh'
 
 if [[ "$failures" -gt 0 ]]; then
     printf 'check-lint-env: %s cases failed\n' "$failures" >&2
