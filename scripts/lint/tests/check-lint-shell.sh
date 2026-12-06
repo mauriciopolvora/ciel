@@ -54,7 +54,11 @@ passing_git=(
     'unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE\ngit init -q x\n'
     'unset $(git rev-parse --local-env-vars)\ngit -C "$r" init -q\n'
     '# git init -q x\n'
-    'echo self.init(digit init)\n'
+    'echo "self.init(digit init)"\n'
+    'printf "%%s\\n" "Run git init -q first"\n'
+    'git -C "$r" add init\n'
+    'cat <<EOF\ngit init -q x\nEOF\nunset GIT_DIR\ngit init -q y\n'
+    'cat <<-EOF\n\tgit init -q x\n\tEOF\nunset GIT_DIR\ngit init -q y\n'
 )
 failing_git=(
     'git init -q x\n'
@@ -64,6 +68,10 @@ failing_git=(
     'git init -q x\nunset GIT_DIR\n'
     'unset GIT_DIRS\ngit init -q x\n'
     '# unset GIT_DIR\ngit init -q x\n'
+    'git -C "$r" init; git -C "$r" add -A\n'
+    'out=$(git init -q x)\n'
+    'if git -c init.defaultBranch=main init -q x; then :; fi\n'
+    'cat <<\x27EXAMPLE\x27\nunset GIT_DIR\nEXAMPLE\ngit -C "$r" init -q\n'
 )
 
 failed=0
