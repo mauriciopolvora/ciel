@@ -1,6 +1,8 @@
 #!/bin/bash
 set -uo pipefail
 cd "$(dirname "$0")/.."
+# WARNING: git sets GIT_DIR and other git variables in a hook and in rebase --exec, and they would point the scratch repos of the self-tests at this one.
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR
 case "${1:-}" in
 "" | --no-comment-lint) ;;
 *)

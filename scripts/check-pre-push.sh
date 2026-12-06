@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 here="$PWD"
 
-# WARNING: a hook sets GIT_DIR and other git variables, which would point the scratch repo at the real one.
+# WARNING: the pre-push hook gives check-fast GIT_NO_REPLACE_OBJECTS and GIT_GRAFT_FILE, so the test of the history guards below would pass even when the hook under test sets none.
 unset $(git rev-parse --local-env-vars)
 mkdir -p .build
 scratch="$(mktemp -d "$PWD/.build/check-pre-push.XXXXXX")"

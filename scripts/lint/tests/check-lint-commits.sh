@@ -2,8 +2,6 @@
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 
-# WARNING: a hook sets GIT_DIR and other git variables, which would point the scratch repo at the real one.
-unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR
 mkdir -p .build
 scratch="$(mktemp -d "$PWD/.build/check-lint-commits.XXXXXX")"
 trap 'rm -rf "$scratch"' EXIT
