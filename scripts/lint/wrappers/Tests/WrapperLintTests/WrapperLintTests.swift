@@ -399,7 +399,23 @@ let testClock: [Case] = [
     Case("UserDefaults in a test", nil, "let a = UserDefaults.standard", at: "Tests/CielAppTests/Other.swift"),
     Case("an environment read in a test", nil, #"let a = getenv("A")"#, at: "Tests/CielAppTests/Other.swift"),
     Case("Now.instant in the app", nil, "let a = Now.instant"),
+    Case("a qualified Now.instant in a test", .testClock, "let a = CielCore.Now.instant", at: "Tests/CielAppTests/Other.swift"),
+    Case("the Now type in a test", nil, "let a = Now.self", at: "Tests/CielAppTests/Other.swift"),
+    Case("an asyncAfter deadline in a test", .testClock, "DispatchQueue.main.asyncAfter(deadline: .now() + 1) {}", at: "Tests/CielAppTests/Other.swift"),
+    Case(
+        "a Date alias in a test next to a type of the app with the same name", nil,
+        files: [
+            SourceFile(
+                path: "Sources/Ciel/A.swift",
+                text: "enum Stamp { case now }\nlet stamp: Stamp = .now\n"),
+            SourceFile(path: "Tests/CielAppTests/B.swift", text: "private typealias Stamp = Date\n"),
+        ]),
 ]
+
+@Test func twoClockReadsOnOneLineOfATestCountTwice() {
+    let report = lint([SourceFile(path: "Tests/CielAppTests/Other.swift", text: "import Foundation\n_ = Date(); _ = Date()\n")])
+    #expect(report.findings.map(\.wrapper) == [.testClock, .testClock])
+}
 
 @Test(arguments: settings + environment + clock + mediaTime + testClock)
 func ban(_ example: Case) {

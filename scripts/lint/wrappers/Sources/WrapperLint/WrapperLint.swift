@@ -56,17 +56,20 @@ public struct Report: Sendable {
 public func lint(_ files: [SourceFile]) -> Report {
     let trees = files.map { (file: $0, tree: Parser.parse(source: $0.text)) }
     let unparsable = trees.filter { $0.tree.hasError }.map(\.file.path)
-    var project = Project()
-    for (_, tree) in trees { project.collect(tree) }
+    var app = Project()
+    for (file, tree) in trees where !file.path.hasPrefix("Tests/") { app.collect(tree) }
+    var withTests = app
+    for (file, tree) in trees where file.path.hasPrefix("Tests/") { withTests.collect(tree) }
     var findings: [Finding] = []
     for (file, tree) in trees where !tree.hasError {
+        let project = file.path.hasPrefix("Tests/") ? withTests : app
         let checker = Checker(file: file, tree: tree, resolver: Resolver(project: project))
         checker.walk(tree)
         findings += checker.findings
     }
     var seen = Set<String>()
     let unique = findings.sorted { ($0.path, $0.line, $0.column) < ($1.path, $1.line, $1.column) }
-        .filter { seen.insert("\($0.path)\t\($0.line)\t\($0.wrapper)").inserted }
+        .filter { seen.insert("\($0.path)\t\($0.line)\t\($0.wrapper == .testClock ? $0.column : 0)\t\($0.wrapper)").inserted }
     return Report(findings: unique, unparsable: unparsable)
 }
 
@@ -453,7 +456,7 @@ private final class Checker: SyntaxVisitor {
             return .visitChildren
         }
         let baseType = resolver.typeName(of: base)
-        if isTest && baseType == "Now" { flag(node, .clock) }
+        if isTest && member != "self" && (baseType == "Now" || isCielCoreNow(base)) { flag(node, .clock) }
         if member == "init" && readsTimeIntervalSinceNow(node.declName)
             && baseType.map(Names.dates.contains) ?? true
         {
@@ -560,10 +563,17 @@ private final class Checker: SyntaxVisitor {
         return resolver.declaresType(type)
     }
 
+    func isCielCoreNow(_ base: ExprSyntax) -> Bool {
+        guard let member = unwrapParentheses(base).as(MemberAccessExprSyntax.self),
+            let module = member.base?.as(DeclReferenceExprSyntax.self)
+        else { return false }
+        return name(module) == "CielCore" && name(member.declName) == "Now"
+    }
+
     func implicitNowAllowed(_ member: MemberAccessExprSyntax) -> Bool {
         var expression = Syntax(member)
         if let call = callee(of: member) {
-            if isEmptyCall(call) && isDispatchDeadline(call) { return true }
+            if !isTest && isEmptyCall(call) && isDispatchDeadline(call) { return true }
             expression = Syntax(call)
         }
         guard let type = annotation(of: expression) else { return false }

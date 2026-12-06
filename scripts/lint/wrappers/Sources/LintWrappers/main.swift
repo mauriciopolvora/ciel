@@ -42,6 +42,11 @@ guard let baselineText = try? String(contentsOfFile: baseline, encoding: .utf8) 
     fail("cannot read \(baseline)", status: 2)
 }
 let want = baselineText.split(separator: "\n").filter { !$0.hasPrefix("#") }.map(String.init).sorted()
+for row in want where row.wholeMatch(of: /[1-9][0-9]*\|Tests\/.+\.swift/) == nil {
+    fail(
+        "\(baseline) has the row \"\(row)\". Write each row as count|Tests/<path>.swift with a count of 1 or more, and delete the row of a file that has no real clock reads left.",
+        status: 2)
+}
 
 let report = lint(files)
 for path in report.unparsable {
