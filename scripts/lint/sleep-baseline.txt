@@ -1,0 +1,10 @@
+# count|file of the fixed sleeps in the Swift tests. scripts/lint/lint-sleeps.sh fails when a file has more or fewer, so the count only goes down.
+1|Tests/CielAppTests/App/ModelStoreTests.swift
+7|Tests/CielAppTests/Dictation/DictationTests.swift
+2|Tests/CielAppTests/Dictation/SpeechBenchTests.swift
+5|Tests/CielAppTests/Launcher/FileSearchTests.swift
+1|Tests/CielAppTests/Launcher/LauncherCategoryTests.swift
+1|Tests/CielAppTests/Launcher/MeaningEmbedderTests.swift
+2|Tests/CielAppTests/Launcher/MeaningStoreTests.swift
+1|Tests/CielAppTests/Settings/FilesPaneTests.swift
+1|Tests/CielCoreTests/FileIndexTests.swift
