@@ -56,6 +56,7 @@ passing_git=(
     '# git init -q x\n'
     'echo "self.init(digit init)"\n'
     'unset GIT_DIR\ncat <<EOF\nexample\nEOF\ngit init -q x\n'
+    'unset GIT_DIR\nf() {\n    git init -q "$1"\n}\n'
 )
 failing_git=(
     'git init -q x\n'
@@ -71,6 +72,12 @@ failing_git=(
     'cat <<\x27EXAMPLE\x27\nunset GIT_DIR\nEXAMPLE\ngit init -q x\n'
     'printf "%%s\\n" "use <<EOF"\nunset GIT_DIR\ngit init -q x\n'
     'printf "%%s\\n" "example; git init -q first"\n'
+    ':; git init -q x\n'
+    '"git" init -q x\n'
+    'git</dev/null init -q x\n'
+    '    unset GIT_DIR\ngit init -q x\n'
+    '(cd x\nunset GIT_DIR\n)\ngit init -q x\n'
+    'f() {\nunset GIT_DIR\n}\ngit init -q x\n'
 )
 
 failed=0
