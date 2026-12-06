@@ -1,7 +1,7 @@
 #!/bin/bash
 set -uo pipefail
 cd "$(dirname "$0")"
-site=${CIEL_SITE_URL:-https://cielmac.app}
+site=https://cielmac.app
 failed=0
 get() {
     local want="$1" route="$2" headers code

@@ -27,6 +27,7 @@
           "scripts/lint/check-dependabot.mjs",
           "scripts/lint/check-docs.mjs",
           "scripts/lint/check-dotfolders.mjs",
+          "scripts/lint/check-env.mjs",
           "scripts/lint/check-folders.mjs",
           "scripts/lint/check-git-auth.mjs",
           "scripts/lint/check-pass-reuse.mjs",

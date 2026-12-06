@@ -2,7 +2,7 @@
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 repo="$(cd "$here/../../../.." && pwd)"
-run_dir="${CIEL_VERIFY_DIR:-$repo/.build/verify}"
+run_dir="$repo/.build/verify"
 evidence_root="$run_dir/evidence"
 readme_decoys=1500
 readme_root=""
