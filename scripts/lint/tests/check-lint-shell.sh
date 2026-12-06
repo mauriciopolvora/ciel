@@ -1,7 +1,6 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
-# WARNING: a hook sets GIT_DIR and other git variables, which would point the scratch repo at the real one.
 unset $(git rev-parse --local-env-vars)
 scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
@@ -51,6 +50,35 @@ failing_yml=(
     "jobs:\n  a:\n    steps:\n      - run: 'bash -n \"\$f\"'\n"
     'jobs:\n  a:\n    steps:\n      - run: | # check\n          bash -n scripts/*.sh\n'
 )
+passing_git=(
+    'unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE\ngit init -q x\n'
+    'unset $(git rev-parse --local-env-vars)\ngit -C "$r" init -q\n'
+    '# git init -q x\n'
+    'echo "self.init(digit init)"\n'
+    'unset GIT_DIR\ncat <<EOF\nexample\nEOF\ngit init -q x\n'
+    'unset GIT_DIR\nf() {\n    git init -q "$1"\n}\n'
+)
+failing_git=(
+    'git init -q x\n'
+    'git -C "$r" init -q\n'
+    "git -C 'two words' init -q\n"
+    'scratch_git init -q\n'
+    '(cd x && git init -q && git add -A)\n'
+    'git -C "$r" init; git -C "$r" add -A\n'
+    'out=$(git init -q x)\n'
+    'git init -q x\nunset GIT_DIR\n'
+    'unset GIT_DIRS\ngit init -q x\n'
+    '# unset GIT_DIR\ngit init -q x\n'
+    'cat <<\x27EXAMPLE\x27\nunset GIT_DIR\nEXAMPLE\ngit init -q x\n'
+    'printf "%%s\\n" "use <<EOF"\nunset GIT_DIR\ngit init -q x\n'
+    'printf "%%s\\n" "example; git init -q first"\n'
+    ':; git init -q x\n'
+    '"git" init -q x\n'
+    'git</dev/null init -q x\n'
+    '    unset GIT_DIR\ngit init -q x\n'
+    '(cd x\nunset GIT_DIR\n)\ngit init -q x\n'
+    'f() {\nunset GIT_DIR\n}\ngit init -q x\n'
+)
 
 failed=0
 expect() {
@@ -76,6 +104,15 @@ for index in "${!failing_yml[@]}"; do
     printf "${failing_yml[$index]}" > "$scratch/fail$index.yml"
     expect 1 bash scripts/lint/lint-shell.sh "$scratch/fail$index.yml"
 done
+for index in "${!passing_git[@]}"; do
+    printf "${passing_git[$index]}" > "$scratch/pass-git$index.sh"
+    expect 0 bash scripts/lint/lint-shell.sh "$scratch/pass-git$index.sh"
+done
+for index in "${!failing_git[@]}"; do
+    printf "${failing_git[$index]}" > "$scratch/fail-git$index.sh"
+    expect 1 bash scripts/lint/lint-shell.sh "$scratch/fail-git$index.sh"
+done
+expect 1 bash scripts/lint/lint-shell.sh "$scratch/pass-git0.sh" "$scratch/fail-git0.sh"
 expect 2 bash scripts/lint/lint-shell.sh "$scratch/missing.sh"
 expect 0 bash scripts/lint/lint-shell.sh scripts/lint/check-syntax.sh
 

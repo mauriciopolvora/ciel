@@ -2,6 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 here="$PWD"
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR
 mkdir -p .build
 scratch="$(mktemp -d "$here/.build/check-lint-comments.XXXXXX")"
 trap 'rm -rf "$scratch"' EXIT
@@ -149,8 +150,6 @@ expect package/Package.swift "2" <<'EOF'
 // swift-tools-version: 6.0
 EOF
 
-# WARNING: a pre-push hook exports these, and they would point the scratch repository at this one.
-unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR
 repo="$scratch/repo"
 scratch_git() {
     git -C "$repo" -c user.name=check -c user.email=check@example.test -c commit.gpgsign=false \

@@ -2,7 +2,6 @@
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 
-# WARNING: a hook sets GIT_DIR and other git variables, which would point the scratch repo at the real one.
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR
 [[ -x node_modules/.bin/tsrs && -d site/node_modules ]] ||
     { echo "check-lint-types: node_modules is missing. Run bun install here and in site/." >&2; exit 1; }
