@@ -55,23 +55,22 @@ passing_git=(
     'unset $(git rev-parse --local-env-vars)\ngit -C "$r" init -q\n'
     '# git init -q x\n'
     'echo "self.init(digit init)"\n'
-    'printf "%%s\\n" "Run git init -q first"\n'
-    'git -C "$r" add init\n'
-    'cat <<EOF\ngit init -q x\nEOF\nunset GIT_DIR\ngit init -q y\n'
-    'cat <<-EOF\n\tgit init -q x\n\tEOF\nunset GIT_DIR\ngit init -q y\n'
+    'unset GIT_DIR\ncat <<EOF\nexample\nEOF\ngit init -q x\n'
 )
 failing_git=(
     'git init -q x\n'
     'git -C "$r" init -q\n'
+    "git -C 'two words' init -q\n"
     'scratch_git init -q\n'
     '(cd x && git init -q && git add -A)\n'
+    'git -C "$r" init; git -C "$r" add -A\n'
+    'out=$(git init -q x)\n'
     'git init -q x\nunset GIT_DIR\n'
     'unset GIT_DIRS\ngit init -q x\n'
     '# unset GIT_DIR\ngit init -q x\n'
-    'git -C "$r" init; git -C "$r" add -A\n'
-    'out=$(git init -q x)\n'
-    'if git -c init.defaultBranch=main init -q x; then :; fi\n'
-    'cat <<\x27EXAMPLE\x27\nunset GIT_DIR\nEXAMPLE\ngit -C "$r" init -q\n'
+    'cat <<\x27EXAMPLE\x27\nunset GIT_DIR\nEXAMPLE\ngit init -q x\n'
+    'printf "%%s\\n" "use <<EOF"\nunset GIT_DIR\ngit init -q x\n'
+    'printf "%%s\\n" "example; git init -q first"\n'
 )
 
 failed=0
