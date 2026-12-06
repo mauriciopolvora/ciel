@@ -3,6 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 here="$PWD"
 
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 mkdir -p .build
 scratch="$(mktemp -d "$PWD/.build/check-cleanup-branches.XXXXXX")"

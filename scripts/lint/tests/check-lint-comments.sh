@@ -149,6 +149,7 @@ expect package/Package.swift "2" <<'EOF'
 // swift-tools-version: 6.0
 EOF
 
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR
 repo="$scratch/repo"
 scratch_git() {
     git -C "$repo" -c user.name=check -c user.email=check@example.test -c commit.gpgsign=false \

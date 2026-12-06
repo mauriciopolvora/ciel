@@ -1,6 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR
 mkdir -p .build
 scratch=$(mktemp -d "$PWD/.build/check-lint-sleeps.XXXXXX")
 trap 'rm -rf "$scratch"' EXIT
