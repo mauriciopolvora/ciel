@@ -22,17 +22,22 @@ expect() {
 $output"
     fi
 }
-# WARNING: a busy slot makes the script wait with no end, so each run that can wait has a hard timeout.
+# WARNING: a busy slot makes the script wait with no end, so each run that can wait has a hard timeout. macOS has no timeout and no flock, so there a run cannot wait.
+limit=()
+if command -v timeout >/dev/null; then
+    limit=(timeout 30)
+fi
 quick() {
-    timeout 10 "$lock" "$@"
+    ${limit[@]+"${limit[@]}"} "$lock" "$@"
 }
 
 expect 1 "no command" "usage: scripts/checks-lock.sh <command>" "$lock"
 expect 3 "the exit code of the command" "" quick sh -c 'exit 3'
-want_nice=$(($(nice) + 10))
+# WARNING: the nice of macOS prints its usage when it gets no command, so the test reads the nice level with ps.
+want_nice=$(($(ps -o nice= -p $$) + 10))
 [[ $want_nice -le 19 ]] || want_nice=19
-expect 0 "nice 10 and CHECKS_LOCK_HELD=1" "nice=$want_nice held=1" quick sh -c 'echo "nice=$(nice) held=$CHECKS_LOCK_HELD"'
-expect 0 "the input of the caller" "refs of the push" bash -c 'printf "refs of the push\n" | timeout 10 "$1" cat' _ "$lock"
+expect 0 "nice 10 and CHECKS_LOCK_HELD=1" "nice=$want_nice held=1" quick sh -c 'echo "nice=$(ps -o nice= -p $$ | tr -d " ") held=$CHECKS_LOCK_HELD"'
+expect 0 "the input of the caller" "refs of the push" quick cat < <(printf 'refs of the push\n')
 
 mkdir "$scratch/no-flock"
 for tool in bash env nice sh mkdir hostname; do
@@ -41,17 +46,25 @@ done
 expect 0 "a host with no flock" "held=1" env PATH="$scratch/no-flock" bash "$lock" sh -c 'echo "held=$CHECKS_LOCK_HELD"'
 
 if command -v flock >/dev/null; then
-    expect 0 "ionice best-effort 7" "best-effort: prio 7" quick sh -c 'ionice -p $$'
+    if command -v ionice >/dev/null; then
+        expect 0 "ionice best-effort 7" "best-effort: prio 7" quick sh -c 'ionice -p $$'
+    fi
+    mkdir "$scratch/no-ionice"
+    for tool in bash env nice sh mkdir hostname flock; do
+        ln -s "$(command -v "$tool")" "$scratch/no-ionice/$tool"
+    done
+    expect 0 "a host with flock and no ionice" "held=1" ${limit[@]+"${limit[@]}"} env PATH="$scratch/no-ionice" bash "$lock" sh -c 'echo "held=$CHECKS_LOCK_HELD"'
+    expect 0 "the slot is held while the command runs" "slot held" quick sh -c 'if flock --nonblock "$CHECKS_LOCK_DIR/slot-0" true; then echo slot free; else echo slot held; fi'
 
     mkdir -p "$CHECKS_LOCK_DIR"
     # WARNING: flock -u frees the slot for every process that has this file open, also the ones that this test starts while it holds the slot.
     exec 9>"$CHECKS_LOCK_DIR/slot-0"
     flock -n 9 || fail "the test could not take slot-0"
 
-    expect 0 "mirage takes the second slot" "ran held=1" env CHECKS_LOCK_HOST=mirage timeout 10 "$lock" sh -c 'echo ran held=$CHECKS_LOCK_HELD'
-    expect 0 "CHECKS_LOCK_HELD runs at once" "ran" env CHECKS_LOCK_HELD=1 timeout 10 "$lock" sh -c 'echo ran'
+    expect 0 "mirage takes the second slot" "ran held=1" env CHECKS_LOCK_HOST=mirage ${limit[@]+"${limit[@]}"} "$lock" sh -c 'echo ran held=$CHECKS_LOCK_HELD'
+    expect 0 "CHECKS_LOCK_HELD runs at once" "ran" env CHECKS_LOCK_HELD=1 ${limit[@]+"${limit[@]}"} "$lock" sh -c 'echo ran'
 
-    timeout 30 "$lock" sh -c 'echo ran' >"$scratch/waiter.out" 2>&1 &
+    ${limit[@]+"${limit[@]}"} "$lock" sh -c 'echo ran' >"$scratch/waiter.out" 2>&1 &
     waiter=$!
     for _ in $(seq 100); do
         grep -qs busy "$scratch/waiter.out" && break

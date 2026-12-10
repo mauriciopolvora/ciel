@@ -43,5 +43,10 @@ while :; do
   sleep 1
 done
 
+prio=(nice -n 10)
+# WARNING: a host can have flock but no ionice, so the command then runs with nice only.
+if command -v ionice >/dev/null; then
+  prio+=(ionice -c 2 -n 7)
+fi
 # WARNING: the command and every process that it starts keep the lock file open, so the slot stays taken until the last of them exits.
-CHECKS_LOCK_HELD=1 exec nice -n 10 ionice -c 2 -n 7 "$@"
+CHECKS_LOCK_HELD=1 exec "${prio[@]}" "$@"

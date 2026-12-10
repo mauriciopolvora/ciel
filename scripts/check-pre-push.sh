@@ -163,11 +163,13 @@ expect 0 "a tag of commits the remote has" "" refs/tags/old
 expect_checked "a tag of commits the remote has" ""
 
 scratch_git checkout -q --detach main
+# WARNING: a tip from before scripts/checks-lock.sh has no copy of it, so the hook must run the copy of the current checkout.
+scratch_git rm -q scripts/checks-lock.sh
 tagged="$(commit tagged tagged)"
 scratch_git tag new
 scratch_git checkout -q main
-expect 0 "a tag of new commits" "no leaks found" refs/tags/new
-expect_checked "a tag of new commits" "$tagged"
+expect 0 "a tag of new commits with no scripts/checks-lock.sh" "no leaks found" refs/tags/new
+expect_checked "a tag of new commits with no scripts/checks-lock.sh" "$tagged"
 
 if [[ "$failures" -gt 0 ]]; then
     printf 'check-pre-push: %s cases failed\n' "$failures" >&2
