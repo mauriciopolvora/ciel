@@ -14,6 +14,14 @@ git ls-files -z --cached --others --exclude-standard | while IFS= read -r -d '' 
     if [[ -e "$file" || -L "$file" ]]; then printf '%s\0' "$file"; fi
 done | tar -cf - --null -T - | tar -xf - -C "$repo"
 repo_git() { git -C "$repo" -c user.name=check -c user.email=check@example.invalid -c commit.gpgsign=false "$@"; }
+# WARNING: the cases change files that only this guard adds, so a rename of a file of the app does not break them.
+probe=Sources/Ciel/ScopeProbe.swift
+printf 'let scopeProbe = 1\n' >"$repo/$probe"
+agent_scripts=.agents/skills/verify-ciel/scripts
+lint_tests="scripts/lint/tests"
+printf 'bash "$(dirname "$0")/scope-inner.sh"\n' >"$repo/$agent_scripts/scope-outer.sh"
+printf 'exit 0\n' >"$repo/$agent_scripts/scope-inner.sh"
+printf 'find .agents -name scope-outer.sh -exec bash {} \\;\n' >"$repo/$lint_tests/check-lint-scope.sh"
 repo_git init -q -b main
 repo_git add -A
 repo_git commit -q -m base
@@ -36,15 +44,17 @@ diff_of() {
 
 full="$(plan bash scripts/check-fast.sh --full --dry-run)"
 full_tests="$(plan bash scripts/check-fast.sh --full --tests --dry-run)"
-for test in scripts/lint/tests/*.sh scripts/check-scope.sh scripts/check-pre-push.sh; do
+# WARNING: the list of tests comes from the names of the files and not from check-fast.sh, so a test that check-fast.sh stops running fails here. check.sh runs check-appcast.sh on macOS.
+while IFS= read -r test; do
+    case "$test" in scripts/check-fast.sh | scripts/release/check-appcast.sh) continue ;; esac
     grep -qxF "$test" <<<"$full_tests" || fail "--full does not run $test. Add it to the tests of scripts/check-fast.sh."
-done
+done < <(git ls-files -- 'scripts/check-*.sh' 'scripts/release/check-*.sh' 'scripts/lint/tests/*.sh' '.agents/skills/*/scripts/check-*.sh')
 for name in knip check-types lint-wrappers check-docs; do
     grep -qxF "$name" <<<"$full" || fail "--full does not run $name."
 done
 [[ "$full" == *"$full_tests" ]] || fail "--full runs other tests than --full --tests."
 
-for change in docs/releasing.md Sources/Ciel/App/AboutController.swift scripts/lint/claims.txt; do
+for change in docs/releasing.md "$probe" scripts/lint/claims.txt; do
     diff_of "$change"
     [[ "$(plan env CI=true bash scripts/check-fast.sh --dry-run)" == "$full" ]] || fail "with CI set and a diff of $change, check-fast does not run every check. CI must run every check."
     [[ "$(plan env CI=true bun run --silent test:changed --dry-run)" == "$full_tests" ]] || fail "with CI set and a diff of $change, bun run test:changed does not run every test. CI must run every test."
@@ -57,13 +67,21 @@ grep -qxF check-docs <<<"$docs" || fail "a docs-only diff does not run check-doc
 ! grep -qxF -e knip -e check-types -e lint-wrappers <<<"$docs" || fail "a docs-only diff runs a check of code: $(tr '\n' ' ' <<<"$docs")"
 ! grep -q / <<<"$docs" || fail "a docs-only diff runs a test: $(grep / <<<"$docs" | tr '\n' ' ')"
 
-diff_of Sources/Ciel/App/AboutController.swift
+diff_of "$probe"
 swift="$(plan bash scripts/check-fast.sh --dry-run)"
 for name in knip check-types lint-wrappers check-docs; do
     grep -qxF "$name" <<<"$swift" || fail "a code diff does not run $name. A code diff must run every static check."
 done
-# WARNING: this test names the Swift file, so it is the one test that the diff runs.
 [[ "$(grep / <<<"$swift")" == scripts/check-scope.sh ]] || fail "a diff of a Swift file that only this test names runs other tests: $(grep / <<<"$swift" | tr '\n' ' ')"
+
+diff_of "$agent_scripts/scope-inner.sh"
+grep -qxF "$lint_tests/check-lint-scope.sh" <<<"$(plan bash scripts/check-fast.sh --tests --dry-run)" || fail "a diff of a script that a script in $agent_scripts runs does not run the test that names that script."
+
+repo_git reset -q --hard base
+odd="Sources/Ciel/odd"$'\n'"scripts/check-build-number.sh"$'\n'"z.swift"
+mkdir -p "$repo/${odd%/*}" && printf 'let a = 1\n' >"$repo/$odd"
+! grep -qxF scripts/check-build-number.sh <<<"$(plan bash scripts/check-fast.sh --tests --dry-run)" || fail "a file name with a newline selects a test whose path is a part of the name."
+rm -rf "$repo/Sources/Ciel/odd"$'\n'"scripts"
 
 diff_of scripts/lint/claims.txt
 claims="$(plan bash scripts/check-fast.sh --tests --dry-run)"
@@ -112,7 +130,7 @@ fi
 repo_git reset -q --hard base
 repo_git clean -q -f -d -x
 
-diff_of scripts/check-fast.sh
+diff_of docs/releasing.md
 repo_git update-ref -d refs/remotes/origin/main
 [[ "$(plan bash scripts/check-fast.sh --dry-run 2>/dev/null)" == "$full" ]] || fail "with no origin/main, check-fast does not run every check."
 

@@ -137,7 +137,7 @@ elif [[ $code -eq 1 ]]; then
             words+=(-e "$folder")
         done
     done
-    git grep --untracked -z -l -F -w "${words[@]}" -- scripts .githooks '.agents/skills/*/scripts' ':!scripts/check-fast.sh' >"$logs/touched"
+    git grep --untracked -z -l -F -w "${words[@]}" -- scripts .githooks ':(glob).agents/skills/*/scripts/**' ':!scripts/check-fast.sh' >"$logs/touched"
     status=$?
     touched=()
     while IFS= read -r -d '' file; do touched+=("$file"); done <"$logs/touched"
@@ -145,12 +145,16 @@ elif [[ $code -eq 1 ]]; then
     git grep --untracked -z -l -F -w "${words[@]}" -- "${tests[@]}" >"$logs/named"
     named_status=$?
     [[ $named_status -le 1 ]] || status=$named_status
-    # WARNING: the bash of macOS is 3.2 and has no associative arrays, so the selected paths go in one string, each between two newlines.
-    selected=$'\n'
-    for file in "${changed[@]}" ${touched[@]+"${touched[@]}"}; do selected+="$file"$'\n'; done
-    while IFS= read -r -d '' file; do selected+="$file"$'\n'; done <"$logs/named"
+    # WARNING: the bash of macOS is 3.2 and has no associative arrays, so each test is compared with each selected path. A path can have a newline, so the paths stay whole in an array.
+    selected=("${changed[@]}" ${touched[@]+"${touched[@]}"})
+    while IFS= read -r -d '' file; do selected+=("$file"); done <"$logs/named"
     for test in "${tests[@]}"; do
-        if [[ $status -gt 1 || $selected == *$'\n'"$test"$'\n'* ]]; then run "$test" bash "$test"; fi
+        for file in "${selected[@]}"; do
+            if [[ $status -gt 1 || $file == "$test" ]]; then
+                run "$test" bash "$test"
+                break
+            fi
+        done
     done
 fi
 finish
