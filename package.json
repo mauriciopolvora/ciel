@@ -5,6 +5,8 @@
   "packageManager": "bun@1.4.5",
   "scripts": {
     "format": "oxfmt '**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}'",
+    "test": "bash scripts/check-fast.sh --tests --full",
+    "test:changed": "bash scripts/check-fast.sh --tests",
     "prepare": "[ \"$(git rev-parse --show-toplevel 2>/dev/null)\" = \"$(pwd -P)\" ] && [ -z \"$(git config --get core.hooksPath)\" ] && git config --local core.hooksPath .githooks || true"
   },
   "devDependencies": {

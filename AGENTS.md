@@ -6,7 +6,7 @@ A rule that a machine can check goes in a lint, a test or a CI check, not here. 
 
 ## Checks
 
-- `bash scripts/check-fast.sh` runs every check that needs no macOS. Agent hosts run Linux, so the Swift build, the tests and the app journeys run only in CI (`bash scripts/check.sh` on macOS).
+- `bash scripts/check-fast.sh` runs the checks that need no macOS and that the diff against origin/main needs. With CI set or `--full`, it runs all of them. `bun run test:changed` runs only the tests of the diff. Agent hosts run Linux, so the Swift build, the tests and the app journeys run only in CI (`bash scripts/check.sh` on macOS).
 - Never use `--no-verify`. Never rerun a failed CI job to get it green: reproduce the failure, then fix it.
 - Releases and site deploys run by hand: `docs/releasing.md`.
 
