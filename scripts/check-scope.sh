@@ -70,6 +70,9 @@ claims="$(plan bash scripts/check-fast.sh --tests --dry-run)"
 grep -qxF scripts/lint/tests/check-lint-claims.sh <<<"$claims" || fail "a diff of claims.txt does not run check-lint-claims.sh, whose lint names claims.txt."
 ! grep -qxF scripts/lint/tests/check-lint-docs.sh <<<"$claims" || fail "a diff of claims.txt runs check-lint-docs.sh, which names no file that names claims.txt."
 
+diff_of scripts/lint/wrappers/Sources/WrapperLint/WrapperLint.swift
+grep -qxF scripts/lint/tests/check-lint-wrappers.sh <<<"$(plan bash scripts/check-fast.sh --tests --dry-run)" || fail "a diff of the Swift source of the wrapper lint does not run check-lint-wrappers.sh, which names its folder."
+
 repo_git reset -q --hard base
 new_test="scripts/lint/tests/$(printf check-lint-%s.sh "$RANDOM")"
 printf 'new\n' >"$repo/$new_test"
@@ -78,12 +81,12 @@ rm "$repo/$new_test"
 
 for name in $'Sources/Ciel/A\tB".swift' -A.swift; do
     printf 'let a = 1\n' >"$repo/$name"
-    odd="$(plan bash scripts/check-fast.sh --dry-run 2>&1)" || fail "an untracked file named ${name@Q} stops check-fast: $odd"
-    grep -qxF knip <<<"$odd" || fail "an untracked Swift file named ${name@Q} does not run the checks of code."
+    odd="$(plan bash scripts/check-fast.sh --dry-run 2>&1)" || fail "an untracked file named $(printf %q "$name") stops check-fast: $odd"
+    grep -qxF knip <<<"$odd" || fail "an untracked Swift file named $(printf %q "$name") does not run the checks of code."
     rm "$repo/$name"
 done
 
-for change in scripts/check-fast.sh package.json bun.lock site/bun.lock; do
+for change in scripts/check-fast.sh scripts/changed-files.sh package.json bun.lock site/bun.lock; do
     diff_of "$change"
     [[ "$(plan bash scripts/check-fast.sh --dry-run)" == "$full" ]] || fail "a diff of $change does not run every check. It can change the result of any check."
 done

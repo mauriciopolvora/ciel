@@ -27,26 +27,22 @@ for arg in "$@"; do
 done
 [[ -z "${CI:-}" ]] || full=1
 
-# WARNING: the base comes from git and not from a stamp of an earlier run, so the first run in a fresh worktree is scoped too. The diff also has the uncommitted and the untracked files.
 logs="$(mktemp -d)" || exit 1
 trap 'rm -rf "$logs"' EXIT
 changed=()
 if [[ $full -eq 0 ]]; then
-    if ! base="$(git merge-base HEAD refs/remotes/origin/main 2>/dev/null)"; then
-        echo "check-fast: found no merge base of HEAD with origin/main, so it runs every check. Run git fetch origin main to run only the checks that the diff needs." >&2
-        full=1
-    elif ! { git diff -z --name-only --no-renames "$base" -- && git ls-files -z --others --exclude-standard; } >"$logs/changed"; then
-        echo "check-fast: cannot list the files that changed since $base, so it runs every check." >&2
-        full=1
+    if bash scripts/changed-files.sh >"$logs/changed"; then
+        while IFS= read -r -d '' file; do changed+=("$file"); done <"$logs/changed"
     else
-        mapfile -d '' -t changed <"$logs/changed"
+        echo "check-fast: runs every check, because of the line above." >&2
+        full=1
     fi
 fi
 code=$full
 for file in ${changed[@]+"${changed[@]}"}; do
     case "$file" in
     # WARNING: a change of this file or of a tool version can change the result of any check, and no file names them, so it runs every check.
-    scripts/check-fast.sh | package.json | bun.lock | bunfig.toml | site/package.json | site/bun.lock | site/bunfig.toml) full=1 code=1 ;;
+    scripts/check-fast.sh | scripts/changed-files.sh | package.json | bun.lock | bunfig.toml | site/package.json | site/bun.lock | site/bunfig.toml) full=1 code=1 ;;
     *.md | LICENSE | docs/* | assets/* | .github/*) ;;
     *) code=1 ;;
     esac
@@ -131,20 +127,30 @@ if [[ $full -eq 1 ]]; then
 elif [[ $code -eq 1 ]]; then
     # WARNING: the scripts name the files that they run and read, so a test runs when the diff has the test, a file that the test names, or a file that a script named by the test names.
     # WARNING: git grep exits 1 when nothing matches. Any other failure would select no test, so then every test runs.
+    # WARNING: a test can name a folder of a lint and not each file in it, so a changed file under scripts/ or .agents/ also adds each folder above it that is 3 or more levels deep.
     words=()
-    for file in "${changed[@]}"; do words+=(-e "${file##*/}"); done
+    for file in "${changed[@]}"; do
+        words+=(-e "${file##*/}")
+        folder="$file"
+        while [[ $folder == scripts/*/*/* || $folder == .agents/*/*/* ]]; do
+            folder="${folder%/*}"
+            words+=(-e "$folder")
+        done
+    done
     git grep --untracked -z -l -F -w "${words[@]}" -- scripts .githooks '.agents/skills/*/scripts' ':!scripts/check-fast.sh' >"$logs/touched"
     status=$?
-    mapfile -d '' -t touched <"$logs/touched"
+    touched=()
+    while IFS= read -r -d '' file; do touched+=("$file"); done <"$logs/touched"
     for file in ${touched[@]+"${touched[@]}"}; do words+=(-e "${file##*/}"); done
     git grep --untracked -z -l -F -w "${words[@]}" -- "${tests[@]}" >"$logs/named"
     named_status=$?
     [[ $named_status -le 1 ]] || status=$named_status
-    declare -A selected=()
-    for file in "${changed[@]}" ${touched[@]+"${touched[@]}"}; do selected[$file]=1; done
-    while IFS= read -r -d '' file; do selected[$file]=1; done <"$logs/named"
+    # WARNING: the bash of macOS is 3.2 and has no associative arrays, so the selected paths go in one string, each between two newlines.
+    selected=$'\n'
+    for file in "${changed[@]}" ${touched[@]+"${touched[@]}"}; do selected+="$file"$'\n'; done
+    while IFS= read -r -d '' file; do selected+="$file"$'\n'; done <"$logs/named"
     for test in "${tests[@]}"; do
-        if [[ $status -gt 1 || -n "${selected[$test]:-}" ]]; then run "$test" bash "$test"; fi
+        if [[ $status -gt 1 || $selected == *$'\n'"$test"$'\n'* ]]; then run "$test" bash "$test"; fi
     done
 fi
 finish
