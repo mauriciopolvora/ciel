@@ -70,12 +70,46 @@ claims="$(plan bash scripts/check-fast.sh --tests --dry-run)"
 grep -qxF scripts/lint/tests/check-lint-claims.sh <<<"$claims" || fail "a diff of claims.txt does not run check-lint-claims.sh, whose lint names claims.txt."
 ! grep -qxF scripts/lint/tests/check-lint-docs.sh <<<"$claims" || fail "a diff of claims.txt runs check-lint-docs.sh, which names no file that names claims.txt."
 
-printf 'new\n' >"$repo/scripts/lint/tests/check-lint-new.sh"
-grep -qxF scripts/lint/tests/check-lint-new.sh <<<"$(plan bash scripts/check-fast.sh --tests --dry-run)" || fail "an untracked new test does not run."
-rm "$repo/scripts/lint/tests/check-lint-new.sh"
+repo_git reset -q --hard base
+new_test="scripts/lint/tests/$(printf check-lint-%s.sh "$RANDOM")"
+printf 'new\n' >"$repo/$new_test"
+grep -qxF "$new_test" <<<"$(plan bash scripts/check-fast.sh --tests --dry-run)" || fail "an untracked new test does not run."
+rm "$repo/$new_test"
+
+for name in $'Sources/Ciel/A\tB".swift' -A.swift; do
+    printf 'let a = 1\n' >"$repo/$name"
+    odd="$(plan bash scripts/check-fast.sh --dry-run 2>&1)" || fail "an untracked file named ${name@Q} stops check-fast: $odd"
+    grep -qxF knip <<<"$odd" || fail "an untracked Swift file named ${name@Q} does not run the checks of code."
+    rm "$repo/$name"
+done
+
+for change in scripts/check-fast.sh package.json bun.lock site/bun.lock; do
+    diff_of "$change"
+    [[ "$(plan bash scripts/check-fast.sh --dry-run)" == "$full" ]] || fail "a diff of $change does not run every check. It can change the result of any check."
+done
+
+# WARNING: a real run with CI set takes minutes, so this copy replaces each step except the shell syntax lint with one that passes, then checks that the result of that lint gets to the exit status.
+repo_git reset -q --hard base
+stubs="$scratch/bin"
+mkdir -p "$stubs" "$repo/node_modules/.bin"
+for tool in bun node "$repo/node_modules/.bin/knip" "$repo/node_modules/.bin/oxlint"; do
+    [[ $tool == */* ]] || tool="$stubs/$tool"
+    printf '#!/bin/sh\nexit 0\n' >"$tool" && chmod +x "$tool"
+done
+for step in "$repo"/scripts/lint/*.sh "$repo"/scripts/*.sh "$repo"/scripts/release/check-*.sh "$repo"/.agents/skills/*/scripts/check-*.sh "$repo"/scripts/lint/tests/*.sh; do
+    [[ $step == */scripts/lint/check-syntax.sh || $step == */scripts/check-fast.sh ]] || printf 'exit 0\n' >"$step"
+done
+plan env CI=true PATH="$stubs:$PATH" bash scripts/check-fast.sh >"$scratch/ci.log" 2>&1 || fail "with CI set and every step but the shell syntax lint replaced, check-fast fails: $(tail -3 "$scratch/ci.log")"
+printf 'if then\n' >"$repo/scripts/broken.sh"
+if plan env CI=true PATH="$stubs:$PATH" bash scripts/check-fast.sh >"$scratch/ci.log" 2>&1; then
+    fail "with CI set, a shell syntax error in a script does not fail check-fast."
+else
+    grep -qxF 'check-fast: failed: shell syntax' "$scratch/ci.log" || fail "with CI set, a shell syntax error fails check-fast with: $(tail -1 "$scratch/ci.log")"
+fi
+repo_git reset -q --hard base
+repo_git clean -q -f -d -x
 
 diff_of scripts/check-fast.sh
-[[ "$(plan bash scripts/check-fast.sh --dry-run)" == "$full" ]] || fail "a diff of check-fast.sh does not run every check."
 repo_git update-ref -d refs/remotes/origin/main
 [[ "$(plan bash scripts/check-fast.sh --dry-run 2>/dev/null)" == "$full" ]] || fail "with no origin/main, check-fast does not run every check."
 

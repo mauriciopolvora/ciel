@@ -28,13 +28,18 @@ done
 [[ -z "${CI:-}" ]] || full=1
 
 # WARNING: the base comes from git and not from a stamp of an earlier run, so the first run in a fresh worktree is scoped too. The diff also has the uncommitted and the untracked files.
+logs="$(mktemp -d)" || exit 1
+trap 'rm -rf "$logs"' EXIT
 changed=()
 if [[ $full -eq 0 ]]; then
-    if base="$(git merge-base HEAD refs/remotes/origin/main 2>/dev/null)"; then
-        mapfile -d '' -t changed < <(git diff -z --name-only --no-renames "$base" -- && git ls-files -z --others --exclude-standard)
-    else
+    if ! base="$(git merge-base HEAD refs/remotes/origin/main 2>/dev/null)"; then
         echo "check-fast: found no merge base of HEAD with origin/main, so it runs every check. Run git fetch origin main to run only the checks that the diff needs." >&2
         full=1
+    elif ! { git diff -z --name-only --no-renames "$base" -- && git ls-files -z --others --exclude-standard; } >"$logs/changed"; then
+        echo "check-fast: cannot list the files that changed since $base, so it runs every check." >&2
+        full=1
+    else
+        mapfile -d '' -t changed <"$logs/changed"
     fi
 fi
 code=$full
@@ -47,8 +52,6 @@ for file in ${changed[@]+"${changed[@]}"}; do
     esac
 done
 
-logs="$(mktemp -d)" || exit 1
-trap 'rm -rf "$logs"' EXIT
 names=()
 pids=()
 failed=()
@@ -127,19 +130,21 @@ if [[ $full -eq 1 ]]; then
     for test in "${tests[@]}"; do run "$test" bash "$test"; done
 elif [[ $code -eq 1 ]]; then
     # WARNING: the scripts name the files that they run and read, so a test runs when the diff has the test, a file that the test names, or a file that a script named by the test names.
+    # WARNING: git grep exits 1 when nothing matches. Any other failure would select no test, so then every test runs.
     words=()
     for file in "${changed[@]}"; do words+=(-e "${file##*/}"); done
-    mapfile -t touched < <(git grep --untracked -l -F -w "${words[@]}" -- scripts .githooks '.agents/skills/*/scripts' ':!scripts/check-fast.sh')
+    git grep --untracked -z -l -F -w "${words[@]}" -- scripts .githooks '.agents/skills/*/scripts' ':!scripts/check-fast.sh' >"$logs/touched"
+    status=$?
+    mapfile -d '' -t touched <"$logs/touched"
     for file in ${touched[@]+"${touched[@]}"}; do words+=(-e "${file##*/}"); done
-    touched+=("${changed[@]}")
-    mapfile -t named < <(git grep --untracked -l -F -w "${words[@]}" -- "${tests[@]}")
+    git grep --untracked -z -l -F -w "${words[@]}" -- "${tests[@]}" >"$logs/named"
+    named_status=$?
+    [[ $named_status -le 1 ]] || status=$named_status
+    declare -A selected=()
+    for file in "${changed[@]}" ${touched[@]+"${touched[@]}"}; do selected[$file]=1; done
+    while IFS= read -r -d '' file; do selected[$file]=1; done <"$logs/named"
     for test in "${tests[@]}"; do
-        for file in "${touched[@]}" ${named[@]+"${named[@]}"}; do
-            if [[ $file == "$test" ]]; then
-                run "$test" bash "$test"
-                break
-            fi
-        done
+        if [[ $status -gt 1 || -n "${selected[$test]:-}" ]]; then run "$test" bash "$test"; fi
     done
 fi
 finish
