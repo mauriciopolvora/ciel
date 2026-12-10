@@ -100,6 +100,9 @@ expect "the first row is \"Almost Maximize, Window Management\", not an app
 exit 1" "a first row that is not an app" "$(font_of 0 "$good")"
 
 # WARNING: bash runs each read in a subshell, so the stub writes its osa_limit to a file.
+# WARNING: SECONDS also counts real time, and a busy host can add a second between two reads. After unset, it is a plain variable that only the stub of sleep changes.
+unset SECONDS
+SECONDS=0
 sleep() { SECONDS=$((SECONDS + 3)); }
 frontmost_app() {
     printf '%s\n' "$osa_limit" >>"$scratch/limits"
