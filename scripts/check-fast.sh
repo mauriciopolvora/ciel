@@ -111,6 +111,7 @@ tests=(
     scripts/check-cleanup-branches.sh
     scripts/check-mutant-result.sh
     scripts/check-pre-push.sh
+    scripts/check-checks-lock.sh
     scripts/check-scope.sh
     scripts/check-build-number.sh
     scripts/check-fetch.sh
