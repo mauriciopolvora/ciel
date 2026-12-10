@@ -2,6 +2,7 @@
 set -euo pipefail
 set -f
 cd "$(git rev-parse --show-toplevel)"
+top=$PWD
 # WARNING: a push sends the real commits, not the replace refs or the commits of a .git/info/grafts file, so the hook reads the history without them too. git prints a hint for each grafts file that it can open, and gitleaks reads that hint as an error, so the path is one that cannot exist.
 export GIT_NO_REPLACE_OBJECTS=1 GIT_GRAFT_FILE=/dev/null/grafts
 
@@ -99,8 +100,9 @@ while [ "$ran" = 1 ]; do
       cd "$tree"
       # WARNING: git runs this hook with GIT_DIR and other repo-local git variables set, which would point git in the detached checkout and in the fixture repos of a check at this repo.
       # WARNING: git rev-parse --local-env-vars also lists GIT_NO_REPLACE_OBJECTS and GIT_GRAFT_FILE, so check-fast gets the two history guards again and reads the commits that the push sends.
+      # WARNING: check-fast waits for a check slot of this host, so it does not run next to the checks of other worktrees. The slot script of this checkout runs, because an older tip can have none. A push run as scripts/checks-lock.sh git push holds a slot already, and CHECKS_LOCK_HELD makes it take no second one.
       # shellcheck disable=SC2046
-      env $(git rev-parse --local-env-vars | sed 's/^/-u /') GIT_NO_REPLACE_OBJECTS=1 GIT_GRAFT_FILE=/dev/null/grafts bash scripts/check-fast.sh --no-comment-lint </dev/null
+      env $(git rev-parse --local-env-vars | sed 's/^/-u /') GIT_NO_REPLACE_OBJECTS=1 GIT_GRAFT_FILE=/dev/null/grafts bash "$top/scripts/checks-lock.sh" bash scripts/check-fast.sh --no-comment-lint </dev/null
     )
     remove_checkout
   done

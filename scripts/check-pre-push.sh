@@ -5,6 +5,8 @@ here="$PWD"
 
 # WARNING: the pre-push hook gives check-fast GIT_NO_REPLACE_OBJECTS and GIT_GRAFT_FILE, so the test of the history guards below would pass even when the hook under test sets none.
 unset $(git rev-parse --local-env-vars)
+# WARNING: check-fast runs this test inside a check slot, so the test drops that slot and uses slots of its own.
+unset CHECKS_LOCK_HELD
 mkdir -p .build
 scratch="$(mktemp -d "$PWD/.build/check-pre-push.XXXXXX")"
 trap 'rm -rf "$scratch"' EXIT
@@ -25,6 +27,7 @@ cat >"$scratch/bin/gitleaks" <<'GITLEAKS'
 #!/bin/bash
 set -euo pipefail
 set -f
+echo "held=${CHECKS_LOCK_HELD:-}" >>"$CHECK_LOG.scan"
 opts=
 debug=
 previous=
@@ -71,8 +74,9 @@ scratch_git remote add origin "$scratch/remote.git"
 mkdir -p "$work/.githooks" "$work/scripts/lint"
 cp .githooks/pre-push "$work/.githooks/"
 cp scripts/lint/check-commits.sh "$work/scripts/lint/"
-cp scripts/scan-secrets.sh "$work/scripts/"
-printf '#!/bin/bash\ngit rev-parse HEAD >>"$CHECK_LOG"\nenv | grep -E "^GIT_(NO_REPLACE_OBJECTS|GRAFT_FILE)=" | sort >>"$CHECK_LOG.env"\n' >"$work/scripts/check-fast.sh"
+cp scripts/scan-secrets.sh scripts/checks-lock.sh "$work/scripts/"
+printf '#!/bin/bash\ngit rev-parse HEAD >>"$CHECK_LOG"\nenv | grep -E "^GIT_(NO_REPLACE_OBJECTS|GRAFT_FILE)=" | sort >>"$CHECK_LOG.env"\necho "held=${CHECKS_LOCK_HELD:-}" >>"$CHECK_LOG.lock"\n' >"$work/scripts/check-fast.sh"
+export CHECKS_LOCK_DIR="$scratch/locks" CHECKS_LOCK_HOST=test
 printf '#!/bin/bash\n' >"$work/scripts/lint/lint-comments.sh"
 printf '.build/\n' >"$work/.gitignore"
 check_log="$scratch/check.log"
@@ -101,6 +105,14 @@ scratch_git fetch -q origin
 pushed="$(commit pushed pushed)"
 expect 0 "a clean push" "no leaks found" main
 expect_checked "a clean push" "$pushed"
+if [[ "$(sort -u "$check_log.scan")" != "held=" ]]; then
+    printf 'FAIL gitleaks ran with "%s", expected held= because the secret scan runs outside a check slot\n' "$(sort -u "$check_log.scan")"
+    failures=$((failures + 1))
+fi
+if [[ "$(cat "$check_log.lock")" != "held=1" ]]; then
+    printf 'FAIL check-fast ran with "%s", expected held=1 from a slot of scripts/checks-lock.sh\n' "$(cat "$check_log.lock")"
+    failures=$((failures + 1))
+fi
 if [[ "$(cat "$check_log.env")" != $'GIT_GRAFT_FILE=/dev/null/grafts\nGIT_NO_REPLACE_OBJECTS=1' ]]; then
     printf 'FAIL check-fast got the history guards "%s", expected GIT_GRAFT_FILE=/dev/null/grafts and GIT_NO_REPLACE_OBJECTS=1\n' "$(cat "$check_log.env")"
     failures=$((failures + 1))
