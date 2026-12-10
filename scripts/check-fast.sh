@@ -1,90 +1,151 @@
 #!/bin/bash
 set -uo pipefail
 cd "$(dirname "$0")/.."
-case "${1:-}" in
-"" | --no-comment-lint) ;;
-*)
-    printf 'Usage: check-fast.sh [--no-comment-lint]\nRuns the checks that need no macOS and lists each one that failed. The pre-push hook passes\n--no-comment-lint, then runs the Swift comment lint on each pushed ref tip.\n' >&2
-    exit 64
-    ;;
-esac
+usage='Usage: check-fast.sh [--tests] [--full] [--dry-run] [--no-comment-lint]
+Runs the checks that need no macOS in parallel and lists each one that failed.
+Outside CI, it runs only the checks that the diff against the merge base with origin/main needs.
+A diff with no code runs the static checks that read docs and workflows. A code diff runs every
+static check and the tests that name a changed file or a script that names a changed file.
+With CI set, or with --full, it runs every check.
+--tests runs only the tests (bun run test, bun run test:changed).
+--dry-run lists the checks that it would run, and runs none.
+--no-comment-lint skips the Swift comment lint. The pre-push hook passes it, then runs that lint
+on each pushed ref tip.
+'
+tests_only=0
+full=0
+dry_run=0
+comment_lint=1
+for arg in "$@"; do
+    case "$arg" in
+    --tests) tests_only=1 ;;
+    --full) full=1 ;;
+    --dry-run) dry_run=1 ;;
+    --no-comment-lint) comment_lint=0 ;;
+    *) printf '%s' "$usage" >&2 && exit 64 ;;
+    esac
+done
+[[ -z "${CI:-}" ]] || full=1
 
+# WARNING: the base comes from git and not from a stamp of an earlier run, so the first run in a fresh worktree is scoped too. The diff also has the uncommitted and the untracked files.
+changed=()
+if [[ $full -eq 0 ]]; then
+    if base="$(git merge-base HEAD refs/remotes/origin/main 2>/dev/null)"; then
+        mapfile -d '' -t changed < <(git diff -z --name-only --no-renames "$base" -- && git ls-files -z --others --exclude-standard)
+    else
+        echo "check-fast: found no merge base of HEAD with origin/main, so it runs every check. Run git fetch origin main to run only the checks that the diff needs." >&2
+        full=1
+    fi
+fi
+code=$full
+for file in ${changed[@]+"${changed[@]}"}; do
+    case "$file" in
+    # WARNING: a change of this file or of a tool version can change the result of any check, and no file names them, so it runs every check.
+    scripts/check-fast.sh | package.json | bun.lock | bunfig.toml | site/package.json | site/bun.lock | site/bunfig.toml) full=1 code=1 ;;
+    *.md | LICENSE | docs/* | assets/* | .github/*) ;;
+    *) code=1 ;;
+    esac
+done
+
+logs="$(mktemp -d)" || exit 1
+trap 'rm -rf "$logs"' EXIT
+names=()
+pids=()
 failed=()
-step() {
-    local name="$1"
-    shift
-    "$@" </dev/null || failed+=("$name")
+printed=0
+run() {
+    if [[ $dry_run -eq 1 ]]; then
+        echo "$1"
+        return
+    fi
+    "${@:2}" </dev/null >"$logs/${#names[@]}" 2>&1 &
+    pids+=($!)
+    names+=("$1")
+}
+finish() {
+    for (( ; printed < ${#names[@]}; printed++)); do
+        wait "${pids[$printed]}" || failed+=("${names[$printed]}")
+        cat "$logs/$printed"
+    done
+}
+# WARNING: a step marked code reads only code, so a diff with no code skips it.
+static() {
+    [[ $tests_only -eq 0 && ( $1 == any || $code -eq 1 ) ]] && run "${@:2}"
 }
 
-step "shell syntax" bash scripts/lint/check-syntax.sh scripts/*.sh scripts/*/*.sh scripts/*/*/*.sh .agents/skills/*/scripts/*.sh .githooks/pre-push .githooks/pre-commit
-step lint-shell bash scripts/lint/lint-shell.sh
-step check-lint-shell bash scripts/lint/tests/check-lint-shell.sh
-step lint-colors bash scripts/lint/lint-colors.sh
-step lint-callbacks bash scripts/lint/lint-callbacks.sh
-step check-lint-callbacks bash scripts/lint/tests/check-lint-callbacks.sh
-step lint-claims bash scripts/lint/lint-claims.sh
-step check-lint-claims bash scripts/lint/tests/check-lint-claims.sh
-step check-lint-comments bash scripts/lint/tests/check-lint-comments.sh
-[[ "${1:-}" == --no-comment-lint ]] || step lint-comments bash scripts/lint/lint-comments.sh
-step check-docs node scripts/lint/check-docs.mjs
-step check-lint-docs bash scripts/lint/tests/check-lint-docs.sh
-step check-comments node scripts/lint/check-comments.mjs
-step check-lint-script-comments bash scripts/lint/tests/check-lint-script-comments.sh
-step lint-casts bash scripts/lint/lint-casts.sh
-step lint-core-imports bash scripts/lint/lint-core-imports.sh
-step check-lint-core-imports bash scripts/lint/tests/check-lint-core-imports.sh
-step lint-concurrency bash scripts/lint/lint-concurrency.sh
-step check-lint-concurrency bash scripts/lint/tests/check-lint-concurrency.sh
-step lint-sleeps bash scripts/lint/lint-sleeps.sh
-step check-lint-sleeps bash scripts/lint/tests/check-lint-sleeps.sh
-step lint-wrappers bash scripts/lint/lint-wrappers.sh
-step check-lint-wrappers bash scripts/lint/tests/check-lint-wrappers.sh
-step lint-paths bash scripts/lint/lint-paths.sh
-step check-lint-paths bash scripts/lint/tests/check-lint-paths.sh
-step check-env node scripts/lint/check-env.mjs
-step check-lint-env bash scripts/lint/tests/check-lint-env.sh
-step check-git-auth node scripts/lint/check-git-auth.mjs
-step check-lint-git-auth bash scripts/lint/tests/check-lint-git-auth.sh
-step check-root node scripts/lint/check-root.mjs
-step check-lint-root bash scripts/lint/tests/check-lint-root.sh
-step check-dotfolders node scripts/lint/check-dotfolders.mjs
-step check-lint-dotfolders bash scripts/lint/tests/check-lint-dotfolders.sh
-step check-folders node scripts/lint/check-folders.mjs
-step check-lint-folders bash scripts/lint/tests/check-lint-folders.sh
-step check-lint-commits bash scripts/lint/tests/check-lint-commits.sh
-step check-cleanup-branches bash scripts/check-cleanup-branches.sh
-step check-mutant-result bash scripts/check-mutant-result.sh
-step check-pre-push bash scripts/check-pre-push.sh
-step check-build-number bash scripts/check-build-number.sh
-step check-dmg bash scripts/release/check-dmg.sh
-step check-lint-audit bash scripts/lint/tests/check-lint-audit.sh
-step check-fetch bash scripts/check-fetch.sh
-step check-bunfig node scripts/lint/check-bunfig.mjs
-step check-lint-bunfig bash scripts/lint/tests/check-lint-bunfig.sh
-step check-whats-new node scripts/lint/check-whats-new.mjs
-step check-lint-whats-new bash scripts/lint/tests/check-lint-whats-new.sh
-step check-whats-new-version bash scripts/release/check-whats-new-version.sh
-step check-release-notes bash scripts/release/check-release-notes.sh
-step check-tag-absent bash scripts/release/check-tag-absent.sh
-step "bun install" bash -c 'bun install --frozen-lockfile --silent && cd site && bun install --frozen-lockfile --silent'
-step knip node_modules/.bin/knip --treat-config-hints-as-errors
-step oxlint node_modules/.bin/oxlint --deny-warnings
-step oxfmt bun run format --check
-step check-lint-casts bash scripts/lint/tests/check-lint-casts.sh
-step check-workflows node scripts/lint/check-workflows.mjs
-step check-dependabot node scripts/lint/check-dependabot.mjs
-step check-pass-reuse node scripts/lint/check-pass-reuse.mjs
-step check-earlier-pass bash scripts/check-earlier-pass.sh
-step check-lint-workflows bash scripts/lint/tests/check-lint-workflows.sh
-step check-types node scripts/lint/check-types.mjs
-step check-lint-types bash scripts/lint/tests/check-lint-types.sh
-step check-site-tags bun .agents/skills/verify-ciel/scripts/check-tags.mjs
-step check-verify-features node .agents/skills/verify-ciel/scripts/check-features.mjs
-step check-verify-helpers bash .agents/skills/verify-ciel/scripts/check-helpers.sh
-step check-lint-features bash scripts/lint/tests/check-lint-features.sh
+[[ $dry_run -eq 1 ]] || run "bun install" bash -c 'bun install --frozen-lockfile --silent && cd site && bun install --frozen-lockfile --silent'
+finish
+static code "shell syntax" bash scripts/lint/check-syntax.sh scripts/*.sh scripts/*/*.sh scripts/*/*/*.sh .agents/skills/*/scripts/*.sh .githooks/pre-push .githooks/pre-commit
+static any lint-shell bash scripts/lint/lint-shell.sh
+static code lint-colors bash scripts/lint/lint-colors.sh
+static code lint-callbacks bash scripts/lint/lint-callbacks.sh
+static any lint-claims bash scripts/lint/lint-claims.sh
+[[ $comment_lint -eq 0 ]] || static code lint-comments bash scripts/lint/lint-comments.sh
+static any check-docs node scripts/lint/check-docs.mjs
+static any check-comments node scripts/lint/check-comments.mjs
+static code lint-casts bash scripts/lint/lint-casts.sh
+static code lint-core-imports bash scripts/lint/lint-core-imports.sh
+static code lint-concurrency bash scripts/lint/lint-concurrency.sh
+static code lint-sleeps bash scripts/lint/lint-sleeps.sh
+static code lint-wrappers bash scripts/lint/lint-wrappers.sh
+static any lint-paths bash scripts/lint/lint-paths.sh
+static any check-env node scripts/lint/check-env.mjs
+static any check-git-auth node scripts/lint/check-git-auth.mjs
+static any check-root node scripts/lint/check-root.mjs
+static any check-dotfolders node scripts/lint/check-dotfolders.mjs
+static any check-folders node scripts/lint/check-folders.mjs
+static any check-bunfig node scripts/lint/check-bunfig.mjs
+static any check-whats-new node scripts/lint/check-whats-new.mjs
+static any check-workflows node scripts/lint/check-workflows.mjs
+static any check-dependabot node scripts/lint/check-dependabot.mjs
+static any check-pass-reuse node scripts/lint/check-pass-reuse.mjs
+static any check-site-tags bun .agents/skills/verify-ciel/scripts/check-tags.mjs
+static any check-verify-features node .agents/skills/verify-ciel/scripts/check-features.mjs
+static code knip node_modules/.bin/knip --treat-config-hints-as-errors
+static code oxlint node_modules/.bin/oxlint --deny-warnings
+static code oxfmt bun run format --check
+static code check-types node scripts/lint/check-types.mjs
+finish
+
+tests=(
+    scripts/lint/tests/check-lint-*.sh
+    scripts/check-cleanup-branches.sh
+    scripts/check-mutant-result.sh
+    scripts/check-pre-push.sh
+    scripts/check-scope.sh
+    scripts/check-build-number.sh
+    scripts/check-fetch.sh
+    scripts/check-earlier-pass.sh
+    scripts/release/check-dmg.sh
+    scripts/release/check-whats-new-version.sh
+    scripts/release/check-release-notes.sh
+    scripts/release/check-tag-absent.sh
+    .agents/skills/verify-ciel/scripts/check-helpers.sh
+)
+# WARNING: a test can write a file into the tree, so the tests start after the static checks that read the tree.
+if [[ $full -eq 1 ]]; then
+    for test in "${tests[@]}"; do run "$test" bash "$test"; done
+elif [[ $code -eq 1 ]]; then
+    # WARNING: the scripts name the files that they run and read, so a test runs when the diff has the test, a file that the test names, or a file that a script named by the test names.
+    words=()
+    for file in "${changed[@]}"; do words+=(-e "${file##*/}"); done
+    mapfile -t touched < <(git grep --untracked -l -F -w "${words[@]}" -- scripts .githooks '.agents/skills/*/scripts' ':!scripts/check-fast.sh')
+    for file in ${touched[@]+"${touched[@]}"}; do words+=(-e "${file##*/}"); done
+    touched+=("${changed[@]}")
+    mapfile -t named < <(git grep --untracked -l -F -w "${words[@]}" -- "${tests[@]}")
+    for test in "${tests[@]}"; do
+        for file in "${touched[@]}" ${named[@]+"${named[@]}"}; do
+            if [[ $file == "$test" ]]; then
+                run "$test" bash "$test"
+                break
+            fi
+        done
+    done
+fi
+finish
 
 if [[ ${#failed[@]} -gt 0 ]]; then
     printf 'check-fast: failed: %s\n' "$(IFS=,; echo "${failed[*]}" | sed 's/,/, /g')" >&2
     exit 1
 fi
-echo "check-fast: ok"
+[[ $dry_run -eq 1 ]] || echo "check-fast: ok"
