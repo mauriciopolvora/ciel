@@ -45,10 +45,11 @@ diff_of() {
 full="$(plan bash scripts/check-fast.sh --full --dry-run)"
 full_tests="$(plan bash scripts/check-fast.sh --full --tests --dry-run)"
 # WARNING: the list of tests comes from the names of the files and not from check-fast.sh, so a test that check-fast.sh stops running fails here. check.sh runs check-appcast.sh on macOS.
-while IFS= read -r test; do
+# WARNING: a glob pathspec stops * at a /, as the globs of check-fast.sh do, so a helper in a folder under scripts/lint/tests is not a test.
+while IFS= read -r -d '' test; do
     case "$test" in scripts/check-fast.sh | scripts/release/check-appcast.sh) continue ;; esac
     grep -qxF "$test" <<<"$full_tests" || fail "--full does not run $test. Add it to the tests of scripts/check-fast.sh."
-done < <(git ls-files -- 'scripts/check-*.sh' 'scripts/release/check-*.sh' 'scripts/lint/tests/*.sh' '.agents/skills/*/scripts/check-*.sh')
+done < <(git ls-files -z -- ':(glob)scripts/check-*.sh' ':(glob)scripts/release/check-*.sh' ':(glob)scripts/lint/tests/*.sh' ':(glob).agents/skills/*/scripts/check-*.sh')
 for name in knip check-types lint-wrappers check-docs; do
     grep -qxF "$name" <<<"$full" || fail "--full does not run $name."
 done
