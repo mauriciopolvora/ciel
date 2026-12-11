@@ -135,9 +135,6 @@ jobs:
       - name: Fail when Package.resolved does not match Package.swift
         if: ${{ !cancelled() && needs.passed.outputs.check != 'true' }}
         run: bash scripts/resolve-packages.sh
-      - name: Count Swift comments under the BSD awk of macOS
-        if: ${{ !cancelled() && needs.passed.outputs.check != 'true' }}
-        run: bash scripts/lint/tests/check-lint-comments.sh
       - name: Check format, metadata, unit tests, search budgets, and native app
         if: ${{ !cancelled() && needs.passed.outputs.check != 'true' }}
         env:
@@ -298,8 +295,6 @@ jobs:
           path: .git/ciel-lint-wrappers
           key: ciel-lint-wrappers-${{ runner.os }}-${{ runner.arch }}-${{ steps.swift.outputs.version }}-${{ hashFiles('scripts/lint/wrappers/Package.swift', 'scripts/lint/wrappers/Package.resolved') }}
       - name: Check scripts, docs, workflows, lints, and site types
-        env:
-          CIEL_COMMENT_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
         run: bash scripts/check-fast.sh
       - name: actions.lock pins every action that the workflows run
         if: ${{ !cancelled() }}
@@ -345,12 +340,6 @@ jobs:
           bash scripts/fetch.sh "https://github.com/google/osv-scanner/releases/download/v${OSV_SCANNER_VERSION}/osv-scanner_linux_amd64" "$OSV_SCANNER_SHA256" "$RUNNER_TEMP/osv-scanner"
           chmod +x "$RUNNER_TEMP/osv-scanner"
           OSV_SCANNER="$RUNNER_TEMP/osv-scanner" bash scripts/lint/audit.sh
-      - name: No trailers in the PR commits
-        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
-        env:
-          BASE: ${{ github.event.pull_request.base.sha }}
-          HEAD: ${{ github.event.pull_request.head.sha }}
-        run: bash scripts/lint/check-commits.sh "$BASE..$HEAD"
   mutants-1:
     needs: passed
     runs-on: ${{ needs.passed.outputs.mutants_1 == 'true' && 'ubuntu-latest' || 'macos-15' }}

@@ -65,13 +65,34 @@ for (const project of projects) {
     }
   }
 }
-const uncovered = execFileSync("git", ["ls-files", "-z"], { encoding: "utf8" })
+const sources = execFileSync("git", ["ls-files", "-z"], { encoding: "utf8" })
   .split("\0")
-  .filter((file) => /\.[cm]?[jt]sx?$/.test(file) && !file.startsWith("site/public/assets/lenis/"))
-  .filter((file) => !covered.has(file));
+  .filter((file) => /\.[cm]?[jt]sx?$/.test(file) && !file.startsWith("site/public/assets/lenis/"));
+const uncovered = sources.filter((file) => !covered.has(file));
 if (uncovered.length > 0) {
   fail(
     `these files are in no project that tsconfig.json references. Add each one to the include list of a project:\n    ${uncovered.join("\n    ")}`,
+  );
+}
+
+const bypasses = sources.filter(existsSync).flatMap((file) => {
+  const text = readFileSync(file, "utf8");
+  const comments = text.matchAll(/\/\/+[^\r\n]*|\/\*.*?\*\//gs);
+  return [...comments].flatMap(({ 0: comment, index }) => {
+    const directive = /^(?:\/\/+|\/\*+)\s*(@ts-(?:nocheck|ignore|expect-error)\b)/.exec(comment);
+    const cast =
+      comment.startsWith("/**") &&
+      /@type\b/.test(comment) &&
+      /^\s*\(/.test(text.slice(index + comment.length));
+    if (!directive && !cast) {
+      return [];
+    }
+    return [`${file}:${text.slice(0, index).split("\n").length} has ${directive?.[1] ?? comment}`];
+  });
+});
+if (bypasses.length > 0) {
+  fail(
+    `these lines turn off the type check or cast a type in a JSDoc comment. Fix the type instead:\n    ${bypasses.join("\n    ")}`,
   );
 }
 

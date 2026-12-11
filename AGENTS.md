@@ -8,7 +8,7 @@ A rule that a machine can check goes in a lint, a test or a CI check, not here. 
 
 - `bash scripts/check-fast.sh` runs the checks that need no macOS and that the diff against origin/main needs. `--full` runs all of them. `bun run test:changed` runs only the tests of the diff. Agent hosts run Linux, so the Swift build, the tests and the app journeys run only in CI (`bash scripts/check.sh` on macOS).
 - Never use `--no-verify`. Never rerun a failed CI job to get it green: reproduce the failure, then fix it. A host fault (full disk, quota, missing tool or login) is not a flaky test: report the command and its error to the host owner. Verify posts PASS, FAIL or BLOCKED (the host stopped the run).
-- Releases and site deploys run by hand: `docs/releasing.md`.
+- Releases and site deploys run by hand: [docs/releasing.md](docs/releasing.md).
 
 ## Judgment rules
 
