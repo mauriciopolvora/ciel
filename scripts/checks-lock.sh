@@ -23,7 +23,7 @@ Environment overrides:
   CHECKS_LOCK_DIR            Slot lock directory (default: \${XDG_CACHE_HOME:-\$HOME/.cache}/checks-lock).
   CHECKS_LOCK_HELD           Non-empty passes through without taking another slot.
   CHECKS_LOCK_NPROC          Override detected CPU count (for testing).
-  CHECKS_LOCK_PROC_DIR       Override /proc root for meminfo, loadavg and pressure/* (default: /proc)."
+  CHECKS_LOCK_PROC_DIR       Override /proc root for meminfo, loadavg, pressure/* and uptime (default: /proc)."
 
 if [ $# -eq 0 ]; then
   echo "$usage" >&2
@@ -154,20 +154,65 @@ check_resources() {
   return 0
 }
 
-# WARNING: SECONDS counts whole seconds of the wall clock, so a wait read with it can end almost a second early. bash 5 has EPOCHREALTIME in microseconds, and an older bash falls back to whole seconds of date.
-now_us() {
-  if [ -n "${EPOCHREALTIME:-}" ]; then
-    now=${EPOCHREALTIME//[.,]/}
-  else
-    now=$(date +%s)000000
-  fi
+# WARNING: SECONDS counts whole seconds from a point inside the first one, so it can reach 1 after 0.3 s, and EPOCHREALTIME follows each step of the wall clock. Thus the wait reads uptime, which only goes forward, and EPOCHREALTIME only when uptime cannot be read at the start.
+# WARNING: uptime has steps of 10 ms, so a reading can be up to 10 ms behind, and the deadline adds one step (clock_step_us) so that the wait never ends early.
+clock_sample() {
+  local t=$1 whole frac
+  [[ $t =~ ^[0-9]+([.,][0-9]+)?$ ]] || return 1
+  whole=${t%%[.,]*}
+  frac=${t#"$whole"}
+  frac=${frac#[.,]}000000
+  now_us=$((10#$whole * 1000000 + 10#${frac:0:6}))
 }
-now_us
-started=$now
+read_uptime() {
+  local t=
+  read -r t _ 2>/dev/null <"$proc_dir/uptime" && clock_sample "$t"
+}
+# WARNING: the clock is picked once, so a read that fails during the wait stops the script and cannot move the start of the wait to another clock.
+if read_uptime; then
+  clock=uptime
+  clock_step_us=10000
+elif [ -n "${EPOCHREALTIME:-}" ]; then
+  clock=EPOCHREALTIME
+  clock_step_us=1
+  clock_sample "$EPOCHREALTIME"
+else
+  clock=SECONDS
+  clock_step_us=1000000
+  now_us=$((SECONDS * 1000000))
+fi
+started_us=$now_us
+read_clock() {
+  case $clock in
+    uptime) read_uptime || {
+      echo "checks-lock: cannot read the clock from $proc_dir/uptime." >&2
+      exit 1
+    } ;;
+    EPOCHREALTIME) clock_sample "$EPOCHREALTIME" ;;
+    SECONDS) now_us=$((SECONDS * 1000000)) ;;
+  esac
+}
+waited_now() {
+  read_clock
+  waited_us=$((now_us - started_us))
+  waited=$((waited_us / 1000000))
+}
+# WARNING: max_wait can be as large as the integer limit, so the compare divides the wait and never multiplies max_wait.
+deadline_passed() {
+  local sure_us=$((waited_us - clock_step_us))
+  [ "$max_wait" -gt 0 ] && [ "$sure_us" -ge 0 ] && [ $((sure_us / 1000000)) -ge "$max_wait" ]
+}
+
 waited_any=
 last_reason=
 last_log=-1
 while :; do
+  # WARNING: the clock is read before the admission check, and only a failed check that started at or after the deadline ends the wait, so the last check always runs at the deadline or later.
+  waited_now
+  checked_at_deadline=
+  if deadline_passed; then
+    checked_at_deadline=1
+  fi
   if check_resources; then
     for ((slot = 0; slot < slots; slot++)); do
       exec {fd}>"$dir/slot-$slot"
@@ -186,14 +231,12 @@ while :; do
     wait_detail="all $slots check slots are busy"
   fi
 
-  # WARNING: the timeout comes only after a failed admission check, so the last poll sleep ends at the deadline and one more check runs there.
-  now_us
-  waited_us=$((now - started))
-  waited=$((waited_us / 1000000))
-  if [ "$max_wait" -gt 0 ] && [ "$waited_us" -ge $((max_wait * 1000000)) ]; then
+  if [ -n "$checked_at_deadline" ]; then
     echo "checks-lock: timed out after ${waited}s waiting ($wait_reason): $wait_detail." >&2
     exit 124
   fi
+  # WARNING: a check can be slow, so the clock is read again after it, and the sleep and the log use that reading.
+  waited_now
   if [ -z "$waited_any" ] || [ "$wait_reason" != "$last_reason" ] || { [ "$log_interval" -gt 0 ] && [ $((waited - last_log)) -ge "$log_interval" ]; }; then
     if [ "$max_wait" -gt 0 ]; then
       echo "checks-lock: waiting ($wait_reason): $wait_detail (waited ${waited}s/${max_wait}s)." >&2
@@ -204,16 +247,23 @@ while :; do
     last_reason=$wait_reason
     last_log=$waited
   fi
+  if deadline_passed; then
+    continue
+  fi
   sleep_for=$poll_interval
   if [ "$max_wait" -gt 0 ]; then
-    sleep_for=$(awk -v p="$poll_interval" -v r="$((max_wait * 1000000 - waited_us))" 'BEGIN { r /= 1000000; printf "%.6f\n", (p < r ? p : r) }')
+    # WARNING: printf rounds a poll interval under 1 us to 0, so only the time to the deadline goes through printf, and the poll interval goes to sleep as it is.
+    remaining=$(awk -v m="$max_wait" -v s="$clock_step_us" -v w="$waited_us" 'BEGIN { printf "%.6f\n", m + (s - w) / 1000000 }')
+    if awk -v p="$poll_interval" -v r="$remaining" 'BEGIN { exit !(r < p) }'; then
+      sleep_for=$remaining
+    fi
   fi
   sleep "$sleep_for"
 done
 
 if [ -n "$waited_any" ]; then
-  now_us
-  echo "checks-lock: admitted after $(((now - started) / 1000000))s (slot $((slot + 1))/$slots)." >&2
+  waited_now
+  echo "checks-lock: admitted after ${waited}s (slot $((slot + 1))/$slots)." >&2
 fi
 
 prio=(nice -n 10)
