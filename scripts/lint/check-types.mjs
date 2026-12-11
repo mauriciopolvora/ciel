@@ -75,12 +75,20 @@ if (uncovered.length > 0) {
   );
 }
 
-const bypass = /@ts-(?:nocheck|ignore|expect-error)\b|\/\*\*\s*@type\s*\{[^}]*\}\s*\*\/\s*\(/g;
 const bypasses = sources.filter(existsSync).flatMap((file) => {
   const text = readFileSync(file, "utf8");
-  return [...text.matchAll(bypass)].map(
-    (match) => `${file}:${text.slice(0, match.index).split("\n").length} has ${match[0]}`,
-  );
+  const comments = text.matchAll(/\/\/+[^\r\n]*|\/\*.*?\*\//gs);
+  return [...comments].flatMap(({ 0: comment, index }) => {
+    const directive = /^(?:\/\/+|\/\*+)\s*(@ts-(?:nocheck|ignore|expect-error)\b)/.exec(comment);
+    const cast =
+      comment.startsWith("/**") &&
+      /@type\b/.test(comment) &&
+      /^\s*\(/.test(text.slice(index + comment.length));
+    if (!directive && !cast) {
+      return [];
+    }
+    return [`${file}:${text.slice(0, index).split("\n").length} has ${directive?.[1] ?? comment}`];
+  });
 });
 if (bypasses.length > 0) {
   fail(
