@@ -65,13 +65,26 @@ for (const project of projects) {
     }
   }
 }
-const uncovered = execFileSync("git", ["ls-files", "-z"], { encoding: "utf8" })
+const sources = execFileSync("git", ["ls-files", "-z"], { encoding: "utf8" })
   .split("\0")
-  .filter((file) => /\.[cm]?[jt]sx?$/.test(file) && !file.startsWith("site/public/assets/lenis/"))
-  .filter((file) => !covered.has(file));
+  .filter((file) => /\.[cm]?[jt]sx?$/.test(file) && !file.startsWith("site/public/assets/lenis/"));
+const uncovered = sources.filter((file) => !covered.has(file));
 if (uncovered.length > 0) {
   fail(
     `these files are in no project that tsconfig.json references. Add each one to the include list of a project:\n    ${uncovered.join("\n    ")}`,
+  );
+}
+
+const bypass = /@ts-(?:nocheck|ignore|expect-error)\b|\/\*\*\s*@type\s*\{[^}]*\}\s*\*\/\s*\(/g;
+const bypasses = sources.filter(existsSync).flatMap((file) => {
+  const text = readFileSync(file, "utf8");
+  return [...text.matchAll(bypass)].map(
+    (match) => `${file}:${text.slice(0, match.index).split("\n").length} has ${match[0]}`,
+  );
+});
+if (bypasses.length > 0) {
+  fail(
+    `these lines turn off the type check or cast a type in a JSDoc comment. Fix the type instead:\n    ${bypasses.join("\n    ")}`,
   );
 }
 

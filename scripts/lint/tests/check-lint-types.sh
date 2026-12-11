@@ -33,6 +33,13 @@ expect() {
 error='const typed: number = "text"; export { typed };'
 site="$(awk '$2 == "site/public/assets/site.js" { print $1 }' scripts/lint/type-baseline.txt)"
 expect 0 "the current code" "" ":"
+bunfig=scripts/lint/check-bunfig.mjs
+end="$(($(wc -l <"$bunfig") + 1))"
+expect 1 "a @ts-nocheck directive" "$bunfig:$end has @ts-nocheck" "printf '// @ts-nocheck\\n' >>$bunfig"
+expect 1 "a @ts-ignore directive" "$bunfig:$end has @ts-ignore" "printf '// @ts-ignore\\n' >>$bunfig"
+expect 1 "a @ts-expect-error directive" "$bunfig:$end has @ts-expect-error" "printf '// @ts-expect-error\\n' >>$bunfig"
+expect 1 "a JSDoc cast" "$bunfig:$end has /** @type {number} */ (" "printf 'export const wide = /** @type {number} */ (JSON.parse(\"1\"));\\n' >>$bunfig"
+expect 1 "a JSDoc cast over two lines" "$bunfig:$end has /** @type" "printf 'export const split = /** @type\\n{number} */ (JSON.parse(\"1\"));\\n' >>$bunfig"
 expect 1 "a new type error" "check-docs.mjs has 1 type errors, and scripts/lint/type-baseline.txt allows 0" \
     "printf '%s\n' '$error' >>scripts/lint/check-docs.mjs"
 expect 1 "a type error in the browser project" "site.js has $((${site:-0} + 1)) type errors" \
