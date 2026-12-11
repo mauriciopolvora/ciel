@@ -293,7 +293,7 @@ if command -v flock >/dev/null; then
         'timed out after 2s waiting \(memory\)' '!^ran$'
     clock_case late clear_at=1002.42
     clock_expect "a gate that opens one clock step after the deadline" 124 "0.75 0.75 0.510000" '!^ran$'
-    clock_case slow-timeout mem_psi=0.10 flock_steps=$'2.20 75\n0 75'
+    clock_case slow-timeout mem_psi=0.10 flock_steps=$'2.20 75\n0 75\n0 0'
     clock_expect "after a check that ends past the deadline, the last check runs at once and times out" 124 "" \
         'waiting \(slots\): all 1 check slots are busy \(waited 2s/2s\)' 'timed out after 2s waiting \(slots\)'
     clock_case slow-admit mem_psi=0.10 flock_steps=$'2.20 75\n0 0'
