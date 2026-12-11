@@ -32,7 +32,7 @@ fi
 if [ -n "${CHECKS_LOCK_HELD:-}" ]; then
   exec "$@"
 fi
-# WARNING: macOS has no flock and no ionice, and a push from a Mac runs this script too, so a host with no flock has no check slots and runs the command at once.
+# WARNING: macOS has no flock and no ionice, so a host with no flock has no check slots and runs the command at once.
 if ! command -v flock >/dev/null; then
   CHECKS_LOCK_HELD=1 exec nice -n 10 "$@"
 fi
@@ -46,8 +46,10 @@ require_pos_int() {
   [[ $2 =~ ^[1-9][0-9]*$ ]] || fail_var "$1" "$2" "expected integer >= 1"
 }
 
+# WARNING: bash arithmetic reads a number with a leading 0 as octal, and 08 or 09 then stops the wait loop and runs the command with no slot, so each caller stores the value in base 10.
 require_nonneg_int() {
   [[ $2 =~ ^[0-9]+$ ]] || fail_var "$1" "$2" "expected integer >= 0"
+  printf -v "$3" '%d' "$((10#$2))"
 }
 
 require_nonneg_num() {
@@ -84,7 +86,7 @@ slots=${CHECKS_LOCK_SLOTS:-$default_slots}
 require_pos_int CHECKS_LOCK_SLOTS "$slots"
 
 min_mem_mb=${CHECKS_LOCK_MIN_MEM_MB:-2048}
-require_nonneg_int CHECKS_LOCK_MIN_MEM_MB "$min_mem_mb"
+require_nonneg_int CHECKS_LOCK_MIN_MEM_MB "$min_mem_mb" min_mem_mb
 
 max_mem_psi=${CHECKS_LOCK_MAX_MEM_PSI:-25}
 require_nonneg_num CHECKS_LOCK_MAX_MEM_PSI "$max_mem_psi"
@@ -96,13 +98,13 @@ max_load=${CHECKS_LOCK_MAX_LOAD:-$((nproc_val * 3))}
 require_nonneg_num CHECKS_LOCK_MAX_LOAD "$max_load"
 
 max_wait=${CHECKS_LOCK_MAX_WAIT:-1800}
-require_nonneg_int CHECKS_LOCK_MAX_WAIT "$max_wait"
+require_nonneg_int CHECKS_LOCK_MAX_WAIT "$max_wait" max_wait
 
 poll_interval=${CHECKS_LOCK_POLL_INTERVAL:-1}
 require_pos_num CHECKS_LOCK_POLL_INTERVAL "$poll_interval"
 
 log_interval=${CHECKS_LOCK_LOG_INTERVAL:-30}
-require_nonneg_int CHECKS_LOCK_LOG_INTERVAL "$log_interval"
+require_nonneg_int CHECKS_LOCK_LOG_INTERVAL "$log_interval" log_interval
 
 proc_dir=${CHECKS_LOCK_PROC_DIR:-/proc}
 dir=${CHECKS_LOCK_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/checks-lock}
@@ -156,15 +158,20 @@ check_resources() {
   return 0
 }
 
-SECONDS=0
+# WARNING: SECONDS counts whole seconds of the wall clock, so a wait read with it can end almost a second early. bash 5 has EPOCHREALTIME in microseconds, and an older bash falls back to whole seconds of date.
+now_us() {
+  if [ -n "${EPOCHREALTIME:-}" ]; then
+    now=${EPOCHREALTIME//[.,]/}
+  else
+    now=$(date +%s)000000
+  fi
+}
+now_us
+started=$now
 waited_any=
 last_reason=
 last_log=-1
 while :; do
-  if [ -n "$waited_any" ] && [ "$max_wait" -gt 0 ] && [ "$SECONDS" -ge "$max_wait" ]; then
-    echo "checks-lock: timed out after ${SECONDS}s waiting ($wait_reason): $wait_detail." >&2
-    exit 124
-  fi
   if check_resources; then
     for ((slot = 0; slot < slots; slot++)); do
       exec {fd}>"$dir/slot-$slot"
@@ -183,8 +190,11 @@ while :; do
     wait_detail="all $slots check slots are busy"
   fi
 
-  waited=$SECONDS
-  if [ "$max_wait" -gt 0 ] && [ "$waited" -ge "$max_wait" ]; then
+  # WARNING: the timeout comes only after a failed admission check, so the last poll sleep ends at the deadline and one more check runs there.
+  now_us
+  waited_us=$((now - started))
+  waited=$((waited_us / 1000000))
+  if [ "$max_wait" -gt 0 ] && [ "$waited_us" -ge $((max_wait * 1000000)) ]; then
     echo "checks-lock: timed out after ${waited}s waiting ($wait_reason): $wait_detail." >&2
     exit 124
   fi
@@ -200,14 +210,14 @@ while :; do
   fi
   sleep_for=$poll_interval
   if [ "$max_wait" -gt 0 ]; then
-    remaining=$((max_wait - waited))
-    sleep_for=$(awk -v p="$poll_interval" -v r="$remaining" 'BEGIN { print (p < r ? p : r) }')
+    sleep_for=$(awk -v p="$poll_interval" -v r="$((max_wait * 1000000 - waited_us))" 'BEGIN { r /= 1000000; printf "%.6f\n", (p < r ? p : r) }')
   fi
   sleep "$sleep_for"
 done
 
 if [ -n "$waited_any" ]; then
-  echo "checks-lock: admitted after ${SECONDS}s (slot $((slot + 1))/$slots)." >&2
+  now_us
+  echo "checks-lock: admitted after $(((now - started) / 1000000))s (slot $((slot + 1))/$slots)." >&2
 fi
 
 prio=(nice -n 10)

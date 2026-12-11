@@ -59,8 +59,11 @@ trap remove_checkout EXIT
 trap 'exit 1' INT TERM
 
 head=$(git rev-parse -q --verify HEAD) || head=
+tree_is_clean() {
+  [ -z "$(git status --porcelain --untracked-files=normal --ignore-submodules=none)" ] && ! git ls-files -v | grep '^[a-zS]' >/dev/null
+}
 clean=0
-if [ -z "$(git status --porcelain --untracked-files=normal --ignore-submodules=none)" ] && ! git ls-files -v | grep '^[a-zS]' >/dev/null; then
+if tree_is_clean; then
   clean=1
 fi
 open_tree() {
@@ -95,10 +98,16 @@ while [ "$ran" = 1 ]; do
       echo "pre-push: $tip has no scripts/check-fast.sh. Rebase it on origin/main, then push again." >&2
       exit 1
     fi
-    # WARNING: the check-fast of an earlier tip can run for minutes, and the checkout can change in that time, so the hook reads HEAD again right before check-fast runs in the checkout.
-    if [ "$tree" = "$PWD" ] && [ "$(git rev-parse -q --verify HEAD)" != "$head" ]; then
-      echo "pre-push: the checkout changed to another commit before check-fast ran. check-fast checks the checkout, so check out the commit that you push and push again." >&2
-      exit 1
+    # WARNING: the check-fast of an earlier tip can run for minutes, and the checkout can change in that time, so the hook reads HEAD and the working tree again right before check-fast runs in the checkout.
+    if [ "$tree" = "$PWD" ]; then
+      if [ "$(git rev-parse -q --verify HEAD)" != "$head" ]; then
+        echo "pre-push: the checkout changed to another commit before check-fast ran. check-fast checks the checkout, so check out the commit that you push and push again." >&2
+        exit 1
+      fi
+      if ! tree_is_clean; then
+        echo "pre-push: the working tree changed before check-fast ran. check-fast checks the working tree, so push again: a push from a changed working tree runs check-fast in a detached checkout of the commit." >&2
+        exit 1
+      fi
     fi
     (
       cd "$tree"

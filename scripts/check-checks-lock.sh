@@ -62,22 +62,31 @@ gated() {
     wait "$waiter" || status=$?
     [[ $status -eq 0 ]] && grep -q 'admitted after' "$out" && grep -q '^ran$' "$out" || fail "$name: exit $status after the gate opened. Output: $(cat "$out")"
 }
+# WARNING: a busy host can start one caller late, so each caller holds its slot until the test sees the first wave, and every wait has a limit.
 concurrent() {
-    local name="$1" callers="$2" slots="$3" state="$scratch/state-$1" i status peak waiters=()
+    local name="$1" callers="$2" slots="$3" state="$scratch/state-$1" i status have want waiters=()
+    want=$((callers < slots ? callers : slots))
     mkdir -p "$state"
     for ((i = 0; i < callers; i++)); do
         env CHECKS_LOCK_DIR="$scratch/locks-$name" CHECKS_LOCK_SLOTS="$slots" CHECKS_LOCK_POLL_INTERVAL=0.05 ${limit[@]+"${limit[@]}"} "$lock" \
-            bash -c 'touch "$2/active-$1"; sleep 0.2; ls "$2"/active-* | wc -l >>"$2/counts"; sleep 0.6; rm -f "$2/active-$1"' worker "$i" "$state" >"$state/out-$i" 2>&1 &
+            bash -c 'touch "$2/active-$1"; echo "$1" >>"$2/ran"; for _ in $(seq 200); do [ -e "$2/release" ] && break; sleep 0.05; done; rm -f "$2/active-$1"' worker "$i" "$state" >"$state/out-$i" 2>&1 &
         waiters+=($!)
     done
+    for _ in $(seq 200); do
+        [[ $(find "$state" -name 'active-*' | wc -l) -ge $want ]] && break
+        sleep 0.05
+    done
+    # WARNING: a lock that admits too many callers lets one more in during this pause.
+    sleep 0.5
+    have=$(find "$state" -name 'active-*' | wc -l | tr -d ' ')
+    [[ $have -eq $want ]] || fail "$name: $callers callers on $slots slots ran $have at once, expected $want"
+    touch "$state/release"
     for i in "${!waiters[@]}"; do
         status=0
         wait "${waiters[$i]}" || status=$?
         [[ $status -eq 0 ]] || fail "$name: caller $i exit $status. Output: $(cat "$state/out-$i")"
     done
-    peak=$(sort -n "$state/counts" | tail -1 | tr -d ' ')
-    [[ $(wc -l <"$state/counts") -eq $callers ]] || fail "$name: $(wc -l <"$state/counts") of $callers callers ran"
-    [[ $peak -eq $((callers < slots ? callers : slots)) ]] || fail "$name: $callers callers on $slots slots ran $peak at once. Counts: $(tr '\n' ' ' <"$state/counts")"
+    [[ $(wc -l <"$state/ran") -eq $callers ]] || fail "$name: $(wc -l <"$state/ran") of $callers callers ran"
 }
 
 expect 1 "no command" "usage: scripts/checks-lock.sh <command>" "$lock"
@@ -144,11 +153,22 @@ if command -v flock >/dev/null; then
     mkdir -p "$scratch/locks-timeout"
     exec 8>"$scratch/locks-timeout/slot-0"
     flock -n 8 || fail "the test could not take slot-0 of locks-timeout"
-    started=$SECONDS
+    started=$(perl -MTime::HiRes=time -e 'printf "%d\n", time() * 1000')
     expect 124 "a slot that stays busy past CHECKS_LOCK_MAX_WAIT" "timed out after 1s waiting (slots)" env CHECKS_LOCK_DIR="$scratch/locks-timeout" CHECKS_LOCK_MAX_WAIT=1 CHECKS_LOCK_POLL_INTERVAL=5 ${limit[@]+"${limit[@]}"} "$lock" true
-    [[ $((SECONDS - started)) -le 3 ]] || fail "a slot that stays busy: the poll sleep ran past CHECKS_LOCK_MAX_WAIT, $((SECONDS - started)) s"
+    elapsed=$(($(perl -MTime::HiRes=time -e 'printf "%d\n", time() * 1000') - started))
+    [[ $elapsed -ge 1000 ]] || fail "a slot that stays busy: the wait ended after $elapsed ms, before CHECKS_LOCK_MAX_WAIT"
+    [[ $elapsed -le 3000 ]] || fail "a slot that stays busy: the poll sleep ran past CHECKS_LOCK_MAX_WAIT, $elapsed ms"
+    expect 124 "CHECKS_LOCK_MAX_WAIT=01 is 1 second, not octal" "timed out after 1s waiting (slots)" env CHECKS_LOCK_DIR="$scratch/locks-timeout" CHECKS_LOCK_MAX_WAIT=01 ${limit[@]+"${limit[@]}"} "$lock" echo ran
+    expect 124 "CHECKS_LOCK_MAX_WAIT=08 does not stop the wait loop" "timed out after 8s waiting (slots)" env CHECKS_LOCK_DIR="$scratch/locks-timeout" CHECKS_LOCK_MAX_WAIT=08 CHECKS_LOCK_POLL_INTERVAL=1 ${limit[@]+"${limit[@]}"} "$lock" echo ran
+    # WARNING: the slot frees in the middle of the last poll sleep, so only the check at the deadline can admit the command.
+    ${limit[@]+"${limit[@]}"} env CHECKS_LOCK_DIR="$scratch/locks-timeout" CHECKS_LOCK_MAX_WAIT=1 CHECKS_LOCK_POLL_INTERVAL=5 "$lock" echo ran >"$scratch/deadline.out" 2>&1 &
+    waiter=$!
+    sleep 0.5
     flock -u 8
     exec 8>&-
+    status=0
+    wait "$waiter" || status=$?
+    [[ $status -eq 0 ]] && grep -q '^ran$' "$scratch/deadline.out" || fail "a slot that frees before the deadline: exit $status. Output: $(cat "$scratch/deadline.out")"
 
     gated memory "$(make_proc low-mem 512000 0.50 1.00 0.10)" meminfo $'MemTotal:       32768000 kB\nMemAvailable:   8192000 kB\n' "waiting (memory): MemAvailable 500 MB is below 2048 MB reserve"
     expect 0 "CHECKS_LOCK_MIN_MEM_MB lowers the memory reserve" "ok" env CHECKS_LOCK_PROC_DIR="$(make_proc low-mem-override 512000 0.50 1.00 0.10)" CHECKS_LOCK_MIN_MEM_MB=256 ${limit[@]+"${limit[@]}"} "$lock" echo ok

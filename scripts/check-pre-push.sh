@@ -5,7 +5,7 @@ here="$PWD"
 
 # WARNING: the pre-push hook gives check-fast GIT_NO_REPLACE_OBJECTS and GIT_GRAFT_FILE, so the test of the history guards below would pass even when the hook under test sets none.
 unset $(git rev-parse --local-env-vars)
-# WARNING: check-fast runs this test inside a check slot, so the test drops that slot and uses slots of its own.
+# WARNING: a caller can run this test inside a check slot, so the test drops that slot and uses slots of its own.
 unset CHECKS_LOCK_HELD
 mkdir -p .build
 scratch="$(mktemp -d "$PWD/.build/check-pre-push.XXXXXX")"
@@ -75,7 +75,7 @@ mkdir -p "$work/.githooks" "$work/scripts/lint"
 cp .githooks/pre-push "$work/.githooks/"
 cp scripts/lint/check-commits.sh "$work/scripts/lint/"
 cp scripts/scan-secrets.sh scripts/checks-lock.sh "$work/scripts/"
-printf '#!/bin/bash\ngit rev-parse HEAD >>"$CHECK_LOG"\nenv | grep -E "^GIT_(NO_REPLACE_OBJECTS|GRAFT_FILE)=" | sort >>"$CHECK_LOG.env"\necho "held=${CHECKS_LOCK_HELD:-}" >>"$CHECK_LOG.lock"\n[ -z "${CHECK_SWITCH:-}" ] || git -C "$CHECK_SWITCH" checkout -q --detach HEAD^\n' >"$work/scripts/check-fast.sh"
+printf '#!/bin/bash\ngit rev-parse HEAD >>"$CHECK_LOG"\nenv | grep -E "^GIT_(NO_REPLACE_OBJECTS|GRAFT_FILE)=" | sort >>"$CHECK_LOG.env"\necho "held=${CHECKS_LOCK_HELD:-}" >>"$CHECK_LOG.lock"\n[ -z "${CHECK_SWITCH:-}" ] || git -C "$CHECK_SWITCH" checkout -q --detach HEAD^\n[ -z "${CHECK_DIRTY:-}" ] || echo changed >>"$CHECK_DIRTY/scripts/check-fast.sh"\n' >"$work/scripts/check-fast.sh"
 # WARNING: a hook that takes a check slot again would wait for the busy slot below, so the wait has a short limit and the push then fails. The empty proc folder skips the memory and load gates of the host.
 mkdir "$scratch/proc"
 export CHECKS_LOCK_DIR="$scratch/locks" CHECKS_LOCK_SLOTS=1 CHECKS_LOCK_MAX_WAIT=5 CHECKS_LOCK_PROC_DIR="$scratch/proc"
@@ -108,7 +108,10 @@ pushed="$(commit pushed pushed)"
 if command -v flock >/dev/null; then
     mkdir -p "$CHECKS_LOCK_DIR"
     exec 9>"$CHECKS_LOCK_DIR/slot-0"
-    flock -n 9 || printf 'FAIL the test could not take slot-0\n'
+    if ! flock -n 9; then
+        printf 'FAIL the test could not take slot-0\n'
+        failures=$((failures + 1))
+    fi
 fi
 expect 0 "a clean push while every check slot is busy" "no leaks found" main
 expect_checked "a clean push while every check slot is busy" "$pushed"
@@ -183,6 +186,10 @@ scratch_git checkout -q -b later
 commit later later >/dev/null
 CHECK_SWITCH="$work" expect 1 "the checkout changed before check-fast ran" "the checkout changed to another commit before check-fast ran" main later
 expect_checked "the checkout changed before check-fast ran" "$ahead"
+scratch_git checkout -q later
+CHECK_DIRTY="$work" expect 1 "the working tree changed before check-fast ran" "the working tree changed before check-fast ran" main later
+expect_checked "the working tree changed before check-fast ran" "$ahead"
+scratch_git checkout -q -- scripts/check-fast.sh
 scratch_git checkout -q main
 
 if [[ "$failures" -gt 0 ]]; then
