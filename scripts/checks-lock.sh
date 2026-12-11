@@ -42,14 +42,15 @@ fail_var() {
   exit 1
 }
 
-require_pos_int() {
-  [[ $2 =~ ^[1-9][0-9]*$ ]] || fail_var "$1" "$2" "expected integer >= 1"
-}
-
-# WARNING: bash arithmetic reads a number with a leading 0 as octal, and 08 or 09 then stops the wait loop and runs the command with no slot, so each caller stores the value in base 10.
-require_nonneg_int() {
-  [[ $2 =~ ^[0-9]+$ ]] || fail_var "$1" "$2" "expected integer >= 0"
-  printf -v "$3" '%d' "$((10#$2))"
+# WARNING: bash arithmetic reads a leading 0 as octal (08 is an error, 010 is 8), so 10# reads the value as decimal.
+set_int() {
+  local digits=${3#"${3%%[!0]*}"}
+  [[ $3 =~ ^[0-9]+$ ]] || fail_var "$2" "$3" "expected integer >= $4"
+  digits=${digits:-0}
+  ((${#digits} < 19)) || [[ ${#digits} -eq 19 && ! $digits > 9223372036854775807 ]] ||
+    fail_var "$2" "$3" "expected integer <= 9223372036854775807"
+  ((10#$digits >= $4)) || fail_var "$2" "$3" "expected integer >= $4"
+  printf -v "$1" '%d' "$((10#$digits))"
 }
 
 require_nonneg_num() {
@@ -75,18 +76,15 @@ detect_nproc() {
   fi
 }
 
-nproc_val=$(detect_nproc)
-require_pos_int CHECKS_LOCK_NPROC "$nproc_val"
+set_int nproc_val CHECKS_LOCK_NPROC "$(detect_nproc)" 1
 
 default_slots=$((nproc_val / 2))
 if [ "$default_slots" -lt 1 ]; then
   default_slots=1
 fi
-slots=${CHECKS_LOCK_SLOTS:-$default_slots}
-require_pos_int CHECKS_LOCK_SLOTS "$slots"
+set_int slots CHECKS_LOCK_SLOTS "${CHECKS_LOCK_SLOTS:-$default_slots}" 1
 
-min_mem_mb=${CHECKS_LOCK_MIN_MEM_MB:-2048}
-require_nonneg_int CHECKS_LOCK_MIN_MEM_MB "$min_mem_mb" min_mem_mb
+set_int min_mem_mb CHECKS_LOCK_MIN_MEM_MB "${CHECKS_LOCK_MIN_MEM_MB:-2048}" 0
 
 max_mem_psi=${CHECKS_LOCK_MAX_MEM_PSI:-25}
 require_nonneg_num CHECKS_LOCK_MAX_MEM_PSI "$max_mem_psi"
@@ -97,14 +95,12 @@ require_nonneg_num CHECKS_LOCK_MAX_CPU_PSI "$max_cpu_psi"
 max_load=${CHECKS_LOCK_MAX_LOAD:-$((nproc_val * 3))}
 require_nonneg_num CHECKS_LOCK_MAX_LOAD "$max_load"
 
-max_wait=${CHECKS_LOCK_MAX_WAIT:-1800}
-require_nonneg_int CHECKS_LOCK_MAX_WAIT "$max_wait" max_wait
+set_int max_wait CHECKS_LOCK_MAX_WAIT "${CHECKS_LOCK_MAX_WAIT:-1800}" 0
 
 poll_interval=${CHECKS_LOCK_POLL_INTERVAL:-1}
 require_pos_num CHECKS_LOCK_POLL_INTERVAL "$poll_interval"
 
-log_interval=${CHECKS_LOCK_LOG_INTERVAL:-30}
-require_nonneg_int CHECKS_LOCK_LOG_INTERVAL "$log_interval" log_interval
+set_int log_interval CHECKS_LOCK_LOG_INTERVAL "${CHECKS_LOCK_LOG_INTERVAL:-30}" 0
 
 proc_dir=${CHECKS_LOCK_PROC_DIR:-/proc}
 dir=${CHECKS_LOCK_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/checks-lock}
