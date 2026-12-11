@@ -2,7 +2,6 @@
 set -euo pipefail
 set -f
 cd "$(git rev-parse --show-toplevel)"
-top=$PWD
 # WARNING: a push sends the real commits, not the replace refs or the commits of a .git/info/grafts file, so the hook reads the history without them too. git prints a hint for each grafts file that it can open, and gitleaks reads that hint as an error, so the path is one that cannot exist.
 export GIT_NO_REPLACE_OBJECTS=1 GIT_GRAFT_FILE=/dev/null/grafts
 
@@ -60,8 +59,11 @@ trap remove_checkout EXIT
 trap 'exit 1' INT TERM
 
 head=$(git rev-parse -q --verify HEAD) || head=
+tree_is_clean() {
+  [ -z "$(git status --porcelain --untracked-files=normal --ignore-submodules=none)" ] && ! git ls-files -v | grep '^[a-zS]' >/dev/null
+}
 clean=0
-if [ -z "$(git status --porcelain --untracked-files=normal --ignore-submodules=none)" ] && ! git ls-files -v | grep '^[a-zS]' >/dev/null; then
+if tree_is_clean; then
   clean=1
 fi
 open_tree() {
@@ -96,13 +98,23 @@ while [ "$ran" = 1 ]; do
       echo "pre-push: $tip has no scripts/check-fast.sh. Rebase it on origin/main, then push again." >&2
       exit 1
     fi
+    # WARNING: the check-fast of an earlier tip can run for minutes, and the checkout can change in that time, so the hook reads HEAD and the working tree again right before check-fast runs in the checkout.
+    if [ "$tree" = "$PWD" ]; then
+      if [ "$(git rev-parse -q --verify HEAD)" != "$head" ]; then
+        echo "pre-push: the checkout changed to another commit before check-fast ran. check-fast checks the checkout, so check out the commit that you push and push again." >&2
+        exit 1
+      fi
+      if ! tree_is_clean; then
+        echo "pre-push: the working tree changed before check-fast ran. check-fast checks the working tree, so push again: a push from a changed working tree runs check-fast in a detached checkout of the commit." >&2
+        exit 1
+      fi
+    fi
     (
       cd "$tree"
       # WARNING: git runs this hook with GIT_DIR and other repo-local git variables set, which would point git in the detached checkout and in the fixture repos of a check at this repo.
       # WARNING: git rev-parse --local-env-vars also lists GIT_NO_REPLACE_OBJECTS and GIT_GRAFT_FILE, so check-fast gets the two history guards again and reads the commits that the push sends.
-      # WARNING: check-fast waits for a check slot of this host, so it does not run next to the checks of other worktrees. The slot script of this checkout runs, because an older tip can have none. A push run as scripts/checks-lock.sh git push holds a slot already, and CHECKS_LOCK_HELD makes it take no second one.
       # shellcheck disable=SC2046
-      env $(git rev-parse --local-env-vars | sed 's/^/-u /') GIT_NO_REPLACE_OBJECTS=1 GIT_GRAFT_FILE=/dev/null/grafts bash "$top/scripts/checks-lock.sh" bash scripts/check-fast.sh --no-comment-lint </dev/null
+      env $(git rev-parse --local-env-vars | sed 's/^/-u /') GIT_NO_REPLACE_OBJECTS=1 GIT_GRAFT_FILE=/dev/null/grafts bash scripts/check-fast.sh --no-comment-lint </dev/null
     )
     remove_checkout
   done

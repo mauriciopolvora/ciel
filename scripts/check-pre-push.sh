@@ -5,7 +5,7 @@ here="$PWD"
 
 # WARNING: the pre-push hook gives check-fast GIT_NO_REPLACE_OBJECTS and GIT_GRAFT_FILE, so the test of the history guards below would pass even when the hook under test sets none.
 unset $(git rev-parse --local-env-vars)
-# WARNING: check-fast runs this test inside a check slot, so the test drops that slot and uses slots of its own.
+# WARNING: a caller can run this test inside a check slot, so the test drops that slot and uses slots of its own.
 unset CHECKS_LOCK_HELD
 mkdir -p .build
 scratch="$(mktemp -d "$PWD/.build/check-pre-push.XXXXXX")"
@@ -75,8 +75,10 @@ mkdir -p "$work/.githooks" "$work/scripts/lint"
 cp .githooks/pre-push "$work/.githooks/"
 cp scripts/lint/check-commits.sh "$work/scripts/lint/"
 cp scripts/scan-secrets.sh scripts/checks-lock.sh "$work/scripts/"
-printf '#!/bin/bash\ngit rev-parse HEAD >>"$CHECK_LOG"\nenv | grep -E "^GIT_(NO_REPLACE_OBJECTS|GRAFT_FILE)=" | sort >>"$CHECK_LOG.env"\necho "held=${CHECKS_LOCK_HELD:-}" >>"$CHECK_LOG.lock"\n' >"$work/scripts/check-fast.sh"
-export CHECKS_LOCK_DIR="$scratch/locks" CHECKS_LOCK_HOST=test
+printf '#!/bin/bash\ngit rev-parse HEAD >>"$CHECK_LOG"\nenv | grep -E "^GIT_(NO_REPLACE_OBJECTS|GRAFT_FILE)=" | sort >>"$CHECK_LOG.env"\necho "held=${CHECKS_LOCK_HELD:-}" >>"$CHECK_LOG.lock"\n[ -z "${CHECK_SWITCH:-}" ] || git -C "$CHECK_SWITCH" checkout -q --detach HEAD^\n[ -z "${CHECK_DIRTY:-}" ] || echo changed >>"$CHECK_DIRTY/scripts/check-fast.sh"\n' >"$work/scripts/check-fast.sh"
+# WARNING: a hook that takes a check slot again would wait for the busy slot below, so the wait has a short limit and the push then fails. The empty proc folder skips the memory and load gates of the host.
+mkdir "$scratch/proc"
+export CHECKS_LOCK_DIR="$scratch/locks" CHECKS_LOCK_SLOTS=1 CHECKS_LOCK_MAX_WAIT=5 CHECKS_LOCK_PROC_DIR="$scratch/proc"
 printf '#!/bin/bash\n' >"$work/scripts/lint/lint-comments.sh"
 printf '.build/\n' >"$work/.gitignore"
 check_log="$scratch/check.log"
@@ -103,14 +105,23 @@ commit start start >/dev/null
 scratch_git -c core.hooksPath=/dev/null push -q origin main
 scratch_git fetch -q origin
 pushed="$(commit pushed pushed)"
-expect 0 "a clean push" "no leaks found" main
-expect_checked "a clean push" "$pushed"
+if command -v flock >/dev/null; then
+    mkdir -p "$CHECKS_LOCK_DIR"
+    exec 9>"$CHECKS_LOCK_DIR/slot-0"
+    if ! flock -n 9; then
+        printf 'FAIL the test could not take slot-0\n'
+        failures=$((failures + 1))
+    fi
+fi
+expect 0 "a clean push while every check slot is busy" "no leaks found" main
+expect_checked "a clean push while every check slot is busy" "$pushed"
+exec 9>&-
 if [[ "$(sort -u "$check_log.scan")" != "held=" ]]; then
     printf 'FAIL gitleaks ran with "%s", expected held= because the secret scan runs outside a check slot\n' "$(sort -u "$check_log.scan")"
     failures=$((failures + 1))
 fi
-if [[ "$(cat "$check_log.lock")" != "held=1" ]]; then
-    printf 'FAIL check-fast ran with "%s", expected held=1 from a slot of scripts/checks-lock.sh\n' "$(cat "$check_log.lock")"
+if [[ "$(cat "$check_log.lock")" != "held=" ]]; then
+    printf 'FAIL check-fast ran with "%s", expected held= because check-fast runs outside a check slot\n' "$(cat "$check_log.lock")"
     failures=$((failures + 1))
 fi
 if [[ "$(cat "$check_log.env")" != $'GIT_GRAFT_FILE=/dev/null/grafts\nGIT_NO_REPLACE_OBJECTS=1' ]]; then
@@ -163,13 +174,23 @@ expect 0 "a tag of commits the remote has" "" refs/tags/old
 expect_checked "a tag of commits the remote has" ""
 
 scratch_git checkout -q --detach main
-# WARNING: a tip from before scripts/checks-lock.sh has no copy of it, so the hook must run the copy of the current checkout.
-scratch_git rm -q scripts/checks-lock.sh
 tagged="$(commit tagged tagged)"
 scratch_git tag new
 scratch_git checkout -q main
-expect 0 "a tag of new commits with no scripts/checks-lock.sh" "no leaks found" refs/tags/new
-expect_checked "a tag of new commits with no scripts/checks-lock.sh" "$tagged"
+expect 0 "a tag of new commits" "no leaks found" refs/tags/new
+expect_checked "a tag of new commits" "$tagged"
+
+# WARNING: git gives the hook the refs that the remote has before the new ones, so the check-fast of main runs first, in a detached checkout, and moves the checkout off later before the check-fast of later.
+ahead="$(commit ahead ahead)"
+scratch_git checkout -q -b later
+commit later later >/dev/null
+CHECK_SWITCH="$work" expect 1 "the checkout changed before check-fast ran" "the checkout changed to another commit before check-fast ran" main later
+expect_checked "the checkout changed before check-fast ran" "$ahead"
+scratch_git checkout -q later
+CHECK_DIRTY="$work" expect 1 "the working tree changed before check-fast ran" "the working tree changed before check-fast ran" main later
+expect_checked "the working tree changed before check-fast ran" "$ahead"
+scratch_git checkout -q -- scripts/check-fast.sh
+scratch_git checkout -q main
 
 if [[ "$failures" -gt 0 ]]; then
     printf 'check-pre-push: %s cases failed\n' "$failures" >&2
