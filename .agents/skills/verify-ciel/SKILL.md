@@ -95,7 +95,7 @@ A verdict covers one head. After a new commit, verify again the features that it
 
 ## Maintenance
 
-The weekly Garden runs the Verify maintenance pass of the mauricio-taste test standard on this skill. It edits only this folder, and `scripts/lint/check-docs.mjs` when it adds, moves or deletes a feature file.
+The weekly Garden runs the Verify maintenance pass of the mauricio-taste test standard on this skill. It edits only this folder.
 
 ## Gotchas
 

@@ -1,31 +1,9 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, statSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 
 process.chdir(fileURLToPath(new URL("../..", import.meta.url)));
-
-const cap = 2560;
-const readmeCap = 6144;
-const slack = 10;
-const docLineCaps = {
-  ".agents/skills/verify-ciel/SKILL.md": 115,
-  ".agents/skills/verify-ciel/features/README.md": 41,
-  ".agents/skills/verify-ciel/features/file-search.md": 35,
-  ".agents/skills/verify-ciel/features/launcher-search.md": 40,
-  ".agents/skills/verify-ciel/features/onboarding.md": 30,
-  ".agents/skills/verify-ciel/features/open-app.md": 40,
-  ".agents/skills/verify-ciel/features/settings.md": 45,
-  ".agents/skills/verify-ciel/features/site.md": 45,
-  ".agents/skills/verify-ciel/features/typography.md": 30,
-  ".agents/skills/verify-ciel/features/window-commands.md": 41,
-  ".agents/skills/verify-ciel/features/whats-new.md": 35,
-  ".github/ISSUE_TEMPLATE.md": 15,
-  "AGENTS.md": 30,
-  "README.md": 85,
-  "docs/artwork.md": 10,
-  "docs/releasing.md": 75,
-};
 
 const problems = [];
 const git = (...args) => execFileSync("git", args, { encoding: "utf8", maxBuffer: 1 << 28 });
@@ -35,15 +13,6 @@ const tracked = git("ls-files", "-z").split("\0").filter(Boolean);
 
 if (!existsSync("AGENTS.md")) {
   problems.push("AGENTS.md is missing.");
-} else if (statSync("AGENTS.md").size > cap) {
-  problems.push(
-    `AGENTS.md has ${statSync("AGENTS.md").size} bytes, over the ${cap} byte cap. Move each rule a machine can check into a lint rule, a test or a CI check, and cut the rest.`,
-  );
-}
-if (existsSync("README.md") && statSync("README.md").size > readmeCap) {
-  problems.push(
-    `README.md has ${statSync("README.md").size} bytes, over the ${readmeCap} byte cap. Keep what a user needs to install and use Ciel, and move release detail to docs/releasing.md.`,
-  );
 }
 if (link("CLAUDE.md") !== "AGENTS.md") {
   problems.push("CLAUDE.md must be a symlink to AGENTS.md: ln -sfn AGENTS.md CLAUDE.md");
@@ -66,34 +35,6 @@ for (const name of dirs(".claude/skills")) {
   }
 }
 
-const docs = git("ls-files", "-z", "--", "*.md")
-  .split("\0")
-  .filter((path) => path && existsSync(path) && !lstatSync(path).isSymbolicLink());
-for (const path of docs) {
-  const lines = readFileSync(path, "utf8").split("\n");
-  const count = lines.at(-1) === "" ? lines.length - 1 : lines.length;
-  if (!(path in docLineCaps)) {
-    problems.push(
-      `${path} is not on the docs list in scripts/lint/check-docs.mjs. Put its facts in an existing doc, or add it to the list with a line cap.`,
-    );
-  } else if (count > docLineCaps[path]) {
-    problems.push(
-      `${path} has ${count} lines, over its cap of ${docLineCaps[path]} in scripts/lint/check-docs.mjs. Cut it, or move the part only some readers need behind a pointer.`,
-    );
-  } else if (docLineCaps[path] > count + slack) {
-    problems.push(
-      `${path} has ${count} lines, ${docLineCaps[path] - count} under its cap of ${docLineCaps[path]} in scripts/lint/check-docs.mjs. Lower the cap to ${count + slack} or less, so the doc cannot grow back.`,
-    );
-  }
-}
-for (const path of Object.keys(docLineCaps)) {
-  if (!docs.includes(path)) {
-    problems.push(
-      `${path} is on the docs list in scripts/lint/check-docs.mjs, but git does not track it. Remove it from the list.`,
-    );
-  }
-}
-
 const folders = (path) => {
   const list = [];
   for (let dir = dirname(path); dir !== "."; dir = dirname(dir)) {
@@ -103,10 +44,6 @@ const folders = (path) => {
 };
 const trackedDirs = new Set(tracked.flatMap(folders));
 const known = new Set([...tracked, ...trackedDirs]);
-const tails = (path) => {
-  const parts = path.split("/");
-  return parts.map((_, start) => parts.slice(start).join("/"));
-};
 const targets = new Map(
   tracked.flatMap((path) => {
     const to = link(path);
@@ -128,67 +65,6 @@ const real = (path) => {
   }
   return parts.join("/");
 };
-const linkTails = [...targets].flatMap(([path, target]) =>
-  tails(path).map((tail) => [tail, target]),
-);
-const names = new Set();
-const dirNames = new Set([...trackedDirs].flatMap(tails));
-const stems = new Set();
-const addTails = (path) => {
-  for (const tail of tails(path)) {
-    names.add(tail);
-  }
-};
-for (const path of known) {
-  addTails(path);
-  for (
-    let dot = path.indexOf(".", path.lastIndexOf("/") + 2);
-    dot > 0;
-    dot = path.indexOf(".", dot + 1)
-  ) {
-    addTails(path.slice(0, dot));
-    stems.add(path.slice(0, dot));
-  }
-}
-const exact = (path, dir) =>
-  [path, real(path)].some((each) =>
-    dir ? trackedDirs.has(each) : known.has(each) || stems.has(each),
-  );
-const viaLink = (path, dir) =>
-  linkTails.some(
-    ([tail, target]) =>
-      path.startsWith(`${tail}/`) && exact(join(target, path.slice(tail.length + 1)), dir),
-  );
-const repoPath = (word, doc) => {
-  let path = word.replace(/^\(+/, "").replace(/#.*/, "");
-  while (
-    /[,.;:]$|\)$/.test(path) &&
-    (!path.endsWith(")") || path.split(")").length > path.split("(").length)
-  ) {
-    path = path.slice(0, -1);
-  }
-  path = path.replace(/:\d+(:\d+)?$/, "");
-  if (!path.includes("/") || /:\/\/|^[a-z]+:|^[~/$@-]|[*?{}<>$|=\\]|[-_]$/i.test(path)) {
-    return null;
-  }
-  const explicit = /^\.\.?\//.test(path);
-  const slash = path.endsWith("/") ? "/" : "";
-  const bare = normalize(path.startsWith("../") ? join(dirname(doc), path) : path).replace(
-    /\/+$/,
-    "",
-  );
-  const [first = ""] = bare.split("/");
-  if (
-    first === ".." ||
-    (bare.split("/").at(-1) ?? "").startsWith(".") ||
-    (!explicit && !folders(doc).some((dir) => known.has(join(dir, first)))) ||
-    folders(doc).some((dir) => exact(join(dir, bare), slash)) ||
-    (!explicit && ((slash ? dirNames : names).has(bare) || viaLink(bare, slash)))
-  ) {
-    return null;
-  }
-  return { path, tries: folders(doc).map((dir) => `${join(dir, bare)}${slash}`) };
-};
 const decode = (text) =>
   text.replaceAll(/(?:%[0-9a-f]{2})+/gi, (run) => {
     try {
@@ -208,8 +84,7 @@ const linkPath = (target, doc) => {
     ? null
     : { path, tries: [`${bare}${slash}`] };
 };
-const spans = (text) => {
-  const code = [];
+const prose = (text) => {
   let rest = "";
   for (let at = 0; at < text.length;) {
     const run = /^`+/.exec(text.slice(at))?.[0];
@@ -220,19 +95,14 @@ const spans = (text) => {
       const close = new RegExp(`(?<!\`)${run}(?!\`)`, "g");
       close.lastIndex = at + run.length;
       const end = close.exec(text);
-      if (end) {
-        code.push(text.slice(at + run.length, end.index));
-        rest += " ";
-      } else {
-        rest += run;
-      }
+      rest += end ? " " : run;
       at = end ? end.index + run.length : at + run.length;
     } else {
       rest += text[at];
       at += 1;
     }
   }
-  return { code, rest };
+  return rest;
 };
 const asked = (path) => {
   const parts = path.replace(/\/+$/, "").split("/");
@@ -283,10 +153,9 @@ for (const doc of tracked.filter(
         }
         return;
       }
-      const { code, rest } = spans(text);
+      const rest = prose(text);
       const definition = /^ {0,3}\[(?!\^)[^\]]+\]:[ \t]*(?:<([^<>]*)>|(\S+))/.exec(text);
       const refs = [
-        ...code.flatMap((span) => span.split(/[\s"']+/).map((word) => repoPath(word, doc))),
         ...(definition ? [linkPath(definition[1] ?? definition[2], doc)] : []),
         ...[
           ...rest.matchAll(

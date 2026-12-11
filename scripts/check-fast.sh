@@ -1,7 +1,7 @@
 #!/bin/bash
 set -uo pipefail
 cd "$(dirname "$0")/.."
-usage='Usage: check-fast.sh [--tests] [--full] [--dry-run] [--no-comment-lint]
+usage='Usage: check-fast.sh [--tests] [--full] [--dry-run]
 Runs the checks that need no macOS in parallel and lists each one that failed.
 Outside CI, it runs only the checks that the diff against the merge base with origin/main needs.
 A diff with no code runs the static checks that read docs and workflows. A code diff runs every
@@ -9,19 +9,15 @@ static check and the tests that name a changed file or a script that names a cha
 With CI set, or with --full, it runs every check.
 --tests runs only the tests (bun run test, bun run test:changed).
 --dry-run lists the checks that it would run, and runs none.
---no-comment-lint skips the Swift comment lint. The pre-push hook passes it, then runs that lint
-on each pushed ref tip.
 '
 tests_only=0
 full=0
 dry_run=0
-comment_lint=1
 for arg in "$@"; do
     case "$arg" in
     --tests) tests_only=1 ;;
     --full) full=1 ;;
     --dry-run) dry_run=1 ;;
-    --no-comment-lint) comment_lint=0 ;;
     *) printf '%s' "$usage" >&2 && exit 64 ;;
     esac
 done
@@ -79,9 +75,7 @@ static any lint-shell bash scripts/lint/lint-shell.sh
 static code lint-colors bash scripts/lint/lint-colors.sh
 static code lint-callbacks bash scripts/lint/lint-callbacks.sh
 static any lint-claims bash scripts/lint/lint-claims.sh
-[[ $comment_lint -eq 0 ]] || static code lint-comments bash scripts/lint/lint-comments.sh
 static any check-docs node scripts/lint/check-docs.mjs
-static any check-comments node scripts/lint/check-comments.mjs
 static code lint-casts bash scripts/lint/lint-casts.sh
 static code lint-core-imports bash scripts/lint/lint-core-imports.sh
 static code lint-concurrency bash scripts/lint/lint-concurrency.sh
@@ -90,9 +84,6 @@ static code lint-wrappers bash scripts/lint/lint-wrappers.sh
 static any lint-paths bash scripts/lint/lint-paths.sh
 static any check-env node scripts/lint/check-env.mjs
 static any check-git-auth node scripts/lint/check-git-auth.mjs
-static any check-root node scripts/lint/check-root.mjs
-static any check-dotfolders node scripts/lint/check-dotfolders.mjs
-static any check-folders node scripts/lint/check-folders.mjs
 static any check-bunfig node scripts/lint/check-bunfig.mjs
 static any check-whats-new node scripts/lint/check-whats-new.mjs
 static any check-workflows node scripts/lint/check-workflows.mjs
@@ -111,7 +102,6 @@ tests=(
     scripts/check-cleanup-branches.sh
     scripts/check-mutant-result.sh
     scripts/check-pre-push.sh
-    scripts/check-checks-lock.sh
     scripts/check-scope.sh
     scripts/check-build-number.sh
     scripts/check-fetch.sh

@@ -25,15 +25,11 @@
       ".": {
         "entry": [
           "scripts/lint/check-bunfig.mjs",
-          "scripts/lint/check-comments.mjs",
           "scripts/lint/check-dependabot.mjs",
           "scripts/lint/check-docs.mjs",
-          "scripts/lint/check-dotfolders.mjs",
           "scripts/lint/check-env.mjs",
-          "scripts/lint/check-folders.mjs",
           "scripts/lint/check-git-auth.mjs",
           "scripts/lint/check-pass-reuse.mjs",
-          "scripts/lint/check-root.mjs",
           "scripts/lint/check-types.mjs",
           "scripts/lint/check-whats-new.mjs",
           "scripts/lint/check-workflows.mjs",

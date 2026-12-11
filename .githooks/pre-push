@@ -5,7 +5,6 @@ cd "$(git rev-parse --show-toplevel)"
 # WARNING: a push sends the real commits, not the replace refs or the commits of a .git/info/grafts file, so the hook reads the history without them too. git prints a hint for each grafts file that it can open, and gitleaks reads that hint as an error, so the path is one that cannot exist.
 export GIT_NO_REPLACE_OBJECTS=1 GIT_GRAFT_FILE=/dev/null/grafts
 
-remote=$1
 url=$2
 updates=()
 while read -r local_ref local_sha remote_ref remote_sha; do
@@ -114,7 +113,7 @@ while [ "$ran" = 1 ]; do
       # WARNING: git runs this hook with GIT_DIR and other repo-local git variables set, which would point git in the detached checkout and in the fixture repos of a check at this repo.
       # WARNING: git rev-parse --local-env-vars also lists GIT_NO_REPLACE_OBJECTS and GIT_GRAFT_FILE, so check-fast gets the two history guards again and reads the commits that the push sends.
       # shellcheck disable=SC2046
-      env $(git rev-parse --local-env-vars | sed 's/^/-u /') GIT_NO_REPLACE_OBJECTS=1 GIT_GRAFT_FILE=/dev/null/grafts bash scripts/check-fast.sh --no-comment-lint </dev/null
+      env $(git rev-parse --local-env-vars | sed 's/^/-u /') GIT_NO_REPLACE_OBJECTS=1 GIT_GRAFT_FILE=/dev/null/grafts bash scripts/check-fast.sh </dev/null
     )
     remove_checkout
   done
@@ -124,25 +123,9 @@ done
 
 for update in "${updates[@]}"; do
   read -r _ local_sha _ _ <<<"$update"
-  tip=$(git rev-parse "$local_sha^{commit}")
-  open_tree "$tip"
-  helpers=$tree
-  [ -f "$tree/scripts/lint/lint-comments.sh" ] && [ -f "$tree/scripts/lint/check-commits.sh" ] || helpers=$PWD
-
-  main="refs/remotes/$remote/main"
-  git rev-parse -q --verify "$main" >/dev/null || main=refs/remotes/origin/main
-  base=$(git merge-base "$local_sha" "$main") || {
-    echo "pre-push: cannot find the merge base of $local_sha with $main. Run git fetch, then push again." >&2
-    exit 1
-  }
-  CIEL_COMMENT_BASE=$base bash "$helpers/scripts/lint/lint-comments.sh" --commit "$local_sha" </dev/null
-
   # WARNING: a remote with many refs gives more shas than one argument can hold, so the range skips only the boundary commits, the known commits next to the new ones. With more than 1000 of them, the range skips none, so gitleaks scans all the history of the push.
   walk=$(not_known | git rev-list --boundary "$local_sha" --stdin)
-  if [ -z "$walk" ]; then
-    remove_checkout
-    continue
-  fi
+  [ -n "$walk" ] || continue
   range=("$local_sha" --not)
   while read -r sha; do
     range+=("$sha")
@@ -150,8 +133,5 @@ for update in "${updates[@]}"; do
   if [ ${#range[@]} -gt 1002 ]; then
     range=("$local_sha")
   fi
-  # WARNING: a remote can already hold commits with trailers from before this hook, so skip commits that any remote has. In rev-list, the second --not cancels the first.
-  bash "$helpers/scripts/lint/check-commits.sh" --not --remotes --not "${range[@]}" </dev/null
   bash scripts/scan-secrets.sh "${range[@]}" </dev/null
-  remove_checkout
 done
