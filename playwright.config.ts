@@ -1,8 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
 
 const preview = process.env["PLAYWRIGHT_BASE_URL"];
-const port = "4318";
-const local = `http://localhost:${port}`;
 
 const config = defineConfig({
   testDir: "e2e",
@@ -10,7 +8,7 @@ const config = defineConfig({
   retries: process.env["CI"] ? 1 : 0,
   reporter: process.env["CI"] ? [["list"], ["html", { open: "never" }]] : "list",
   use: {
-    baseURL: preview || local,
+    baseURL: preview || undefined,
     trace: "on-first-retry",
     screenshot: "only-on-failure",
   },
@@ -22,9 +20,12 @@ const config = defineConfig({
 
 if (!preview) {
   config.webServer = {
-    command: `bun run --cwd site dev --port ${port}`,
-    url: local,
-    reuseExistingServer: !process.env["CI"],
+    command: `
+      if command -v port-lease >/dev/null; then
+        exec port-lease HTTP_PORT port-lease INSPECTOR_PORT sh -c 'exec bun run --cwd site dev --port "$HTTP_PORT" --inspector-port "$INSPECTOR_PORT"'
+      fi
+      exec bun run --cwd site dev --port 0 --inspector-port 0`,
+    wait: { stdout: /Ready on (?<PLAYWRIGHT_TEST_BASE_URL>http:\/\/localhost:\d+)\s/ },
     timeout: 120_000,
   };
 }
