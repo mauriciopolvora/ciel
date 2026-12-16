@@ -10,8 +10,8 @@ the head of a merged PR whose merge commit the default branch has in its history
 (a closed PR whose tip the default branch does not have, even when the default branch has the same changes from a
 cherry-pick), a branch that is the head or the base of an open PR, a branch whose tip is not the head of a closed PR
 of this repo (nopr), a branch that came back after GitHub deleted it as the head of its closed PR (back: it can hold
-new work at the same sha), or a branch whose name starts with t3/ or the legacy lx-t3/. Only the T3 thread that owns
-the branch can delete it. This script deletes nothing in a fork."
+new work at the same sha), or a branch whose name starts with lx-t3/ (only the T3 thread that owns it deletes it). It
+deletes nothing in a fork."
 
 delete=0
 remote=origin
@@ -110,7 +110,7 @@ doomed=()
 while read -r branch; do
   [[ -z $branch || $branch = HEAD || $branch = "$default" ]] && continue
   tip=$(git rev-parse "refs/remotes/$remote/$branch")
-  if [[ $branch == t3/* || $branch == lx-t3/* ]]; then
+  if [[ $branch == lx-t3/* ]]; then
     echo "t3 $branch $tip"
     continue
   fi

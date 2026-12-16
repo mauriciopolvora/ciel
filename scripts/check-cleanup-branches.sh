@@ -104,6 +104,7 @@ all="$(branches)"
 want="back came-back
 merged merged-in-main
 merged squashed
+merged t3/review/spike
 nopr feature
 nopr no-pr
 nopr pushed-after-merge
@@ -111,13 +112,12 @@ open open-head
 open stack-base
 open stack-top
 t3 lx-t3/spike
-t3 t3/review/spike
 unmerged into-feature
 unmerged unmerged"
 status=0
 got="$(cleanup)" || status=$?
 [[ "$status" -eq 0 && "$(cut -d' ' -f1,2 <<<"$got" | sort)" == "$want" ]] ||
-    fail "a list run must classify both t3/ and lx-t3/ branches as t3 and a PR merged into feature as unmerged:
+    fail "a list run must classify a merged t3/ branch as merged and a legacy lx-t3/ branch as t3:
 $want"
 [[ "$(branches)" == "$all" ]] || fail "a list run deleted a branch"
 
@@ -129,9 +129,9 @@ status=0
 got="$(cleanup --delete)" || status=$?
 [[ "$status" -eq 0 && "$got" == *"deleted merged-in-main"* && "$got" == *"deleted squashed"* ]] ||
     fail "--delete must delete the merged branches merged-in-main and squashed"
-want="$(grep -vx -e merged-in-main -e squashed <<<"$all")"
+want="$(grep -vx -e merged-in-main -e squashed -e t3/review/spike <<<"$all")"
 [[ "$(branches)" == "$want" ]] ||
-    fail "--delete must keep T3 branches and all other branches outside the merged group. Expected branches:
+    fail "--delete must remove only merged branches, including t3/review/spike. Expected branches:
 $want
 Remote branches:
 $(branches)"

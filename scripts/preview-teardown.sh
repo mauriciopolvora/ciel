@@ -5,7 +5,7 @@ usage="usage: scripts/preview-teardown.sh <pr number>
 Deletes the previews and the head branch of a closed PR. Does nothing when the PR is open.
 Needs GH_TOKEN and GITHUB_REPOSITORY. PREVIEW_PROVIDERS lists the preview providers of the repo, from: vercel convex.
 PREVIEW_KEEP_BRANCHES lists the long-lived branches (for example staging) that keep their previews and stay.
-A branch whose name starts with t3/ or the legacy lx-t3/ always stays (only the T3 thread that owns it deletes it), but its PR previews go.
+A branch whose name starts with lx-t3/ always stays (only the T3 thread that owns it deletes it), but its PR previews go.
 It deletes the Vercel previews made while the PR was open, and those of a PR commit made up to 2 minutes after the
 close (a push that reaches Vercel late). Convex has no commit sha and makes its preview during the build, so it deletes
 each Convex preview of the branch made up to 45 minutes (the longest Vercel build) after the close.
@@ -130,7 +130,7 @@ tip=$(tip_now)
 [ -z "$tip" ] || [ "$tip" = "$sha" ] || keep "$branch moved to $tip after PR #$pr closed at $sha"
 if [ -n "$tip" ]; then
   path=$(jq -rn --arg branch "$branch" '$branch | @uri')
-  if [[ $branch == t3/* || $branch == lx-t3/* ]]; then
+  if [[ $branch == lx-t3/* ]]; then
     protected=$(gh api "repos/$repo/branches/$path" --jq .protection.enabled)
     rules=0
   else
@@ -169,8 +169,8 @@ done
 
 if [ -z "$tip" ]; then
   echo "preview-teardown: $branch is already gone"
-elif [[ $branch == t3/* || $branch == lx-t3/* ]]; then
-  echo "preview-teardown: kept the branch $branch: only the T3 thread that owns it can delete it"
+elif [[ $branch == lx-t3/* ]]; then
+  echo "preview-teardown: kept the branch $branch: it is an lx-t3/ branch, and only the T3 thread that owns it deletes it"
 else
   unchanged
   git push -q --force-with-lease="refs/heads/$branch:$sha" "$remote" ":refs/heads/$branch"
