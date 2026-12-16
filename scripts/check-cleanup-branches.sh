@@ -52,7 +52,7 @@ scratch_git config user.email check@example.test
 scratch_git config commit.gpgsign false
 scratch_git config core.hooksPath /dev/null
 commit start >/dev/null
-for branch in merged-in-main open-head stack-base stack-top lx-t3/spike came-back no-pr feature; do
+for branch in merged-in-main open-head stack-base stack-top t3/review/spike lx-t3/spike came-back no-pr feature; do
     scratch_git branch "$branch"
 done
 scratch_git checkout -q -b squashed main
@@ -85,6 +85,7 @@ $(pr lx-t3/spike "$(tip lx-t3/spike)" MERGED)
 $(pr came-back "$(tip came-back)" MERGED)
 $(pr pushed-after-merge "$after_merge" MERGED)
 $(pr into-feature "$(tip into-feature)" MERGED feature "{\"oid\":\"$(tip feature)\"}")
+$(pr t3/review/spike "$(tip t3/review/spike)" MERGED)
 JSON
 came_back="$(jq -r '.[] | select(.headRefName == "came-back") | .number' "$scratch/prs.json")"
 printf '{"%s":[{"event":"head_ref_deleted"}],"1":[{"event":"head_ref_deleted"},{"event":"reopened"}]}\n' "$came_back" >"$scratch/events.json"
@@ -110,12 +111,13 @@ open open-head
 open stack-base
 open stack-top
 t3 lx-t3/spike
+t3 t3/review/spike
 unmerged into-feature
 unmerged unmerged"
 status=0
 got="$(cleanup)" || status=$?
 [[ "$status" -eq 0 && "$(cut -d' ' -f1,2 <<<"$got" | sort)" == "$want" ]] ||
-    fail "a list run must list each branch as below, with a PR merged into feature as unmerged and an lx-t3/ branch as t3:
+    fail "a list run must classify both t3/ and lx-t3/ branches as t3 and a PR merged into feature as unmerged:
 $want"
 [[ "$(branches)" == "$all" ]] || fail "a list run deleted a branch"
 
@@ -129,7 +131,7 @@ got="$(cleanup --delete)" || status=$?
     fail "--delete must delete the merged branches merged-in-main and squashed"
 want="$(grep -vx -e merged-in-main -e squashed <<<"$all")"
 [[ "$(branches)" == "$want" ]] ||
-    fail "--delete must keep every branch that is not merged, and only those. Expected branches:
+    fail "--delete must keep T3 branches and all other branches outside the merged group. Expected branches:
 $want
 Remote branches:
 $(branches)"
