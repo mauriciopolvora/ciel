@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../../.."
 
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR
-[[ -x node_modules/.bin/tsrs && -d site/node_modules ]] ||
+[[ -x node_modules/.bin/knip && -d site/node_modules ]] ||
     { echo "check-lint-types: node_modules is missing. Run bun install here and in site/." >&2; exit 1; }
 mkdir -p .build
 scratch="$(mktemp -d "$PWD/.build/check-lint-types.XXXXXX")"
@@ -30,9 +30,10 @@ expect() {
     fi
 }
 
-error='const typed: number = "text"; export { typed };'
+error='export const typed = "text".toFixed();'
 site="$(awk '$2 == "site/public/assets/site.js" { print $1 }' scripts/lint/type-baseline.txt)"
 expect 0 "the current code" "" ":"
+expect 0 "the current code on GitHub Actions" "" ":" "CI=true GITHUB_ACTIONS=true"
 bunfig=scripts/lint/check-bunfig.mjs
 end="$(($(wc -l <"$bunfig") + 1))"
 expect 1 "a @ts-nocheck directive" "$bunfig:$end has @ts-nocheck" "printf '// @ts-nocheck\\n' >>$bunfig"
@@ -65,7 +66,7 @@ expect 1 "a file dropped from its project" "in no project" \
 expect 1 "a type error in a repo declaration" "lenis.d.ts has 1 type errors" \
     "printf '%s\\n' 'type Missing = Absent;' >>scripts/lint/types/lenis.d.ts"
 expect 1 "a compiler that writes to stderr" "output on stderr" \
-    "rm node_modules && mkdir -p node_modules/.bin && printf '#!/bin/sh\necho broken >&2\n' >node_modules/.bin/tsrs && chmod +x node_modules/.bin/tsrs"
+    "mkdir bin && printf '#!/bin/sh\necho broken >&2\n' >bin/bun && chmod +x bin/bun" "PATH=$scratch/repo/bin:$PATH"
 expect 1 "CI with no main" "cannot find the merge base" "git update-ref -d refs/remotes/origin/main" CI=1
 
 if [[ "$failures" -gt 0 ]]; then

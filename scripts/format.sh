@@ -12,7 +12,7 @@ case "${1:-}" in
         { printf 'format: the Swift files above are not formatted. Run: bash scripts/format.sh\n' >&2; exit 1; }
     ;;
 *)
-    printf 'Usage: format.sh [--check]\nFormats the Swift, TypeScript and JavaScript files. --check changes no file and fails on a Swift file that needs formatting. check-fast.sh checks the other files with oxfmt.\n' >&2
+    printf 'Usage: format.sh [--check]\nFormats the Swift, TypeScript and JavaScript files. --check changes no file and fails on a Swift file that needs formatting. check-fast.sh checks the other files with bun fmt.\n' >&2
     exit 64
     ;;
 esac

@@ -15,6 +15,8 @@ for (const file of routes.filter((route) => !covered.some((pattern) => matches(r
   );
 }
 
+const specs = (suite) => [...(suite.specs ?? []), ...(suite.suites ?? []).flatMap(specs)];
+
 const list = (...flags) => {
   const run = spawnSync(
     join(repoRoot, "node_modules/.bin/playwright"),
@@ -30,7 +32,6 @@ const list = (...flags) => {
     );
     process.exit(1);
   }
-  const specs = (suite) => [...(suite.specs ?? []), ...(suite.suites ?? []).flatMap(specs)];
   return specs(JSON.parse(run.stdout))
     .filter((spec) => spec.tests.some((test) => test.expectedStatus !== "skipped"))
     .map((spec) => ({ title: spec.title, tags: spec.tags.map((name) => `@${name}`) }));

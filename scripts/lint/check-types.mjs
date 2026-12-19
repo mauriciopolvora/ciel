@@ -6,7 +6,6 @@ import { fileURLToPath } from "node:url";
 process.chdir(fileURLToPath(new URL("../..", import.meta.url)));
 
 const baselineFile = "scripts/lint/type-baseline.txt";
-const tsrs = "node_modules/.bin/tsrs";
 const diagnostic = /^(.+?)\(\d+,\d+\): error TS\d+: /;
 
 const fail = (message) => {
@@ -32,37 +31,53 @@ const parseBaseline = (name, text) => {
   return allowed;
 };
 
-if (!existsSync(tsrs)) {
+if (!existsSync("node_modules/.bin/knip")) {
   fail("node_modules is missing. Run bun install, then run this again.");
 }
 
-const projects = JSON.parse(readFileSync("tsconfig.json", "utf8")).references.map(
-  (reference) => reference.path,
-);
-const compile = (project, ...flags) => {
-  const run = spawnSync(tsrs, ["-p", project, ...flags], { encoding: "utf8" });
+const compile = (...flags) => {
+  const args = [
+    "check",
+    "--no-script",
+    "-p",
+    "tsconfig.json",
+    "--build",
+    "--incremental=false",
+    "--no-pretty",
+    "--all",
+    ...flags,
+  ];
+  const run = spawnSync("bun", args, {
+    encoding: "utf8",
+    env: { ...process.env, FORCE_COLOR: "0", GITHUB_ACTIONS: "false" },
+  });
   if (run.error) {
-    fail(`cannot run ${tsrs}: ${run.error.message}`);
+    fail(`cannot run bun check: ${run.error.message}`);
   }
-  if (run.signal || run.stderr !== "") {
+  const [summary, ...counts] = run.stderr.trim().split("\n");
+  if (
+    run.signal ||
+    !/^(?:✓ No type errors in |Found \d+ errors? in )/.test(summary ?? "") ||
+    counts.some((line) => line && !/^\s*\d+\s+.+:\d+$/.test(line))
+  ) {
     fail(
-      `${tsrs} -p ${project} ${flags.join(" ")} ended with ${run.signal ?? "output on stderr"}:\n${run.stdout}${run.stderr}`,
+      `bun ${args.join(" ")} ended with ${run.signal ?? "unexpected output on stderr"}:\n${run.stdout}${run.stderr}`,
     );
   }
   return run;
 };
 
 const covered = new Set();
-for (const project of projects) {
-  const run = compile(project, "--listFilesOnly");
-  for (const line of run.stdout.split("\n")) {
-    if (isAbsolute(line)) {
-      covered.add(relative(process.cwd(), line));
-    } else if (line !== "" && !diagnostic.test(line) && !line.startsWith("  ")) {
-      fail(
-        `${tsrs} -p ${project} --listFilesOnly printed a line that is not a file or a type error:\n${run.stdout}`,
-      );
-    }
+const listing = compile("--listFilesOnly");
+if (listing.status !== 0) {
+  const diagnostics = listing.stdout.split("\n").filter((line) => diagnostic.test(line));
+  fail(`bun check --listFilesOnly failed:\n${diagnostics.join("\n")}\n${listing.stderr}`);
+}
+for (const line of listing.stdout.split("\n")) {
+  if (isAbsolute(line)) {
+    covered.add(relative(process.cwd(), line));
+  } else if (line !== "" && !line.startsWith("bundled:///libs/")) {
+    fail(`bun check --listFilesOnly printed an unexpected line:\n${line}`);
   }
 }
 const sources = execFileSync("git", ["ls-files", "-z"], { encoding: "utf8" })
@@ -97,21 +112,19 @@ if (bypasses.length > 0) {
 }
 
 const errors = new Map();
-for (const project of projects) {
-  const run = compile(project, "--pretty", "false");
-  let found = 0;
-  for (const line of run.stdout.split("\n")) {
-    const file = diagnostic.exec(line)?.[1];
-    if (file) {
-      errors.set(file, [...(errors.get(file) ?? []), line]);
-      found++;
-    } else if (line !== "" && !(found > 0 && line.startsWith("  "))) {
-      fail(`${project} printed a line that is not a type error in a file:\n${run.stdout}`);
-    }
+const run = compile();
+let found = 0;
+for (const line of run.stdout.split("\n")) {
+  const file = diagnostic.exec(line)?.[1];
+  if (file) {
+    errors.set(file, [...(errors.get(file) ?? []), line]);
+    found++;
+  } else if (line !== "" && !(found > 0 && line.startsWith("  "))) {
+    fail(`bun check printed a line that is not a type error in a file:\n${run.stdout}`);
   }
-  if ((run.status === 0) !== (found === 0)) {
-    fail(`${tsrs} -p ${project} exited ${run.status} with ${found} type errors:\n${run.stdout}`);
-  }
+}
+if ((run.status === 0) !== (found === 0)) {
+  fail(`bun check exited ${run.status} with ${found} type errors:\n${run.stdout}`);
 }
 
 const allowed = parseBaseline(baselineFile, readFileSync(baselineFile, "utf8"));
