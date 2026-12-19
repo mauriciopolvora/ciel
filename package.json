@@ -2,28 +2,25 @@
   "name": "ciel-checks",
   "private": true,
   "type": "module",
-  "packageManager": "bun@1.4.5",
+  "packageManager": "bun@1.5.0",
   "scripts": {
-    "format": "oxfmt '**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}'",
+    "format": "bun fmt --no-script",
     "test": "bash scripts/check-fast.sh --tests --full",
     "test:changed": "bash scripts/check-fast.sh --tests",
     "prepare": "[ \"$(git rev-parse --show-toplevel 2>/dev/null)\" = \"$(pwd -P)\" ] && [ -z \"$(git config --get core.hooksPath)\" ] && git config --local core.hooksPath .githooks || true"
   },
   "devDependencies": {
-    "@cloudflare/oxlint-config": "^0.2.0",
+    "@nkzw/oxlint-config": "4.1.0",
     "@playwright/test": "1.65.1",
     "@types/node": "^26.6.6",
     "knip": "^6.48.0",
-    "oxfmt": "^0.80.0",
-    "oxlint": "^1.95.0",
-    "oxlint-tsgolint": "^7.0.2008",
-    "tsrs": "7.1.0-beta.tsrs5",
     "yaml": "^2.9.1"
   },
   "knip": {
     "workspaces": {
       ".": {
         "entry": [
+          "oxlint.config.ts",
           "scripts/lint/check-bunfig.mjs",
           "scripts/lint/check-dependabot.mjs",
           "scripts/lint/check-docs.mjs",

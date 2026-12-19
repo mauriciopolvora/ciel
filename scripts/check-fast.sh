@@ -92,8 +92,8 @@ static any check-pass-reuse node scripts/lint/check-pass-reuse.mjs
 static any check-site-tags bun .agents/skills/verify-ciel/scripts/check-tags.mjs
 static any check-verify-features node .agents/skills/verify-ciel/scripts/check-features.mjs
 static code knip node_modules/.bin/knip --treat-config-hints-as-errors
-static code oxlint node_modules/.bin/oxlint --deny-warnings
-static code oxfmt bun run format --check
+static code "bun lint" bun lint --no-script --deny-warnings
+static code "bun fmt" bun fmt --no-script --check
 static code check-types node scripts/lint/check-types.mjs
 finish
 

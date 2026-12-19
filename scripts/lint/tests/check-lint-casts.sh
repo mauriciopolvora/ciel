@@ -46,22 +46,22 @@ printf '%s\n' "$cast" >"$untracked/Sources/Ciel/New.swift"
 expect 0 "an untracked file" "$untracked"
 expect 0 "the current tree" .
 
-oxlint_case() {
-    local want="$1" name="$2" file="$3" line="$4" root="$scratch/oxlint-$5" output status=0
+bun_lint_case() {
+    local want="$1" name="$2" file="$3" line="$4" root="$scratch/bun-lint-$5" output status=0
     mkdir -p "$root"
-    cp oxlint.config.ts "$root/"
+    cp bunfig.toml oxlint.config.ts "$root/"
     ln -s "$PWD/node_modules" "$root/node_modules"
     printf 'declare const value: string;\n%s\n' "$line" >"$root/$file"
-    output="$(cd "$root" && node_modules/.bin/oxlint --deny-warnings "$file" 2>&1)" || status=$?
+    output="$(cd "$root" && bun lint --no-script --deny-warnings "$file" 2>&1)" || status=$?
     if [[ "$status" -ne "$want" ]]; then
-        printf 'FAIL %s: oxlint exit %s, expected %s. Output:\n%s\n' "$name" "$status" "$want" "$output"
+        printf 'FAIL %s: bun lint exit %s, expected %s. Output:\n%s\n' "$name" "$status" "$want" "$output"
         failures=$((failures + 1))
     fi
 }
-oxlint_case 1 "an as cast in TypeScript" a.ts 'export const wide = value as unknown;' as
-oxlint_case 1 "an angle bracket cast in TypeScript" a.ts 'export const wide = <unknown>value;' angle
-oxlint_case 0 "as const in TypeScript" a.ts 'export const names = [value] as const;' const
-oxlint_case 0 "satisfies in TypeScript" a.ts 'export const named = value satisfies string;' satisfies
+bun_lint_case 1 "an as cast in TypeScript" a.ts 'export const wide = value as unknown;' as
+bun_lint_case 1 "an angle bracket cast in TypeScript" a.ts 'export const wide = <unknown>value;' angle
+bun_lint_case 0 "as const in TypeScript" a.ts 'export const names = [value] as const;' const
+bun_lint_case 0 "satisfies in TypeScript" a.ts 'export const named = value satisfies string;' satisfies
 
 if [[ "$failures" -gt 0 ]]; then
     printf 'check-lint-casts: %s cases failed\n' "$failures" >&2

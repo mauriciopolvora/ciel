@@ -1,2 +1,9 @@
 [install]
 minimumReleaseAge = 604800
+
+[lint]
+config = "oxlint.config.ts"
+
+[fmt]
+flavor = "oxfmt"
+ignorePatterns = ["*", "!*/", "!*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}", "/site/public/assets/lenis/"]

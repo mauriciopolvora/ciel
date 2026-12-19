@@ -50,7 +50,7 @@ while IFS= read -r -d '' test; do
     case "$test" in scripts/check-fast.sh | scripts/release/check-appcast.sh) continue ;; esac
     grep -qxF "$test" <<<"$full_tests" || fail "--full does not run $test. Add it to the tests of scripts/check-fast.sh."
 done < <(git ls-files -z -- ':(glob)scripts/check-*.sh' ':(glob)scripts/release/check-*.sh' ':(glob)scripts/lint/tests/*.sh' ':(glob).agents/skills/*/scripts/check-*.sh')
-for name in knip check-types lint-wrappers check-docs; do
+for name in knip "bun lint" "bun fmt" check-types lint-wrappers check-docs; do
     grep -qxF "$name" <<<"$full" || fail "--full does not run $name."
 done
 [[ "$full" == *"$full_tests" ]] || fail "--full runs other tests than --full --tests."
@@ -70,7 +70,7 @@ grep -qxF check-docs <<<"$docs" || fail "a docs-only diff does not run check-doc
 
 diff_of "$probe"
 swift="$(plan bash scripts/check-fast.sh --dry-run)"
-for name in knip check-types lint-wrappers check-docs; do
+for name in knip "bun lint" "bun fmt" check-types lint-wrappers check-docs; do
     grep -qxF "$name" <<<"$swift" || fail "a code diff does not run $name. A code diff must run every static check."
 done
 [[ "$(grep / <<<"$swift")" == scripts/check-scope.sh ]] || fail "a diff of a Swift file that only this test names runs other tests: $(grep / <<<"$swift" | tr '\n' ' ')"
@@ -114,7 +114,7 @@ done
 repo_git reset -q --hard base
 stubs="$scratch/bin"
 mkdir -p "$stubs" "$repo/node_modules/.bin"
-for tool in bun node "$repo/node_modules/.bin/knip" "$repo/node_modules/.bin/oxlint"; do
+for tool in bun node "$repo/node_modules/.bin/knip"; do
     [[ $tool == */* ]] || tool="$stubs/$tool"
     printf '#!/bin/sh\nexit 0\n' >"$tool" && chmod +x "$tool"
 done
