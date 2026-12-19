@@ -49,7 +49,7 @@ const compile = (...flags) => {
   ];
   const run = spawnSync("bun", args, {
     encoding: "utf8",
-    env: { ...process.env, FORCE_COLOR: "0" },
+    env: { ...process.env, FORCE_COLOR: "0", GITHUB_ACTIONS: "false" },
   });
   if (run.error) {
     fail(`cannot run bun check: ${run.error.message}`);

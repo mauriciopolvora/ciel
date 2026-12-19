@@ -33,6 +33,7 @@ expect() {
 error='export const typed = "text".toFixed();'
 site="$(awk '$2 == "site/public/assets/site.js" { print $1 }' scripts/lint/type-baseline.txt)"
 expect 0 "the current code" "" ":"
+expect 0 "the current code on GitHub Actions" "" ":" "CI=true GITHUB_ACTIONS=true"
 bunfig=scripts/lint/check-bunfig.mjs
 end="$(($(wc -l <"$bunfig") + 1))"
 expect 1 "a @ts-nocheck directive" "$bunfig:$end has @ts-nocheck" "printf '// @ts-nocheck\\n' >>$bunfig"
