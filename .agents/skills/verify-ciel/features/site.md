@@ -36,7 +36,7 @@ A change to a file outside `features.json` runs every test in the `verify` job.
 - **Run.** `bun install && (cd site && bun install)`, then `node_modules/.bin/playwright test --project=desktop`, then `--grep @demo` with each tag that your change touches. Add `--project=mobile` for the phone (WebKit) tests. The `webServer` of `playwright.config.ts` serves `site/` with `cf dev`. Set `PLAYWRIGHT_BASE_URL` to drive another server. `bun .agents/skills/verify-ciel/scripts/select.mjs origin/main` prints the grep that the `verify` job runs.
 - **Coverage.** `scripts/check-tags.mjs` in this skill fails when a page in `site/public/` is in no tag, a tag tags no test, or a test has no feature tag. `check-fast.sh` runs it. Add the test and its tag in the PR that adds the page.
 - **Nightly.** `nightly.yml` runs every test on `desktop` and `mobile` with one retry and a trace on the retry, and `bash site/prod-smoke.sh`, the signed-out GETs of prod that `bun run deploy` also runs. A red nightly opens or updates the issue "nightly is red". It is not a check on PRs.
-- **Proof.** Paste each passed line (`✓ ... @demo`) in the PR body. A failure saves its screenshot in `test-results/`. In CI a failed test runs once more, and only that first retry saves a trace.
+- **Proof.** Paste each passed line (`✓ ... @demo`) in the PR body. Only the nightly run retries a failed test. For a local, PR or push failure, open the screenshot and trace in `test-results/`.
 
 ## Gotchas
 
