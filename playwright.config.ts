@@ -1,15 +1,16 @@
 import { defineConfig, devices } from "@playwright/test";
 
 const preview = process.env["PLAYWRIGHT_BASE_URL"];
+const nightly = process.env["GITHUB_EVENT_NAME"] === "schedule";
 
 const config = defineConfig({
   testDir: "e2e",
   forbidOnly: Boolean(process.env["CI"]),
-  retries: process.env["CI"] ? 1 : 0,
+  retries: nightly ? 1 : 0,
   reporter: process.env["CI"] ? [["list"], ["html", { open: "never" }]] : "list",
   use: {
     baseURL: preview || undefined,
-    trace: "on-first-retry",
+    trace: nightly ? "on-first-retry" : "retain-on-failure",
     screenshot: "only-on-failure",
   },
   projects: [
