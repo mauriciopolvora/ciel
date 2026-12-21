@@ -24,6 +24,16 @@ enum OffMainCallbacks {
         node.installTap(onBus: 0, bufferSize: bufferSize, format: format, block: block)
     }
 
+    // WARNING: the audio engine calls handler on its own queue, and stopping or freeing the engine inside handler can deadlock.
+    static func observeConfiguration(
+        of engine: AVAudioEngine, handler: @escaping @Sendable () -> Void
+    ) -> Cleanup {
+        let token = NotificationCenter.default.addObserver(
+            forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil
+        ) { @Sendable _ in handler() }
+        return Cleanup { NotificationCenter.default.removeObserver(token) }
+    }
+
     @MainActor static func animate(_ changes: (NSAnimationContext) -> Void) {
         NSAnimationContext.runAnimationGroup(changes)
     }

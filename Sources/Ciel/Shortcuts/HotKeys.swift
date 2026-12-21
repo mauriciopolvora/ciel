@@ -37,22 +37,7 @@ struct Shortcut: Codable, Equatable, Sendable {
             49: "Space", 36: "↩", 48: "⇥", 51: "⌫", 53: "⎋", 123: "←", 124: "→", 125: "↓", 126: "↑",
         ]
         if let name = special[code] { return name }
-        if let source = TISCopyCurrentKeyboardLayoutInputSource()?.takeRetainedValue(),
-            let raw = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData)
-        {
-            let data = Unmanaged<CFData>.fromOpaque(raw).takeUnretainedValue()
-            let layout = UnsafeRawPointer(CFDataGetBytePtr(data)).assumingMemoryBound(
-                to: UCKeyboardLayout.self)
-            var dead: UInt32 = 0
-            var length = 0
-            var chars = [UniChar](repeating: 0, count: 4)
-            let status = UCKeyTranslate(
-                layout, UInt16(code), UInt16(kUCKeyActionDisplay), 0, UInt32(LMGetKbdType()),
-                OptionBits(kUCKeyTranslateNoDeadKeysBit), &dead, 4, &length, &chars)
-            if status == noErr, length > 0 {
-                return String(utf16CodeUnits: chars, count: length).uppercased()
-            }
-        }
+        if let character = KeyboardLayout.current?.character(code) { return character.uppercased() }
         return "Key \(code)"
     }
 }

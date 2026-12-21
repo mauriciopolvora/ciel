@@ -27,7 +27,7 @@ audio|Sources/Ciel/Diagnostics/IntegrationCheck.swift: func recorded(from start:
 audio|Sources/Ciel/Diagnostics/IntegrationCheck.swift: func stop() -> AudioClip { AudioClip(samples: []) }
 audio|Sources/Ciel/Diagnostics/SpeechQuitCheck.swift: let tone = AudioClip(
 audio|Sources/Ciel/Dictation/Dictation.swift: AudioClip(samples: samples.withLock { Array($0.dropFirst(start)) })
-audio|Sources/Ciel/Dictation/Dictation.swift: OffMainCallbacks.tap(input, bufferSize: 4096, format: format) {
+audio|Sources/Ciel/Dictation/Dictation.swift: OffMainCallbacks.tap(node, bufferSize: 4096, format: format) { @Sendable buffer, _ in
 audio|Sources/Ciel/Dictation/Dictation.swift: func recorded(from start: Int) -> AudioClip
 audio|Sources/Ciel/Dictation/Dictation.swift: func recorded(from start: Int) -> AudioClip {
 audio|Sources/Ciel/Dictation/Dictation.swift: func stop() -> AudioClip
