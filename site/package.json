@@ -10,8 +10,8 @@
     "postdeploy": "bash prod-smoke.sh"
   },
   "devDependencies": {
-    "cf": "^1.0.0-rc.4",
-    "wrangler": "^4.166.0"
+    "cf": "^1.1.0",
+    "wrangler": "^4.173.1"
   },
   "overrides": {
     "ws": "8.23.0"
