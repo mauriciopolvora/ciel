@@ -3,8 +3,9 @@ import os
 
 /// Holds its first write until `finish`, so a test can act while a save is in progress.
 ///
-/// WARNING: run each call that can wait for the held write with `onThread`. The tasks of every test share one thread
-/// for each core, so on a runner with 3 cores a few blocked tasks stop all tests until their time limits.
+/// WARNING: run each call that can wait for the held write with `onThread`, and never wait for it inside an actor. The
+/// tasks of every test share one thread for each core. On a runner with 3 cores the model tests use 2 of them, so one
+/// blocked task makes each poll of every test wait for a model batch.
 final class SlowDisk: Sendable {
     private let gate = DispatchSemaphore(value: 0)
     private let writes = OSAllocatedUnfairLock(initialState: 0)
@@ -29,14 +30,14 @@ final class SlowDisk: Sendable {
         }
     }
 
-    /// Lets the held write finish after `work` had 200 polls to end without it. Returns whether `work` waited.
+    /// Lets the held write finish after `work` had 50 polls to end without it. Returns whether `work` waited.
     @MainActor func finish(during work: @escaping @Sendable () async -> Void) async -> Bool {
         let ended = OSAllocatedUnfairLock(initialState: false)
         let task = Task {
             await work()
             ended.withLock { $0 = true }
         }
-        let waited = (try? await waitUntil(polls: 200) { ended.withLock { $0 } }) == nil
+        let waited = (try? await waitUntil(polls: 50) { ended.withLock { $0 } }) == nil
         gate.signal()
         await task.value
         return waited

@@ -1078,16 +1078,18 @@ struct FileIndexStoreTests {
         await saved.stop()
     }
 
-    @Test func turningOffDeletesTheFileOfASaveInProgress() async throws {
+    @Test func aDeleteWaitsForTheSaveInProgress() async throws {
         let disk = SlowDisk()
         let saved = Saved(home: try home(), writer: disk.write)
         await saved.start()
         try await ready(saved.store)
-        let quit = Task { [store = saved.store] in await SlowDisk.onThread { store.saveForQuit() } }
+        let store = saved.store
+        let quit = Task { await SlowDisk.onThread { store.saveForQuit() } }
         try await waitUntil { disk.isWriting }
-        #expect(await disk.finish { await saved.stop() })
+        #expect(await disk.finish { await SlowDisk.onThread { store.deleteFile() } })
         await quit.value
         #expect(!FileManager.default.fileExists(atPath: saved.file.path))
+        await saved.stop()
     }
 
     @Test func aDeletedIndexFileComesBackWithTheNextEventID() async throws {

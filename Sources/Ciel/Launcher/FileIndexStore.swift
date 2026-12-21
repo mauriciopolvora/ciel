@@ -142,7 +142,7 @@ actor FileIndexStore {
         }
     }
 
-    private nonisolated func deleteFile() {
+    nonisolated func deleteFile() {
         guard let file else { return }
         writing.withLock { try? FileManager.default.removeItem(at: file) }
     }
