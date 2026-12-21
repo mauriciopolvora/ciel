@@ -32,7 +32,7 @@ changes() {
 for file in README.md docs/releasing.md site/public/index.html e2e/new.spec.ts bun.lock scripts/check-fast.sh .github/workflows/nightly.yml; do
     changes "$file" ""
 done
-for file in Sources/CielCore/New.swift Tests/CielCoreTests/New.swift Package.resolved .github/workflows/checks.yml scripts/job-inputs.sh; do
+for file in Sources/CielCore/New.swift Tests/CielCoreTests/New.swift Package.resolved .github/workflows/checks.yml .github/workflows/actions.lock scripts/job-inputs.sh docs/.gitattributes; do
     changes "$file" "${jobs[*]}"
 done
 changes Resources/Info.plist "check mutants-1 mutants-2 coverage"
@@ -48,7 +48,10 @@ GIT_INDEX_FILE="$scratch/index" git update-index --force-remove LICENSE
 ! bash scripts/job-inputs.sh verify >/dev/null 2>&1 || fail "a job with no list passes."
 
 git checkout-index -a --prefix="$scratch/tree/"
-GIT_DIR="$git_dir" GIT_WORK_TREE="$scratch/tree" bash "$scratch/tree/scripts/job-inputs.sh" --prune dead-code
+prune() { env "$@" GIT_DIR="$git_dir" GIT_WORK_TREE="$scratch/tree" bash "$scratch/tree/scripts/job-inputs.sh" --prune dead-code; }
+! prune -u CI 2>/dev/null || fail "--prune runs outside CI."
+[[ -e "$scratch/tree/README.md" ]] || fail "--prune deletes files outside CI."
+prune CI=true
 [[ -f "$scratch/tree/Package.swift" && -f "$scratch/tree/.periphery.yml" ]] || fail "--prune deletes an input."
 [[ ! -e "$scratch/tree/README.md" && ! -e "$scratch/tree/Resources/Info.plist" ]] || fail "--prune keeps a file that is not an input."
 

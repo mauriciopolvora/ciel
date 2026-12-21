@@ -20,6 +20,7 @@ jobs:
   # WARNING: a run reads only the cache entries of its own ref, of its base branch and of main, so a pass that a workflow_dispatch run saves on a branch does not reach the pull_request runs of that branch.
   # WARNING: a push run to main reads only the passes that runs on main saved, so no pull request can give main a pass.
   # WARNING: each run of a pull request can write the cache of that pull request with its own workflow file, so a fork pull request never reads a pass.
+  # WARNING: a reused pass can be older than the 14 days that its artifacts last, so a manual run never reads a pass and makes new ones.
   passed:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -57,35 +58,35 @@ jobs:
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: bash scripts/earlier-pass.sh "$HEAD" check mutants-1 mutants-2 coverage dead-code
       - name: Look up a pass of check on the same inputs
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
         id: check
         uses: actions/cache/restore@v6.1.0
         with:
           path: .build/passed/check
           key: ciel-passed-check-${{ steps.inputs.outputs.check }}
       - name: Look up a pass of mutants-1 on the same inputs
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
         id: mutants_1
         uses: actions/cache/restore@v6.1.0
         with:
           path: .build/passed/mutants-1
           key: ciel-passed-mutants-1-${{ steps.inputs.outputs.mutants_1 }}
       - name: Look up a pass of mutants-2 on the same inputs
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
         id: mutants_2
         uses: actions/cache/restore@v6.1.0
         with:
           path: .build/passed/mutants-2
           key: ciel-passed-mutants-2-${{ steps.inputs.outputs.mutants_2 }}
       - name: Look up a pass of coverage on the same inputs
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
         id: coverage
         uses: actions/cache/restore@v6.1.0
         with:
           path: .build/passed/coverage
           key: ciel-passed-coverage-${{ steps.inputs.outputs.coverage }}
       - name: Look up a pass of dead-code on the same inputs
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
         id: dead_code
         uses: actions/cache/restore@v6.1.0
         with:

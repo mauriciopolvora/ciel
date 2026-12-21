@@ -15,7 +15,7 @@ try {
 }
 
 const lookupIf =
-  "github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository";
+  "github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository";
 const restore = /^actions\/cache\/restore@v\d+\.\d+\.\d+$/;
 const save = /^actions\/cache\/save@v\d+\.\d+\.\d+$/;
 const passed = jobs.passed;
@@ -100,7 +100,7 @@ for (const [output, value] of Object.entries(outputs)) {
   } else {
     if (lookup.if !== lookupIf) {
       problems.push(
-        `the lookup ${output} has the condition ${JSON.stringify(lookup.if)}. Set it to ${lookupIf}, so a fork pull request never reads a pass that an earlier commit of it saved.`,
+        `the lookup ${output} has the condition ${JSON.stringify(lookup.if)}. Set it to ${lookupIf}, so a fork pull request never reads a pass that an earlier commit of it saved, and a manual run always runs ${job} in full.`,
       );
     }
     if (
@@ -192,5 +192,5 @@ if (problems.length) {
   process.exit(1);
 }
 console.log(
-  `check-pass-reuse: ok, ${Object.keys(outputs).length} macOS jobs reuse a pass only on the same inputs and never on a fork pull request, and an edit of the title or the body reuses their newest result on the head`,
+  `check-pass-reuse: ok, ${Object.keys(outputs).length} macOS jobs reuse a pass only on the same inputs and never on a fork pull request or a manual run, and an edit of the title or the body reuses their newest result on the head`,
 );

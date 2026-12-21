@@ -4,13 +4,15 @@ cd "$(dirname "$0")/.."
 usage='Usage: job-inputs.sh [--prune] <job>
 Prints a hash of the tracked files that a macOS job of checks.yml reads. The job reuses a pass with the same hash.
 --prune deletes every other tracked file from the checkout, so a job that reads a file that is not in its list fails.
+It runs only with CI set, because it also deletes files with changes that are not committed.
 '
 prune=0
 if [[ "${1:-}" == --prune ]]; then prune=1 && shift; fi
-[[ $# -eq 1 ]] || { printf '%s' "$usage" >&2; exit 64; }
+[[ $# -eq 1 && ( $prune -eq 0 || -n "${CI:-}" ) ]] || { printf '%s' "$usage" >&2; exit 64; }
 
 build=(
-    .gitattributes .github/workflows/checks.yml scripts/job-inputs.sh scripts/git-auth.sh scripts/resolve-packages.sh
+    '*.gitattributes' .github/workflows/checks.yml .github/workflows/actions.lock
+    scripts/job-inputs.sh scripts/git-auth.sh scripts/resolve-packages.sh
     Package.swift Package.resolved Sources Tests
 )
 tests=("${build[@]}" Resources .agents/skills/verify-ciel/features scripts/test.sh)
