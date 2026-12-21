@@ -25,7 +25,7 @@ struct SpeechBenchTests {
             var whole = ""
             let wholeTime = try await SpeechBench.time { whole = try await engine.transcribe(clip).text }
             let paste = try await SpeechBench.time {
-                _ = TextPaster.paste(whole, into: SpeechBench.pasteboard)
+                _ = SpeechBench.paster.paste(whole)
             }
             let (live, liveTime) = try await SpeechBench.dictate(samples, with: engine)
             let row: [String: Any] = [
@@ -58,7 +58,8 @@ enum SpeechBench {
         URL.init(fileURLWithPath:))
     static let fixtures = ProcessInfo.processInfo.environment["CIEL_SPEECH_FIXTURES"].map(
         URL.init(fileURLWithPath:))
-    @MainActor static let pasteboard = NSPasteboard(name: NSPasteboard.Name("ciel-speech-bench"))
+    @MainActor static let paster = TextPaster(
+        pasteboard: NSPasteboard(name: NSPasteboard.Name("ciel-speech-bench")))
 
     @MainActor static func dictate(_ samples: [Float], with engine: any Transcriber) async throws -> (
         String, Duration
@@ -68,7 +69,7 @@ enum SpeechBench {
         let dictation = Dictation(
             recorder: recorder, tapLimit: .zero, transcriber: { engine },
             deliver: { text in
-                _ = TextPaster.paste(text, into: pasteboard)
+                _ = paster.paste(text)
                 pasted = (text, .now)
             }, fail: { Issue.record("Unexpected failure: \($0)") })
         dictation.press()
@@ -127,7 +128,7 @@ enum SpeechBench {
 
     init(samples: [Float]) { self.samples = samples }
 
-    func start() throws { started = .now }
+    func start(onLoss: @escaping () -> Void) throws { started = .now }
 
     func recorded(from start: Int) -> AudioClip {
         let elapsed = ContinuousClock.now - started

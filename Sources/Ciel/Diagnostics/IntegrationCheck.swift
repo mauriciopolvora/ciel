@@ -436,7 +436,7 @@ import CielCore
 }
 
 @MainActor private final class SilentRecorder: AudioRecorder {
-    func start() throws {}
+    func start(onLoss: @escaping () -> Void) throws {}
     func recorded(from start: Int) -> AudioClip { AudioClip(samples: []) }
     func stop() -> AudioClip { AudioClip(samples: []) }
 }
