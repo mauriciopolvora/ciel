@@ -39,12 +39,14 @@ expect 1 "a step on sh" check-workflows.mjs "has the shell sh" \
 expect 1 "a close and another event in one workflow" check-workflows.mjs "runs on a pull_request close and on other events" \
     "printf 'on:\n  pull_request:\n    types: [opened, closed]\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - shell: bash\n        run: echo hi\n' >.github/workflows/close.yml"
 expect 0 "the current pass reuse" check-pass-reuse.mjs "" ":"
-expect 1 "a lookup on a push run or a fork pull request" check-pass-reuse.mjs "always runs mutants-1 in full" \
+expect 1 "a lookup on a fork pull request" check-pass-reuse.mjs "the lookup mutants_1 has the condition" \
     "perl -0pi -e 's/(        if: )[^\n]*\n(        id: mutants_1)/\$1github.event_name != \x27push\x27\n\$2/' $checks && grep -q \"if: github.event_name != 'push'\" $checks"
 expect 1 "a job that goes on after a failure" check-pass-reuse.mjs "job dead-code has continue-on-error" \
     "perl -0pi -e 's/(  dead-code:\n)/\$1    continue-on-error: true\n/' $checks && grep -q '^    continue-on-error: true' $checks"
-expect 1 "a record of another tree" check-pass-reuse.mjs "has no step with the id record" \
-    "perl -0pi -e 's/(JOB: mutants-2\n(?:.*\n)*?          echo \"tree=)\\\$tree/\$1HEAD/' $checks && grep -q 'echo \"tree=HEAD' $checks"
+expect 1 "a record of another hash" check-pass-reuse.mjs "has no step with the id record" \
+    "perl -0pi -e 's/(JOB: mutants-2\n(?:.*\n)*?          echo \"hash=)\\\$hash/\$1HEAD/' $checks && grep -q 'echo \"hash=HEAD' $checks"
+expect 1 "a job that keeps the files outside its key" check-pass-reuse.mjs "does not run bash scripts/job-inputs.sh --prune coverage" \
+    "perl -0pi -e 's/--prune coverage/coverage/' $checks && ! grep -q -e '--prune coverage' $checks"
 expect 1 "no stop on a closed pull request" check-pass-reuse.mjs "fails on a closed pull request" \
     "perl -0pi -e 's/state != .open./state == \x27draft\x27/' $checks && grep -q \"state == 'draft'\" $checks"
 expect 1 "a closed pull request step that only prints exit 1" check-pass-reuse.mjs "fails on a closed pull request" \
@@ -55,8 +57,8 @@ expect 1 "a macOS step that runs on a reused pass" check-pass-reuse.mjs "so a re
     "perl -0pi -e 's/(      - name: Check that the tests catch each recorded past mistake\n        if: )[^\n]*/\$1\\\$\\{\\{ !cancelled() \\}\\}/' $checks && grep -q 'if: \\\${{ !cancelled() }}' $checks"
 expect 1 "a step after the save" check-pass-reuse.mjs "does not end with an actions/cache/save step" \
     "perl -0pi -e 's/(          key: ciel-passed-coverage-... steps.record[^\n]*\n)/\$1      - if: needs.passed.outputs.coverage != \x27true\x27\n        run: echo late\n/' $checks && grep -q 'run: echo late' $checks"
-expect 1 "a lookup of another tree" check-pass-reuse.mjs "has no step with the id tree" \
-    "perl -0pi -e 's/rev-parse .HEAD\^\{tree\}.\)\n(          echo \"tree)/rev-parse \x27HEAD~1^{tree}\x27)\n\$1/' $checks && grep -q 'HEAD~1' $checks"
+expect 1 "a lookup of the inputs of another job" check-pass-reuse.mjs "has no step with the id inputs" \
+    "perl -0pi -e 's/job-inputs.sh \"\\\$job\"/job-inputs.sh coverage/' $checks && grep -q 'job-inputs.sh coverage)' $checks"
 expect 1 "a macOS job with no lookup" check-pass-reuse.mjs "runs on macOS but has no output in the passed job" \
     "perl -0pi -e 's/      dead_code: [^\n]*\n//' $checks"
 expect 1 "an edit of the base that reuses a result" check-pass-reuse.mjs "an edit of the base or of a fork pull request could reuse" \
