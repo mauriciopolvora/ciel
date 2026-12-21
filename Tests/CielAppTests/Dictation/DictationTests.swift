@@ -272,7 +272,7 @@ struct DictationTests {
         stopped = heard + [0.1, 0.2]
     }
 
-    func start() throws {
+    func start(onLoss: @escaping () -> Void) throws {
         starts += 1
         isRecording = true
     }

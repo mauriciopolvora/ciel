@@ -27,6 +27,7 @@ import CielCore
         onRelease: { [weak self] command in if command == .dictation { self?.dictation.release() } },
         onCancel: { [weak self] command in if command == .dictation { self?.dictation.cancel() } },
         onChange: { [weak self] in self?.updateToolTip() })
+    private let paster = TextPaster()
     private lazy var dictation = Dictation(
         recorder: Microphone(onLevel: { [weak self] rms, interval in self?.pill.level(rms, every: interval) }
         ),
@@ -35,7 +36,8 @@ import CielCore
             return try self.speechTranscriber()
         },
         deliver: { [weak self] text in
-            if !TextPaster.paste(text) { self?.hud.show("Copied. Allow window access in Settings to paste.") }
+            guard let self, !self.paster.paste(text) else { return }
+            self.hud.show("Copied. Allow window access in Settings to paste.")
         },
         fail: { [weak self] message in self?.hud.show(message, error: true) },
         onActivity: { [weak self] activity in self?.pill.show(activity) },
