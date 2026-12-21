@@ -105,6 +105,7 @@ tests=(
     scripts/check-scope.sh
     scripts/check-build-number.sh
     scripts/check-fetch.sh
+    scripts/check-job-inputs.sh
     scripts/check-earlier-pass.sh
     scripts/release/check-dmg.sh
     scripts/release/check-whats-new-version.sh

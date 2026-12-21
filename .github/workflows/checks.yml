@@ -18,6 +18,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' && (github.event.action != 'edited' || github.event.changes.base != null) }}
 jobs:
   # WARNING: a run reads only the cache entries of its own ref, of its base branch and of main, so a pass that a workflow_dispatch run saves on a branch does not reach the pull_request runs of that branch.
+  # WARNING: a push run to main reads only the passes that runs on main saved, so no pull request can give main a pass.
   # WARNING: each run of a pull request can write the cache of that pull request with its own workflow file, so a fork pull request never reads a pass.
   passed:
     runs-on: ubuntu-latest
@@ -40,11 +41,13 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - name: Read the tree of the commit that this run checks
-        id: tree
+      - name: Hash the files that each macOS job reads
+        id: inputs
         run: |
-          tree=$(git rev-parse 'HEAD^{tree}')
-          echo "tree=$tree" >>"$GITHUB_OUTPUT"
+          for job in check mutants-1 mutants-2 coverage dead-code; do
+            hash=$(bash scripts/job-inputs.sh "$job")
+            echo "${job//-/_}=$hash" >>"$GITHUB_OUTPUT"
+          done
       # WARNING: an edit of the title or the body changes no file, so the macOS jobs take the newest result of each on this head, and a failed one still fails gate. An edit of the base changes the merge commit, so it runs them.
       - name: Reuse the macOS results of this head on an edit of the title or the body
         if: github.event_name == 'pull_request' && github.event.action == 'edited' && github.event.changes.base == null && github.event.pull_request.head.repo.full_name == github.repository
@@ -53,47 +56,47 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: bash scripts/earlier-pass.sh "$HEAD" check mutants-1 mutants-2 coverage dead-code
-      - name: Look up a pass of check on this tree
-        if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+      - name: Look up a pass of check on the same inputs
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         id: check
         uses: actions/cache/restore@v6.1.0
         with:
           path: .build/passed/check
-          key: ciel-passed-check-${{ steps.tree.outputs.tree }}
-      - name: Look up a pass of mutants-1 on this tree
-        if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+          key: ciel-passed-check-${{ steps.inputs.outputs.check }}
+      - name: Look up a pass of mutants-1 on the same inputs
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         id: mutants_1
         uses: actions/cache/restore@v6.1.0
         with:
           path: .build/passed/mutants-1
-          key: ciel-passed-mutants-1-${{ steps.tree.outputs.tree }}
-      - name: Look up a pass of mutants-2 on this tree
-        if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+          key: ciel-passed-mutants-1-${{ steps.inputs.outputs.mutants_1 }}
+      - name: Look up a pass of mutants-2 on the same inputs
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         id: mutants_2
         uses: actions/cache/restore@v6.1.0
         with:
           path: .build/passed/mutants-2
-          key: ciel-passed-mutants-2-${{ steps.tree.outputs.tree }}
-      - name: Look up a pass of coverage on this tree
-        if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+          key: ciel-passed-mutants-2-${{ steps.inputs.outputs.mutants_2 }}
+      - name: Look up a pass of coverage on the same inputs
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         id: coverage
         uses: actions/cache/restore@v6.1.0
         with:
           path: .build/passed/coverage
-          key: ciel-passed-coverage-${{ steps.tree.outputs.tree }}
-      - name: Look up a pass of dead-code on this tree
-        if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+          key: ciel-passed-coverage-${{ steps.inputs.outputs.coverage }}
+      - name: Look up a pass of dead-code on the same inputs
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         id: dead_code
         uses: actions/cache/restore@v6.1.0
         with:
           path: .build/passed/dead-code
-          key: ciel-passed-dead-code-${{ steps.tree.outputs.tree }}
+          key: ciel-passed-dead-code-${{ steps.inputs.outputs.dead_code }}
       - name: Name the run of each pass that this run reuses
         run: |
           shopt -s nullglob
           for run in .build/passed/*/run; do
             job=${run#.build/passed/}
-            echo "${job%/run} passed on this tree in $(cat "$run"), so this run skips it." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "${job%/run} passed on the same inputs in $(cat "$run"), so this run skips it." | tee -a "$GITHUB_STEP_SUMMARY"
           done
   check:
     needs: passed
@@ -108,6 +111,9 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Delete each file that is not in the inputs of this job
+        if: needs.passed.outputs.check != 'true'
+        run: bash scripts/job-inputs.sh --prune check
       - name: Send the read-only job token on the git calls to github.com
         if: needs.passed.outputs.check != 'true'
         env:
@@ -259,22 +265,22 @@ jobs:
           path: dist/Ciel-development.zip
           if-no-files-found: error
           retention-days: 14
-      - name: Record that check passed on this tree
+      - name: Record that check passed on these inputs
         if: needs.passed.outputs.check != 'true'
         id: record
         env:
           JOB: check
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          tree=$(git rev-parse 'HEAD^{tree}')
+          hash=$(bash scripts/job-inputs.sh "$JOB")
           mkdir -p ".build/passed/$JOB"
           echo "$RUN" >".build/passed/$JOB/run"
-          echo "tree=$tree" >>"$GITHUB_OUTPUT"
+          echo "hash=$hash" >>"$GITHUB_OUTPUT"
       - uses: actions/cache/save@v6.1.0
         if: needs.passed.outputs.check != 'true'
         with:
           path: .build/passed/check
-          key: ciel-passed-check-${{ steps.record.outputs.tree }}
+          key: ciel-passed-check-${{ steps.record.outputs.hash }}
   check-fast:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -349,6 +355,9 @@ jobs:
         if: needs.passed.outputs.mutants_1 != 'true'
         with:
           persist-credentials: false
+      - name: Delete each file that is not in the inputs of this job
+        if: needs.passed.outputs.mutants_1 != 'true'
+        run: bash scripts/job-inputs.sh --prune mutants-1
       - name: Send the read-only job token on the git calls to github.com
         if: needs.passed.outputs.mutants_1 != 'true'
         env:
@@ -373,22 +382,22 @@ jobs:
           path: .build/mutants
           if-no-files-found: warn
           retention-days: 14
-      - name: Record that mutants-1 passed on this tree
+      - name: Record that mutants-1 passed on these inputs
         if: needs.passed.outputs.mutants_1 != 'true'
         id: record
         env:
           JOB: mutants-1
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          tree=$(git rev-parse 'HEAD^{tree}')
+          hash=$(bash scripts/job-inputs.sh "$JOB")
           mkdir -p ".build/passed/$JOB"
           echo "$RUN" >".build/passed/$JOB/run"
-          echo "tree=$tree" >>"$GITHUB_OUTPUT"
+          echo "hash=$hash" >>"$GITHUB_OUTPUT"
       - uses: actions/cache/save@v6.1.0
         if: needs.passed.outputs.mutants_1 != 'true'
         with:
           path: .build/passed/mutants-1
-          key: ciel-passed-mutants-1-${{ steps.record.outputs.tree }}
+          key: ciel-passed-mutants-1-${{ steps.record.outputs.hash }}
   mutants-2:
     needs: passed
     runs-on: ${{ needs.passed.outputs.mutants_2 == 'true' && 'ubuntu-latest' || 'macos-15' }}
@@ -398,6 +407,9 @@ jobs:
         if: needs.passed.outputs.mutants_2 != 'true'
         with:
           persist-credentials: false
+      - name: Delete each file that is not in the inputs of this job
+        if: needs.passed.outputs.mutants_2 != 'true'
+        run: bash scripts/job-inputs.sh --prune mutants-2
       - name: Send the read-only job token on the git calls to github.com
         if: needs.passed.outputs.mutants_2 != 'true'
         env:
@@ -422,22 +434,22 @@ jobs:
           path: .build/mutants
           if-no-files-found: warn
           retention-days: 14
-      - name: Record that mutants-2 passed on this tree
+      - name: Record that mutants-2 passed on these inputs
         if: needs.passed.outputs.mutants_2 != 'true'
         id: record
         env:
           JOB: mutants-2
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          tree=$(git rev-parse 'HEAD^{tree}')
+          hash=$(bash scripts/job-inputs.sh "$JOB")
           mkdir -p ".build/passed/$JOB"
           echo "$RUN" >".build/passed/$JOB/run"
-          echo "tree=$tree" >>"$GITHUB_OUTPUT"
+          echo "hash=$hash" >>"$GITHUB_OUTPUT"
       - uses: actions/cache/save@v6.1.0
         if: needs.passed.outputs.mutants_2 != 'true'
         with:
           path: .build/passed/mutants-2
-          key: ciel-passed-mutants-2-${{ steps.record.outputs.tree }}
+          key: ciel-passed-mutants-2-${{ steps.record.outputs.hash }}
   coverage:
     needs: passed
     runs-on: ${{ needs.passed.outputs.coverage == 'true' && 'ubuntu-latest' || 'macos-15' }}
@@ -447,6 +459,9 @@ jobs:
         if: needs.passed.outputs.coverage != 'true'
         with:
           persist-credentials: false
+      - name: Delete each file that is not in the inputs of this job
+        if: needs.passed.outputs.coverage != 'true'
+        run: bash scripts/job-inputs.sh --prune coverage
       - name: Send the read-only job token on the git calls to github.com
         if: needs.passed.outputs.coverage != 'true'
         env:
@@ -469,22 +484,22 @@ jobs:
           path: .build/coverage
           if-no-files-found: warn
           retention-days: 14
-      - name: Record that coverage passed on this tree
+      - name: Record that coverage passed on these inputs
         if: needs.passed.outputs.coverage != 'true'
         id: record
         env:
           JOB: coverage
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          tree=$(git rev-parse 'HEAD^{tree}')
+          hash=$(bash scripts/job-inputs.sh "$JOB")
           mkdir -p ".build/passed/$JOB"
           echo "$RUN" >".build/passed/$JOB/run"
-          echo "tree=$tree" >>"$GITHUB_OUTPUT"
+          echo "hash=$hash" >>"$GITHUB_OUTPUT"
       - uses: actions/cache/save@v6.1.0
         if: needs.passed.outputs.coverage != 'true'
         with:
           path: .build/passed/coverage
-          key: ciel-passed-coverage-${{ steps.record.outputs.tree }}
+          key: ciel-passed-coverage-${{ steps.record.outputs.hash }}
   dead-code:
     needs: passed
     runs-on: ${{ needs.passed.outputs.dead_code == 'true' && 'ubuntu-latest' || 'macos-15' }}
@@ -497,6 +512,9 @@ jobs:
         if: needs.passed.outputs.dead_code != 'true'
         with:
           persist-credentials: false
+      - name: Delete each file that is not in the inputs of this job
+        if: needs.passed.outputs.dead_code != 'true'
+        run: bash scripts/job-inputs.sh --prune dead-code
       - name: Send the read-only job token on the git calls to github.com
         if: needs.passed.outputs.dead_code != 'true'
         env:
@@ -517,22 +535,22 @@ jobs:
       - name: Fail on unused declarations
         if: needs.passed.outputs.dead_code != 'true'
         run: bash scripts/lint/dead-code.sh
-      - name: Record that dead-code passed on this tree
+      - name: Record that dead-code passed on these inputs
         if: needs.passed.outputs.dead_code != 'true'
         id: record
         env:
           JOB: dead-code
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          tree=$(git rev-parse 'HEAD^{tree}')
+          hash=$(bash scripts/job-inputs.sh "$JOB")
           mkdir -p ".build/passed/$JOB"
           echo "$RUN" >".build/passed/$JOB/run"
-          echo "tree=$tree" >>"$GITHUB_OUTPUT"
+          echo "hash=$hash" >>"$GITHUB_OUTPUT"
       - uses: actions/cache/save@v6.1.0
         if: needs.passed.outputs.dead_code != 'true'
         with:
           path: .build/passed/dead-code
-          key: ciel-passed-dead-code-${{ steps.record.outputs.tree }}
+          key: ciel-passed-dead-code-${{ steps.record.outputs.hash }}
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 15

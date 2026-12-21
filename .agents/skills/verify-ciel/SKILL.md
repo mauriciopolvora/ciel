@@ -9,7 +9,7 @@ Ciel is a menu bar launcher for macOS. A user presses Control-Option-Space, type
 
 Verify is an agent that drives the change and gives a verdict. The verifier did not write the PR, and it runs on a different model from the author. The owning thread starts it once, when `gate` is green on the head, each review round that the PR needs has ended, no finding with evidence is open and no push is planned, so the verifier never waits on CI. The owning thread does not merge a product PR until a Verify verdict says PASS for the head. Verify is not a GitHub check: `gate` is the only required check. Every command runs from the repo root, and `ciel-verify.sh` below is `bash .agents/skills/verify-ciel/scripts/ciel-verify.sh`.
 
-Agent hosts run Linux. There the app journeys run only in CI: the `Drive the built app with verify-ciel` step of the `check` job in `.github/workflows/checks.yml` runs `journey all` on the head and uploads the `Ciel-verify-evidence` artifact. When the `passed` job finds a pass of `check` on the same tree, the job skips, and its step summary names the run that passed: read the evidence of that run. To drive a step that no journey has, add it to the journey in the PR and let CI run it.
+Agent hosts run Linux. There the app journeys run only in CI: the `Drive the built app with verify-ciel` step of the `check` job in `.github/workflows/checks.yml` runs `journey all` on the head and uploads the `Ciel-verify-evidence` artifact. When the `passed` job finds a pass of `check` on the same input files (`scripts/job-inputs.sh`), the job skips, and its step summary names the run that passed: read the evidence of that run. To drive a step that no journey has, add it to the journey in the PR and let CI run it.
 
 ## Launch
 
