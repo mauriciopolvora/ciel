@@ -38,12 +38,15 @@ struct FileIndexCodingTests {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("ciel-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: file) }
         var index = Self.sample()
-        #expect(throws: (any Error).self) { try index.saveEventID(in: file) }
+        #expect(throws: (any Error).self) { try index.saveEventID(in: file, replacing: 42) }
         #expect(!FileManager.default.fileExists(atPath: file.path))
         try index.encoded().write(to: file)
         index.lastEventID = 0x0102_0304_0506_0708
-        try index.saveEventID(in: file)
+        try index.saveEventID(in: file, replacing: 42)
         #expect(try Data(contentsOf: file) == index.encoded())
+        index.lastEventID += 1
+        #expect(throws: FileIndexError.corrupt) { try index.saveEventID(in: file, replacing: 42) }
+        #expect(try Data(contentsOf: file) != index.encoded())
     }
 
     @Test func aDecodedIndexKeepsReconciling() throws {

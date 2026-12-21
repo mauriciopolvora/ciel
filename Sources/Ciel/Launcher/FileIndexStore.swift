@@ -16,6 +16,8 @@ struct FileIndexStatus: Equatable, Sendable {
     }
 }
 
+typealias FileWriter = @Sendable (Data, URL) throws -> Void
+
 actor FileIndexStore {
     typealias Observer = @MainActor @Sendable () -> Void
     static let shared = FileIndexStore()
@@ -28,12 +30,14 @@ actor FileIndexStore {
         var index: FileIndex?
         var status = FileIndexStatus()
         var unsaved = Unsaved.nothing
+        var savedEventID: UInt64 = 0
         var generation = 0
         var observers: [Observer] = []
     }
     private nonisolated let published = OSAllocatedUnfairLock(initialState: Published())
     private nonisolated let file: URL?
     private nonisolated let lister: any DirectoryLister
+    private nonisolated let writer: FileWriter
     private nonisolated let writing = NSLock()
     private let ticker: Ticker
     private var index: FileIndex?
@@ -49,10 +53,12 @@ actor FileIndexStore {
 
     init(
         file: URL? = FileIndexStore.defaultFile, lister: any DirectoryLister = BulkLister(),
-        ticker: Ticker = .system
+        ticker: Ticker = .system,
+        writer: @escaping FileWriter = { try $0.write(to: $1, options: .atomic) }
     ) {
         self.file = file
         self.lister = lister
+        self.writer = writer
         self.ticker = ticker
     }
 
@@ -115,22 +121,30 @@ actor FileIndexStore {
 
     func rebuild() {
         guard let scope else { return }
-        if let file { try? FileManager.default.removeItem(at: file) }
+        deleteFile()
         start(scope, fresh: true)
     }
 
     nonisolated func saveForQuit() {
         writing.withLock {
-            let (index, unsaved) = published.withLock { state -> (FileIndex?, Unsaved) in
-                guard state.status.phase == .ready else { return (nil, .nothing) }
+            let (index, unsaved, saved) = published.withLock { state -> (FileIndex?, Unsaved, UInt64) in
+                guard state.status.phase == .ready else { return (nil, .nothing, 0) }
                 defer { state.unsaved = .nothing }
-                return (state.index, state.unsaved)
+                return (state.index, state.unsaved, state.savedEventID)
             }
             guard let file, let index, unsaved != .nothing else { return }
-            if unsaved == .eventID, (try? index.saveEventID(in: file)) != nil { return }
-            guard !write(index, to: file) else { return }
-            published.withLock { $0.unsaved = .index }
+            let done =
+                unsaved == .eventID && (try? index.saveEventID(in: file, replacing: saved)) != nil
+                || write(index, to: file)
+            published.withLock { state in
+                if done { state.savedEventID = index.lastEventID } else { state.unsaved = .index }
+            }
         }
+    }
+
+    private nonisolated func deleteFile() {
+        guard let file else { return }
+        writing.withLock { try? FileManager.default.removeItem(at: file) }
     }
 
     private func turnOff() {
@@ -138,12 +152,12 @@ actor FileIndexStore {
         scope = nil
         index = nil
         blocked = []
-        if let file { try? FileManager.default.removeItem(at: file) }
         publish { state in
             state.index = nil
             state.unsaved = .nothing
             state.status = FileIndexStatus(fullDiskAllowed: state.status.fullDiskAllowed)
         }
+        deleteFile()
     }
 
     private func stop() {
@@ -177,6 +191,7 @@ actor FileIndexStore {
             index = checked
             NSLog(
                 "Ciel: file index replayed events since %llu over %d saved files", since, checked?.count ?? 0)
+            publish { $0.savedEventID = since }
             publish(checked, phase: .ready, unsaved: changed ? .index : .nothing)
             if changed { scheduleSave() }
             listen(scope, since: since, generation: generation)
@@ -280,26 +295,27 @@ actor FileIndexStore {
         }
     }
 
-    private func save() { saveForQuit() }
+    private func save() {
+        saving?.cancel()
+        saving = nil
+        savingEventID?.cancel()
+        savingEventID = nil
+        saveForQuit()
+    }
 
     private func scheduleEventIDSave() {
         guard savingEventID == nil else { return }
         savingEventID = Task { [weak self, ticker] in
             try? await ticker.sleep(Self.eventIDSaveDelay)
             guard !Task.isCancelled else { return }
-            await self?.saveEventIDNow()
+            await self?.save()
         }
-    }
-
-    private func saveEventIDNow() {
-        savingEventID = nil
-        saveForQuit()
     }
 
     private nonisolated func write(_ index: FileIndex, to file: URL) -> Bool {
         try? FileManager.default.createDirectory(
             at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        return (try? index.encoded().write(to: file, options: .atomic)) != nil
+        return (try? writer(index.encoded(), file)) != nil
     }
 
     private func load(_ scope: FileScope) -> FileIndex? {

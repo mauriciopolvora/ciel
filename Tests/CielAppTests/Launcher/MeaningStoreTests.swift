@@ -59,8 +59,9 @@ struct MeaningStoreTests {
             await store.sync(listed, pace: .full)
             try await waitUntil { clock.deadlines == [MeaningStore.saveDelay] }
             #expect(!FileManager.default.fileExists(atPath: file.path))
+            clock.advance(by: .seconds(60))
         }
-        clock.advance(by: MeaningStore.saveDelay)
+        clock.advance(by: MeaningStore.saveDelay - .seconds(120))
         try await waitUntil { FileManager.default.fileExists(atPath: file.path) }
         #expect(try saved().count == 3)
 
@@ -70,6 +71,21 @@ struct MeaningStoreTests {
         #expect(try saved().count == 3)
         clock.advance(by: MeaningStore.saveDelay)
         try await waitUntil { (try? saved().count) == 2 }
+        await store.turnOff()
+    }
+
+    @Test func aQuitWaitsForTheSaveInProgress() async throws {
+        let clock = ManualTicker()
+        let disk = SlowDisk()
+        let store = MeaningStore(file: file, ticker: clock.ticker, writer: disk.write)
+        _ = try paths(["2024 taxes.pdf"])
+        await store.start(MeaningModel(AxisEmbedder()))
+        await store.sync(walked(), pace: .full)
+        try await waitUntil { clock.deadlines == [MeaningStore.saveDelay] }
+        clock.advance(by: MeaningStore.saveDelay)
+        try await waitUntil { disk.isWriting }
+        await disk.finish { store.saveForQuit() }
+        #expect(try saved().count == 1)
         await store.turnOff()
     }
 

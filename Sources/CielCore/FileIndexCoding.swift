@@ -33,14 +33,18 @@ extension FileIndex {
     }
 
     /// WARNING: only for a file that holds every change of this index. A newer event id on an older index skips the
-    /// events between them at the next launch, so their files stay wrong.
-    public func saveEventID(in file: URL) throws {
-        var writer = Writer()
-        writer.put(lastEventID)
+    /// events between them at the next launch, so their files stay wrong. A file without the `saved` id is another
+    /// copy, such as one from a backup, so this throws.
+    public func saveEventID(in file: URL, replacing saved: UInt64) throws {
+        var (old, new) = (Writer(), Writer())
+        old.put(saved)
+        new.put(lastEventID)
         let handle = try FileHandle(forUpdating: file)
         defer { try? handle.close() }
         try handle.seek(toOffset: Self.eventIDOffset)
-        try handle.write(contentsOf: writer.data)
+        guard try handle.read(upToCount: old.data.count) == old.data else { throw FileIndexError.corrupt }
+        try handle.seek(toOffset: Self.eventIDOffset)
+        try handle.write(contentsOf: new.data)
     }
 
     public init(decoding data: Data, scope: FileScope) throws(FileIndexError) {

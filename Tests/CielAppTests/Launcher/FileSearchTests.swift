@@ -935,10 +935,13 @@ struct FileIndexStoreTests {
         let settings: FileSettings
         let ignored: FileEvent
 
-        init(home: URL, lister: any DirectoryLister = POSIXLister()) {
+        init(
+            home: URL, lister: any DirectoryLister = POSIXLister(),
+            writer: @escaping FileWriter = { try $0.write(to: $1, options: .atomic) }
+        ) {
             self.home = home
             file = home.appendingPathExtension("index")
-            store = FileIndexStore(file: file, lister: lister, ticker: clock.ticker)
+            store = FileIndexStore(file: file, lister: lister, ticker: clock.ticker, writer: writer)
             settings = FileSettings.standard(home: home.path)
             ignored = FileEvent(
                 path: home.path + "/Library/Application Support/Chat",
@@ -961,6 +964,18 @@ struct FileIndexStoreTests {
 
         func receive(_ event: FileEvent) async {
             await store.receive([event], generation: store.generation)
+        }
+
+        func receiveNextIgnored() async -> UInt64 {
+            await receive(FileEvent(path: ignored.path, id: ignored.id + 1))
+            return ignored.id + 1
+        }
+
+        func add(_ name: String) async throws -> String {
+            let added = home.path + "/Code/app/" + name
+            try Data("x".utf8).write(to: URL(fileURLWithPath: added))
+            await receive(FileEvent(path: home.path + "/Code/app", id: ignored.id - 1))
+            return added
         }
 
         @MainActor func firstSave() async throws {
@@ -987,6 +1002,7 @@ struct FileIndexStoreTests {
             let deadlines = saved.clock.deadlines
             return !deadlines.isEmpty && deadlines.allSatisfy { $0 >= FileIndexStore.eventIDSaveDelay }
         }
+        #expect(try saved.index().lastEventID < saved.ignored.id)
         if quits {
             saved.store.saveForQuit()
         } else {
@@ -1003,9 +1019,7 @@ struct FileIndexStoreTests {
         await saved.start()
         try await saved.firstSave()
         let number = try saved.fileNumber()
-        let added = saved.home.path + "/Code/app/CHANGELOG.md"
-        try Data("x".utf8).write(to: URL(fileURLWithPath: added))
-        await saved.receive(FileEvent(path: saved.home.path + "/Code/app", id: saved.ignored.id - 1))
+        let added = try await saved.add("CHANGELOG.md")
         await saved.receive(saved.ignored)
         try await waitUntil { saved.clock.deadlines.contains(FileIndexStore.saveDelay * 2) }
         saved.clock.advance(by: FileIndexStore.saveDelay)
@@ -1026,6 +1040,54 @@ struct FileIndexStoreTests {
         #expect(try saved.index().contains(path: saved.home.path + "/notes.txt"))
         #expect(try saved.index().lastEventID == saved.ignored.id)
         await saved.stop()
+    }
+
+    @Test func aSaveOfTheWholeIndexRestartsTheFiveMinutes() async throws {
+        let saved = Saved(home: try home())
+        await saved.start()
+        try await saved.firstSave()
+        await saved.receive(saved.ignored)
+        try await waitUntil { !saved.clock.deadlines.isEmpty }
+        let due = try #require(saved.clock.deadlines.first)
+        saved.clock.advance(by: due - saved.clock.now - .seconds(1))
+        let added = try await saved.add("CHANGELOG.md")
+        try await waitUntil { saved.clock.deadlines.contains(saved.clock.now + FileIndexStore.saveDelay) }
+        saved.clock.advance(by: .seconds(1))
+        try await waitUntil { (try? saved.index().contains(path: added)) == true }
+        _ = await saved.receiveNextIgnored()
+        try await waitUntil {
+            let deadlines = saved.clock.deadlines
+            return !deadlines.isEmpty && deadlines.allSatisfy { $0 >= due + FileIndexStore.eventIDSaveDelay }
+        }
+        await saved.stop()
+    }
+
+    @Test func anOlderCopyOfTheIndexFileNeverGetsANewerEventID() async throws {
+        let saved = Saved(home: try home())
+        await saved.start()
+        try await saved.firstSave()
+        let older = try Data(contentsOf: saved.file)
+        let added = try await saved.add("CHANGELOG.md")
+        saved.store.saveForQuit()
+        #expect(try saved.index().contains(path: added))
+        try older.write(to: saved.file, options: .atomic)
+        let id = await saved.receiveNextIgnored()
+        saved.store.saveForQuit()
+        #expect(try saved.index().lastEventID == id)
+        #expect(try saved.index().contains(path: added))
+        await saved.stop()
+    }
+
+    @Test func turningOffDeletesTheFileOfASaveInProgress() async throws {
+        let disk = SlowDisk()
+        let saved = Saved(home: try home(), writer: disk.write)
+        await saved.start()
+        try await ready(saved.store)
+        let quit = Task.detached { [store = saved.store] in store.saveForQuit() }
+        try await waitUntil { disk.isWriting }
+        await disk.finish { await saved.stop() }
+        await quit.value
+        #expect(!FileManager.default.fileExists(atPath: saved.file.path))
     }
 
     @Test func aDeletedIndexFileComesBackWithTheNextEventID() async throws {

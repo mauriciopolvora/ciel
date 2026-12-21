@@ -21,6 +21,8 @@ actor MeaningStore {
     private nonisolated let shared = OSAllocatedUnfairLock(initialState: Shared())
     private nonisolated let file: URL?
     private let model: String
+    private nonisolated let writer: FileWriter
+    private nonisolated let writing = NSLock()
     private let ticker: Ticker
     private var version = 0
     private var pruned = -1
@@ -30,11 +32,14 @@ actor MeaningStore {
     private var saving: Task<Void, Never>?
 
     init(
-        file: URL? = MeaningStore.defaultFile, model: ModelFile = .embeddingGemma2, ticker: Ticker = .system
+        file: URL? = MeaningStore.defaultFile, model: ModelFile = .embeddingGemma2,
+        ticker: Ticker = .system,
+        writer: @escaping FileWriter = { try $0.write(to: $1, options: .atomic) }
     ) {
         self.file = file
         self.model = model.sha256
         self.ticker = ticker
+        self.writer = writer
     }
 
     static var defaultFile: URL {
@@ -122,7 +127,7 @@ actor MeaningStore {
             state = Shared(generation: state.generation + 1, pace: state.pace, shown: state.shown)
             return meaning
         }
-        if let file { try? FileManager.default.removeItem(at: file) }
+        if let file { writing.withLock { try? FileManager.default.removeItem(at: file) } }
         await meaning?.unload()
     }
 
@@ -142,12 +147,14 @@ actor MeaningStore {
     }
 
     nonisolated func saveForQuit() {
-        let index = shared.withLock { state -> MeaningIndex? in
-            guard state.dirty else { return nil }
-            state.dirty = false
-            return state.index
+        writing.withLock {
+            let index = shared.withLock { state -> MeaningIndex? in
+                guard state.dirty else { return nil }
+                state.dirty = false
+                return state.index
+            }
+            if let index { write(index) }
         }
-        if let index { write(index) }
     }
 
     private func stop() {
@@ -240,7 +247,7 @@ actor MeaningStore {
         guard let file else { return }
         try? FileManager.default.createDirectory(
             at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? index.encoded().write(to: file, options: .atomic)
+        try? writer(index.encoded(), file)
     }
 
     private func load() -> MeaningIndex? {
