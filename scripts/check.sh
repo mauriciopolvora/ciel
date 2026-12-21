@@ -52,26 +52,30 @@ check_binary="$check_dir/CielChecks.app/Contents/MacOS/Ciel"
 "$check_binary" --catalog-test
 CIEL_SMOKE_OUTPUT="$PWD/.build/smoke" "$check_binary" --smoke-test
 CIEL_PERFORMANCE_OUTPUT="$PWD/.build/performance/native-ui.json" "$check_binary" --performance-test
-if [[ -n "${CIEL_SPEECH_MODEL:-}" ]]; then
-    speech_status=0
-    speech_output="$("$check_binary" --speech-quit-test 2>&1)" || speech_status=$?
-    printf '%s\n' "$speech_output"
-    if [[ $speech_status -ne 0 ]]; then
-        if grep -q '^PASS speech model loaded and ran one transcription$' <<<"$speech_output"; then
-            printf 'Quitting with the speech model loaded exited %d instead of 0. applicationShouldTerminate must wait for TranscribeCppTranscriber.close() before the app exits.\n' "$speech_status" >&2
+quit_test() {
+    local name="$1" variable="$2" ran="$3" closer="$4" status=0 output
+    if [[ -z "${!variable:-}" ]]; then
+        printf 'Skipped the %s quit test: set %s to a %s model file to run it.\n' "$name" "$variable" "$name" >&2
+        return
+    fi
+    output="$("$check_binary" "--$name-quit-test" 2>&1)" || status=$?
+    printf '%s\n' "$output"
+    if [[ $status -ne 0 ]]; then
+        if grep -qFx "PASS $ran" <<<"$output"; then
+            printf 'Quitting with the %s model loaded exited %d instead of 0. applicationShouldTerminate must wait for %s before the app exits.\n' "$name" "$status" "$closer" >&2
         else
-            printf 'The speech quit test exited %d, and its output has no PASS line for the transcription. Read the output above. When it stopped before the transcription, set CIEL_SPEECH_MODEL to the pinned model file. When it crashed on quit, applicationShouldTerminate must wait for TranscribeCppTranscriber.close() before the app exits.\n' "$speech_status" >&2
+            printf 'The %s quit test exited %d, and its output has no line "PASS %s". Read the output above. When it stopped before that step, set %s to the pinned model file. When it crashed on quit, applicationShouldTerminate must wait for %s before the app exits.\n' "$name" "$status" "$ran" "$variable" "$closer" >&2
         fi
         exit 1
     fi
-    if ! grep -q '^PASS speech model loaded and ran one transcription$' <<<"$speech_output"; then
-        printf 'The speech quit test exited 0 before it loaded the model and ran a transcription. Set CIEL_SPEECH_MODEL to the pinned model file, and read the output above for the step that did not run.\n' >&2
+    if ! grep -qFx "PASS $ran" <<<"$output"; then
+        printf 'The %s quit test exited 0 with no line "PASS %s". Set %s to the pinned model file, and read the output above for the step that did not run.\n' "$name" "$ran" "$variable" >&2
         exit 1
     fi
-    printf 'PASS quitting with the speech model loaded exits 0\n'
-else
-    printf 'Skipped the speech quit test: set CIEL_SPEECH_MODEL to a speech model file to run it.\n' >&2
-fi
+    printf 'PASS quitting with the %s model loaded exits 0\n' "$name"
+}
+quit_test speech CIEL_SPEECH_MODEL 'speech model loaded and ran one transcription' 'TranscribeCppTranscriber.close()'
+quit_test meaning CIEL_MEANING_MODEL 'meaning model loaded and read one batch of file names' 'MeaningStore.close()'
 window_status=0
 "$check_binary" --window-test || window_status=$?
 if [[ $window_status -eq 2 && -z "${CI:-}" ]]; then

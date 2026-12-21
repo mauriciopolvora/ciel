@@ -28,6 +28,7 @@ enum LaunchMode: Equatable {
         case ("--smoke-test", 1): self = .appCheck(.smoke)
         case ("--performance-test", 1): self = .appCheck(.performance)
         case ("--speech-quit-test", 1): self = .appCheck(.speechQuit)
+        case ("--meaning-quit-test", 1): self = .appCheck(.meaningQuit)
         case ("--catalog-test", 1): self = .processCheck(.catalog)
         case ("--window-test", 1): self = .processCheck(.window)
         case ("--window-fixture", 2): self = .processCheck(.fixture(output: flags[1], minimumSize: false))
@@ -44,6 +45,7 @@ enum LaunchMode: Equatable {
         case .appCheck(.smoke): ["--smoke-test"]
         case .appCheck(.performance): ["--performance-test"]
         case .appCheck(.speechQuit): ["--speech-quit-test"]
+        case .appCheck(.meaningQuit): ["--meaning-quit-test"]
         case .processCheck(.catalog): ["--catalog-test"]
         case .processCheck(.window): ["--window-test"]
         case .processCheck(.fixture(let output, minimumSize: false)): ["--window-fixture", output]
@@ -68,7 +70,7 @@ enum LaunchError: Error, Equatable, CustomStringConvertible {
 }
 
 enum AppCheck: Equatable {
-    case launcher, smoke, performance, speechQuit
+    case launcher, smoke, performance, speechQuit, meaningQuit
 
     @MainActor func run(_ app: CheckHandles) {
         switch self {
@@ -86,6 +88,8 @@ enum AppCheck: Equatable {
                 startupMilliseconds: AppPerformance.startupMilliseconds)
         case .speechQuit:
             SpeechQuitCheck.run(loadSpeech: app.loadSpeech)
+        case .meaningQuit:
+            MeaningQuitCheck.run()
         }
     }
 }

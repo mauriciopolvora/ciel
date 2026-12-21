@@ -82,7 +82,7 @@ struct MeaningEmbedderTests {
         for query in MeaningBench.queries {
             warm.append(try await MeaningBench.time { _ = try await model.query(MeaningSearch.query(query)) })
         }
-        await model.unload()
+        await model.close()
         let unloaded = MeaningBench.footprintMB()
         let fresh = MeaningModel { LlamaEmbedder(modelURL: url) }
         let firstQuery = try await MeaningBench.time {
@@ -99,7 +99,7 @@ struct MeaningEmbedderTests {
             "footprintAsleepMB": asleep, "footprintLoadedMB": loaded, "footprintUnloadedMB": unloaded,
             "idleLimitSeconds": MeaningModel.idleLimit.components.seconds,
         ]
-        await fresh.unload()
+        await fresh.close()
         try MeaningBench.write(report, to: "meaning-wake")
     }
 }

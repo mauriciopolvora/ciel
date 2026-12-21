@@ -293,6 +293,34 @@ struct MeaningStoreTests {
         #expect(model.status.phase == .asleep)
     }
 
+    @Test(arguments: [false, true])
+    func quittingWaitsUntilTheModelIsFreeEvenWhileTurningOffFreesIt(turnedOff: Bool) async throws {
+        let embedder = CountingEmbedder(holdsClose: true)
+        let store = MeaningStore(file: file)
+        await store.start(MeaningModel(embedder, ticker: ManualTicker().ticker))
+        store.wake(.launcher)
+        try await waitUntil { store.stats.model.phase == .ready }
+        let turningOff: Task<Void, Never>? = turnedOff ? Task { await store.turnOff() } : nil
+        if turnedOff { try await waitUntil { embedder.closes == 1 } }
+        let quit = OSAllocatedUnfairLock(initialState: false)
+        let quitting = Task {
+            await store.close()
+            quit.withLock { $0 = true }
+        }
+        try await waitUntil { embedder.closes == 1 }
+        for _ in 0..<100 { await Task.yield() }
+        #expect(!quit.withLock { $0 })
+        await embedder.closing.release()
+        await quitting.value
+        await turningOff?.value
+        #expect(quit.withLock { $0 })
+        #expect(embedder.closes == 1)
+        if turnedOff {
+            await store.start(MeaningModel(AxisEmbedder()))
+            #expect(store.liveModel == nil)
+        }
+    }
+
     @Test func onBatteryItReadsEightNamesThenRestsBeforeTheNextEight() async throws {
         _ = try paths((0..<24).map { "note \($0).txt" })
         let clock = ManualTicker()
@@ -386,7 +414,7 @@ actor SerialEmbedder: Embedder {
 
     func prepare() {}
 
-    nonisolated func revoke() {}
+    nonisolated func close() async {}
 
     func embed(_ texts: [String]) async throws -> [[Float]] {
         let kind = texts.first?.hasPrefix("title:") == true ? "\(texts.count) names" : "query"
@@ -419,7 +447,7 @@ actor HeldEmbedder: Embedder {
 
     func prepare() {}
 
-    nonisolated func revoke() {}
+    nonisolated func close() async {}
 
     func embed(_ texts: [String]) async throws -> [[Float]] {
         let document = texts.first?.hasPrefix("title:") == true
@@ -443,7 +471,7 @@ actor BlankQueryEmbedder: Embedder {
 
     func prepare() {}
 
-    nonisolated func revoke() {}
+    nonisolated func close() async {}
 
     func embed(_ texts: [String]) async throws -> [[Float]] {
         guard texts.first?.hasPrefix("title:") != true else { return try await AxisEmbedder().embed(texts) }
@@ -458,7 +486,7 @@ actor AxisEmbedder: Embedder {
 
     func prepare() {}
 
-    nonisolated func revoke() {}
+    nonisolated func close() async {}
 
     func embed(_ texts: [String]) async throws -> [[Float]] {
         for text in texts {

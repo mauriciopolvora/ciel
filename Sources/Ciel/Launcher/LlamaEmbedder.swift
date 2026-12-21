@@ -7,7 +7,7 @@ import os
 protocol Embedder: Sendable {
     func prepare() async throws
     func embed(_ texts: [String]) async throws -> [[Float]]
-    func revoke()
+    func close() async
 }
 
 // WARNING: a llama.cpp context allows one thread at a time, so an actor owns it.
@@ -36,7 +36,13 @@ actor LlamaEmbedder: Embedder {
         _ = try loaded()
     }
 
-    nonisolated func revoke() { revoked.withLock { $0 = true } }
+    // WARNING: a llama.cpp run holds the actor until it returns, so close() sets the flag before it waits.
+    nonisolated func close() async {
+        revoked.withLock { $0 = true }
+        await free()
+    }
+
+    private func free() { engine = nil }
 
     func tokenCount(_ texts: [String]) throws -> Int {
         let engine = try loaded()
