@@ -74,10 +74,12 @@ struct TextPasterTests {
         let copied = pasteboard.changeCount
         clock.advance(by: .seconds(5))
         #expect(paster.paste("again"))
-        #expect(pasteboard.changeCount > copied)
+        let offered = pasteboard.changeCount
+        #expect(offered > copied)
         try await waitUntil { clock.deadlines == [.seconds(10)] }
         clock.advance(by: .seconds(5))
-        try await waitUntil { text == "newer" }
+        try await waitUntil { pasteboard.changeCount != offered }
+        #expect(text == "newer")
     }
 
     @Test func clipboardManagersAreToldToSkipTheText() {
