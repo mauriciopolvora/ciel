@@ -1083,9 +1083,9 @@ struct FileIndexStoreTests {
         let saved = Saved(home: try home(), writer: disk.write)
         await saved.start()
         try await ready(saved.store)
-        let quit = Task.detached { [store = saved.store] in store.saveForQuit() }
+        let quit = Task { [store = saved.store] in await SlowDisk.onThread { store.saveForQuit() } }
         try await waitUntil { disk.isWriting }
-        await disk.finish { await saved.stop() }
+        #expect(await disk.finish { await saved.stop() })
         await quit.value
         #expect(!FileManager.default.fileExists(atPath: saved.file.path))
     }

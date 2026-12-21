@@ -2,6 +2,9 @@ import Foundation
 import os
 
 /// Holds its first write until `finish`, so a test can act while a save is in progress.
+///
+/// WARNING: run each call that can wait for the held write with `onThread`. The tasks of every test share one thread
+/// for each core, so on a runner with 3 cores a few blocked tasks stop all tests until their time limits.
 final class SlowDisk: Sendable {
     private let gate = DispatchSemaphore(value: 0)
     private let writes = OSAllocatedUnfairLock(initialState: 0)
@@ -17,16 +20,25 @@ final class SlowDisk: Sendable {
         try data.write(to: file, options: .atomic)
     }
 
-    /// Lets the held write finish after `work` had 200 polls to end without it. Work that waits for the write uses
-    /// them all, so the timeout is the good case.
-    @MainActor func finish(during work: @escaping @Sendable () async -> Void) async {
+    static func onThread(_ work: @escaping @Sendable () -> Void) async {
+        await withCheckedContinuation { done in
+            Thread.detachNewThread {
+                work()
+                done.resume()
+            }
+        }
+    }
+
+    /// Lets the held write finish after `work` had 200 polls to end without it. Returns whether `work` waited.
+    @MainActor func finish(during work: @escaping @Sendable () async -> Void) async -> Bool {
         let ended = OSAllocatedUnfairLock(initialState: false)
-        let task = Task.detached {
+        let task = Task {
             await work()
             ended.withLock { $0 = true }
         }
-        try? await waitUntil(polls: 200) { ended.withLock { $0 } }
+        let waited = (try? await waitUntil(polls: 200) { ended.withLock { $0 } }) == nil
         gate.signal()
         await task.value
+        return waited
     }
 }

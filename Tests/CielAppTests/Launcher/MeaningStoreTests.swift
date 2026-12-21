@@ -75,16 +75,17 @@ struct MeaningStoreTests {
     }
 
     @Test func aQuitWaitsForTheSaveInProgress() async throws {
-        let clock = ManualTicker()
         let disk = SlowDisk()
-        let store = MeaningStore(file: file, ticker: clock.ticker, writer: disk.write)
+        let store = MeaningStore(file: file, writer: disk.write)
         _ = try paths(["2024 taxes.pdf"])
+        let listed = walked()
         await store.start(MeaningModel(AxisEmbedder()))
-        await store.sync(walked(), pace: .full)
-        try await waitUntil { clock.deadlines == [MeaningStore.saveDelay] }
-        clock.advance(by: MeaningStore.saveDelay)
+        await store.sync(listed, pace: .full)
+        try await waitUntil { store.stats.embedded == listed.count }
+        let save = Task { await SlowDisk.onThread { store.saveForQuit() } }
         try await waitUntil { disk.isWriting }
-        await disk.finish { store.saveForQuit() }
+        #expect(await disk.finish { await SlowDisk.onThread { store.saveForQuit() } })
+        await save.value
         #expect(try saved().count == 1)
         await store.turnOff()
     }
