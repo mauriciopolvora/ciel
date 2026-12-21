@@ -927,6 +927,118 @@ struct FileIndexStoreTests {
         await store.configure(nil, fullDiskAllowed: true, home: home.path)
     }
 
+    private struct Saved {
+        let home: URL
+        let file: URL
+        let store: FileIndexStore
+        let clock = ManualTicker()
+        let settings: FileSettings
+        let ignored: FileEvent
+
+        init(home: URL, lister: any DirectoryLister = POSIXLister()) {
+            self.home = home
+            file = home.appendingPathExtension("index")
+            store = FileIndexStore(file: file, lister: lister, ticker: clock.ticker)
+            settings = FileSettings.standard(home: home.path)
+            ignored = FileEvent(
+                path: home.path + "/Library/Application Support/Chat",
+                id: FileEventStream.currentEventID() + 1_000_000)
+        }
+
+        func index() throws -> FileIndex {
+            try FileIndex(
+                decoding: Data(contentsOf: file),
+                scope: settings.scope(home: home.path, fullDiskAllowed: true))
+        }
+
+        func fileNumber() throws -> Int? {
+            try FileManager.default.attributesOfItem(atPath: file.path)[.systemFileNumber] as? Int
+        }
+
+        func start() async {
+            await store.configure(settings, fullDiskAllowed: true, home: home.path)
+        }
+
+        func receive(_ event: FileEvent) async {
+            await store.receive([event], generation: store.generation)
+        }
+
+        @MainActor func firstSave() async throws {
+            try await waitUntil { clock.deadlines.contains(FileIndexStore.saveDelay) }
+            clock.advance(by: FileIndexStore.saveDelay)
+            try await waitUntil { FileManager.default.fileExists(atPath: file.path) }
+        }
+
+        func stop() async {
+            await store.configure(nil, fullDiskAllowed: true, home: home.path)
+            try? FileManager.default.removeItem(at: home)
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func ignoredEventsSaveOnlyTheEventIDAfterFiveMinutesOrOnQuit(quits: Bool) async throws {
+        let saved = Saved(home: try home())
+        await saved.start()
+        try await saved.firstSave()
+        let (number, before) = (try saved.fileNumber(), try saved.index())
+        #expect(before.lastEventID < saved.ignored.id)
+        await saved.receive(saved.ignored)
+        try await waitUntil {
+            let deadlines = saved.clock.deadlines
+            return !deadlines.isEmpty && deadlines.allSatisfy { $0 >= FileIndexStore.eventIDSaveDelay }
+        }
+        if quits {
+            saved.store.saveForQuit()
+        } else {
+            saved.clock.advance(by: FileIndexStore.eventIDSaveDelay)
+        }
+        try await waitUntil { (try? saved.index().lastEventID) == saved.ignored.id }
+        #expect(try saved.fileNumber() == number)
+        #expect(try saved.index().updated == before.updated)
+        await saved.stop()
+    }
+
+    @Test func aChangedFolderSavesTheWholeIndexAfterFiveSecondsAlsoWhenIgnoredEventsFollow() async throws {
+        let saved = Saved(home: try home())
+        await saved.start()
+        try await saved.firstSave()
+        let number = try saved.fileNumber()
+        let added = saved.home.path + "/Code/app/CHANGELOG.md"
+        try Data("x".utf8).write(to: URL(fileURLWithPath: added))
+        await saved.receive(FileEvent(path: saved.home.path + "/Code/app", id: saved.ignored.id - 1))
+        await saved.receive(saved.ignored)
+        try await waitUntil { saved.clock.deadlines.contains(FileIndexStore.saveDelay * 2) }
+        saved.clock.advance(by: FileIndexStore.saveDelay)
+        try await waitUntil { (try? saved.index().contains(path: added)) == true }
+        #expect(try saved.fileNumber() != number)
+        #expect(try saved.index().lastEventID == saved.ignored.id)
+        await saved.stop()
+    }
+
+    @Test func ignoredEventsDuringTheFirstWalkStillSaveTheWalkedIndex() async throws {
+        let lister = HeldLister()
+        let saved = Saved(home: try home(), lister: lister)
+        await saved.start()
+        try await waitUntil { !lister.listed.isEmpty }
+        await saved.receive(saved.ignored)
+        lister.release()
+        try await saved.firstSave()
+        #expect(try saved.index().contains(path: saved.home.path + "/notes.txt"))
+        #expect(try saved.index().lastEventID == saved.ignored.id)
+        await saved.stop()
+    }
+
+    @Test func aDeletedIndexFileComesBackWithTheNextEventID() async throws {
+        let saved = Saved(home: try home())
+        await saved.start()
+        try await saved.firstSave()
+        try FileManager.default.removeItem(at: saved.file)
+        await saved.receive(saved.ignored)
+        saved.store.saveForQuit()
+        #expect(try saved.index().contains(path: saved.home.path + "/notes.txt"))
+        await saved.stop()
+    }
+
     @Test func turningOffStopsTheWalkAndPublishesNothing() async throws {
         let home = try home()
         defer { try? FileManager.default.removeItem(at: home) }

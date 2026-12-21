@@ -6,6 +6,8 @@ private let logger = Logger(subsystem: AppIdentity.bundleIdentifier, category: "
 
 actor MeaningStore {
     static let shared = MeaningStore()
+    static let saveDelay: Duration = .seconds(300)
+
     private struct Shared {
         var index: MeaningIndex?
         var model: MeaningModel?
@@ -19,6 +21,7 @@ actor MeaningStore {
     private nonisolated let shared = OSAllocatedUnfairLock(initialState: Shared())
     private nonisolated let file: URL?
     private let model: String
+    private let ticker: Ticker
     private var version = 0
     private var pruned = -1
     private var pace = MeaningPace.paused(.lowPower)
@@ -26,9 +29,12 @@ actor MeaningStore {
     private var worker: Task<Void, Never>?
     private var saving: Task<Void, Never>?
 
-    init(file: URL? = MeaningStore.defaultFile, model: ModelFile = .embeddingGemma2) {
+    init(
+        file: URL? = MeaningStore.defaultFile, model: ModelFile = .embeddingGemma2, ticker: Ticker = .system
+    ) {
         self.file = file
         self.model = model.sha256
+        self.ticker = ticker
     }
 
     static var defaultFile: URL {
@@ -194,9 +200,6 @@ actor MeaningStore {
             let seconds = (Now.instant - begin).components.seconds
             logger.log("embedded \(added) file names in \(seconds) s")
         }
-        saving?.cancel()
-        saving = nil
-        saveForQuit()
         if run == runs { worker = nil }
     }
 
@@ -214,14 +217,15 @@ actor MeaningStore {
                 state.index = compacted
                 state.dirty = true
             }
+            scheduleSave()
         }
         return paths.reversed().filter { !index.contains($0) }
     }
 
     private func scheduleSave() {
         guard saving == nil else { return }
-        saving = Task(priority: .utility) { [weak self] in
-            try? await Task.sleep(for: .seconds(300))
+        saving = Task(priority: .utility) { [weak self, ticker] in
+            try? await ticker.sleep(Self.saveDelay)
             guard !Task.isCancelled else { return }
             await self?.saveNow()
         }
