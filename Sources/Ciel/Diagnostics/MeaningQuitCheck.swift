@@ -8,7 +8,8 @@ import CielCore
             exit(1)
         }
         let url = URL(fileURLWithPath: path)
-        let model = MeaningModel { LlamaEmbedder(modelURL: url) }
+        // WARNING: ggml aborts the exit only for a model on the GPU, and a CI Mac runs the model on the CPU by default.
+        let model = MeaningModel { LlamaEmbedder(modelURL: url, gpuLayers: -1) }
         let names = (0..<512).map {
             MeaningSearch.document(path: "/Users/ana/Documents/quarterly report \($0).pdf")
         }
@@ -25,9 +26,12 @@ import CielCore
                 print("FAIL quitting with the meaning model loaded did not finish within 30 s")
                 exit(1)
             }
-            Task { _ = try? await model.documents(names, pace: .full) }
+            Task {
+                guard (try? await model.documents(names, pace: .full)) != nil else { return }
+                print("FAIL the second batch ended before the quit stopped it")
+                exit(1)
+            }
             while await model.users == 0 { try? await Task.sleep(for: .milliseconds(10)) }
-            // The batch takes seconds, so by now llama.cpp runs it.
             try? await Task.sleep(for: .milliseconds(100))
             NSApp.terminate(nil)
         }
