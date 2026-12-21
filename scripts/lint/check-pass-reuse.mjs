@@ -15,17 +15,17 @@ try {
 }
 
 const lookupIf =
-  "github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository";
+  "github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository";
 const restore = /^actions\/cache\/restore@v\d+\.\d+\.\d+$/;
 const save = /^actions\/cache\/save@v\d+\.\d+\.\d+$/;
 const passed = jobs.passed;
 const outputs = passed?.outputs ?? {};
 const steps = passed?.steps ?? [];
+const jobNames = Object.keys(outputs).map((output) => output.replaceAll("_", "-"));
 if (!passed) {
   problems.push(`${file} has no passed job, which looks up the passes that a run can reuse.`);
 }
-const readTree = "tree=$(git rev-parse 'HEAD^{tree}')";
-const recordRun = `${readTree}\nmkdir -p ".build/passed/$JOB"\necho "$RUN" >".build/passed/$JOB/run"\necho "tree=$tree" >>"$GITHUB_OUTPUT"\n`;
+const recordRun = `hash=$(bash scripts/job-inputs.sh "$JOB")\nmkdir -p ".build/passed/$JOB"\necho "$RUN" >".build/passed/$JOB/run"\necho "hash=$hash" >>"$GITHUB_OUTPUT"\n`;
 const checkout = /^actions\/checkout@v\d+\.\d+\.\d+$/;
 const checksOut = (job, jobSteps) => {
   const first = jobSteps[0];
@@ -35,7 +35,7 @@ const checksOut = (job, jobSteps) => {
     first.with?.repository !== undefined
   ) {
     problems.push(
-      `job ${job} does not start with an actions/checkout step of the commit of the run (no ref, no repository), so its tree can differ from the tree of the lookup.`,
+      `job ${job} does not start with an actions/checkout step of the commit of the run (no ref, no repository), so its inputs can differ from the inputs of the lookup.`,
     );
   }
 };
@@ -52,19 +52,18 @@ if (passed) {
     );
   }
   checksOut("passed", steps.slice(1));
-  const tree = steps.find((step) => step.id === "tree");
-  if (tree?.run !== `${readTree}\necho "tree=$tree" >>"$GITHUB_OUTPUT"\n`) {
+  const inputs = steps.find((step) => step.id === "inputs");
+  const inputsRun = `for job in ${jobNames.join(" ")}; do\n  hash=$(bash scripts/job-inputs.sh "$job")\n  echo "\${job//-/_}=$hash" >>"$GITHUB_OUTPUT"\ndone\n`;
+  if (inputs?.run !== inputsRun) {
     problems.push(
-      `the passed job has no step with the id tree that runs only ${readTree} and writes it to GITHUB_OUTPUT.`,
+      `the passed job has no step with the id inputs and the run ${JSON.stringify(inputsRun)}, so a lookup can use another key than the save.`,
     );
   }
 }
 
 const editIf =
   "github.event_name == 'pull_request' && github.event.action == 'edited' && github.event.changes.base == null && github.event.pull_request.head.repo.full_name == github.repository";
-const editRun = `bash scripts/earlier-pass.sh "$HEAD" ${Object.keys(outputs)
-  .map((output) => output.replaceAll("_", "-"))
-  .join(" ")}`;
+const editRun = `bash scripts/earlier-pass.sh "$HEAD" ${jobNames.join(" ")}`;
 const edit = steps.find((step) => step.id === "edit");
 if (passed) {
   if (edit?.if !== editIf) {
@@ -101,15 +100,15 @@ for (const [output, value] of Object.entries(outputs)) {
   } else {
     if (lookup.if !== lookupIf) {
       problems.push(
-        `the lookup ${output} has the condition ${JSON.stringify(lookup.if)}. Set it to ${lookupIf}, so a push run to main, which release.yml needs, always runs ${job} in full, and a fork pull request never reads a pass that an earlier commit of it saved.`,
+        `the lookup ${output} has the condition ${JSON.stringify(lookup.if)}. Set it to ${lookupIf}, so a fork pull request never reads a pass that an earlier commit of it saved, and a manual run always runs ${job} in full.`,
       );
     }
     if (
       lookup.with?.path !== `.build/passed/${job}` ||
-      lookup.with?.key !== `ciel-passed-${job}-\${{ steps.tree.outputs.tree }}`
+      lookup.with?.key !== `ciel-passed-${job}-\${{ steps.inputs.outputs.${output} }}`
     ) {
       problems.push(
-        `the lookup ${output} reads ${JSON.stringify(lookup.with)}, not the path .build/passed/${job} and the key of ${job} on the tree.`,
+        `the lookup ${output} reads ${JSON.stringify(lookup.with)}, not the path .build/passed/${job} and the key of the inputs of ${job}.`,
       );
     }
   }
@@ -157,10 +156,10 @@ for (const [output, value] of Object.entries(outputs)) {
     );
   } else if (
     last.with?.path !== `.build/passed/${job}` ||
-    last.with?.key !== `ciel-passed-${job}-\${{ steps.record.outputs.tree }}`
+    last.with?.key !== `ciel-passed-${job}-\${{ steps.record.outputs.hash }}`
   ) {
     problems.push(
-      `job ${job} saves ${JSON.stringify(last.with)}, not the path .build/passed/${job} and the key of ${job} on the tree.`,
+      `job ${job} saves ${JSON.stringify(last.with)}, not the path .build/passed/${job} and the key of the inputs of ${job}.`,
     );
   }
   if (record?.id !== "record" || record?.env?.JOB !== job || record?.run !== recordRun) {
@@ -169,6 +168,12 @@ for (const [output, value] of Object.entries(outputs)) {
     );
   }
   checksOut(job, jobSteps);
+  const prune = `bash scripts/job-inputs.sh --prune ${job}`;
+  if (jobSteps[1]?.run !== prune || jobSteps[1]?.if !== skip) {
+    problems.push(
+      `job ${job} does not run ${prune} right after its checkout, so it can read a file that its key does not cover and reuse a stale pass.`,
+    );
+  }
 }
 
 for (const [job, body] of Object.entries(jobs)) {
@@ -187,5 +192,5 @@ if (problems.length) {
   process.exit(1);
 }
 console.log(
-  `check-pass-reuse: ok, ${Object.keys(outputs).length} macOS jobs never reuse a pass on a push or a fork pull request, and an edit of the title or the body reuses their newest result on the head`,
+  `check-pass-reuse: ok, ${Object.keys(outputs).length} macOS jobs reuse a pass only on the same inputs and never on a fork pull request or a manual run, and an edit of the title or the body reuses their newest result on the head`,
 );
