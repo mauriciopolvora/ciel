@@ -38,6 +38,20 @@ struct TextPasterTests {
         #expect(text == "mine")
     }
 
+    @Test func aQuitGivesTheClipboardBackAtOnce() async throws {
+        defer { pasteboard.releaseGlobally() }
+        copy("mine")
+        let paster = paster()
+        #expect(paster.paste("dictated"))
+        try await waitUntil { clock.deadlines == [.seconds(5)] }
+        paster.giveBack()
+        #expect(text == "mine")
+        #expect(clock.deadlines.isEmpty)
+        let restored = pasteboard.changeCount
+        paster.giveBack()
+        #expect(pasteboard.changeCount == restored)
+    }
+
     @Test func aSecondPasteStillGivesBackWhatTheUserCopied() async throws {
         defer { pasteboard.releaseGlobally() }
         copy("mine")

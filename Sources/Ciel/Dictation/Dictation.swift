@@ -303,8 +303,11 @@ enum DictationError: LocalizedError, Equatable {
             throw MicrophoneError.asking
         default: throw MicrophoneError.denied
         }
+        // WARNING: with no input device, the input node can raise an Objective-C exception, which Swift cannot catch.
+        guard AVCaptureDevice.default(for: .audio) != nil else { throw MicrophoneError.unavailable }
         let node = engine.inputNode
         let format = node.outputFormat(forBus: 0)
+        guard format.channelCount > 0 else { throw MicrophoneError.unavailable }
         let hear = try tap(format.sampleRate)
         OffMainCallbacks.tap(node, bufferSize: 4096, format: format) { @Sendable buffer, _ in
             guard let channel = buffer.floatChannelData?[0] else { return }
@@ -441,6 +444,18 @@ enum MicrophoneError: LocalizedError {
         return true
     }
 
+    /// Ciel calls this when it quits, because no timer runs after that.
+    func giveBack() {
+        guard let saved = endLoan() else { return }
+        pasteboard.clearContents()
+        pasteboard.writeObjects(
+            saved.map { pairs in
+                let item = NSPasteboardItem()
+                for (type, data) in pairs { item.setData(data, forType: type) }
+                return item
+            })
+    }
+
     private func wasRead(_ changeCount: Int) {
         guard loan?.changeCount == changeCount else { return }
         giveBack(after: Self.readGrace)
@@ -450,14 +465,7 @@ enum MicrophoneError: LocalizedError {
         timer?.cancel()
         timer = Task { [weak self, ticker] in
             try? await ticker.sleep(delay)
-            guard !Task.isCancelled, let self, let saved = self.endLoan() else { return }
-            self.pasteboard.clearContents()
-            self.pasteboard.writeObjects(
-                saved.map { pairs in
-                    let item = NSPasteboardItem()
-                    for (type, data) in pairs { item.setData(data, forType: type) }
-                    return item
-                })
+            if !Task.isCancelled { self?.giveBack() }
         }
     }
 

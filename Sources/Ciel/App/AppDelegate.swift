@@ -185,6 +185,7 @@ import CielCore
     /// The reply goes through the run loop, not the main actor: a quit started inside a main queue job holds that
     /// queue until the reply arrives.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        paster.giveBack()
         FileIndexStore.shared.saveForQuit()
         MeaningStore.shared.saveForQuit()
         Task.detached { [transcriber] in
