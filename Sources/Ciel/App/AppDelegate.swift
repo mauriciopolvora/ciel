@@ -185,9 +185,9 @@ import CielCore
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         FileIndexStore.shared.saveForQuit()
         MeaningStore.shared.saveForQuit()
-        guard let transcriber else { return .terminateNow }
-        Task.detached {
-            await transcriber.close()
+        Task.detached { [transcriber] in
+            await transcriber?.close()
+            await MeaningStore.shared.close()
             let main = CFRunLoopGetMain()
             CFRunLoopPerformBlock(main, CFRunLoopMode.commonModes.rawValue) {
                 MainActor.assumeIsolated { NSApp.reply(toApplicationShouldTerminate: true) }

@@ -467,7 +467,7 @@ struct FilesPaneTests {
         }
         #expect(abs(try Self.firstLineTop(of: files.modelText) - top) <= 1)
         files.observeModel(false)
-        await model.unload()
+        await model.close()
         files.observeModel(true)
         let other = MeaningModel(CountingEmbedder(), ticker: ManualTicker().ticker)
         let heard = Heard()
@@ -475,7 +475,7 @@ struct FilesPaneTests {
         NotificationCenter.default.post(name: MeaningModel.changed, object: other)
         try await waitUntil { heard.posts == 1 }
         #expect(files.modelText.stringValue.hasPrefix("Model ready\n"))
-        await model.unload()
+        NotificationCenter.default.post(name: MeaningModel.changed, object: model)
         try await waitUntil { files.modelText.stringValue.hasPrefix("Model asleep\n") }
         withExtendedLifetime(probe) {}
     }

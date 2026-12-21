@@ -11,6 +11,7 @@ struct LaunchEnvironmentTests {
                 "CIEL_PERFORMANCE_OUTPUT",
                 "CIEL_RECORD_WHATS_NEW",
                 "CIEL_SPEECH_MODEL",
+                "CIEL_MEANING_MODEL",
                 "CIEL_NATIVE_CYCLES",
                 "CIEL_NATIVE_IDLE_SECONDS",
                 "CIEL_NATIVE_MAX_P95_MS",
