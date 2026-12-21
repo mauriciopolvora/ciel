@@ -9,6 +9,7 @@ actor MeaningStore {
     private struct Shared {
         var index: MeaningIndex?
         var model: MeaningModel?
+        var closing: MeaningModel?
         var files: FileIndex?
         var generation = 0
         var dirty = false
@@ -113,11 +114,21 @@ actor MeaningStore {
         pruned = -1
         let meaning = shared.withLock { state -> MeaningModel? in
             let meaning = state.model
-            state = Shared(generation: state.generation + 1, pace: state.pace, shown: state.shown)
+            state = Shared(
+                closing: meaning ?? state.closing, generation: state.generation + 1, pace: state.pace,
+                shown: state.shown)
             return meaning
         }
         if let file { try? FileManager.default.removeItem(at: file) }
-        await meaning?.unload()
+        await meaning?.close()
+    }
+
+    /// The model stays set, so `start` loads no other model while the app quits.
+    func close() async {
+        stop()
+        let (model, closing) = shared.withLock { ($0.model, $0.closing) }
+        await model?.close()
+        await closing?.close()
     }
 
     func sync(_ files: FileIndex?, pace: MeaningPace) {

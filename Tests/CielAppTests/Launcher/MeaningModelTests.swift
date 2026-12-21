@@ -141,7 +141,7 @@ struct MeaningModelTests {
         _ = try await model.query("tax")
         let resting = Task { try await model.documents(["title: c"], pace: .full) }
         try await waitUntil { clock.deadlines.contains(MeaningModel.quiet) }
-        await model.unload()
+        await model.close()
         await #expect(throws: MeaningModel.Retired.self) { try await resting.value }
         #expect(clock.deadlines.isEmpty)
         #expect(await embedder.documents == 1)
@@ -152,12 +152,12 @@ struct MeaningModelTests {
         let model = MeaningModel(embedder, ticker: ManualTicker().ticker)
         await model.wake(.settings)
         try await waitFor { await embedder.prepares == 1 }
-        #expect(!embedder.revoked)
-        await model.unload()
-        #expect(embedder.revoked)
+        #expect(embedder.closes == 0)
+        await model.close()
+        #expect(embedder.closes == 1)
         await embedder.preparing.release()
         let native = LlamaEmbedder(modelURL: URL(fileURLWithPath: "/missing/model.gguf"), gpuLayers: 0)
-        native.revoke()
+        await native.close()
         await #expect(throws: CancellationError.self) { try await native.prepare() }
         await #expect(throws: CancellationError.self) { try await native.embed(["tax"]) }
     }
@@ -170,7 +170,7 @@ struct MeaningModelTests {
         try await waitFor { await embedder.prepares == 1 }
         let joined = Task { try await model.query("tax") }
         try await waitFor { await model.users == 1 }
-        await model.unload()
+        await model.close()
         await embedder.preparing.release()
         await #expect(throws: MeaningModel.Retired.self) { try await joined.value }
         await #expect(throws: MeaningModel.Retired.self) { try await model.query("tax") }
@@ -183,6 +183,23 @@ struct MeaningModelTests {
         #expect(await embedder.queries == 0)
         #expect(await embedder.documents == 0)
         #expect(clock.deadlines.isEmpty)
+    }
+
+    @Test func eachChangeIsPostedOnTheMainThreadSoAQuitThatHoldsItCannotBlockTheModel() async throws {
+        let model = MeaningModel(CountingEmbedder(), ticker: ManualTicker().ticker)
+        let onMain = OSAllocatedUnfairLock<[Bool]>(initialState: [])
+        let token = NotificationCenter.default.addObserver(
+            forName: MeaningModel.changed, object: model, queue: nil
+        ) { _ in
+            let main = Thread.isMainThread
+            onMain.withLock { $0.append(main) }
+        }
+        defer { NotificationCenter.default.removeObserver(token) }
+        await model.wake(.launcher)
+        try await waitUntil { model.status.phase == .ready }
+        await model.close()
+        try await waitUntil { onMain.withLock { $0.count } == 3 }
+        #expect(onMain.withLock { $0 } == [true, true, true])
     }
 }
 
@@ -212,15 +229,20 @@ actor CountingEmbedder: Embedder {
     let preparing: Latch
     let querying: Latch
     let documenting: Latch
-    private nonisolated let revocation = OSAllocatedUnfairLock(initialState: false)
+    let closing: Latch
+    private nonisolated let closed = OSAllocatedUnfairLock(initialState: 0)
     private(set) var prepares = 0
     private(set) var queries = 0
     private(set) var documents = 0
 
-    init(holdsPrepare: Bool = false, holdsQueries: Bool = false, holdsDocuments: Bool = false) {
+    init(
+        holdsPrepare: Bool = false, holdsQueries: Bool = false, holdsDocuments: Bool = false,
+        holdsClose: Bool = false
+    ) {
         preparing = Latch(open: !holdsPrepare)
         querying = Latch(open: !holdsQueries)
         documenting = Latch(open: !holdsDocuments)
+        closing = Latch(open: !holdsClose)
     }
 
     func prepare() async throws {
@@ -236,7 +258,10 @@ actor CountingEmbedder: Embedder {
         return try await AxisEmbedder().embed(texts)
     }
 
-    nonisolated var revoked: Bool { revocation.withLock { $0 } }
+    nonisolated var closes: Int { closed.withLock { $0 } }
 
-    nonisolated func revoke() { revocation.withLock { $0 = true } }
+    nonisolated func close() async {
+        closed.withLock { $0 += 1 }
+        await closing.pass()
+    }
 }

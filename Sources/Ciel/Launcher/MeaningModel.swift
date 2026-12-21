@@ -85,15 +85,16 @@ actor MeaningModel {
         return try await ready.embed(texts)
     }
 
-    func unload() {
+    /// Returns when llama.cpp has freed the model, also for a second caller. ggml aborts the exit of a process that
+    /// still has a model on the GPU.
+    func close() async {
         retired = true
         idle?.cancel()
         idle = nil
-        loading?.made.revoke()
-        embedder?.revoke()
-        embedder = nil
         show { $0.phase = .asleep }
         resumeTurns()
+        await (loading?.made ?? embedder)?.close()
+        embedder = nil
     }
 
     var waitingBatches: Int { waiting.count }
@@ -216,6 +217,7 @@ actor MeaningModel {
 
     private func show(_ change: @Sendable (inout ModelLife) -> Void) {
         life.withLock(change)
-        NotificationCenter.default.post(name: Self.changed, object: self)
+        // WARNING: a post waits for its main queue observers, and a quit can hold the main queue until close() returns.
+        DispatchQueue.main.async { NotificationCenter.default.post(name: Self.changed, object: self) }
     }
 }
