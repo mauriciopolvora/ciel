@@ -475,7 +475,7 @@ struct FilesPaneTests {
         NotificationCenter.default.post(name: MeaningModel.changed, object: other)
         try await waitUntil { heard.posts == 1 }
         #expect(files.modelText.stringValue.hasPrefix("Model ready\n"))
-        await model.close()
+        NotificationCenter.default.post(name: MeaningModel.changed, object: model)
         try await waitUntil { files.modelText.stringValue.hasPrefix("Model asleep\n") }
         withExtendedLifetime(probe) {}
     }
