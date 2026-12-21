@@ -27,6 +27,8 @@ import CielCore
             }
             Task { _ = try? await model.documents(names, pace: .full) }
             while await model.users == 0 { try? await Task.sleep(for: .milliseconds(10)) }
+            // The batch takes seconds, so by now llama.cpp runs it.
+            try? await Task.sleep(for: .milliseconds(100))
             NSApp.terminate(nil)
         }
     }

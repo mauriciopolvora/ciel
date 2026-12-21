@@ -185,6 +185,27 @@ struct MeaningModelTests {
         #expect(clock.deadlines.isEmpty)
     }
 
+    @Test func aSecondCloseWaitsForTheFirstWhenTheLoadEndsBetweenThem() async throws {
+        let embedder = CountingEmbedder(holdsPrepare: true, holdsClose: true)
+        let model = MeaningModel(embedder, ticker: ManualTicker().ticker)
+        let joined = Task { try await model.query("tax") }
+        try await waitFor { await embedder.prepares == 1 }
+        let turningOff = Task { await model.close() }
+        try await waitUntil { embedder.closes == 1 }
+        await embedder.preparing.release()
+        await #expect(throws: MeaningModel.Retired.self) { try await joined.value }
+        let quit = OSAllocatedUnfairLock(initialState: false)
+        let quitting = Task {
+            await model.close()
+            quit.withLock { $0 = true }
+        }
+        for _ in 0..<100 { await Task.yield() }
+        #expect(!quit.withLock { $0 })
+        await embedder.closing.release()
+        await quitting.value
+        await turningOff.value
+    }
+
     @Test func eachChangeIsPostedOnTheMainThreadSoAQuitThatHoldsItCannotBlockTheModel() async throws {
         let model = MeaningModel(CountingEmbedder(), ticker: ManualTicker().ticker)
         let onMain = OSAllocatedUnfairLock<[Bool]>(initialState: [])

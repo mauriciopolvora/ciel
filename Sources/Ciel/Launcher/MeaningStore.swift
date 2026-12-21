@@ -10,6 +10,7 @@ actor MeaningStore {
         var index: MeaningIndex?
         var model: MeaningModel?
         var closing: MeaningModel?
+        var quitting = false
         var files: FileIndex?
         var generation = 0
         var dirty = false
@@ -97,7 +98,7 @@ actor MeaningStore {
     }
 
     func start(_ meaning: MeaningModel) {
-        guard shared.withLock({ $0.model == nil }) else { return }
+        guard shared.withLock({ $0.model == nil && !$0.quitting }) else { return }
         let index = load() ?? MeaningIndex(model: model)
         shared.withLock {
             $0.index = index
@@ -115,18 +116,21 @@ actor MeaningStore {
         let meaning = shared.withLock { state -> MeaningModel? in
             let meaning = state.model
             state = Shared(
-                closing: meaning ?? state.closing, generation: state.generation + 1, pace: state.pace,
-                shown: state.shown)
+                closing: meaning ?? state.closing, quitting: state.quitting,
+                generation: state.generation + 1, pace: state.pace, shown: state.shown)
             return meaning
         }
         if let file { try? FileManager.default.removeItem(at: file) }
         await meaning?.close()
     }
 
-    /// The model stays set, so `start` loads no other model while the app quits.
+    /// After this, `start` takes no other model, so none can load while the app quits.
     func close() async {
         stop()
-        let (model, closing) = shared.withLock { ($0.model, $0.closing) }
+        let (model, closing) = shared.withLock { state in
+            state.quitting = true
+            return (state.model, state.closing)
+        }
         await model?.close()
         await closing?.close()
     }

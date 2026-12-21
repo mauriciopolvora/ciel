@@ -25,7 +25,8 @@ actor MeaningModel {
     private nonisolated let life = OSAllocatedUnfairLock(initialState: ModelLife())
     private var embedder: (any Embedder)?
     private var loading: (made: any Embedder, task: Task<any Embedder, any Error>)?
-    private var retired = false
+    private var closing: Task<Void, Never>?
+    private var retired: Bool { closing != nil }
     private(set) var users = 0
     private var queries = 0
     private var batching = false
@@ -88,13 +89,16 @@ actor MeaningModel {
     /// Returns when llama.cpp has freed the model, also for a second caller. ggml aborts the exit of a process that
     /// still has a model on the GPU.
     func close() async {
-        retired = true
-        idle?.cancel()
-        idle = nil
-        show { $0.phase = .asleep }
-        resumeTurns()
-        await (loading?.made ?? embedder)?.close()
-        embedder = nil
+        if closing == nil {
+            let open = loading?.made ?? embedder
+            closing = Task { await open?.close() }
+            embedder = nil
+            idle?.cancel()
+            idle = nil
+            show { $0.phase = .asleep }
+            resumeTurns()
+        }
+        await closing?.value
     }
 
     var waitingBatches: Int { waiting.count }

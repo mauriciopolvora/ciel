@@ -307,12 +307,18 @@ struct MeaningStoreTests {
             await store.close()
             quit.withLock { $0 = true }
         }
-        try await waitUntil { embedder.closes == (turnedOff ? 2 : 1) }
+        try await waitUntil { embedder.closes == 1 }
+        for _ in 0..<100 { await Task.yield() }
         #expect(!quit.withLock { $0 })
         await embedder.closing.release()
         await quitting.value
         await turningOff?.value
         #expect(quit.withLock { $0 })
+        #expect(embedder.closes == 1)
+        if turnedOff {
+            await store.start(MeaningModel(AxisEmbedder()))
+            #expect(store.liveModel == nil)
+        }
     }
 
     @Test func onBatteryItReadsEightNamesThenRestsBeforeTheNextEight() async throws {
