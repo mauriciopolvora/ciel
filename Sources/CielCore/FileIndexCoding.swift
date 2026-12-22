@@ -7,6 +7,7 @@ public enum FileIndexError: Error, Equatable, Sendable {
 extension FileIndex {
     static let magic = Array("CIELFIDX".utf8)
     static let formatVersion: UInt32 = 2
+    static let eventIDOffset = UInt64(magic.count + 4 + 8)
 
     public func encoded() throws -> Data {
         let source = removed > 0 ? compacted() : self
@@ -29,6 +30,21 @@ extension FileIndex {
         writer.put(source.flags.map(\.rawValue))
         writer.put(source.roots)
         return writer.data
+    }
+
+    /// WARNING: only for a file that holds every change of this index. A newer event id on an older index skips the
+    /// events between them at the next launch, so their files stay wrong. A file without the `saved` id is another
+    /// copy, such as one from a backup, so this throws.
+    public func saveEventID(in file: URL, replacing saved: UInt64) throws {
+        var (old, new) = (Writer(), Writer())
+        old.put(saved)
+        new.put(lastEventID)
+        let handle = try FileHandle(forUpdating: file)
+        defer { try? handle.close() }
+        try handle.seek(toOffset: Self.eventIDOffset)
+        guard try handle.read(upToCount: old.data.count) == old.data else { throw FileIndexError.corrupt }
+        try handle.seek(toOffset: Self.eventIDOffset)
+        try handle.write(contentsOf: new.data)
     }
 
     public init(decoding data: Data, scope: FileScope) throws(FileIndexError) {

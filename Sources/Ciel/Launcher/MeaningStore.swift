@@ -6,6 +6,8 @@ private let logger = Logger(subsystem: AppIdentity.bundleIdentifier, category: "
 
 actor MeaningStore {
     static let shared = MeaningStore()
+    static let saveDelay: Duration = .seconds(300)
+
     private struct Shared {
         var index: MeaningIndex?
         var model: MeaningModel?
@@ -21,6 +23,9 @@ actor MeaningStore {
     private nonisolated let shared = OSAllocatedUnfairLock(initialState: Shared())
     private nonisolated let file: URL?
     private let model: String
+    private nonisolated let writer: FileWriter
+    private nonisolated let writing = NSLock()
+    private let ticker: Ticker
     private var version = 0
     private var pruned = -1
     private var pace = MeaningPace.paused(.lowPower)
@@ -28,9 +33,15 @@ actor MeaningStore {
     private var worker: Task<Void, Never>?
     private var saving: Task<Void, Never>?
 
-    init(file: URL? = MeaningStore.defaultFile, model: ModelFile = .embeddingGemma2) {
+    init(
+        file: URL? = MeaningStore.defaultFile, model: ModelFile = .embeddingGemma2,
+        ticker: Ticker = .system,
+        writer: @escaping FileWriter = { try $0.write(to: $1, options: .atomic) }
+    ) {
         self.file = file
         self.model = model.sha256
+        self.ticker = ticker
+        self.writer = writer
     }
 
     static var defaultFile: URL {
@@ -120,13 +131,15 @@ actor MeaningStore {
                 generation: state.generation + 1, pace: state.pace, shown: state.shown)
             return meaning
         }
-        if let file { try? FileManager.default.removeItem(at: file) }
+        if let file { writing.withLock { try? FileManager.default.removeItem(at: file) } }
         await meaning?.close()
     }
 
-    /// After this, `start` takes no other model, so none can load while the app quits.
+    /// After this, `start` takes no other model, so none can load while the app quits. The app runs on after its quit
+    /// save, so this saves the names that were read since then.
     func close() async {
         stop()
+        saveForQuit()
         let (model, closing) = shared.withLock { state in
             state.quitting = true
             return (state.model, state.closing)
@@ -151,12 +164,14 @@ actor MeaningStore {
     }
 
     nonisolated func saveForQuit() {
-        let index = shared.withLock { state -> MeaningIndex? in
-            guard state.dirty else { return nil }
-            state.dirty = false
-            return state.index
+        writing.withLock {
+            let index = shared.withLock { state -> MeaningIndex? in
+                guard state.dirty else { return nil }
+                state.dirty = false
+                return state.index
+            }
+            if let index { write(index) }
         }
-        if let index { write(index) }
     }
 
     private func stop() {
@@ -209,9 +224,6 @@ actor MeaningStore {
             let seconds = (Now.instant - begin).components.seconds
             logger.log("embedded \(added) file names in \(seconds) s")
         }
-        saving?.cancel()
-        saving = nil
-        saveForQuit()
         if run == runs { worker = nil }
     }
 
@@ -229,14 +241,15 @@ actor MeaningStore {
                 state.index = compacted
                 state.dirty = true
             }
+            scheduleSave()
         }
         return paths.reversed().filter { !index.contains($0) }
     }
 
     private func scheduleSave() {
         guard saving == nil else { return }
-        saving = Task(priority: .utility) { [weak self] in
-            try? await Task.sleep(for: .seconds(300))
+        saving = Task(priority: .utility) { [weak self, ticker] in
+            try? await ticker.sleep(Self.saveDelay)
             guard !Task.isCancelled else { return }
             await self?.saveNow()
         }
@@ -251,7 +264,7 @@ actor MeaningStore {
         guard let file else { return }
         try? FileManager.default.createDirectory(
             at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? index.encoded().write(to: file, options: .atomic)
+        try? writer(index.encoded(), file)
     }
 
     private func load() -> MeaningIndex? {

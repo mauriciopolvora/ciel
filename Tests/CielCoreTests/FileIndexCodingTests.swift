@@ -34,6 +34,21 @@ struct FileIndexCodingTests {
         #expect(try decoded.encoded() == index.encoded())
     }
 
+    @Test func savingTheEventIDChangesOnlyTheEventIDInTheFile() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("ciel-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: file) }
+        var index = Self.sample()
+        #expect(throws: (any Error).self) { try index.saveEventID(in: file, replacing: 42) }
+        #expect(!FileManager.default.fileExists(atPath: file.path))
+        try index.encoded().write(to: file)
+        index.lastEventID = 0x0102_0304_0506_0708
+        try index.saveEventID(in: file, replacing: 42)
+        #expect(try Data(contentsOf: file) == index.encoded())
+        index.lastEventID += 1
+        #expect(throws: FileIndexError.corrupt) { try index.saveEventID(in: file, replacing: 42) }
+        #expect(try Data(contentsOf: file) != index.encoded())
+    }
+
     @Test func aDecodedIndexKeepsReconciling() throws {
         var decoded = try FileIndex(decoding: Self.sample().encoded(), scope: Self.scope)
         let lister = MemoryLister(home: Self.home, Self.paths + ["code/site/new.txt"])
