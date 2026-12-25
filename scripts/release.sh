@@ -51,7 +51,7 @@ ditto -c -k --sequesterRsrc --keepParent "$app_path" "$archive"
 shasum -a 256 "$archive" > "$archive.sha256"
 cp "$archive" dist/Ciel.zip
 (cd dist && shasum -a 256 Ciel.zip > Ciel.zip.sha256)
-bash scripts/release/deltas.sh "$app_path" "$PWD/dist/previous" "$PWD/dist"
+bash scripts/release/deltas.sh "$app_path" "$archive" "$PWD/dist/previous" "$PWD/dist"
 shopt -s nullglob
 deltas=("$PWD/dist/Ciel-$version-from-"*.delta)
 shopt -u nullglob

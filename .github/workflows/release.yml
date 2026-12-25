@@ -94,7 +94,7 @@ jobs:
         timeout-minutes: 5
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash scripts/release/previous-releases.sh "$VERSION" dist/previous
+        run: bash scripts/release/previous-releases.sh "$VERSION" dist/previous Resources/Info.plist
       - name: Build before any step reads a secret
         run: swift build -c release --product Ciel --arch arm64
       - name: Prove the delta scripts before any step reads a secret
