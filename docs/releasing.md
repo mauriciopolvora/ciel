@@ -48,9 +48,20 @@ NOTARY_PROFILE='ciel-notary' \
 bash scripts/release.sh
 ```
 
-The script publishes nothing. It prints the `gh release create` command that uploads the seven files. Review the signed app before you run it.
+The script publishes nothing. It prints the `gh release create` command that uploads the files. Review the signed app before you run it.
 
 To change the disk image window, edit the geometry at the top of `scripts/release/dmg.sh`, run `bash scripts/release/dmg.sh --layout` on a Mac that holds no release secrets, build an image, look at its window in Finder, and commit `Resources/DiskImage.DS_Store`.
+
+## Update deltas
+
+An installed copy downloads a Sparkle delta instead of the whole app when the appcast has one for its build. A release makes a delta from each of the 3 newest earlier releases, and copies of older releases download the full archive. A copy also gets the full archive when its delta does not download or does not apply.
+
+- A delta that cannot be made is skipped: an earlier zip that does not download, a zip with no validly signed app, or an error of `BinaryDelta`. The log has a line that starts with `No delta from`, `No zip in` or `Could not list the releases`, and the release goes on.
+- A delta that was made fails the release before anything is published when it does not rebuild the new app exactly, or when its length or signature in the appcast is wrong. To release without deltas, delete the download step of `release.yml` in a pull request.
+- The deltas use format 4, which needs Sparkle 2.7 or later in the old copy. Every release since 0.6.0 has it. Before you raise the format in `scripts/release/deltas.sh`, check the Sparkle version of the 3 releases that the deltas start from.
+- `scripts/release/prove-deltas.sh` tests all of this on small apps with a key that it makes. The release job runs it before it reads a secret. After a change to these scripts, run it on a Mac.
+
+On a Mac, run `bash scripts/release/previous-releases.sh <version> dist/previous` before `scripts/release.sh`. Without it, the release has only the full archive.
 
 ## Check the release
 

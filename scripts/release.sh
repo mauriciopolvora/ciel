@@ -51,7 +51,14 @@ ditto -c -k --sequesterRsrc --keepParent "$app_path" "$archive"
 shasum -a 256 "$archive" > "$archive.sha256"
 cp "$archive" dist/Ciel.zip
 (cd dist && shasum -a 256 Ciel.zip > Ciel.zip.sha256)
-bash scripts/release/appcast.sh "$app_path/Contents/Info.plist" "$archive" "$sparkle_key" "$PWD/dist/appcast.xml"
+bash scripts/release/deltas.sh "$app_path" "$PWD/dist/previous" "$PWD/dist"
+shopt -s nullglob
+deltas=("$PWD/dist/Ciel-$version-from-"*.delta)
+shopt -u nullglob
+# WARNING: the bash of macOS is 3.2, where an empty array is an unbound variable.
+bash scripts/release/appcast.sh "$app_path/Contents/Info.plist" "$archive" "$sparkle_key" "$PWD/dist/appcast.xml" \
+    ${deltas[@]+"${deltas[@]}"}
+bash scripts/release/verify-appcast.sh "$PWD/dist/appcast.xml" "$app_path/Contents/Info.plist" "$PWD/dist"
 disk_image="$PWD/dist/Ciel.dmg"
 bash scripts/release/dmg.sh "$app_path" "$disk_image"
 codesign --force --sign "$SIGN_IDENTITY" --timestamp "$disk_image"
@@ -60,8 +67,8 @@ xcrun stapler staple "$disk_image"
 xcrun stapler validate "$disk_image"
 spctl --assess --type open --context context:primary-signature --verbose=2 "$disk_image"
 (cd dist && shasum -a 256 Ciel.dmg > Ciel.dmg.sha256)
-printf 'Review the signed app, then publish all seven files under tag v%s with:\n\n' "$version"
+printf 'Review the signed app, then publish these files under tag v%s with:\n\n' "$version"
 printf '    gh release create %q' "v$version"
 printf ' %q' "$archive" "$archive.sha256" "$PWD/dist/Ciel.zip" "$PWD/dist/Ciel.zip.sha256" "$PWD/dist/appcast.xml" \
-    "$disk_image" "$disk_image.sha256"
+    "$disk_image" "$disk_image.sha256" ${deltas[@]+"${deltas[@]}"}
 printf '\n'
