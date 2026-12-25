@@ -162,7 +162,10 @@ if [[ "$1" == package ]]; then
 fi
 runs=$(($(cat "$STUB_RUNS") + 1))
 echo "$runs" >"$STUB_RUNS"
-if [[ "${STUB_MODE:-}" == unrelated ]] && ((runs > 1)); then
+if [[ "${STUB_MODE:-}" == named-fails-alone && " $* " == *" --filter "* ]]; then
+    printf '✘ Test a() failed after 0.1 seconds with 1 issue.\n✘ Test run with 1 test failed after 0.1 seconds with 1 issue.\n'
+    exit 1
+elif [[ "${STUB_MODE:-}" == unrelated ]] && ((runs > 2)); then
     printf '%s/Sources/Ciel/App/UpdateController.swift:1:8: error: no such module '\''Sparkle'\''\n' "$PWD"
     exit 1
 elif grep -q horizontalFraction Sources/CielCore/LauncherPlacement.swift; then
@@ -200,17 +203,18 @@ run_mutants() {
 }
 
 expect_runs() {
-    [[ "$(cat "$scratch/runs")" == "$2" ]] || fail "mutants $1: want $2 test runs, the baseline included, got $(cat "$scratch/runs")"
+    [[ "$(cat "$scratch/runs")" == "$2" ]] || fail "mutants $1: want $2 test runs, the two of the baseline included, got $(cat "$scratch/runs")"
 }
 
 guard=testPlacementInTheStoredFormatStillRestores
 run_mutants named-fails 0 '| M1 | Rename a LauncherPlacement field | caught: 1 test(s) fail, including `a()` |' STUB_MODE=named-fails STUB_FILTER="$scratch/filter"
-expect_runs named-fails 2
+expect_runs named-fails 3
 [[ "$(cat "$scratch/filter")" == "(^|[./])($guard)\\(" ]] || fail "mutants named-fails: the run of the named tests got the filter \"$(cat "$scratch/filter")\""
 run_mutants named-passes 0 "| M1 | Rename a LauncherPlacement field | caught: 1 test(s) fail, including \`a()\`, by the whole suite, because the tests that M1 names ($guard) passed: name the tests that fail on it in scripts/mutants.sh |" STUB_MODE=named-passes
-expect_runs named-passes 3
+expect_runs named-passes 4
 run_mutants named-finds-none 0 "| M1 | Rename a LauncherPlacement field | caught: 1 test(s) fail, including \`a()\`, by the whole suite, because no test has a name that M1 names ($guard): name the tests that fail on it in scripts/mutants.sh |" STUB_MODE=named-finds-none
-expect_runs named-finds-none 3
+expect_runs named-finds-none 4
+run_mutants named-fails-alone 1 'The tests that the mutants name must pass without a mutant when only they run.' STUB_MODE=named-fails-alone
 run_mutants failed-clean 1 '| M1 | Rename a LauncherPlacement field | NOT TESTED: `swift package clean` failed, so no clean build ran.' STUB_CLEAN_STATUS=1
 ln -s "$stub/failing-mv" "$stub/mv"
 run_mutants failed-move 1 '| M1 | Rename a LauncherPlacement field | NOT TESTED: `mv` of .build/mutants/M1.log failed, so no clean build ran'

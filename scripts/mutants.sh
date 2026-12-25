@@ -258,11 +258,15 @@ clean() {
     fi
 }
 
+filter() {
+    printf '(^|[./])(%s)\\(' "${1// /|}"
+}
+
 test_mutant() {
     local result control code=0 stale=""
     # WARNING: the whole suite takes about 10 s on a runner and a mutant needs one failed test, so the tests that the mutant names run first. Any other result of that run proves nothing here, and the whole suite decides.
     if [[ -n "$guards" ]]; then
-        result="$(classify "$id.named" --filter "(^|[./])(${guards// /|})\\(")" || code=$?
+        result="$(classify "$id.named" --filter "$(filter "$guards")")" || code=$?
         case "$code" in
             0) echo "$result" && return ;;
             3) stale=", by the whole suite, because the tests that $id names ($guards) passed: name the tests that fail on it in scripts/mutants.sh" ;;
@@ -312,6 +316,22 @@ baseline="$(classify baseline)" || code=$?
 if ((code != 3)); then
     printf 'The unmutated suite must pass with at least one test before a mutant runs. Make bash scripts/test.sh pass first. %s\n' "$baseline" >&2
     exit 1
+fi
+
+named=""
+for index in "${!mutants[@]}"; do
+    ((index % shards == shard - 1)) || continue
+    entry="${mutants[index]#*|}"
+    [[ "$entry" != *"|"* ]] || named+="${named:+ }${entry#*|}"
+done
+# WARNING: a test can pass in the whole suite and fail when it runs alone, and each mutant that names it would then count as caught, so the named tests also run alone before a mutant runs.
+if [[ -n "$named" ]]; then
+    code=0
+    baseline="$(classify baseline.named --filter "$(filter "$named")")" || code=$?
+    if ((code != 3)) && [[ "$baseline" != *"no test passed"* ]]; then
+        printf 'The tests that the mutants name must pass without a mutant when only they run. Fix the test that fails alone, or take its name out of scripts/mutants.sh. %s\n' "$baseline" >&2
+        exit 1
+    fi
 fi
 
 failures=0
