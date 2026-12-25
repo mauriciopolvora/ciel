@@ -188,6 +188,51 @@ struct CatalogTests {
         #expect(paths.sorted() == [String(cString: root), String(cString: root) + "/Nested"])
     }
 
+    @Test(arguments: ["Library", "Nested"]) @MainActor
+    func aMissingRootThatAppearsLaterIsFound(library: String) async throws {
+        let fixture = try CatalogFixture()
+        defer { fixture.remove() }
+        let catalog = AppCatalog(
+            roots: [fixture.root.appendingPathComponent("Nested")], cacheURL: nil, watchChanges: true,
+            library: fixture.root.appendingPathComponent(library).path)
+        try fixture.writeApp(name: "Tool")
+        try await waitUntil(polls: 10000) { catalog.entries.map(\.title) == ["Tool"] }
+    }
+
+    @Test @MainActor
+    func writesInTheExcludedFolderDeliverNothing() async throws {
+        let fixture = try CatalogFixture()
+        defer { fixture.remove() }
+        let library = fixture.root.appendingPathComponent("Library")
+        try FileManager.default.createDirectory(at: library, withIntermediateDirectories: true)
+        let paths = CatalogPaths.watchPaths(for: [fixture.root.appendingPathComponent("Applications")])
+        let excluded = CatalogPaths.canonical(library.path)
+        let before = EventLog()
+        let after = EventLog()
+        let watchers = [
+            try #require(CatalogWatcher.start(paths: paths, excluding: []) { before.add($0) }),
+            try #require(CatalogWatcher.start(paths: paths, excluding: [excluded]) { after.add($0) }),
+        ]
+        defer { withExtendedLifetime(watchers) {} }
+        try await Task.detached {
+            for index in 0..<1000 {
+                try Data().write(to: library.appendingPathComponent("\(index)"))
+            }
+        }.value
+        let sibling = fixture.root.appendingPathComponent("Sibling")
+        try Data().write(to: sibling)
+        let arrived = CatalogPaths.canonical(sibling.path)
+        try await waitUntil(polls: 10000) {
+            before.paths.contains(arrived) && after.paths.contains(arrived)
+        }
+        let events = [before, after].map { log in
+            log.paths.count { $0.hasPrefix(excluded + "/") }
+        }
+        print("CATALOG WATCH 1000 excluded files: \(events[0]) events before, \(events[1]) after")
+        #expect(events[0] > 0)
+        #expect(events[1] == 0)
+    }
+
     @Test
     func realPathsInvalidateSymbolicAppPaths() throws {
         let fixture = try CatalogFixture()
@@ -226,6 +271,13 @@ struct CatalogTests {
     private func entry(path: String) -> SearchEntry {
         SearchEntry(id: path, title: "Tool", subtitle: "Application", kind: .application, path: path)
     }
+}
+
+@MainActor
+private final class EventLog {
+    private(set) var paths: [String] = []
+
+    func add(_ events: [CatalogEvent]) { paths += events.map(\.path) }
 }
 
 private struct CatalogFixture {
