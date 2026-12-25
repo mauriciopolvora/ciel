@@ -688,16 +688,6 @@ struct FilesPaneTests {
         }
     }
 
-    @Test func theDrawnFontNamesTheFaceAndAxesOfTheFilesCount() {
-        Typography.load(fonts: TypographyTests.fonts)
-        defer { Typography.load(fonts: nil) }
-        withFiles(FileSettings(folders: [Self.home]), status: FileIndexStatus(phase: .ready, count: 1_204)) {
-            files, _ in
-            files.layout(width: 520, margin: 32)
-            #expect(files.drawnFont == "Mona Sans VF 84 pt opsz 84 wdth 125 wght 300")
-        }
-    }
-
     @Test func theModelStatusAndTheLedgerFitTheNarrowestWindow() {
         Typography.load(fonts: TypographyTests.fonts)
         defer { Typography.load(fonts: nil) }

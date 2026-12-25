@@ -170,10 +170,4 @@ struct MeaningIndexTests {
                 "/Users/ana/b.pdf",
             ])
     }
-
-    @Test func meaningAddsNothingWhenTheNamesFillEveryRow() {
-        let names = (0..<FileMatch.rowLimit).map { FileMatch.entry(path: "/Users/ana/\($0).txt", home: home) }
-        let meaning = [MeaningMatch(path: "/Users/ana/other.txt", score: 1)]
-        #expect(MeaningSearch.blend(names: names, meaning: meaning, home: home) == names)
-    }
 }

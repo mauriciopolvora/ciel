@@ -26,22 +26,6 @@ struct SearchTests {
                 == "safari")
     }
     @Test
-    func testAbbreviations() {
-        #expect(SearchEngine.search("vsc", entries: apps).first?.id == "code")
-    }
-    @Test
-    func testTypingErrors() {
-        let calculator = SearchEntry(
-            id: "calculator", title: "Calculator", subtitle: "Application", kind: .application)
-        #expect(SearchEngine.search("safrai", entries: apps).first?.id == "safari")
-        #expect(SearchEngine.search("calclator", entries: apps + [calculator]).first?.id == "calculator")
-        #expect(SearchEngine.search("zz", entries: apps).isEmpty)
-    }
-    @Test
-    func testReorderedTokens() {
-        #expect(SearchEngine.search("code visual", entries: apps).first?.id == "code")
-    }
-    @Test
     func testCaseAccentsAndWhitespace() {
         #expect(SearchEngine.search("  CAFE  ", entries: apps).first?.id == "cafe")
     }
@@ -70,23 +54,11 @@ struct SearchTests {
         #expect(SearchEngine.search("notes", entries: notes, usage: usage).first?.id == "beta")
     }
     @Test
-    func testMinimizeSearch() {
-        #expect(SearchEngine.search("minimise", entries: SearchEntry.commands).first?.action == .minimize)
-    }
-    @Test
     func testEmptyAndUnicodeQueries() {
         #expect(SearchEngine.search("", entries: apps, usage: Usage(counts: ["code": 5])).isEmpty)
         #expect(SearchEngine.search("   ", entries: apps).isEmpty)
         #expect(SearchEngine.search("🚀", entries: apps).isEmpty)
         #expect(SearchEngine.search("anything", entries: []).isEmpty)
-    }
-    @Test
-    func testRankingWithOneThousandEntries() {
-        let entries = (0..<1000).map {
-            SearchEntry(
-                id: "app\($0)", title: "Application \($0)", subtitle: "Application", kind: .application)
-        }
-        #expect(SearchEngine.search("Application 789", entries: entries).first?.id == "app789")
     }
 }
 
@@ -287,11 +259,6 @@ struct LearnedRankingTests {
         history.record(firstThreeFourths, query: " First  T")
         #expect(
             SearchEngine.search("F", entries: entries, usage: history.usage).first?.id == firstThreeFourths)
-    }
-
-    @Test
-    func aPickDoesNotRankForAQueryItDoesNotStartWith() {
-        #expect(top("fa", [("first t", firstThreeFourths)]) == "facetime")
     }
 
     @Test

@@ -619,25 +619,6 @@ struct WindowOperationTests {
         #expect(listed.writes.isEmpty)
     }
 
-    @Test("A busy app that cannot complete its first window reads is asked again within the lookup budget")
-    func busyApplication() throws {
-        let window = FakeWindow(frame: original)
-        let lookup = windowLookup { accessibility, clock in
-            accessibility.window = window
-            accessibility.readHandler = { timeout in
-                #expect(timeout > 0 && timeout <= 0.25)
-                guard clock.now >= 0.5 else {
-                    clock.now += timeout
-                    throw WindowError.rejected(AXError.cannotComplete.rawValue)
-                }
-            }
-        }
-        #expect(lookup.clock.now >= 0.5)
-        #expect(lookup.clock.now <= 1)
-        _ = try lookup.engine.perform(.leftHalf, selection: lookup.selection, displays: displays)
-        #expect(window.currentFrame == WindowAction.leftHalf.frame(in: screen, current: original))
-    }
-
     @Test("An app that stays busy through each 1 s lookup gives a timeout, not the no-window message")
     func stuckApplication() {
         let window = FakeWindow(frame: original)

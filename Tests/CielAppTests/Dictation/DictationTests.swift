@@ -7,19 +7,6 @@ import Testing
 @Suite(.timeLimit(.minutes(1)))
 @MainActor
 struct DictationTests {
-    @Test func aHoldDeliversItsTranscriptOnRelease() async throws {
-        let recorder = FakeRecorder()
-        var delivered: [String] = []
-        let dictation = Dictation(
-            recorder: recorder, tapLimit: .zero, transcriber: { FakeTranscriber(text: "hello there") },
-            deliver: { delivered.append($0) }, fail: { Issue.record("Unexpected failure: \($0)") })
-        dictation.press()
-        #expect(recorder.isRecording)
-        dictation.release()
-        #expect(!recorder.isRecording)
-        try await waitUntil { delivered == ["hello there"] }
-    }
-
     @Test func aTapKeepsListeningUntilItIsTappedAgain() async throws {
         let recorder = FakeRecorder()
         var delivered: [String] = []

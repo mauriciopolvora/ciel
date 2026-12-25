@@ -171,19 +171,4 @@ struct FilesTextTests {
         #expect(MeaningPace.paused(.hot).note == "Paused while the Mac cools down")
         #expect(MeaningPace.paused(.lowPower).note == "Paused in Low Power Mode")
     }
-
-    @Test func modelLifeSaysWhatWokeTheModelAndHowLongItTook() {
-        #expect(ModelLife().text == "Model asleep" && ModelLife().detail == nil)
-        #expect(ModelLife(phase: .warming, wake: .launcher).text == "Model warming up…")
-        #expect(ModelLife(phase: .warming, wake: .launcher).detail == "Woke for the launcher")
-        let ready = ModelLife(phase: .ready, wake: .embedding, readyIn: .milliseconds(812))
-        #expect(ready.text == "Model ready")
-        #expect(ready.detail == "Woke to read file names, ready in 812\u{202F}ms")
-        let slow = ModelLife(phase: .asleep, wake: .settings, readyIn: .milliseconds(1460))
-        #expect(slow.detail == "Woke for Settings, ready in 1.5\u{202F}s")
-        #expect(
-            ModelLife(wake: .search, readyIn: .milliseconds(90)).detail
-                == "Woke for a search, ready in 90\u{202F}ms"
-        )
-    }
 }

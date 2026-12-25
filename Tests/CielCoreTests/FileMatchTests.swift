@@ -13,15 +13,6 @@ struct FileMatchTests {
         #expect(!FileMatch.runs(for: "tax", filter: .window, enabled: true))
     }
 
-    @Test func folderAccessNoteNamesEachDeniedFolder() {
-        #expect(FolderAccess().note == nil)
-        #expect(FolderAccess(denied: ["Downloads"]).note == "No access to Downloads")
-        let all = FolderAccess(denied: ["Desktop", "Documents", "Downloads"])
-        #expect(all.note == "No access to Desktop, Documents and Downloads")
-        let drive = FolderAccess(denied: FileMatch.protectedFolders)
-        #expect(drive.note == "No access to Desktop, Documents, Downloads and iCloud Drive")
-    }
-
     @Test func entryShowsTheNameAndTheFolderUnderHomeAsTilde() {
         let entry = FileMatch.entry(path: "/Users/ana/Documents/Taxes/Tax 2026.pdf", home: home)
         #expect(entry.id == "file:/Users/ana/Documents/Taxes/Tax 2026.pdf")

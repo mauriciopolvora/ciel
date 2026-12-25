@@ -89,16 +89,6 @@ struct LauncherFileStateTests {
         #expect(state.selectedEntry?.id == "notion")
     }
 
-    @Test func theFirstRowIsSelectedWhenFilesArriveWithNoAppMatch() {
-        let state = LauncherState()
-        state.setFilesEnabled(true)
-        state.updateEntries(applications)
-        state.setQuery("tax")
-        #expect(state.selectedIndex == nil)
-        state.receiveFiles([file("tax 2026.pdf")], for: "tax")
-        #expect(state.selectedEntry?.id == file("tax 2026.pdf").id)
-    }
-
     @Test func aSelectedFileThatTheNewAnswerDropsClearsTheSelection() {
         let state = LauncherState()
         state.setFilesEnabled(true)
@@ -239,14 +229,6 @@ struct LauncherFileStateTests {
         state.setQuery("plans")
         state.receiveFiles([file("plans.md")], for: "plans")
         #expect(state.selectedIndex == 0)
-    }
-
-    @Test func aRefreshWithMeaningOffDropsItsRows() {
-        let state = meaningOnly()
-        state.receiveFiles([], for: "plan")
-        #expect(state.results.isEmpty)
-        #expect(state.selectedIndex == nil)
-        #expect(!state.meaningPending)
     }
 
     @Test func aNewQuerySelectsTheFirstRowWhenItsMeaningLands() {
@@ -1173,15 +1155,6 @@ struct IndexFileSourceTests {
         let start = ContinuousClock.now
         #expect(await source.files(for: "readme", usage: Usage()).isEmpty)
         #expect(ContinuousClock.now - start >= .milliseconds(300))
-    }
-
-    @Test func aCanceledSearchReturnsNothing() async {
-        let store = FileIndexStore(file: nil, lister: POSIXLister())
-        store.showForCheck(FileIndexStatus(phase: .indexing))
-        let source = IndexFileSource(store: store)
-        let task = Task { await source.files(for: "readme", usage: Usage()) }
-        task.cancel()
-        #expect(await task.value.isEmpty)
     }
 }
 

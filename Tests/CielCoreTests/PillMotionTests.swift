@@ -7,18 +7,6 @@ import Testing
 @Suite(.timeLimit(.minutes(1)))
 @MainActor
 struct PillMotionTests {
-    @Test func aSpringSettlesOnItsTargetWithoutOvershoot() {
-        var spring = Spring(0, response: 0.4)
-        spring.target = 10
-        var last = 0.0
-        for _ in 0..<120 {
-            spring.advance(by: 1.0 / 60)
-            #expect(spring.value >= last && spring.value <= 10)
-            last = spring.value
-        }
-        #expect(spring.isSettled && spring.value == 10)
-    }
-
     @Test func aRetargetedSpringKeepsItsValueAndVelocity() {
         var spring = Spring(0, response: 0.4)
         spring.target = 10

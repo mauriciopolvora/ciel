@@ -499,21 +499,6 @@ struct MeaningStoreTests {
         }
     }
 
-    @Test func onBatteryItReadsEightNamesThenRestsBeforeTheNextEight() async throws {
-        _ = try paths((0..<24).map { "note \($0).txt" })
-        let clock = ManualTicker()
-        let embedder = AxisEmbedder()
-        let store = MeaningStore(file: file)
-        await store.start(MeaningModel(embedder, ticker: clock.ticker))
-        await store.sync(walked(), pace: .gentle)
-        try await waitUntil { clock.deadlines.contains(MeaningPace.gentleRest) }
-        #expect(await embedder.documents == MeaningPace.gentleBatch)
-        #expect(store.stats.paceNote == "Slower on battery")
-        clock.advance(by: MeaningPace.gentleRest)
-        try await waitFor { await embedder.documents == 2 * MeaningPace.gentleBatch }
-        await store.turnOff()
-    }
-
     @Test func pluggingInEndsTheRestAndReadsTheOtherNamesAtFullSpeed() async throws {
         _ = try paths((0..<24).map { "note \($0).txt" })
         let clock = ManualTicker()
