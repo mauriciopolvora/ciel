@@ -118,7 +118,7 @@ cp "$layout" "$stage/.DS_Store"
 # WARNING: hdiutil create sometimes fails with Resource busy while the system still holds the new image, and leaves that file attached.
 for attempt in 1 2 3 4 5; do
     status=0
-    hdiutil create -srcfolder "$stage" -volname Ciel -fs HFS+ -format UDZO -imagekey zlib-level=9 \
+    hdiutil create -srcfolder "$stage" -volname Ciel -fs HFS+ -format ULMO \
         "$work/Ciel-$attempt.dmg" >/dev/null || status=$?
     [[ "$status" -ne 0 ]] || break
     if [[ "$attempt" -eq 5 ]]; then
@@ -129,6 +129,8 @@ for attempt in 1 2 3 4 5; do
     sleep 2
 done
 mv "$work/Ciel-$attempt.dmg" "$work/Ciel.dmg"
+format="$(hdiutil imageinfo -format "$work/Ciel.dmg")"
+[[ "$format" == ULMO ]] || fail "The disk image has the format $format, not ULMO. Fix the hdiutil create call in scripts/release/dmg.sh."
 
 attach "$work/Ciel.dmg"
 codesign --verify --strict --deep "$mountpoint/Ciel.app" || fail 'Ciel.app in the disk image fails codesign --verify.'
