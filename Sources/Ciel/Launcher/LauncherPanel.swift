@@ -69,6 +69,12 @@ final class LauncherPanel: NSPanel {
         orderOut(nil)
     }
 
+    /// A closed launcher keeps its last query until the next open clears it, so only an open one searches again.
+    func searchFilesAgain() {
+        guard isVisible else { return }
+        launcher.searchFilesAgain()
+    }
+
     private func resize(toHeight height: CGFloat) {
         guard frame.height != height else { return }
         var resized = frame
