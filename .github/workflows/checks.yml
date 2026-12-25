@@ -127,7 +127,7 @@ jobs:
         if: needs.passed.outputs.check != 'true'
         id: swift
         run: echo "version=$(swift --version 2>&1 | shasum -a 256 | cut -c1-16)" >>"$GITHUB_OUTPUT"
-      # WARNING: a cold release build of swift-syntax for check-lint-wrappers.sh takes 150 s on this runner, so the job keeps the build directory of lint-wrappers.sh, as check-fast does. SwiftPM builds again each source that is newer than its build.
+      # WARNING: a cold release build of swift-syntax for check-lint-wrappers.sh takes 2 to 2.5 minutes on this runner, so the job keeps the build directory of lint-wrappers.sh, as check-fast does. SwiftPM builds again each source that is newer than its build.
       - uses: actions/cache@v6.1.0
         if: needs.passed.outputs.check != 'true'
         with:
