@@ -6,7 +6,7 @@ unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR
 mkdir -p .build
 scratch="$(mktemp -d "$PWD/.build/check-job-inputs.XXXXXX")"
 trap 'rm -rf "$scratch"' EXIT
-jobs=(check mutants-1 mutants-2 coverage dead-code)
+jobs=(check app mutants-1 mutants-2 coverage-dead-code)
 failures=0
 fail() {
     printf 'check-job-inputs: %s\n' "$1" >&2
@@ -35,25 +35,29 @@ done
 for file in Sources/CielCore/New.swift Tests/CielCoreTests/New.swift Package.resolved .github/workflows/checks.yml .github/workflows/actions.lock scripts/job-inputs.sh docs/.gitattributes; do
     changes "$file" "${jobs[*]}"
 done
-changes Resources/Info.plist "check mutants-1 mutants-2 coverage"
-changes .agents/skills/verify-ciel/scripts/ax-tree.js check
-changes scripts/build.sh check
+changes Resources/Info.plist "${jobs[*]}"
+changes .agents/skills/verify-ciel/features/settings.md "check mutants-1 mutants-2 coverage-dead-code"
+changes .agents/skills/verify-ciel/scripts/ax-tree.js app
+changes scripts/build.sh app
+changes scripts/check.sh "check app"
+changes scripts/format.sh check
+changes scripts/release/dmg.sh app
 changes scripts/mutants.sh "mutants-1 mutants-2"
-changes scripts/coverage.sh coverage
-changes .periphery.yml dead-code
+changes scripts/coverage.sh coverage-dead-code
+changes .periphery.yml coverage-dead-code
 
 cp "$index" "$scratch/index"
 GIT_INDEX_FILE="$scratch/index" git update-index --force-remove LICENSE
-! GIT_INDEX_FILE="$scratch/index" bash scripts/job-inputs.sh check >/dev/null 2>&1 || fail "a listed path that git does not track passes."
+! GIT_INDEX_FILE="$scratch/index" bash scripts/job-inputs.sh app >/dev/null 2>&1 || fail "a listed path that git does not track passes."
 ! bash scripts/job-inputs.sh verify >/dev/null 2>&1 || fail "a job with no list passes."
 
 git checkout-index -a --prefix="$scratch/tree/"
-prune() { env "$@" GIT_DIR="$git_dir" GIT_WORK_TREE="$scratch/tree" bash "$scratch/tree/scripts/job-inputs.sh" --prune dead-code; }
+prune() { env "$@" GIT_DIR="$git_dir" GIT_WORK_TREE="$scratch/tree" bash "$scratch/tree/scripts/job-inputs.sh" --prune app; }
 ! prune -u CI 2>/dev/null || fail "--prune runs outside CI."
 [[ -e "$scratch/tree/README.md" ]] || fail "--prune deletes files outside CI."
 prune CI=true
-[[ -f "$scratch/tree/Package.swift" && -f "$scratch/tree/.periphery.yml" ]] || fail "--prune deletes an input."
-[[ ! -e "$scratch/tree/README.md" && ! -e "$scratch/tree/Resources/Info.plist" ]] || fail "--prune keeps a file that is not an input."
+[[ -f "$scratch/tree/Package.swift" && -f "$scratch/tree/scripts/build.sh" ]] || fail "--prune deletes an input."
+[[ ! -e "$scratch/tree/README.md" && ! -e "$scratch/tree/scripts/format.sh" ]] || fail "--prune keeps a file that is not an input."
 
 if [[ $failures -gt 0 ]]; then
     printf 'check-job-inputs: %s cases failed. Fix scripts/job-inputs.sh.\n' "$failures" >&2
