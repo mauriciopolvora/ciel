@@ -19,19 +19,27 @@ tests=("${build[@]}" Resources .agents/skills/verify-ciel/features scripts/test.
 case "$1" in
 check)
     paths=(
-        "${tests[@]}" .swift-format LICENSE
+        "${tests[@]}" .swift-format
         scripts/check.sh scripts/fetch.sh scripts/format.sh scripts/benchmark.sh
-        scripts/build.sh scripts/build-number.sh scripts/GenerateIcon.swift
+        scripts/GenerateIcon.swift scripts/release/GenerateDMGBackground.swift
         scripts/lint/lint-wrappers.sh scripts/lint/wrappers scripts/lint/tests/check-lint-wrappers.sh
         scripts/release/appcast.sh scripts/release/check-appcast.sh scripts/release/VerifyUpdate.swift
+    )
+    ;;
+app)
+    paths=(
+        "${build[@]}" Resources LICENSE
+        scripts/check.sh scripts/fetch.sh
+        scripts/build.sh scripts/build-number.sh scripts/GenerateIcon.swift
         scripts/release/dmg.sh scripts/release/dmg-settings.py scripts/release/dmg-requirements.txt
         scripts/release/GenerateDMGBackground.swift
         .agents/skills/verify-ciel/scripts/ciel-verify.sh '.agents/skills/verify-ciel/scripts/*.js'
     )
     ;;
 mutants-1 | mutants-2) paths=("${tests[@]}" scripts/mutants.sh scripts/mutant-result.sh) ;;
-coverage) paths=("${tests[@]}" scripts/coverage.sh scripts/coverage-summary.sh) ;;
-dead-code) paths=("${build[@]}" .periphery.yml scripts/fetch.sh scripts/lint/dead-code.sh) ;;
+coverage-dead-code)
+    paths=("${tests[@]}" scripts/coverage.sh scripts/coverage-summary.sh .periphery.yml scripts/fetch.sh scripts/lint/dead-code.sh)
+    ;;
 *)
     printf 'job-inputs: %s has no list of inputs. Add one to scripts/job-inputs.sh.\n' "$1" >&2
     exit 64
