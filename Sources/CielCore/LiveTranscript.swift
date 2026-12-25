@@ -38,12 +38,21 @@ public struct LiveTranscript: Sendable, Equatable {
     }
 
     /// Takes the words of the last pass, over the rest of the audio from `start`, and returns the whole
-    /// transcript, with the last pass in place of every word it heard again.
+    /// transcript, with the last pass in place of every word it heard again. That includes the words that
+    /// an earlier pass placed just before `start`.
     public mutating func finish(_ words: [SpokenWord]) -> String {
         if words.isEmpty {
             committed += tentative
         } else {
-            committed = committed.filter { $0.start < start } + words.map { $0.shifted(by: start) }
+            let heard = words.map { $0.shifted(by: start) }
+            committed = committed.filter { $0.start < start }
+            let repeated = (1...3).last { count in
+                let pairs = zip(committed.suffix(count), heard)
+                return min(committed.count, heard.count) >= count
+                    && pairs.allSatisfy { $0.key == $1.key && $1.start - $0.start <= Self.replaced }
+            }
+            committed.removeLast(repeated ?? 0)
+            committed += heard
         }
         tentative = []
         return committedText
@@ -73,20 +82,34 @@ public struct LiveTranscript: Sendable, Equatable {
     private mutating func cut(_ audio: [Float]) {
         guard let last = committed.last, last.end > start else { return }
         let energy = audio.reduce(into: [0.0]) { $0.append($0.last! + Double($1 * $1)) }
-        let quiet = energy.last! / Double(audio.count) * Self.pauseLevel
-        let pause = stride(from: last.end - start - Self.pause, through: 0, by: -Self.hop).first {
-            (energy[$0 + Self.pause] - energy[$0]) / Double(Self.pause) <= quiet
-        }
+        let mean = energy.last! / Double(audio.count)
+        let level = { (at: Int) in (energy[at + Self.pause] - energy[at]) / Double(Self.pause) }
+        let spots = Array(stride(from: last.end - start - Self.pause, through: 0, by: -Self.hop))
+        let pause =
+            spots.first { level($0) <= mean * Self.pauseLevel }
+            ?? pauseInNoise(spots, level: level, mean: mean, isLate: audio.count > 2 * window)
         guard let pause else { return }
         uncut = start
         start += pause + Self.pause / 2
     }
 
+    /// Noise fills the pauses, so no spot is quiet. The quietest spots are the pauses.
+    private func pauseInNoise(_ spots: [Int], level: (Int) -> Double, mean: Double, isLate: Bool) -> Int? {
+        guard let floor = spots.map(level).min(), isLate || floor <= mean * Self.noiseLevel else {
+            return nil
+        }
+        return spots.first { level($0) <= floor * Self.nearFloor }
+    }
+
     private static let drift = 4_800
     private static let repeatGap = 4_800
     private static let pause = 4_800
+    /// A word that is said twice across a pause starts later than this, by the pause and its own length.
+    private static let replaced = 7_200
     private static let hop = 160
     private static let pauseLevel = 0.01
+    private static let noiseLevel = 0.25
+    private static let nearFloor = 1.5
 }
 
 /// `start` and `end` are sample offsets at 16 kHz.

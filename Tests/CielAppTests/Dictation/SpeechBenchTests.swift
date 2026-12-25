@@ -16,8 +16,9 @@ struct SpeechBenchTests {
         let load = try await SpeechBench.time { try await engine.prepare() }
         var lines = ["load \(SpeechBench.ms(load)) ms"]
         var report: [[String: Any]] = []
-        for seconds in [3, 10, 30, 60] {
-            let samples = try SpeechBench.read(fixtures.appending(path: "\(seconds).wav"))
+        for (seconds, noisy) in [(3, false), (10, false), (30, false), (60, false), (60, true)] {
+            let spoken = try SpeechBench.read(fixtures.appending(path: "\(seconds).wav"))
+            let samples = noisy ? SpeechBench.addNoise(to: spoken, below: 15) : spoken
             let reference = try String(
                 contentsOf: fixtures.appending(path: "\(seconds).txt"), encoding: .utf8)
             let clip = AudioClip(samples: samples)
@@ -27,9 +28,12 @@ struct SpeechBenchTests {
             let paste = try await SpeechBench.time {
                 _ = SpeechBench.paster.paste(whole)
             }
-            let (live, liveTime) = try await SpeechBench.dictate(samples, with: engine)
+            let ear = Ear(engine)
+            let (live, liveTime) = try await SpeechBench.dictate(samples, with: ear)
+            let left = await ear.lastClip
             let row: [String: Any] = [
-                "seconds": seconds, "firstPassMs": SpeechBench.ms(first),
+                "seconds": seconds, "noisy": noisy, "audioLeftMs": left / 16,
+                "firstPassMs": SpeechBench.ms(first),
                 "wholeClipMs": SpeechBench.ms(wholeTime),
                 "liveReleaseToPasteMs": SpeechBench.ms(liveTime), "pasteMs": SpeechBench.ms(paste),
                 "wholeClipWordErrorRate": SpeechBench.errorRate(whole, reference),
@@ -37,10 +41,11 @@ struct SpeechBenchTests {
             ]
             report.append(row)
             lines.append(
-                "\(seconds) s: first pass \(row["firstPassMs"]!) ms, whole clip \(row["wholeClipMs"]!) ms,"
-                    + " live \(row["liveReleaseToPasteMs"]!) ms, paste \(row["pasteMs"]!) ms,"
+                "\(seconds) s\(noisy ? " in noise" : ""): first pass \(row["firstPassMs"]!) ms, whole clip \(row["wholeClipMs"]!) ms,"
+                    + " live \(row["liveReleaseToPasteMs"]!) ms with \(left / 16) ms of audio left, paste \(row["pasteMs"]!) ms,"
                     + " WER whole \(row["wholeClipWordErrorRate"]!) live \(row["liveWordErrorRate"]!)")
             #expect(!live.isEmpty)
+            if noisy { #expect(left < samples.count) }
         }
         for line in lines { print("SPEECH BENCH \(line)") }
         let json = try JSONSerialization.data(
@@ -100,6 +105,17 @@ enum SpeechBench {
         return Array(UnsafeBufferPointer(start: channel, count: Int(buffer.frameLength)))
     }
 
+    /// White noise at `decibels` below the mean power of the speech, the same on each run.
+    static func addNoise(to speech: [Float], below decibels: Double) -> [Float] {
+        let power = speech.reduce(0) { $0 + Double($1 * $1) } / Double(speech.count)
+        let range = Float((3 * power / pow(10, decibels / 10)).squareRoot())
+        var state: UInt64 = 1
+        return speech.map { sample in
+            state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+            return sample + (Float(state >> 40) / Float(1 << 23) - 1) * range
+        }
+    }
+
     static func errorRate(_ text: String, _ reference: String) -> Double {
         let words = normalized(text)
         let expected = normalized(reference)
@@ -119,6 +135,19 @@ enum SpeechBench {
             String($0.filter { $0.isLetter || $0.isNumber })
         }
         .filter { !$0.isEmpty }
+    }
+}
+
+/// Passes each clip on and keeps the length of the last one, which is the audio that was left at release.
+private actor Ear: Transcriber {
+    private(set) var lastClip = 0
+    private let engine: any Transcriber
+
+    init(_ engine: any Transcriber) { self.engine = engine }
+
+    func transcribe(_ clip: AudioClip) async throws -> Transcript {
+        lastClip = clip.samples.count
+        return try await engine.transcribe(clip)
     }
 }
 
