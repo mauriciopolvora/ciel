@@ -72,7 +72,7 @@ import CielCore
             await FileIndexStore.shared.configure(settings, fullDiskAllowed: allowed)
         }
         panel.launcher.setFileSearch(enabled: preferences.fileSearchEnabled)
-        panel.launcher.searchFilesAgain()
+        panel.searchFilesAgain()
         meaningChanged()
     }
 
@@ -92,7 +92,7 @@ import CielCore
         let previous = fileStatus
         fileStatus = status
         guard status.changesResults(since: previous) else { return }
-        panel.launcher.searchFilesAgain()
+        panel.searchFilesAgain()
     }
 
     private func fileAccessMayHaveChanged() {
