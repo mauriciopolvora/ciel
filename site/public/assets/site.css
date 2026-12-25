@@ -397,6 +397,31 @@ kbd {
   transform: none;
 }
 
+/* The hero plays the same reveal at first paint, so it never waits for the scripts. */
+.js .hero > .reveal {
+  opacity: 1;
+  filter: none;
+  transform: none;
+  transition: none;
+  animation: rise 900ms var(--ease);
+}
+
+/* On a short screen the demo starts below the fold, so it still waits until site.js sees it.
+   Pausing, not removing, the animation keeps a resize from playing it twice. */
+@media (max-height: 779.98px) {
+  .js .hero > .stage:not(.in) {
+    animation-play-state: paused;
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    filter: blur(12px);
+    transform: translateY(64px);
+  }
+}
+
 main > section {
   padding: var(--s-900) var(--s-300) 0;
 }
