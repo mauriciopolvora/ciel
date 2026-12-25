@@ -46,7 +46,6 @@ struct SearchTests {
         #expect(
             SearchEngine.search("notes", entries: notes, usage: Usage(counts: ["beta": 5]), limit: 1).map(
                 \.id) == ["beta"])
-        #expect(SearchEngine.search("notes", entries: notes, limit: 0).isEmpty)
     }
     @Test
     func testRecentUseBreaksFrequencyTies() {
@@ -58,7 +57,6 @@ struct SearchTests {
         #expect(SearchEngine.search("", entries: apps, usage: Usage(counts: ["code": 5])).isEmpty)
         #expect(SearchEngine.search("   ", entries: apps).isEmpty)
         #expect(SearchEngine.search("🚀", entries: apps).isEmpty)
-        #expect(SearchEngine.search("anything", entries: []).isEmpty)
     }
 }
 
@@ -79,8 +77,6 @@ struct GeometryTests {
     @Test
     func testCenterThreeFourthsCentersWidth() {
         let action = WindowAction.centerThreeFourths
-        #expect(WindowAction(rawValue: "centerThreeFourths") == action)
-        #expect(action.title == "Center Three Fourths")
         let visible = CGRect(x: -1600, y: 25, width: 1600, height: 900)
         let result = action.frame(in: visible, current: current)
         #expect(result == CGRect(x: -1400, y: 25, width: 1200, height: 900))

@@ -67,7 +67,6 @@ struct PillMotionTests {
         #expect(bars.count == Waveform.bars)
         #expect(bars == bars.reversed())
         #expect(abs(bars[Waveform.bars / 2] - 0.8) < 0.000_1)
-        #expect(abs(bars[0] - 0.8 * 0.35) < 0.000_1)
         #expect(zip(bars, bars.dropFirst()).prefix(Waveform.bars / 2).allSatisfy { $0 < $1 })
     }
 

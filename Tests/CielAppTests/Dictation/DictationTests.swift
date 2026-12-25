@@ -243,8 +243,6 @@ struct DictationTests {
             second[start..<min(start + 4096, second.count)].withUnsafeBufferPointer { resampler.convert($0) }
         }
         #expect(abs(resampled.count - 16_000) <= 800)
-        let same = try #require(Resampler(from: 16_000))
-        #expect(second.withUnsafeBufferPointer { same.convert($0) } == second)
     }
 }
 

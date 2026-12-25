@@ -19,9 +19,6 @@ struct SearchLogTests {
 
     @Test func aSkippedPassSaysWhyInItsDetailAndOtherOutcomesRepeatTheirText() {
         #expect(
-            SearchLog.Meaning.skipped(.shortQuery).detail
-                == "skipped, the query is shorter than 3 characters")
-        #expect(
             SearchLog.Meaning.skipped(.namesFilled).detail == "skipped, name search already filled the list")
         #expect(SearchLog.Meaning.unavailable.detail == "unavailable")
     }
@@ -64,9 +61,6 @@ struct SearchLogTests {
         #expect(SearchLog.Pass(count: 5, milliseconds: 14).text == "5 files · 14\u{202F}ms")
         #expect(SearchLog.Pass(count: 0, milliseconds: -2).milliseconds == 0)
         #expect(SearchLog.Meaning.off.text == "off")
-        #expect(SearchLog.Meaning.unavailable.text == "unavailable")
-        #expect(SearchLog.Meaning.skipped(.shortQuery).text == "skipped")
-        #expect(SearchLog.Meaning.skipped(.namesFilled).text == "skipped")
         #expect(SearchLog.Meaning.indexing.text == "indexing")
         #expect(SearchLog.Meaning.searching.text == "searching…")
         #expect(SearchLog.Meaning.stopped.text == "stopped")

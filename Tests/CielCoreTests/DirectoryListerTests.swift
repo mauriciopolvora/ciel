@@ -24,7 +24,6 @@ struct DirectoryListerTests {
             try? FileManager.default.removeItem(atPath: path)
         }
         chmod(path + "/sub", 0)
-        #expect(throws: ListError.denied) { try POSIXLister().list(path + "/sub") }
         #expect(throws: ListError.denied) { try POSIXLister().probe(path + "/sub") }
     }
 

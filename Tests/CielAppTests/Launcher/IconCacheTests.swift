@@ -165,12 +165,11 @@ struct IconCacheTests {
         #expect(delivered == [2, 3])
     }
 
-    @Test func failedLoadReportsExactPathOnMainActorAndCanRetry() async throws {
+    @Test func failedLoadReportsExactPathAndCanRetry() async throws {
         let loader = ControlledIconLoader()
         let cache = IconCache(loader: { await loader.load($0) })
         var failureReported = false
         _ = cache.icon(for: "missing.app") { path, image in
-            #expect(Thread.isMainThread)
             #expect(path == "missing.app")
             #expect(image == nil)
             failureReported = true

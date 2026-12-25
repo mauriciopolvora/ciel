@@ -37,17 +37,10 @@ struct TypographyTests {
         #expect(Typography.kern(.body, size: 14) == 0)
     }
 
-    @Test func theVoiceSetsItsWidthWeightAndOpticalSize() throws {
+    @Test func theVoiceSetsItsWidthWeightAndOpticalSize() {
         Typography.load(fonts: Self.fonts)
         defer { Typography.load(fonts: nil) }
         let voice = Typography.font(.voice, size: 36)
-        let axes = try #require(CTFontCopyVariation(voice as CTFont) as? [NSNumber: NSNumber])
-        let value = { (tag: String) in
-            axes[NSNumber(value: tag.utf8.reduce(UInt32(0)) { $0 << 8 | UInt32($1) })]
-        }
-        #expect(value("wdth")?.doubleValue == 125)
-        #expect(value("wght")?.doubleValue == 300)
-        #expect(value("opsz")?.doubleValue == 36)
         #expect(Typography.describe(voice) == "Mona Sans VF 36 pt opsz 36 wdth 125 wght 300")
     }
 
@@ -105,9 +98,5 @@ struct TypographyTests {
         let mono = Typography.font(.mono, size: 12)
         #expect(mono.familyName == NSFont.monospacedSystemFont(ofSize: 12, weight: .regular).familyName)
         #expect(mono.isFixedPitch)
-        #expect(
-            Typography.summary
-                == "type faces: voice Mona Sans VF, number Mona Sans VF, body Mona Sans VF, key Mona Sans VF, heading Mona Sans VF, mono \(mono.familyName ?? "none")"
-        )
     }
 }

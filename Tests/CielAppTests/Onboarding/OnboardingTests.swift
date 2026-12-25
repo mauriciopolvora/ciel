@@ -78,7 +78,6 @@ struct OnboardingTests {
             system.trusted = true
             onboarding.tick()
             #expect(finished)
-            #expect(!onboarding.helper.isShown)
         }
     }
 

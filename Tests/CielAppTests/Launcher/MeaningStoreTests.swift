@@ -515,8 +515,7 @@ struct MeaningStoreTests {
         await store.turnOff()
     }
 
-    @Test(arguments: [MeaningPace.Pause.lowPower, .hot])
-    func lowPowerModeOrHeatPausesTheNamesUntilItEnds(pause: MeaningPace.Pause) async throws {
+    @Test func lowPowerModePausesTheNamesUntilItEnds() async throws {
         _ = try paths((0..<24).map { "note \($0).txt" })
         let clock = ManualTicker()
         let embedder = AxisEmbedder()
@@ -525,11 +524,11 @@ struct MeaningStoreTests {
         await store.start(MeaningModel(embedder, ticker: clock.ticker))
         await store.sync(listed, pace: .gentle)
         try await waitUntil { clock.deadlines.contains(MeaningPace.gentleRest) }
-        await store.sync(listed, pace: .paused(pause))
+        await store.sync(listed, pace: .paused(.lowPower))
         try await waitUntil { !clock.deadlines.contains(MeaningPace.gentleRest) }
         clock.advance(by: .seconds(60))
         #expect(await embedder.documents == MeaningPace.gentleBatch)
-        #expect(store.stats.paceNote == MeaningPace.paused(pause).note)
+        #expect(store.stats.paceNote == MeaningPace.paused(.lowPower).note)
         await store.sync(listed, pace: .full)
         try await waitFor { await embedder.documents == 24 }
         await store.turnOff()

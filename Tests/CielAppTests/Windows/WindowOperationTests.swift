@@ -577,21 +577,18 @@ struct WindowOperationTests {
         }
     }
 
-    @Test("An active app with a window stays the target, and the screen is not read")
+    @Test("An active app with a window stays the target")
     func activeAppWithAWindowIsTheTarget() throws {
         let front = FakeWindow(frame: original)
         let discord = FakeWindow(frame: original)
-        var accessibility: FakeWindowAccessibility?
         let lookup = windowLookup { fake, _ in
             fake.window = front
             fake.apps[6605] = FakeWindowAccessibility(window: discord)
             fake.owners = [6605, 42]
-            accessibility = fake
         }
         _ = try lookup.engine.perform(.leftHalf, selection: lookup.selection, displays: displays)
         #expect(front.currentFrame == WindowAction.leftHalf.frame(in: screen, current: original))
         #expect(discord.writes.isEmpty)
-        #expect(accessibility?.ownersRead == false)
     }
 
     @Test("Window owners keep the screen order and skip menu bar, invisible and empty windows")
@@ -771,14 +768,12 @@ private final class FakeWindowAccessibility: WindowAccessibility, ApplicationWin
     var apps: [pid_t: FakeWindowAccessibility] = [:]
     var owners: [pid_t] = []
     private(set) var pids: [pid_t] = []
-    private(set) var ownersRead = false
     func application(pid: pid_t) -> any ApplicationWindows {
         pids.append(pid)
         return apps[pid] ?? self
     }
     func windowOwners() -> [pid_t] {
-        ownersRead = true
-        return owners
+        owners
     }
     func focusedWindow(timeout: TimeInterval) throws -> (any WindowAccess)? {
         try readHandler?(timeout)

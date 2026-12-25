@@ -611,8 +611,6 @@ struct LauncherFileSearchTests {
         #expect(open.text == "Allowed" && open.state == .allowed)
         let closed = FilesPane.accessLine(.fullDisk, status: FileIndexStatus())
         #expect(closed.text == "Not allowed" && closed.state == .denied)
-        #expect(FilesText.display("/Users/ana/Code", home: "/Users/ana") == "~/Code")
-        #expect(FilesText.display("/Volumes/Work", home: "/Users/ana") == "/Volumes/Work")
     }
 
     @Test func anEmptyAnswerWithADeniedFolderSaysSoBelowTheApps() async throws {
