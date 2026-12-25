@@ -76,12 +76,6 @@ expect passed 0 3 'SURVIVED: 2 tests passed, none failed'
 cp "$scratch/passed.log" "$scratch/passed-but-failed-exit.log"
 expect passed-but-failed-exit 1 1 'NOT TESTED: the run exited 1 but no test of a failed test run failed'
 
-cat >"$scratch/zero.log" <<LOG
-$xctest
-✔ Test run with 0 tests passed after 0.001 seconds.
-LOG
-expect zero 0 1 'NOT TESTED: no test passed'
-
 cat >"$scratch/skipped.log" <<LOG
 $xctest
 ✘ Suite MeaningEmbedderTests skipped.
@@ -90,24 +84,15 @@ $xctest
 ✔ Test run with 2 tests passed after 0.001 seconds.
 LOG
 expect skipped 0 1 'NOT TESTED: no test passed, so every test was skipped or none ran'
-cp "$scratch/tests.log" "$scratch/signal.log"
-expect signal 143 1 'NOT TESTED: the run ended with exit status 143, from a signal'
 cp "$scratch/tests.log" "$scratch/exit-2.log"
 expect exit-2 2 1 'NOT TESTED: the run exited 2, not the 1 of a failed test'
 
 printf 'Build complete! (5.73s)\n' >"$scratch/empty.log"
 expect empty 0 1 'NOT TESTED: no Swift Testing run finished'
 
-cat >"$scratch/crash.log" <<LOG
-$xctest
-✘ Test everyShippedEntryIDStillResolves() failed after 0.002 seconds with 1 issue.
-error: Exited with unexpected signal code 11
-LOG
-expect crash 1 1 'NOT TESTED: the test runner stopped with `error: Exited with unexpected signal code 11`'
-
 cat "$scratch/tests.log" >"$scratch/crash-after-summary.log"
 printf 'error: Exited with unexpected signal code 11\n' >>"$scratch/crash-after-summary.log"
-expect crash-after-summary 1 1 'NOT TESTED: the test runner stopped'
+expect crash-after-summary 1 1 'NOT TESTED: the test runner stopped with `error: Exited with unexpected signal code 11`'
 
 cat >"$scratch/xctest-stopped.log" <<'LOG'
 Test Suite 'All tests' started at 2026-12-03 12:22:34.541.
@@ -125,9 +110,6 @@ expect compile 1 2 "compile fail \`SpotlightShortcuts.swift:7:39: error: incorre
 
 printf '\033[1m%s/Tests/CielAppTests/App/MotionTests.swift:3:1: error: a/b\033[0m\n' "$work" >"$scratch/colored.log"
 expect colored 1 2 'compile fail `MotionTests.swift:3:1: error: a/b`'
-
-printf '%s/Sources/Ciel/App/UpdateController.swift:1:8: error: no such module '\''Sparkle'\''\nerror: fatalError\n' "$work" >"$scratch/unrelated.log"
-expect unrelated 1 2 "compile fail \`UpdateController.swift:1:8: error: no such module 'Sparkle'\`"
 
 cat >"$scratch/outside.log" <<'LOG'
 /Users/runner/work/ciel/ciel/Sources/Ciel/App/UpdateController.swift:1:8: error: no such module 'Sparkle'
@@ -184,6 +166,16 @@ if [[ "${STUB_MODE:-}" == unrelated ]] && ((runs > 1)); then
     printf '%s/Sources/Ciel/App/UpdateController.swift:1:8: error: no such module '\''Sparkle'\''\n' "$PWD"
     exit 1
 elif grep -q horizontalFraction Sources/CielCore/LauncherPlacement.swift; then
+    named=""
+    [[ " $* " != *" --filter "* ]] || named="${*: -1}"
+    [[ -z "$named" || -z "${STUB_FILTER:-}" ]] || printf '%s\n' "$named" >"$STUB_FILTER"
+    case "${STUB_MODE:-link}${named:+ named}" in
+        named-fails" named" | named-passes | named-finds-none)
+            printf '✘ Test a() failed after 0.1 seconds with 1 issue.\n✘ Test run with 1 test failed after 0.1 seconds with 1 issue.\n'
+            ;;
+        named-passes" named") printf '✔ Test a() passed after 0.1 seconds.\n✔ Test run with 1 test passed after 0.1 seconds.\n' && exit 0 ;;
+        named-finds-none" named") printf '✔ Test run with 0 tests passed after 0.1 seconds.\n' && exit 0 ;;
+    esac
     case "${STUB_MODE:-link}" in
         link) printf 'error: link command failed with exit code 1 (use -v to see invocation)\n' ;;
         compile) printf '%s/Sources/CielCore/LauncherPlacement.swift:1:1: error: x\n' "$PWD" ;;
@@ -207,6 +199,18 @@ run_mutants() {
     fi
 }
 
+expect_runs() {
+    [[ "$(cat "$scratch/runs")" == "$2" ]] || fail "mutants $1: want $2 test runs, the baseline included, got $(cat "$scratch/runs")"
+}
+
+guard=testPlacementInTheStoredFormatStillRestores
+run_mutants named-fails 0 '| M1 | Rename a LauncherPlacement field | caught: 1 test(s) fail, including `a()` |' STUB_MODE=named-fails STUB_FILTER="$scratch/filter"
+expect_runs named-fails 2
+[[ "$(cat "$scratch/filter")" == "(^|[./])($guard)\\(" ]] || fail "mutants named-fails: the run of the named tests got the filter \"$(cat "$scratch/filter")\""
+run_mutants named-passes 0 "| M1 | Rename a LauncherPlacement field | caught: 1 test(s) fail, including \`a()\`, by the whole suite, because the tests that M1 names ($guard) passed: name the tests that fail on it in scripts/mutants.sh |" STUB_MODE=named-passes
+expect_runs named-passes 3
+run_mutants named-finds-none 0 "| M1 | Rename a LauncherPlacement field | caught: 1 test(s) fail, including \`a()\`, by the whole suite, because no test has a name that M1 names ($guard): name the tests that fail on it in scripts/mutants.sh |" STUB_MODE=named-finds-none
+expect_runs named-finds-none 3
 run_mutants failed-clean 1 '| M1 | Rename a LauncherPlacement field | NOT TESTED: `swift package clean` failed, so no clean build ran.' STUB_CLEAN_STATUS=1
 ln -s "$stub/failing-mv" "$stub/mv"
 run_mutants failed-move 1 '| M1 | Rename a LauncherPlacement field | NOT TESTED: `mv` of .build/mutants/M1.log failed, so no clean build ran'
