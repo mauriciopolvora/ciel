@@ -95,7 +95,9 @@ placed() {
 settings_at="$(grep -abo icvpblob "$layout" | cut -d: -f1 || true)"
 [[ "$settings_at" =~ ^[0-9]+$ ]] ||
     fail "$layout does not hold one set of icon view settings. Run bash scripts/release/dmg.sh --layout."
-tail -c "+$((settings_at + 13))" "$layout" | head -c "$((16#$(xxd -s "$((settings_at + 8))" -l 4 -p "$layout")))" >"$work/icvp.plist"
+settings_size="$((16#$(xxd -s "$((settings_at + 8))" -l 4 -p "$layout")))"
+# WARNING: tail into head fails with SIGPIPE when head exits first, so head comes first.
+head -c "$((settings_at + 12 + settings_size))" "$layout" | tail -c "$settings_size" >"$work/icvp.plist"
 setting() { plutil -extract "$1" raw "$work/icvp.plist"; }
 # WARNING: a .DS_Store background reference is a length, the path, and a zero byte of padding.
 background_path='Ciel:.background.tiff'
@@ -146,4 +148,4 @@ detach
 
 mkdir -p "$(dirname "$output")"
 mv -f "$work/Ciel.dmg" "$output"
-printf 'Built %s\n' "$output"
+printf 'Built %s, %s bytes\n' "$output" "$(wc -c <"$output" | tr -d ' ')"
