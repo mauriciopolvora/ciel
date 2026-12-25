@@ -154,7 +154,7 @@ jobs:
         run: bash scripts/resolve-packages.sh
       - name: Check format, metadata, unit tests, search budgets, and native app
         if: ${{ !cancelled() && needs.passed.outputs.check != 'true' }}
-        # WARNING: build.sh links the app again when its architecture changes, so check.sh builds the arm64 app that the later steps drive.
+        # WARNING: build.sh compiles the app again when its architecture flag changes, so check.sh builds with the arm64 flag of the later steps.
         env:
           CIEL_ARCH: arm64
           CIEL_RECORD_WHATS_NEW: ${{ github.workspace }}/.build/whats-new
