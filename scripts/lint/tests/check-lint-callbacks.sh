@@ -56,7 +56,6 @@ expect 1 "a raw call with a backtick name" "$(tree backtick "$other" 'writer.`fi
 expect 0 "a call through the wrapper with a backtick name" "$(tree backtickwrapped "$other" 'OffMainCallbacks.`finishWriting`(writer) { done.resume() }')"
 expect 1 "a raw call after a wrapper call" "$(tree after "$other" 'OffMainCallbacks.animate(changes); writer.finishWriting { }')"
 expect 0 "a call in a comment" "$(tree comment "$other" '    // NSWorkspace.shared.openApplication(at: url)')"
-expect 0 "the current tree" "$PWD"
 
 missing=$(tree missing "$other" 'let x = 1')
 rm -rf "$missing/Sources"

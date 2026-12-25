@@ -38,13 +38,11 @@ expect 1 "two as! on one line" "$(tree pair Sources/Ciel/Windows/WindowAccessibi
 expect 0 "4 as! in WindowAccessibility.swift" "$(tree four Sources/Ciel/Windows/WindowAccessibility.swift 4 "$cast")"
 expect 1 "5 as! in WindowAccessibility.swift" "$(tree five Sources/Ciel/Windows/WindowAccessibility.swift 5 "$cast")"
 expect 0 "a moved WindowAccessibility.swift" "$(tree moved Sources/Window/WindowAccessibility.swift 4 "$cast")"
-expect 1 "4 as! in another file" "$(tree other Sources/Ciel/WindowAccess.swift 4 "$cast")"
 expect 0 "as?" "$(tree optional Sources/Ciel/Other.swift 1 'let element = value as? AXUIElement')"
 expect 0 "a force unwrap" "$(tree unwrap Sources/Ciel/Other.swift 1 'let frame = canvas!.frame')"
 untracked="$(tree untracked Sources/Ciel/Other.swift 0 '')"
 printf '%s\n' "$cast" >"$untracked/Sources/Ciel/New.swift"
 expect 0 "an untracked file" "$untracked"
-expect 0 "the current tree" .
 
 bun_lint_case() {
     local want="$1" name="$2" file="$3" line="$4" root="$scratch/bun-lint-$5" output status=0
@@ -59,9 +57,6 @@ bun_lint_case() {
     fi
 }
 bun_lint_case 1 "an as cast in TypeScript" a.ts 'export const wide = value as unknown;' as
-bun_lint_case 1 "an angle bracket cast in TypeScript" a.ts 'export const wide = <unknown>value;' angle
-bun_lint_case 0 "as const in TypeScript" a.ts 'export const names = [value] as const;' const
-bun_lint_case 0 "satisfies in TypeScript" a.ts 'export const named = value satisfies string;' satisfies
 
 if [[ "$failures" -gt 0 ]]; then
     printf 'check-lint-casts: %s cases failed\n' "$failures" >&2

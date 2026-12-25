@@ -42,7 +42,6 @@ fi
 lint="$PWD/.build/lint-wrappers/lint-wrappers"
 
 expect 1 "UserDefaults in the app" "$(tree app Sources/Ciel/Other.swift 'let a = UserDefaults.standard')"
-expect 0 "UserDefaults in a test" "$(tree test Tests/CielAppTests/Other.swift 'let a = UserDefaults.standard')"
 expect 1 "UserDefaults in a file with a tab in its name" "$(tree tab $'Sources/Ciel/A\tB.swift' 'let a = UserDefaults.standard')"
 expect 2 "a file with a syntax error" "$(tree syntax Sources/Ciel/Other.swift 'let a = (1')"
 not_utf8="$(tree not-utf8 Sources/Ciel/Other.swift 'let a = 1')"

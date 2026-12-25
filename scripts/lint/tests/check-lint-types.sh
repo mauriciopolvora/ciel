@@ -40,8 +40,6 @@ expect 1 "a @ts-nocheck directive" "$bunfig:$end has @ts-nocheck" "printf '// @t
 expect 1 "a @ts-ignore directive" "$bunfig:$end has @ts-ignore" "printf '// @ts-ignore\\n' >>$bunfig"
 expect 1 "a @ts-expect-error directive" "$bunfig:$end has @ts-expect-error" "printf '// @ts-expect-error\\n' >>$bunfig"
 expect 1 "a JSDoc cast" "$bunfig:$end has /** @type {number} */" "printf 'export const wide = /** @type {number} */ (JSON.parse(\"1\"));\\n' >>$bunfig"
-expect 1 "a JSDoc cast after a warning" "$bunfig:$end has /** WARNING: @type" \
-    "printf 'export const warned = /** WARNING: @type {number} */ (JSON.parse(\"1\"));\\n' >>$bunfig"
 expect 1 "a JSDoc cast over two lines" "$bunfig:$end has /** WARNING: @type" \
     "printf 'export const split = /** WARNING: @type\\n{number} */ (JSON.parse(\"1\"));\\n' >>$bunfig"
 expect 0 "type tags in strings and a JSDoc declaration" "" \

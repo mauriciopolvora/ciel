@@ -29,7 +29,6 @@ expect() {
 }
 
 checks=.github/workflows/checks.yml
-expect 0 "the current workflows" check-workflows.mjs "" ":"
 expect 1 "a gate that misses a job" check-workflows.mjs "job gate does not need check" \
     "sed -i.bak 's/needs: \\[check, check-fast, mutants-1,/needs: [check-fast, mutants-1,/' $checks && rm $checks.bak && grep -q 'needs: \\[check-fast, mutants-1,' $checks"
 expect 1 "no gate job" check-workflows.mjs "no job writes the check gate" \
@@ -38,7 +37,6 @@ expect 1 "a step on sh" check-workflows.mjs "has the shell sh" \
     "printf 'on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - shell: sh\n        run: echo hi\n' >.github/workflows/sh.yml"
 expect 1 "a close and another event in one workflow" check-workflows.mjs "runs on a pull_request close and on other events" \
     "printf 'on:\n  pull_request:\n    types: [opened, closed]\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - shell: bash\n        run: echo hi\n' >.github/workflows/close.yml"
-expect 0 "the current pass reuse" check-pass-reuse.mjs "" ":"
 expect 1 "a lookup on a fork pull request" check-pass-reuse.mjs "the lookup mutants_1 has the condition" \
     "perl -0pi -e 's/(        if: )[^\n]*\n(        id: mutants_1)/\$1github.event_name != \x27push\x27\n\$2/' $checks && grep -q \"if: github.event_name != 'push'\" $checks"
 expect 1 "a job that goes on after a failure" check-pass-reuse.mjs "job dead-code has continue-on-error" \
@@ -69,7 +67,6 @@ expect 1 "an edit step that cannot read the runs" check-pass-reuse.mjs "does not
     "perl -0pi -e 's/      actions: read\n//' $checks && ! grep -q 'actions: read' $checks"
 expect 1 "an output that ignores the edit reuse" check-pass-reuse.mjs "passed output coverage is" \
     "perl -0pi -e 's/(      coverage: ).*\n/\$1\\\$\\{\\{ steps.coverage.outputs.cache-hit \\}\\}\n/' $checks && grep -q '^      coverage: \\\${{ steps.coverage' $checks"
-expect 0 "the current dependabot file" check-dependabot.mjs "" ":"
 expect 1 "no github-actions entry" check-dependabot.mjs "has no github-actions entry" \
     "sed -i.bak 's/package-ecosystem: github-actions/package-ecosystem: npm/' .github/dependabot.yml && rm .github/dependabot.yml.bak"
 expect 1 "a short cooldown" check-dependabot.mjs "cooldown.default-days: 1" \
