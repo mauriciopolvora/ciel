@@ -724,6 +724,9 @@ final class SettingsController: PreferencesController {
         markFiles()
         tick()
     }
+    func refreshIfVisible() {
+        if window?.isVisible == true { refresh() }
+    }
     @objc private func meaningAction() {
         switch meaning.state.status.action {
         case .download: meaning.download()

@@ -77,7 +77,7 @@ import CielCore
     }
 
     private func meaningChanged(wake: ModelLife.Wake? = nil) {
-        settings?.refresh()
+        settings?.refreshIfVisible()
         guard meaningLive else { return }
         let preferences = Preferences()
         meaning.update(
