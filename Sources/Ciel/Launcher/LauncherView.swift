@@ -458,6 +458,7 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
         fileTaskKey = key
         let source = fileSource
         let usage = state.usage
+        let meaningDue = ticker.now() + Self.meaningDelay
         fileTask = Task { [weak self] in
             guard !Task.isCancelled else { return }
             let began = Now.instant
@@ -471,7 +472,7 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
             guard !Task.isCancelled else { return history.finish(ticket, meaning: .stopped) }
             render(state.receiveFiles(files, for: key, meaningFollows: meaningEnabled))
             guard meaningEnabled else { return history.finish(ticket, meaning: .off) }
-            try? await ticker.sleep(Self.meaningDelay)
+            try? await ticker.sleep(max(meaningDue - ticker.now(), .zero))
             guard !Task.isCancelled else { return history.finish(ticket, meaning: .stopped) }
             let result = await source.meaning(for: key, names: files)
             history.finish(ticket, meaning: result.meaning)

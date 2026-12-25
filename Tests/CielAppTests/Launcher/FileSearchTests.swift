@@ -549,6 +549,20 @@ struct LauncherFileSearchTests {
         try await waitUntil { view.results.last?.id == file("journal.md").id }
     }
 
+    @Test func aNameSearchLongerThan40MillisecondsAddsNoWaitBeforeTheMeaningPass() async throws {
+        let clock = ManualTicker()
+        let source = CheckFileSource(["no": [file("notes.txt")]], meanings: ["no": [file("journal.md")]])
+        let view = launcher(source)
+        view.ticker = clock.ticker
+        view.setMeaning(enabled: true)
+        type("no", in: view)
+        try await waitForQueries(source, ["no"])
+        clock.advance(by: .milliseconds(50))
+        await source.release()
+        try await waitUntil { view.results.last?.id == file("journal.md").id }
+        #expect(clock.now == .milliseconds(50))
+    }
+
     @Test func aNewKeyBeforeTheMeaningPassStopsItAndNeverAsksForItsMeaning() async throws {
         let clock = ManualTicker()
         let source = HeldMeaningSource(files: [file("notes.txt")], meaning: [file("journal.md")])
