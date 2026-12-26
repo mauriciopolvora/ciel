@@ -3,16 +3,39 @@ import CielCore
 import Foundation
 import os
 
+/// A loaded speech model. It frees the model when nothing holds it.
+protocol SpeechSession: AnyObject {
+    func run(_ samples: [Float]) throws -> Transcript
+}
+
 // WARNING: transcribe.cpp allows one thread per session (include/transcribe.h, v0.4.1), so an actor owns it.
+// Each load, run and free is one step with no await, so none of them can start while another one runs.
 actor TranscribeCppTranscriber: Transcriber {
+    typealias Opener = @Sendable (URL, AbortFlag) throws -> any SpeechSession
+
+    /// Outlasts the pauses between the dictations of one sitting. The next press after it loads the model again.
+    static let idleLimit: Duration = .seconds(300)
+
     private let modelURL: URL
-    private var session: OpaquePointer?
-    private var release: Cleanup?
+    private let ticker: Ticker
+    private let open: Opener
+    private var session: (any SpeechSession)?
+    private var idle: Task<Void, Never>?
     private let abort = AbortFlag()
 
-    init(modelURL: URL) { self.modelURL = modelURL }
+    init(
+        modelURL: URL, ticker: Ticker = .system,
+        open: @escaping Opener = { try TranscribeCppSession(modelURL: $0, abort: $1) }
+    ) {
+        self.modelURL = modelURL
+        self.ticker = ticker
+        self.open = open
+    }
 
-    func prepare() async throws { _ = try loadedSession() }
+    func prepare() async throws {
+        defer { rest() }
+        _ = try loadedSession()
+    }
 
     // WARNING: a transcribe.cpp run holds the actor until it returns, so close() sets the flag before it waits.
     nonisolated func close() async {
@@ -21,8 +44,24 @@ actor TranscribeCppTranscriber: Transcriber {
     }
 
     private func free() {
+        idle?.cancel()
+        idle = nil
         session = nil
-        release = nil
+    }
+
+    /// Starts the idle time from zero. It holds self weakly, so a transcriber that Ciel drops frees its model at once.
+    private func rest() {
+        idle?.cancel()
+        guard session != nil else { return }
+        idle = Task { [weak self, ticker] in
+            try? await ticker.sleep(Self.idleLimit)
+            await self?.freeIfIdle()
+        }
+    }
+
+    // WARNING: a use can end between the end of the idle time and this call. It cancelled this task then.
+    private func freeIfIdle() {
+        if !Task.isCancelled { free() }
     }
 
     func transcribe(_ clip: AudioClip) async throws -> Transcript {
@@ -37,8 +76,34 @@ actor TranscribeCppTranscriber: Transcriber {
     private func run(_ clip: AudioClip) throws -> Transcript {
         try Task.checkCancellation()
         guard !clip.samples.isEmpty else { return Transcript(words: []) }
-        let session = try loadedSession()
-        let status = clip.samples.withUnsafeBufferPointer {
+        defer { rest() }
+        return try loadedSession().run(clip.samples)
+    }
+
+    private func loadedSession() throws -> any SpeechSession {
+        if abort.closed.withLock({ $0 }) { throw CancellationError() }
+        if let session { return session }
+        let opened = try open(modelURL, abort)
+        session = opened
+        return opened
+    }
+}
+
+private final class TranscribeCppSession: SpeechSession {
+    private let session: OpaquePointer
+
+    init(modelURL: URL, abort: AbortFlag) throws {
+        var opened: OpaquePointer?
+        let status = transcribe_open(modelURL.path, nil, nil, &opened)
+        guard status == TRANSCRIBE_OK, let opened else { throw TranscriptionError(status) }
+        session = opened
+        transcribe_set_abort_callback(opened, abortRequested, Unmanaged.passUnretained(abort).toOpaque())
+    }
+
+    deinit { transcribe_session_free(session) }
+
+    func run(_ samples: [Float]) throws -> Transcript {
+        let status = samples.withUnsafeBufferPointer {
             transcribe_run(session, $0.baseAddress, Int32($0.count), nil)
         }
         // Truncated and looping decodes still carry a readable partial transcript.
@@ -63,23 +128,11 @@ actor TranscribeCppTranscriber: Transcriber {
     }
 
     private static let samplesPerMillisecond = 16
-
-    private func loadedSession() throws -> OpaquePointer {
-        if abort.closed.withLock({ $0 }) { throw CancellationError() }
-        if let session { return session }
-        var opened: OpaquePointer?
-        let status = transcribe_open(modelURL.path, nil, nil, &opened)
-        guard status == TRANSCRIBE_OK, let opened else { throw TranscriptionError(status) }
-        session = opened
-        release = Cleanup { transcribe_session_free(opened) }
-        transcribe_set_abort_callback(opened, abortRequested, Unmanaged.passUnretained(abort).toOpaque())
-        return opened
-    }
 }
 
 /// transcribe.cpp polls this from its run thread, so cancelling the calling task stops the run at its next decode step
 /// and the pass queued behind it starts sooner.
-private final class AbortFlag: Sendable {
+final class AbortFlag: Sendable {
     let requested = OSAllocatedUnfairLock(initialState: false)
     let closed = OSAllocatedUnfairLock(initialState: false)
 }
