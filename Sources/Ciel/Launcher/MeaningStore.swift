@@ -255,9 +255,9 @@ actor MeaningStore {
     private func follow(_ files: FileIndex) -> MeaningBacklog? {
         guard let change = backlog.change(to: files) else { return nil }
         return shared.withLock { state in
-            guard let before = state.index?.count else { return nil }
+            guard let before = state.index.map({ ($0.count, $0.reused) }) else { return nil }
             // WARNING: change the index in place. A copy here would copy every vector.
-            defer { if state.index?.count != before { state.dirty = true } }
+            defer { if (state.index!.count, state.index!.reused) != before { state.dirty = true } }
             return MeaningBacklog(change, to: &state.index!)
         }
     }
@@ -266,14 +266,15 @@ actor MeaningStore {
     private func compare(_ files: FileIndex) -> MeaningBacklog {
         guard var index = shared.withLock({ $0.index }) else { return MeaningBacklog() }
         comparisons += 1
-        let before = (index.count, index.hasGaps)
+        let before = (index.count, index.reused)
+        let hadGaps = index.hasGaps
         let backlog = MeaningBacklog(comparing: files, with: &index)
-        if before != (index.count, index.hasGaps) {
+        if before != (index.count, index.reused) || hadGaps != index.hasGaps {
             let compacted = index
             shared.withLock { state in
-                guard let count = state.index?.count else { return }
+                guard state.index != nil else { return }
                 state.index = compacted
-                if compacted.count != count { state.dirty = true }
+                if (compacted.count, compacted.reused) != before { state.dirty = true }
             }
         }
         return backlog

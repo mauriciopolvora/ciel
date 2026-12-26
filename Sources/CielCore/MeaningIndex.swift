@@ -51,6 +51,18 @@ public enum MeaningSearch {
     }
 }
 
+/// A path with the text that the model reads for it. The text is bytes, because two strings with other bytes, such as
+/// "é" in its two forms, can be equal and the model reads them as other text.
+struct MeaningName: Sendable {
+    let path: String
+    let text: [UInt8]
+
+    init(_ path: String) {
+        self.path = path
+        text = Array(MeaningSearch.document(path: path).utf8)
+    }
+}
+
 extension FileIndex {
     public var paths: [String] {
         flags.indices.compactMap { node in
@@ -68,6 +80,8 @@ public struct MeaningIndex: Equatable, Sendable {
     public enum FormatError: Error, Equatable { case header, truncated }
 
     public let model: String
+    /// How many rows went from a path that is gone to a new one.
+    public private(set) var reused = 0
     private var names: [String] = []
     private var codes: [Int8] = []
     /// A negative scale marks a gap: the row of a removed path. `keep` closes the gaps.
@@ -158,6 +172,25 @@ public struct MeaningIndex: Equatable, Sendable {
         names.removeLast(names.count - count)
         scales.removeLast(scales.count - count)
         codes.removeLast(codes.count - count * Self.width)
+    }
+
+    /// Gives the row of a path in `gone` to a path in `fresh` with the same text, so the model does not read that text
+    /// again. The lowest row goes first, so the order of `gone` does not matter. A row keeps its name when a file changes
+    /// to the other form of "é" in place, and then the model did not read the text of the path in `gone`.
+    mutating func reuse(_ gone: some Sequence<MeaningName>, for fresh: some Sequence<MeaningName>) {
+        let old = gone.compactMap { name -> (row: Int, text: [UInt8])? in
+            guard let row = rows[name.path], names[row].utf8.elementsEqual(name.path.utf8) else { return nil }
+            return (row, name.text)
+        }
+        var spare: [[UInt8]: [Int]] = [:]
+        for (row, text) in old.sorted(by: { $0.row > $1.row }) { spare[text, default: []].append(row) }
+        for name in fresh where rows[name.path] == nil {
+            guard let row = spare[name.text]?.popLast() else { continue }
+            rows[names[row]] = nil
+            rows[name.path] = row
+            names[row] = name.path
+            reused += 1
+        }
     }
 
     public func nearest(
