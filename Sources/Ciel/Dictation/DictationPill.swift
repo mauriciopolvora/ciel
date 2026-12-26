@@ -10,7 +10,6 @@ import QuartzCore
             contentRect: NSRect(origin: .zero, size: PillLayout.canvas),
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered, defer: true)
-        panel.appearance = NSAppearance(named: .darkAqua)
         panel.level = .statusBar
         panel.isOpaque = false
         panel.backgroundColor = .clear
