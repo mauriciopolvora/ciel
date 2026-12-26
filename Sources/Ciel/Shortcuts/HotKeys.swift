@@ -379,6 +379,7 @@ class ShortcutRecorder: NSButton {
             return
         }
         for index in gestures.indices { _ = gestures[index].interrupt() }
+        if let recorded = Shortcut.from(event) { return accept(recorded) }
         if event.keyCode == 53 {
             recording = false
             onEnd?()
@@ -392,10 +393,6 @@ class ShortcutRecorder: NSButton {
             updateTitle()
             return
         }
-        guard let recorded = Shortcut.from(event) else {
-            NSSound.beep()
-            return
-        }
-        accept(recorded)
+        NSSound.beep()
     }
 }
