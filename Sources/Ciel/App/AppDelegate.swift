@@ -77,7 +77,7 @@ import CielCore
     }
 
     private func meaningChanged(wake: ModelLife.Wake? = nil) {
-        settings?.refresh()
+        settings?.refreshIfVisible()
         guard meaningLive else { return }
         let preferences = Preferences()
         meaning.update(
@@ -273,7 +273,7 @@ import CielCore
     private func speechChanged() {
         if Preferences().speechEnabled, speech.state == .ready {
             if transcriber == nil, let loading = try? speechTranscriber() {
-                Task { try? await loading.prepare() }
+                Task { await speech.load(loading) }
             }
         } else {
             transcriber = nil

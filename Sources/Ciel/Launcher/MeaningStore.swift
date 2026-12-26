@@ -28,9 +28,12 @@ actor MeaningStore {
     private let ticker: Ticker
     private var version = 0
     private var pruned = -1
+    private var finished = -1
+    private var backlog = MeaningBacklog()
     private var pace = MeaningPace.paused(.lowPower)
-    private var runs = 0
-    private var worker: Task<Void, Never>?
+    private(set) var runs = 0
+    private(set) var comparisons = 0
+    private(set) var worker: Task<Void, Never>?
     private var saving: Task<Void, Never>?
 
     init(
@@ -124,6 +127,8 @@ actor MeaningStore {
         saving?.cancel()
         saving = nil
         pruned = -1
+        finished = -1
+        backlog = MeaningBacklog()
         let meaning = shared.withLock { state -> MeaningModel? in
             let meaning = state.model
             state = Shared(
@@ -151,8 +156,9 @@ actor MeaningStore {
     func sync(_ files: FileIndex?, pace: MeaningPace) {
         let changed = shared.withLock { state -> Bool in
             state.pace = pace
-            guard !Self.same(files, state.files) else { return false }
+            let before = state.files?.pathsStamp
             state.files = files
+            guard files?.pathsStamp != before else { return false }
             state.listed = nil
             return true
         }
@@ -180,7 +186,7 @@ actor MeaningStore {
     }
 
     private func run() {
-        guard worker == nil, pace.batch != nil || pruned != version,
+        guard worker == nil, finished != version, pace.batch != nil || pruned != version,
             let meaning = shared.withLock({ $0.files == nil ? nil : $0.model })
         else { return }
         runs += 1
@@ -192,17 +198,19 @@ actor MeaningStore {
         let begin = Now.instant
         var seen = -1
         var prunedAt = begin
-        var pending: [String] = []
         var added = 0
         while !Task.isCancelled {
-            if seen != version, pending.isEmpty || Now.instant - prunedAt > .seconds(60) {
+            if seen != version, seen < 0 || backlog.isEmpty || Now.instant - prunedAt > .seconds(60) {
                 seen = version
                 prunedAt = Now.instant
-                pending = prune()
+                prune()
             }
-            guard let size = pace.batch, !pending.isEmpty else { break }
-            let batch = Array(pending.suffix(size).reversed())
-            pending.removeLast(batch.count)
+            guard !backlog.isEmpty else {
+                finished = seen
+                break
+            }
+            guard let size = pace.batch else { break }
+            let batch = backlog.next(size)
             let vectors: [[Float]]
             do {
                 vectors = try await meaning.documents(batch.map(MeaningSearch.document), pace: pace)
@@ -217,6 +225,7 @@ actor MeaningStore {
                 for (path, vector) in zip(batch, vectors) { state.index?.insert(path, vector: vector) }
                 state.dirty = true
             }
+            backlog.drop(batch.count)
             added += batch.count
             scheduleSave()
         }
@@ -227,23 +236,47 @@ actor MeaningStore {
         if run == runs { worker = nil }
     }
 
-    private func prune() -> [String] {
+    private func prune() {
         pruned = version
-        guard var index = shared.withLock({ $0.index }), let paths = shared.withLock({ $0.files?.paths })
-        else { return [] }
-        let kept = Set(paths)
-        shared.withLock { $0.listed = paths.count }
-        if index.paths.contains(where: { !kept.contains($0) }) {
-            index.keep { kept.contains($0) }
+        guard let files = shared.withLock({ $0.index == nil ? nil : $0.files }) else {
+            backlog = MeaningBacklog()
+            return
+        }
+        backlog = follow(files) ?? compare(files)
+        let listed = backlog.listed
+        let dirty = shared.withLock { state in
+            state.listed = listed
+            return state.dirty
+        }
+        if dirty { scheduleSave() }
+    }
+
+    /// Nil when the changes since the last pass are not known or do not add up.
+    private func follow(_ files: FileIndex) -> MeaningBacklog? {
+        guard let change = backlog.change(to: files) else { return nil }
+        return shared.withLock { state in
+            guard let before = state.index?.count else { return nil }
+            // WARNING: change the index in place. A copy here would copy every vector.
+            defer { if state.index?.count != before { state.dirty = true } }
+            return MeaningBacklog(change, to: &state.index!)
+        }
+    }
+
+    /// Outside the lock, because the launcher takes it on the main thread and a pass over every path is slow.
+    private func compare(_ files: FileIndex) -> MeaningBacklog {
+        guard var index = shared.withLock({ $0.index }) else { return MeaningBacklog() }
+        comparisons += 1
+        let before = (index.count, index.hasGaps)
+        let backlog = MeaningBacklog(comparing: files, with: &index)
+        if before != (index.count, index.hasGaps) {
             let compacted = index
             shared.withLock { state in
-                guard state.index != nil else { return }
+                guard let count = state.index?.count else { return }
                 state.index = compacted
-                state.dirty = true
+                if compacted.count != count { state.dirty = true }
             }
-            scheduleSave()
         }
-        return paths.reversed().filter { !index.contains($0) }
+        return backlog
     }
 
     private func scheduleSave() {

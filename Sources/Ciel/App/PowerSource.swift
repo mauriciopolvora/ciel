@@ -32,7 +32,7 @@ enum PowerSource {
 
     @MainActor private static func start() {
         guard source == nil,
-            let created = IOPSNotificationCreateRunLoopSource(
+            let created = IOPSCreateLimitedPowerNotification(
                 { _ in NotificationCenter.default.post(name: PowerSource.changed, object: nil) }, nil
             )?.takeRetainedValue()
         else { return }
