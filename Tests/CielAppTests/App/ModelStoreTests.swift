@@ -500,7 +500,8 @@ struct ModelStoreTests {
         return try FileManager.default.attributesOfItem(atPath: stamp)[.modificationDate] as? Date
     }
 
-    /// Downloads the model, and starts a store on it `days` after the date of its stamp.
+    /// Downloads the model, and starts a store on it `days` after the date of its stamp. The store hashes at the
+    /// priority of the first check, because a busy runner gave background work no time before the waits ran out.
     private func reopenLater(
         _ store: ModelStore, days: Int, _ gate: VerifyGate, _ clock: ManualTicker, damaged: Bool = false
     ) async throws -> ModelStore {
@@ -515,7 +516,7 @@ struct ModelStoreTests {
         return ModelStore(
             model: store.model, folder: store.fileURL.deletingLastPathComponent(),
             verify: { await gate.verify($0, $1) }, now: stamped.addingTimeInterval(Double(days) * 86_400),
-            ticker: clock.ticker)
+            ticker: clock.ticker, recheckPriority: .utility)
     }
 
     /// Only the change time tells this file from the one before.
@@ -546,7 +547,9 @@ struct ModelStoreTests {
             fileName: name, url: url, byteCount: Int64(body.count), sha256: sha256 ?? hex(body))
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [StubURLProtocol.self]
-        try await run(ModelStore(model: model, folder: folder, configuration: configuration, verify: verify))
+        let store = ModelStore(model: model, folder: folder, configuration: configuration, verify: verify)
+        StubURLProtocol.drop(url, onceSavedIn: store.partialURL)
+        try await run(store)
     }
 
     private func hex(_ data: Data) -> String {
@@ -589,8 +592,14 @@ final class StubURLProtocol: URLProtocol {
 
     private static let replies = OSAllocatedUnfairLock<[URL: [Reply]]>(initialState: [:])
     private static let received = OSAllocatedUnfairLock<[URLRequest]>(initialState: [])
+    private static let partials = OSAllocatedUnfairLock<[URL: URL]>(initialState: [:])
+
+    /// The file that has to hold `byteCount` bytes before the reply drops, and the polls that are left.
+    private var awaited: (file: URL, byteCount: Int, polls: Int)?
 
     static func queue(_ queued: [Reply], for url: URL) { replies.withLock { $0[url] = queued } }
+
+    static func drop(_ url: URL, onceSavedIn partial: URL) { partials.withLock { $0[url] = partial } }
 
     static func requests(for url: URL) -> [URLRequest] { received.withLock { $0.filter { $0.url == url } } }
 
@@ -618,16 +627,36 @@ final class StubURLProtocol: URLProtocol {
         // A real connection drops after the bytes before it were delivered, so the failure waits for a
         // later turn of the loading thread's run loop.
         case .drop:
-            perform(
-                #selector(dropConnection), with: nil, afterDelay: 0.05,
-                inModes: [RunLoop.current.currentMode ?? .default])
+            if let partial = Self.partials.withLock({ $0[url] }) {
+                awaited = (file: partial, byteCount: reply.body.count, polls: 1200)
+            }
+            dropSoon()
         case .hang: break
         }
     }
 
     override func stopLoading() { NSObject.cancelPreviousPerformRequests(withTarget: self) }
 
+    private func dropSoon() {
+        perform(
+            #selector(dropConnection), with: nil, afterDelay: 0.05,
+            inModes: [RunLoop.current.currentMode ?? .default])
+    }
+
+    /// A fixed delay is not enough on a busy runner: the failure can pass the bytes on their way to the
+    /// store, and the store then keeps none. So the drop waits until the store has saved them, for at
+    /// most one minute.
     @objc private func dropConnection() {
+        if let waiting = awaited, waiting.polls > 0, Self.byteCount(of: waiting.file) < waiting.byteCount {
+            awaited?.polls -= 1
+            dropSoon()
+            return
+        }
         client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))
+    }
+
+    private static func byteCount(of file: URL) -> Int {
+        let attributes = try? FileManager.default.attributesOfItem(atPath: file.path)
+        return (attributes?[.size] as? NSNumber)?.intValue ?? 0
     }
 }

@@ -14,6 +14,7 @@ private let logger = Logger(subsystem: AppIdentity.bundleIdentifier, category: "
     }
     private let configuration: URLSessionConfiguration
     private let verify: @Sendable (URL, ModelFile) async -> Bool
+    private let recheckPriority: TaskPriority
     private var work: Task<Void, Never>?
     private var attempt = 0
     private var loadFailure: Cleanup?
@@ -31,11 +32,12 @@ private let logger = Logger(subsystem: AppIdentity.bundleIdentifier, category: "
         model: ModelFile = .parakeetUltra, folder: URL = defaultFolder,
         configuration: URLSessionConfiguration = .default,
         verify: @escaping @Sendable (URL, ModelFile) async -> Bool = ModelDownload.matches,
-        now: Date = Now.date, ticker: Ticker = .system
+        now: Date = Now.date, ticker: Ticker = .system, recheckPriority: TaskPriority = .background
     ) {
         self.model = model
         self.configuration = configuration
         self.verify = verify
+        self.recheckPriority = recheckPriority
         fileURL = folder.appending(path: model.fileName)
         let size = try? fileURL.resourceValues(forKeys: [.fileSizeKey]).fileSize
         let installed = size.map(Int64.init) == model.byteCount
@@ -140,14 +142,15 @@ private let logger = Logger(subsystem: AppIdentity.bundleIdentifier, category: "
     }
 
     /// Damage on the disk changes no date of the file, so an old stamp is not enough. The model stays in use meanwhile:
-    /// the hash runs at background priority, and one model at a time.
+    /// the hash runs at background priority, and one model at a time. A test asks for a higher priority, because a
+    /// busy machine can give background work no time for minutes.
     private func recheck(after ticker: Ticker) {
         let attempt = attempt
-        work = Task(priority: .background) { [weak self, model, fileURL, verify] in
+        work = Task(priority: recheckPriority) { [weak self, model, fileURL, verify, recheckPriority] in
             guard (try? await ticker.sleep(Self.recheckDelay)) != nil else { return }
             let hashed = ModelStamp(of: fileURL, model)
             let previous = Self.rechecking
-            let hash = Task(priority: .background) {
+            let hash = Task(priority: recheckPriority) {
                 _ = await previous?.value
                 return await verify(fileURL, model)
             }
