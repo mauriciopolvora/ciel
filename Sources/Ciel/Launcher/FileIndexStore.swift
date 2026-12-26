@@ -76,7 +76,7 @@ actor FileIndexStore {
 
     nonisolated var isIndexing: Bool { status.phase == .indexing }
 
-    /// True while a rescan keeps the complete old index. A first walk publishes no update time until it ends.
+    /// True while a walk keeps the complete old index. A first walk publishes no update time until it ends.
     nonisolated var isRescanning: Bool {
         let status = status
         return status.phase == .indexing && status.updated != nil
@@ -219,8 +219,12 @@ actor FileIndexStore {
             if changed { scheduleSave() }
             listen(scope, since: since, generation: generation)
         case .walk:
-            // WARNING: only a rescan of the same scope keeps the old index. After a scope change its rows can be of files that the user just put out of scope.
-            if !fresh { index = nil }
+            // WARNING: only an index of the same scope stays searchable during the walk: the one in memory for a rescan, the saved one for a launch. After a scope change the old rows can be of files that the user just put out of scope, and the saved names of a folder that lost its access must not show. So the old rows go before the access check, which waits for a slow volume.
+            if !fresh {
+                publish { $0.index = nil }
+                index = saved
+                index?.recheckAccess(lister: lister, listsOpened: false)
+            }
             listen(scope, since: current, generation: generation)
             walk(scope, since: current, device: device, generation: generation)
         }
@@ -391,8 +395,9 @@ struct IndexFileSource: FileSearching {
         await meaning.search(query, names: names, files: { [store] in store.readyIndex })
     }
 
-    /// A rescan answers from the complete old index. A first walk has only some folders and the old index can miss a new
-    /// file, so without such an answer it waits for the walk. The launcher searches again when the walk ends.
+    /// A rescan answers from the complete old index, and so does the walk of a launch with a saved one. A first walk has
+    /// only some folders and the old index can miss a new file, so without such an answer it waits for the walk. The
+    /// launcher searches again when the walk ends.
     func files(for query: String, usage: Usage) async -> [SearchEntry] {
         let deadline = Now.instant + waitLimit
         var searchedOld = false
