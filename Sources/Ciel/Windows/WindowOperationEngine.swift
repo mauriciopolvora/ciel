@@ -16,12 +16,18 @@ struct FullScreenCheck: Equatable, Sendable {
     let budgetStart: TimeInterval
 }
 
+/// What a lookup found, for the engine to pin.
+struct WindowLookup {
+    fileprivate let pid: pid_t?
+    fileprivate let window: (any WindowAccess)?
+}
+
 protocol WindowOperationClock {
     var now: TimeInterval { get }
     func sleep(for interval: TimeInterval)
 }
 
-private struct SystemWindowClock: WindowOperationClock {
+struct SystemWindowClock: WindowOperationClock {
     var now: TimeInterval { Now.uptime }
     /// macOS groups the wakeups of an app that is not in front, which turns a `Thread.sleep` of 10 ms into 40 to 80 ms.
     func sleep(for interval: TimeInterval) {
@@ -84,21 +90,28 @@ final class WindowOperationEngine {
         action == .minimize ? minimizeBudget : frameBudget
     }
 
-    init(accessibility: any WindowAccessibility, clock: (any WindowOperationClock)? = nil) {
+    init(accessibility: any WindowAccessibility, clock: any WindowOperationClock) {
         self.accessibility = accessibility
-        self.clock = clock ?? SystemWindowClock()
+        self.clock = clock
     }
 
-    func capture(
-        _ process: ForeignProcess?, onRelease: (@Sendable (UUID) -> Void)? = nil
-    ) -> WindowSelection {
+    func capture(_ process: ForeignProcess?) -> WindowSelection {
+        pin(Self.lookUp(process, accessibility: accessibility, clock: clock))
+    }
+
+    /// Static, so it cannot touch the captures or the restore history: it is safe on another queue than the commands.
+    static func lookUp(
+        _ process: ForeignProcess?, accessibility: any WindowAccessibility,
+        clock: any WindowOperationClock
+    ) -> WindowLookup {
+        guard accessibility.isTrusted else { return WindowLookup(pid: nil, window: nil) }
+        let window = try? frontWindow(active: process?.pid, accessibility: accessibility, clock: clock)
+        return WindowLookup(pid: process?.pid, window: window)
+    }
+
+    func pin(_ found: WindowLookup, onRelease: (@Sendable (UUID) -> Void)? = nil) -> WindowSelection {
         let selection = WindowSelection(onRelease: onRelease)
-        let trusted = accessibility.isTrusted
-        let pid = trusted ? process?.pid : nil
-        captures.append(
-            Capture(
-                selectionID: selection.id, pid: pid,
-                window: trusted ? (try? frontWindow(active: pid)) : nil))
+        captures.append(Capture(selectionID: selection.id, pid: found.pid, window: found.window))
         return selection
     }
 
@@ -237,20 +250,29 @@ final class WindowOperationEngine {
             throw WindowError.noWindow
         }
         if captures[captureIndex].window == nil {
-            captures[captureIndex].window = try frontWindow(active: captures[captureIndex].pid)
+            captures[captureIndex].window = try Self.frontWindow(
+                active: captures[captureIndex].pid, accessibility: accessibility, clock: clock)
         }
         guard let window = captures[captureIndex].window else { throw WindowError.noWindow }
         return window
     }
 
-    private func frontWindow(active: pid_t?) throws -> (any WindowAccess)? {
-        if let active, let window = try frontWindow(pid: active) { return window }
+    private static func frontWindow(
+        active: pid_t?, accessibility: any WindowAccessibility, clock: any WindowOperationClock
+    ) throws -> (any WindowAccess)? {
+        if let active,
+            let window = try frontWindow(in: accessibility.application(pid: active), clock: clock)
+        {
+            return window
+        }
         var tried: Set<pid_t> = active.map { [$0] } ?? []
         var busy = false
         for owner in accessibility.windowOwners() {
             guard ForeignProcess(owner) != nil, tried.insert(owner).inserted else { continue }
             do {
-                if let window = try frontWindow(pid: owner) { return window }
+                if let window = try frontWindow(in: accessibility.application(pid: owner), clock: clock) {
+                    return window
+                }
             } catch WindowError.timedOut {
                 busy = true
             }
@@ -259,12 +281,13 @@ final class WindowOperationEngine {
         return nil
     }
 
-    private func frontWindow(pid: pid_t) throws -> (any WindowAccess)? {
-        let app = accessibility.application(pid: pid)
-        let budget = Budget(clock: clock, duration: Self.lookupBudget)
+    private static func frontWindow(
+        in app: any ApplicationWindows, clock: any WindowOperationClock
+    ) throws -> (any WindowAccess)? {
+        let budget = Budget(clock: clock, duration: lookupBudget)
         while true {
             do {
-                return try Self.front(in: app, budget: budget)
+                return try front(in: app, budget: budget)
             } catch is LookupBusy {
                 try budget.pause(Self.lookupRetryInterval)
             }
