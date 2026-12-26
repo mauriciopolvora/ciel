@@ -48,10 +48,9 @@ struct SavedDataTests {
 
     @Test func everySettingReadsTheValueSavedUnderItsShippedKey() {
         let shipped = [
-            "animations", "availableUpdate", "designPreview.launcher", "designPreview.settings", "fileAccess",
-            "fileExclusions", "fileFolders", "fileSearchEnabled", "hadWindowAccess", "lastSeenVersion",
-            "lastUsed", "launcher.placements", "meaningSearchEnabled", "onboarded", "picks", "recentUpdate",
-            "shortcuts", "showMenuBarIcon", "speechEnabled", "usage",
+            "animations", "availableUpdate", "fileAccess", "fileExclusions", "fileFolders", "fileSearchEnabled",
+            "hadWindowAccess", "lastSeenVersion", "lastUsed", "launcher.placements", "meaningSearchEnabled",
+            "onboarded", "picks", "recentUpdate", "shortcuts", "showMenuBarIcon", "speechEnabled", "usage",
         ]
         withEmptyDefaults { defaults in
             for key in shipped { defaults.set(key, forKey: key) }
@@ -103,18 +102,6 @@ struct SavedDataTests {
             preferences.availableUpdate = nil
             #expect(defaults.object(forKey: "recentUpdate") == nil)
             #expect(defaults.object(forKey: "availableUpdate") == nil)
-        }
-    }
-
-    @Test func aDesignChosenInAPrototypeBuildIsDropped() {
-        withEmptyDefaults { defaults in
-            defaults.set("b", forKey: "designPreview.settings")
-            defaults.set("c", forKey: "designPreview.launcher")
-            defaults.set(false, forKey: "animations")
-            Preferences(defaults: defaults).dropRetiredKeys()
-            #expect(defaults.object(forKey: "designPreview.settings") == nil)
-            #expect(defaults.object(forKey: "designPreview.launcher") == nil)
-            #expect(defaults.object(forKey: "animations") as? Bool == false)
         }
     }
 

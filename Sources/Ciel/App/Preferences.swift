@@ -86,12 +86,6 @@ struct Preferences {
         }
     }
 
-    func dropRetiredKeys() {
-        for key in [SettingsKey.retiredSettingsDesign, .retiredLauncherDesign] {
-            defaults.removeObject(forKey: key)
-        }
-    }
-
     private func datedVersion(forKey key: SettingsKey) -> DatedVersion? {
         guard let stored = defaults.dictionary(forKey: key), let version = stored["version"] as? String,
             let date = stored["date"] as? Date

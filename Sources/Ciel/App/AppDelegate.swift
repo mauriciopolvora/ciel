@@ -154,7 +154,6 @@ import CielCore
         fileSearchChanged()
         updater.start()
         canCheckObservation = updater.observeCanCheck { [weak self] _ in self?.refreshNotice() }
-        Preferences().dropRetiredKeys()
         let accessLost = Preferences().windowAccessLost(trusted: WindowController.isTrusted)
         if !hotKeys.isLive(.launcher) {
             hud.show(
