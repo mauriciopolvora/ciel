@@ -51,6 +51,24 @@ import Testing
         #expect(transcript.finish(again) == Self.text(before))
     }
 
+    /// The first passes agree on words that miss the first sentence. The later passes hear it, and can miss
+    /// a word that the first ones heard.
+    @Test(arguments: [nil, 9])
+    func aSentenceThatEarlyPassesMissIsKeptAfterACut(missedLater: Int?) {
+        let script = Self.script(seconds: 30)
+        let audio = Self.addNoise(0.05, to: Self.audio(script, seconds: 30))
+        var transcript = LiveTranscript()
+        for (pass, end) in stride(from: Self.second, through: audio.count, by: Self.second).enumerated() {
+            let start = transcript.start
+            let known = script.enumerated().filter { pass < 6 ? $0.offset >= 7 : $0.offset != missedLater }
+            let words = Self.heard(known.map(\.element), from: start, to: end)
+            transcript.update(words, heard: Array(audio[start..<end]))
+        }
+        #expect(transcript.start > script[9].end)
+        let rest = Self.heard(script, from: transcript.start, to: audio.count)
+        #expect(transcript.finish(rest) == Self.text(script))
+    }
+
     @Test func aWordSaidTwiceAcrossTheLastCutIsKeptTwice() {
         var (transcript, before) = Self.cutTranscript()
         let last = before.last!

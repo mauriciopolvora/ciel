@@ -34,7 +34,7 @@ public struct LiveTranscript: Sendable, Equatable {
             committed += tentative.prefix(settled)
             tentative.removeFirst(settled)
         }
-        if end - start > window { cut(audio) }
+        if end - start > window { cut(audio, heard: words.dropLast(tentative.count)) }
     }
 
     /// Takes the words of the last pass, over the rest of the audio from `start`, and returns the whole
@@ -58,6 +58,30 @@ public struct LiveTranscript: Sendable, Equatable {
         return committedText
     }
 
+    /// Two passes can agree on words and both miss a sentence between them. No pass hears it again after a cut,
+    /// so the cut first takes each run of words that only the newest pass heard.
+    private mutating func fillGaps(from heard: [SpokenWord]) {
+        let first = committed.firstIndex { $0.start >= start } ?? committed.count
+        var next = max(0, first - 3)
+        var run: [SpokenWord] = []
+        for word in heard {
+            let match = committed[next...].firstIndex {
+                $0.key == word.key && abs($0.start - word.start) <= Self.replaced
+            }
+            guard let match else {
+                run.append(word)
+                continue
+            }
+            let gap = min(max(next, first), match)..<match
+            next = match + 1
+            if match >= first, run.count >= gap.count + Self.sentence {
+                committed.replaceSubrange(gap, with: run)
+                next += run.count - gap.count
+            }
+            run = []
+        }
+    }
+
     private func unseen(_ words: [SpokenWord]) -> [SpokenWord] {
         var fresh = words.map { $0.shifted(by: start) }
         guard let last = committed.last else { return fresh }
@@ -79,7 +103,7 @@ public struct LiveTranscript: Sendable, Equatable {
 
     /// The model hears little or nothing in a pass that starts inside speech, so the cut point comes
     /// from a pause in the audio, not from the word times.
-    private mutating func cut(_ audio: [Float]) {
+    private mutating func cut(_ audio: [Float], heard words: ArraySlice<SpokenWord>) {
         guard let last = committed.last, last.end > start else { return }
         let energy = audio.reduce(into: [0.0]) { $0.append($0.last! + Double($1 * $1)) }
         let mean = energy.last! / Double(audio.count)
@@ -89,6 +113,7 @@ public struct LiveTranscript: Sendable, Equatable {
             spots.first { level($0) <= mean * Self.pauseLevel }
             ?? pauseInNoise(spots, level: level, mean: mean, isLate: audio.count > 2 * window)
         guard let pause else { return }
+        fillGaps(from: words.map { $0.shifted(by: start) })
         uncut = start
         start += pause + Self.pause / 2
     }
@@ -107,6 +132,8 @@ public struct LiveTranscript: Sendable, Equatable {
     /// A word that is said twice across a pause starts later than this, by the pause and its own length.
     private static let replaced = 7_200
     private static let hop = 160
+    /// The model often hears a word or two more or fewer. A run this much longer is a sentence.
+    private static let sentence = 3
     private static let pauseLevel = 0.01
     private static let noiseLevel = 0.25
     private static let nearFloor = 1.5
