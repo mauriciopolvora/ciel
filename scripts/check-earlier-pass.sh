@@ -64,6 +64,8 @@ expect 0 "a pass of the same tree after a failure on another base" "check passed
 expect 1 "a cancelled job" "check ended with cancelled" "
 1 $head 1 check success
 4 $head 7 check cancelled" "$head" check
+expect 1 "a job that timed out" "check ended with timed_out" "
+1 $head 1 check timed_out" "$head" check
 expect 0 "a skipped job after a pass" "check passed on $head in https://example/1" "
 1 $head 1 check success
 4 $head 7 check skipped" "$head" check
@@ -79,6 +81,8 @@ expect full "a pass on another head" "No earlier pull_request run of checks.yml 
 1 fedcba9876543210fedcba9876543210fedcba98 1 check success" "$head" check
 expect full "a job that never ran next to a pass" "finished dead-code" "
 1 $head 1 check success" "$head" check dead-code
+expect full "a pass after a job that never ran" "finished dead-code" "
+1 $head 1 check success" "$head" dead-code check
 expect 1 "a job that never ran next to a failure" "check ended with failure on $head in https://example/1" "
 1 $head 1 check failure" "$head" check dead-code
 expect 1 "a failure next to a job that never ran" "check ended with failure on $head in https://example/1" "

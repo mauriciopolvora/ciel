@@ -39,7 +39,7 @@ while IFS=$'\t' read -r job conclusion url; do
 done <<<"$results"
 [[ "$failed" -eq 0 ]] || exit 1
 if [[ "$missing" -eq 1 ]]; then
-    echo "So this run reuses no result of an earlier run and checks $head as a push does." | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+    echo "So this run checks $head as a push does." | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
     exit 0
 fi
 printf '%s' "$passes" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"

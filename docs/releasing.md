@@ -29,7 +29,7 @@ A push run to main also reuses the results of the pull request that was merged, 
 
 After a merge that changes the speech model, the meaning model, the Swift version of the runner or the package files of `scripts/lint/wrappers`, run `gh workflow run checks.yml --ref main` once. A run on `main` that skips `check` and `app` caches neither the new model nor the new build of the wrappers lint, so each pull request would download the model and build the lint again.
 
-An edit of the title or the body of a pull request runs no macOS job that has a result on the head. It takes the newest result of each job, so a failed job still fails `gate`, and a push runs them again. When no run finished a job on the head, the run of the edit checks the head as a push does. This happens when the edit comes right after a push, because it replaces the pending run of the push.
+When each macOS job has a result on the head, an edit of the title or the body of a pull request runs none of them. It takes the newest result of each job, so a failed job still fails `gate`, and a push runs them again. When no run finished a job on the head, the run of the edit checks the head as a push does. This happens when the edit comes while the run of a push is still pending, because it replaces that run.
 
 A run that skips a job uploads no artifact for it, so get the artifacts from the linked run. Artifacts last 14 days, and a reused pass can be older. A manual run (`gh workflow run checks.yml --ref <branch>`) reuses no pass, so use it to run each job in full and get new artifacts.
 
