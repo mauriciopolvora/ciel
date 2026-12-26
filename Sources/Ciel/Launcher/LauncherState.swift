@@ -49,11 +49,19 @@ import Foundation
     private(set) var fileSearch = FileSearch.off
     private(set) var meaning: [SearchEntry] = []
     private(set) var meaningPending = false
-    private(set) var usage = Usage()
+    private(set) var usage = Usage() {
+        didSet { index?.usage = usage }
+    }
     private(set) var filesEnabled = false
-    private(set) var notice: SearchEntry?
+    private(set) var notice: SearchEntry? {
+        didSet { indexCatalog() }
+    }
     private var apps: [SearchEntry] = []
-    private(set) var entries: [SearchEntry] = []
+    private(set) var entries: [SearchEntry] = [] {
+        didSet { indexCatalog() }
+    }
+    private(set) var index: CatalogIndex?
+    private(set) var indexing: Task<Void, Never>?
     private var keepsNoSelection = false
 
     var hasQuery: Bool { !SearchEngine.tokens(in: query).isEmpty }
@@ -66,8 +74,8 @@ import Foundation
     func update(entries: [SearchEntry], usage: Usage) -> Change {
         guard self.entries != entries || self.usage != usage else { return Change() }
         return transition(preserveSelection: true) {
-            self.entries = entries
             self.usage = usage
+            if self.entries != entries { self.entries = entries }
         }
     }
 
@@ -206,10 +214,7 @@ import Foundation
             update()
             apps =
                 hasQuery
-                ? PerformanceTrace.measure("Search") {
-                    SearchEngine.search(
-                        query, entries: entries + [notice].compactMap { $0 }, kind: filter, usage: usage)
-                }
+                ? PerformanceTrace.measure("Search") { searchCatalog() }
                 : filter == nil ? [notice].compactMap { $0 } : []
             let key = SearchEngine.queryKey(query)
             if !FileMatch.runs(for: key, filter: filter, enabled: filesEnabled) {
@@ -224,6 +229,27 @@ import Foundation
                 keepsNoSelection = false
             }
         }
+    }
+
+    private var catalog: [SearchEntry] { entries + [notice].compactMap { $0 } }
+
+    /// A build takes about 120 ms for 10,000 entries on a CI Mac, so it runs off the main thread. `index` is nil until the build for the current catalog ends.
+    private func indexCatalog() {
+        index = nil
+        indexing?.cancel()
+        indexing = Task { [weak self, catalog, usage] in
+            let built = await Task.detached(priority: .userInitiated) {
+                CatalogIndex(catalog, usage: usage)
+            }.value
+            guard let self, !Task.isCancelled else { return }
+            index = built
+            index?.usage = self.usage
+        }
+    }
+
+    private func searchCatalog() -> [SearchEntry] {
+        index?.search(query, kind: filter)
+            ?? SearchEngine.search(query, entries: catalog, kind: filter, usage: usage)
     }
 
     private func commit(preserveSelection: Bool, update: () -> Void) -> Change {
