@@ -19,7 +19,7 @@ enum MeaningBenchmark {
 
     static func run(_ arguments: [String]) throws -> Bool {
         let options = try FileBenchmarks.Options(arguments)
-        let rows = Int(try options.number("--rows", 500_000))
+        let rows = 500_000
         let budget = try options.number("--budget-prune-ms", 3000)
         var random = Generator(seed: 0x5EED)
         let (built, buildMilliseconds) = FileBenchmarks.timed {
@@ -28,7 +28,7 @@ enum MeaningBenchmark {
             return index
         }
         let queries = (0..<20).map { _ in random.vector() }
-        let cpu = FileBenchmarks.cpuSeconds()
+        let cpu = Now.cpuSeconds
         let samples = wait {
             var samples: [Double] = []
             for query in queries {
@@ -38,10 +38,10 @@ enum MeaningBenchmark {
             }
             return samples.sorted()
         }
-        let queryCPU = (FileBenchmarks.cpuSeconds() - cpu) / Double(queries.count)
+        let queryCPU = (Now.cpuSeconds - cpu) / Double(queries.count)
         let p50 = percentile(0.5, sorted: samples)
         let superseded = 8
-        let supersededCPU = FileBenchmarks.cpuSeconds()
+        let supersededCPU = Now.cpuSeconds
         let start = Now.nanoseconds
         var tasks: [Task<[MeaningMatch], Never>] = []
         for query in queries.prefix(superseded) {
@@ -56,7 +56,7 @@ enum MeaningBenchmark {
             for task in started { _ = await task.value }
             return FileBenchmarks.milliseconds(since: start)
         }
-        let supersededFactor = (FileBenchmarks.cpuSeconds() - supersededCPU) / queryCPU
+        let supersededFactor = (Now.cpuSeconds - supersededCPU) / queryCPU
         var index = built
         let (_, pruneMilliseconds) = FileBenchmarks.timed {
             index.keep { $0.utf8.last.map { $0 % 2 == 1 } ?? false }
