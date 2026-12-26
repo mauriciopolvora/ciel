@@ -306,7 +306,7 @@ import CielCore
         panel.launcher.update(entries: entries, usage: history.usage)
     }
 
-    private func recordUsage(_ id: SearchEntry.ID, query: String? = nil) {
+    private func recordUsage(_ id: SearchEntry.ID, query: String?) {
         history.record(id, query: query)
         panel.launcher.updateUsage(history.usage)
     }
