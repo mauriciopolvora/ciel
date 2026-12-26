@@ -294,6 +294,18 @@ struct FileIndexTests {
         #expect(index.search("c.txt", usage: Usage()).map(\.title).contains("c.txt"))
     }
 
+    @Test func aRecheckBeforeAWalkListsNothingAndStillNoticesAccessBothWays() {
+        let documents = Self.home + "/Documents"
+        let downloads = Self.home + "/Downloads"
+        let paths = ["Documents/plan.txt", "Downloads/a.txt", "code/x.txt"]
+        var index = Self.indexed(paths, denied: [documents])
+        let lister = ListedPaths(MemoryLister(home: Self.home, paths, denied: [downloads]))
+        index.recheckAccess(lister: lister, listsOpened: false)
+        #expect(lister.listed.isEmpty)
+        #expect(index.deniedFolders == [downloads])
+        #expect(!Self.has(index, "Downloads/a.txt") && Self.has(index, "code/x.txt"))
+    }
+
     @Test func aRecheckThatLosesAccessDropsTheNamesAndAdvancesTheUpdateTime() {
         let documents = Self.home + "/Documents"
         let paths = ["Documents/plan.txt", "code/x.txt"]

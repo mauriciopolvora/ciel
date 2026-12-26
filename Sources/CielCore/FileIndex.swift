@@ -250,7 +250,8 @@ extension FileIndex {
         return run([start], lister: lister, workers: workers, onLevel: onLevel)
     }
 
-    public mutating func recheckAccess(lister: some DirectoryLister) {
+    /// Without `listsOpened`, a folder that access opened stays empty until the walk that the caller starts lists it.
+    public mutating func recheckAccess(lister: some DirectoryLister, listsOpened: Bool = true) {
         let before = changes
         let paths = roots.map { path(of: $0) } + FileScope.protectedFolders(home: scope.home)
         for path in Set(paths).sorted() {
@@ -259,7 +260,12 @@ extension FileIndex {
             else { continue }
             do throws(ListError) {
                 try lister.probe(path)
-                if flags[Int(found.node)].contains(.denied) { _ = walk(lister: lister, under: path) }
+                guard flags[Int(found.node)].contains(.denied) else { continue }
+                if listsOpened {
+                    _ = walk(lister: lister, under: path)
+                } else {
+                    set(.denied, false, on: found.node)
+                }
             } catch {
                 let pending = Pending(
                     node: found.node, path: path, depth: depth(of: found.node), mtime: nil, descend: false)
