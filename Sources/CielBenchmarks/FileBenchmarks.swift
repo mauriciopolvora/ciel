@@ -14,8 +14,9 @@ enum FileBenchmarks {
                CielBenchmarks watch <home> [--samples 50] [--idle-seconds 60] [--protected] [--output FILE]
                CielBenchmarks meaning [--rows 500000] [--budget-prune-ms 3000] [--output FILE]
 
-        files measures a seeded synthetic index. index walks a real home folder. watch needs macOS: it
-        measures the time from a file change under a new <home>/ciel-sweep-probe-<uuid> folder to a search that finds it.
+        files measures a seeded synthetic index with 3000 opened files, a third of them in one large folder.
+        index walks a real home folder. watch needs macOS: it measures the time from a file change under a new
+        <home>/ciel-sweep-probe-<uuid> folder to a search that finds it.
         meaning drops every other row of a synthetic meaning index, as when a folder leaves the scope, then
         times nearest searches and eight queries where each new one cancels the one before, as typing does,
         with their CPU time as a multiple of one search. Each prints JSON and writes it to --output. files
