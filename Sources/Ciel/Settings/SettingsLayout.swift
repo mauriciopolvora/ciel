@@ -105,7 +105,6 @@ final class RowGroup: SurfaceView {
         }
         addSubview(end)
         stack()
-        refreshSurface()
     }
     required init?(coder: NSCoder) { fatalError() }
 

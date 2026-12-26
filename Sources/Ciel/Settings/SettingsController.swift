@@ -8,9 +8,8 @@ final class PreferencesWindow: NSWindow {
     var onKey: ((NSEvent) -> Bool)?
 
     override func cancelOperation(_ sender: Any?) {
-        guard onCancel?() == true else {
+        if onCancel?() != true {
             _ = nextResponder?.tryToPerform(#selector(NSResponder.cancelOperation(_:)), with: sender)
-            return
         }
     }
 
@@ -45,7 +44,6 @@ class PreferencesController: NSWindowController, NSWindowDelegate {
     private(set) var recorders: [HotKeyCommand: ShortcutRecorder] = [:]
     private var screenObserver: Cleanup?
     private var scrollerObserver: Cleanup?
-    let resizable: Bool
     static let minWidth: CGFloat = 480
     static let minHeight: CGFloat = 400
 
@@ -54,7 +52,6 @@ class PreferencesController: NSWindowController, NSWindowDelegate {
         baseSize = size
         rail = sidebar
         sidebarWidth = sidebar?.frame.width ?? 0
-        resizable = sidebar != nil
         content = SurfaceView(frame: NSRect(origin: .zero, size: size))
         scroll = NSScrollView(frame: NSRect(x: sidebarWidth, y: 0, width: size.width, height: size.height))
         let window = PreferencesWindow(
@@ -67,8 +64,6 @@ class PreferencesController: NSWindowController, NSWindowDelegate {
         super.init(window: window)
         window.appearance = NSAppearance(named: .darkAqua)
         window.delegate = self
-        content.wantsLayer = true
-        content.refreshSurface()
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
         scroll.hasHorizontalScroller = sidebar == nil
@@ -83,10 +78,10 @@ class PreferencesController: NSWindowController, NSWindowDelegate {
             frame.addSubview(sidebar)
             frame.addSubview(scroll)
             window.contentView = frame
+            frame.onResize = { [weak self] in self?.layoutFrame() }
         } else {
             window.contentView = scroll
         }
-        (window.contentView as? ReflowView)?.onResize = { [weak self] in self?.layoutFrame() }
         errorLabel.lineBreakMode = .byWordWrapping
         errorLabel.maximumNumberOfLines = 2
         errorLabel.isHidden = true
@@ -106,22 +101,12 @@ class PreferencesController: NSWindowController, NSWindowDelegate {
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    static func group(_ frame: NSRect, in parent: NSView) -> FlippedView {
-        let view = SurfaceView(frame: frame)
-        view.isGroup = true
-        view.refreshSurface()
-        parent.addSubview(view)
-        return view
-    }
     static func status() -> NSTextField {
         let label = Theme.label("", size: 12, color: Theme.secondary)
         label.font = Theme.mono(12)
         label.alignment = .right
         label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         return label
-    }
-    static func rows(_ rows: [(String, [NSView])], at y: CGFloat, in parent: NSView) -> RowGroup {
-        self.rows(rows.map { (Theme.label($0, size: 14) as NSView, $1) }, at: y, in: parent)
     }
     static func rows(
         _ rows: [(NSView, [NSView])], at y: CGFloat, width: CGFloat = 440, in parent: NSView
@@ -143,8 +128,8 @@ class PreferencesController: NSWindowController, NSWindowDelegate {
         return button
     }
     func label(
-        _ title: String, x: CGFloat = 16, y: CGFloat, width: CGFloat = 246,
-        size: CGFloat = 14, color: NSColor = Theme.text, in parent: NSView
+        _ title: String, x: CGFloat, y: CGFloat, width: CGFloat,
+        size: CGFloat, color: NSColor = Theme.text, in parent: NSView
     ) {
         let view = Theme.label(title, size: size, color: color)
         view.frame = NSRect(x: x, y: y, width: width, height: 21)
@@ -204,7 +189,7 @@ class PreferencesController: NSWindowController, NSWindowDelegate {
         fitWindow()
     }
     func limit() {
-        guard resizable, let window else { return }
+        guard rail != nil, let window else { return }
         window.contentMinSize = NSSize(width: Self.minWidth, height: Self.minHeight)
         window.contentMaxSize = NSSize(
             width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
@@ -256,9 +241,9 @@ class PreferencesController: NSWindowController, NSWindowDelegate {
     }
     func fittedSize(in area: NSRect?) -> NSSize {
         let width =
-            resizable
+            rail != nil
             ? window.map { $0.contentRect(forFrameRect: $0.frame).width } ?? sidebarWidth + baseSize.width
-            : sidebarWidth + content.bounds.width + gutter
+            : content.bounds.width + gutter
         let shown = NSRect(x: 0, y: 0, width: width, height: fixedHeight ?? content.bounds.height)
         let full = window?.frameRect(forContentRect: shown).size ?? shown.size
         return NSSize(
@@ -298,7 +283,7 @@ class PreferencesController: NSWindowController, NSWindowDelegate {
         return true
     }
     private func keepHeight(of frame: NSRect) {
-        guard resizable, let window else { return }
+        guard rail != nil, let window else { return }
         fixedHeight = window.contentRect(forFrameRect: frame).height
     }
     func windowDidResignKey(_ notification: Notification) { window?.makeFirstResponder(nil) }
@@ -344,7 +329,7 @@ final class SettingsController: PreferencesController {
     private var showsAccessMessage = false
     private var heights: [SettingsSection: CGFloat] = [:]
     private var shownSection: SettingsSection?
-    private var blocks: [SettingsSection: [NSView]] = [:]
+    private var blocks: [SettingsSection: [RowGroup]] = [:]
     var isKey: (@MainActor () -> Bool)?
     var onGuide: (() -> Void)?
     var onAbout: (() -> Void)?
@@ -490,7 +475,7 @@ final class SettingsController: PreferencesController {
     {
         var y: CGFloat = 0
         for block in blocks[section, default: []] {
-            (block as? RowGroup)?.stack(growing: row, by: extra)
+            block.stack(growing: row, by: extra)
             block.frame.origin = NSPoint(x: margin, y: y)
             y = block.frame.maxY + 32
         }
@@ -504,7 +489,7 @@ final class SettingsController: PreferencesController {
         let column = min(Self.groupWidth, max(width - margin * 2, 0))
         sectionTitle.font = Theme.voice(compact ? 30 : 36)
         sectionTitle.frame = NSRect(x: margin, y: 24, width: max(width - margin * 2, 0), height: 48)
-        for case let group as RowGroup in blocks.values.joined() { group.reflow(width: column) }
+        for group in blocks.values.joined() { group.reflow(width: column) }
         files.layout(width: width, margin: margin)
         for section in blocks.keys { heights[section] = arrange(section) }
         fit()
@@ -517,11 +502,7 @@ final class SettingsController: PreferencesController {
     }
 
     private func key(_ event: NSEvent) -> Bool {
-        guard let shortcut = Shortcut.from(event), let section = Self.section(for: shortcut) else {
-            return false
-        }
-        navigate(to: section)
-        return true
+        Shortcut.from(event).map { claims($0, whileKey: true) } ?? false
     }
 
     func claims(_ shortcut: Shortcut, whileKey isKey: Bool) -> Bool {
@@ -596,9 +577,7 @@ final class SettingsController: PreferencesController {
         guard let anchor = messageAnchor else { return super.layoutMessage() }
         let section = sidebar.selected
         guard
-            let group = blocks[section]?.compactMap({ $0 as? RowGroup }).first(where: {
-                anchor.isDescendant(of: $0)
-            }),
+            let group = blocks[section]?.first(where: { anchor.isDescendant(of: $0) }),
             let row = group.row(containing: anchor)
         else {
             errorLabel.isHidden = true
@@ -649,7 +628,8 @@ final class SettingsController: PreferencesController {
         spotlightSheet.contentView = sheet
         spotlightGuide.heading.frame = NSRect(x: 20, y: 20, width: 440, height: 30)
         sheet.addSubview(spotlightGuide.heading)
-        let guideRows = Self.rows([("Replace Spotlight", spotlightGuide.row())], at: 66, in: sheet)
+        let guideRows = Self.rows(
+            [(Theme.label("Replace Spotlight", size: 14), spotlightGuide.row())], at: 66, in: sheet)
         spotlightGuide.note.frame = NSRect(x: 20, y: guideRows.frame.maxY + 12, width: 440, height: 32)
         sheet.addSubview(spotlightGuide.note)
         footer("Cancel", #selector(cancelSpotlight), top: 170, in: sheet).keyEquivalent = "\u{1b}"
@@ -712,11 +692,7 @@ final class SettingsController: PreferencesController {
         let status = speech.state.status
         modelStatus.stringValue = status.text
         modelStatus.toolTip = status.text
-        modelStatus.textColor =
-            switch status.tone {
-            case .quiet, .ready: Theme.secondary
-            case .error: Theme.text
-            }
+        modelStatus.textColor = status.tone == .error ? Theme.text : Theme.secondary
         modelButton.text = status.action.rawValue
         modelButton.isEnabled = status.actionEnabled
         modelButton.setAccessibilityLabel("\(modelButton.title) speech model")

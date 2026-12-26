@@ -69,7 +69,6 @@ final class TipView: SurfaceView {
         case exclusion(Int)
     }
     static let logRowHeight: CGFloat = 36
-    static let rowHeight: CGFloat = 44
     static let cellLimit: CGFloat = 150
     static let headingHeight: CGFloat = 30
     static let bannerTextCap: CGFloat = 44
@@ -121,7 +120,6 @@ final class TipView: SurfaceView {
     var onChange: (() -> Void)?
     var onMeaningChange: (() -> Void)?
     var onHeightChange: (() -> Void)?
-    var choose: @MainActor (_ title: String) -> String? = FilesPane.chooseFolder
     var announce: @MainActor (String) -> Void = { NSAccessibility.announce($0) }
     let preferences: Preferences
     private let store: FileIndexStore
@@ -160,16 +158,14 @@ final class TipView: SurfaceView {
         self.meaningModel = meaningModel
         self.open = open
         super.init()
-        for (button, name, action) in [
-            (addFolderButton, "Add Folder…", #selector(addFolder)),
-            (addExclusionButton, "Add Exclusion…", #selector(addExclusion)),
-            (rebuildButton, "Rebuild Index", #selector(rebuild)),
+        for (button, action) in [
+            (addFolderButton, #selector(addFolder)), (addExclusionButton, #selector(addExclusion)),
+            (rebuildButton, #selector(rebuild)),
         ] {
-            button.text = name
             button.target = self
             button.action = action
         }
-        rebuildButton.setAccessibilityLabel("Rebuild index")
+        rebuildButton.text = "Rebuild Index"
         buildBanner()
         view.addSubview(body)
         buildCard()
@@ -254,7 +250,6 @@ final class TipView: SurfaceView {
         fileMeter.setAccessibilityLabel("File index")
         meaningMeter.setAccessibilityLabel("File names ready for meaning search")
         modelButton.alignment = .right
-        for wrapped in [fileCaption, modelText] { wrapped.maximumNumberOfLines = 0 }
         infoButton.image = NSImage(systemSymbolName: "info.circle", accessibilityDescription: nil)
         infoButton.isBordered = false
         infoButton.imagePosition = .imageOnly
@@ -291,9 +286,9 @@ final class TipView: SurfaceView {
         func row(_ rule: Divider, _ title: NSTextField, _ toggle: MonochromeSwitch) {
             rule.frame = NSRect(x: 0, y: y, width: inner, height: 1)
             title.sizeToFit()
-            title.frame.origin = NSPoint(x: 0, y: y + ((Self.rowHeight - title.frame.height) / 2).rounded())
+            title.frame.origin = NSPoint(x: 0, y: y + ((Theme.rowHeight - title.frame.height) / 2).rounded())
             toggle.frame = NSRect(x: inner - 38, y: y + 8, width: 38, height: 28)
-            y += Self.rowHeight
+            y += Theme.rowHeight
         }
         row(fileRule, fileHeading, fileSwitch)
         heroRule.frame = NSRect(x: 0, y: y, width: inner, height: 1)
@@ -1023,12 +1018,12 @@ final class TipView: SurfaceView {
     }
 
     @objc private func addFolder() {
-        guard let path = choose("Add") else { return }
+        guard let path = Self.chooseFolder("Add") else { return }
         save(preferences.fileSettings.adding(folder: path), focus: .addFolder)
     }
 
     @objc private func addExclusion() {
-        guard let path = choose("Exclude") else { return }
+        guard let path = Self.chooseFolder("Exclude") else { return }
         save(preferences.fileSettings.adding(exclusion: path), focus: .addExclusion)
     }
 
@@ -1054,7 +1049,6 @@ final class TipView: SurfaceView {
         let panel = NSOpenPanel()
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
-        panel.allowsMultipleSelection = false
         panel.prompt = title
         panel.directoryURL = URL(fileURLWithPath: NSHomeDirectory())
         guard panel.runModal() == .OK, let url = panel.url else { return nil }
