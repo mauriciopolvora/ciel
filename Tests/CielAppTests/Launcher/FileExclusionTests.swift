@@ -66,7 +66,7 @@ struct FileExclusionTests {
         await finish(store)
     }
 
-    @Test func theNarrowedIndexIsSavedAndOpensReadyAtTheNextLaunch() async throws {
+    @Test func theNarrowedIndexIsSavedAfterFiveSecondsAndOpensReadyAtTheNextLaunch() async throws {
         let clock = ManualTicker()
         let store = FileIndexStore(file: file, lister: BulkLister(), ticker: clock.ticker)
         await configure(store, settings)
@@ -76,8 +76,8 @@ struct FileExclusionTests {
         let scope = excluded.scope(home: home.path, fullDiskAllowed: true)
         let saved = { try? FileIndex(decoding: Data(contentsOf: file), scope: scope) }
         #expect(saved()?.count == nil)
-        try await waitUntil { !clock.deadlines.isEmpty }
-        clock.advance(by: FileIndexStore.saveDelay)
+        try await waitUntil { clock.deadlines == [FileIndexStore.newIndexSaveDelay] }
+        clock.advance(by: FileIndexStore.newIndexSaveDelay)
         try await waitUntil { saved()?.count == store.status.count }
         let next = FileIndexStore(file: file, lister: BulkLister())
         await configure(next, excluded)

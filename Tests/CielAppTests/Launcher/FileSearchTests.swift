@@ -966,8 +966,8 @@ struct FileIndexStoreTests {
         }
 
         @MainActor func firstSave() async throws {
-            try await waitUntil { clock.deadlines.contains(FileIndexStore.walkSaveDelay) }
-            clock.advance(by: FileIndexStore.walkSaveDelay)
+            try await waitUntil { clock.deadlines.contains(FileIndexStore.newIndexSaveDelay) }
+            clock.advance(by: FileIndexStore.newIndexSaveDelay)
             try await waitUntil { FileManager.default.fileExists(atPath: file.path) }
         }
 

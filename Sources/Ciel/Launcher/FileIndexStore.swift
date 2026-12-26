@@ -23,7 +23,7 @@ actor FileIndexStore {
     typealias Observer = @MainActor @Sendable () -> Void
     static let shared = FileIndexStore()
     static let saveDelay: Duration = .seconds(300)
-    static let walkSaveDelay: Duration = .seconds(5)
+    static let newIndexSaveDelay: Duration = .seconds(5)
 
     private enum Unsaved: Int { case nothing, eventID, index }
 
@@ -114,7 +114,7 @@ actor FileIndexStore {
         stop()
         index = narrowed
         publish(narrowed, phase: .ready, unsaved: .index)
-        scheduleSave()
+        scheduleSave(after: Self.newIndexSaveDelay)
         listen(scope, since: narrowed.lastEventID, generation: generation)
     }
 
@@ -278,7 +278,7 @@ actor FileIndexStore {
         index = walked
         let events = pending
         pending = []
-        scheduleSave(after: Self.walkSaveDelay)
+        scheduleSave(after: Self.newIndexSaveDelay)
         if events.isEmpty {
             publish(walked, phase: .ready, unsaved: .index)
         } else {
