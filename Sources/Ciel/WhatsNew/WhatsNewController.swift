@@ -106,7 +106,6 @@ final class WhatsNewController: NSWindowController, NSWindowDelegate {
         window.contentView = root
         super.init(window: window)
         window.delegate = self
-        content.refreshSurface()
         for view in views { content.addSubview(view) }
         button.target = self
         button.action = #selector(NSWindowController.close)

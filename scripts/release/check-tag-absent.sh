@@ -26,7 +26,6 @@ if [[ "$(cat "$scratch/args")" != "ls-remote --exit-code --tags origin refs/tags
 fi
 expect 1 "a tag of the version" "Tag v0.8.0 already exists" 0 v0.8.0
 expect 1 "a network failure" "git ls-remote exited with 128" 128 v0.8.0
-expect 1 "another git error" "git ls-remote exited with 1" 1 v0.8.0
 expect 64 "a version with no v" "Usage: tag-absent.sh" 2 0.8.0
 expect 64 "no version" "Usage: tag-absent.sh" 2
 

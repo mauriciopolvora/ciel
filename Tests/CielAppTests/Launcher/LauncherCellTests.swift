@@ -48,13 +48,9 @@ struct LauncherCellTests {
         cell.configure(second, index: 1, icons: icons, selected: false, showKeys: true)
         await loader.waitForStarts(2)
         var loadedSecond: NSImage?
-        var secondFinished = false
-        _ = icons.icon(for: "/Second.app") { _, image in
-            loadedSecond = image
-            secondFinished = true
-        }
+        _ = icons.icon(for: "/Second.app") { _, image in loadedSecond = image }
         #expect(await loader.finish("/Second.app", pixels: cellIconPixels(width: 7)))
-        try await waitUntil { secondFinished }
+        try await waitUntil { loadedSecond != nil }
         let current = try #require(loadedSecond)
         #expect(cell.appIcon.image === current)
         #expect(await loader.finish("/First.app", pixels: cellIconPixels(width: 3)))

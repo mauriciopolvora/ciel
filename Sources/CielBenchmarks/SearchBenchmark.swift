@@ -219,8 +219,6 @@ func runtime() -> Report.Runtime {
         let architecture = "arm64"
     #elseif arch(x86_64)
         let architecture = "x86_64"
-    #else
-        let architecture = "unknown"
     #endif
     #if DEBUG
         let buildConfiguration = "debug"

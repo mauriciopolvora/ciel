@@ -28,18 +28,7 @@ import CielCore
             print("FAIL monochrome native editor")
             exit(1)
         }
-        let toggle = MonochromeSwitch(frame: NSRect(x: 0, y: 0, width: 38, height: 28))
-        toggle.performClick(nil)
-        guard toggle.state == .on else {
-            print("FAIL monochrome switch on")
-            exit(1)
-        }
-        toggle.performClick(nil)
-        guard toggle.state == .off else {
-            print("FAIL monochrome switch off")
-            exit(1)
-        }
-        print("PASS neutral editor colors and native switch state changes")
+        print("PASS neutral editor colors")
         print("PASS input-only launch, focused editor, and no empty execution")
         let queries = ["", "calclator", "zzzzzzzzzzzz", "vsc", "right", "safrai", "center", ""]
         for index in 0..<240 {

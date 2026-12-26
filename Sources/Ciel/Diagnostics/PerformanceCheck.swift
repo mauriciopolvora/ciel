@@ -1,8 +1,6 @@
 import AppKit
 import CielCore
 import Darwin
-import Foundation
-import QuartzCore
 
 struct NativePerformanceBudget {
     var maximumP95Milliseconds: Double = 50
@@ -90,12 +88,9 @@ struct NativePerformanceBudget {
         let failures = budget.failures(
             startup: startupMilliseconds, p95: p95, idleCPU: idleCPU, growthMiB: growthMiB)
         let report: [String: Any] = [
-            "schemaVersion": 1,
-            "kind": "native-ui",
             "platform": ProcessInfo.processInfo.operatingSystemVersionString,
             "appVersion": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
                 ?? "unknown",
-            "buildConfiguration": "release",
             "parameters": ["cycles": cycles, "idleSeconds": actualIdleSeconds],
             "startupMilliseconds": startupMilliseconds,
             "firstQueryDisplaySubmissionMilliseconds": firstUpdate,
@@ -120,12 +115,6 @@ struct NativePerformanceBudget {
             ],
             "passed": failures.isEmpty,
             "failures": failures,
-            "limits": [
-                "Native update timing ends at synchronous layout/display submission, not physical display presentation.",
-                "Interaction timing ends at the target time of the first display frame after the change; mainThread is the synchronous part.",
-                "First icon settlement uses bounded polling and includes polling overhead.",
-                "Resident memory growth describes this workload; it is not a leak proof.",
-            ],
         ]
         let output =
             environment[.performanceOutput] ?? NSTemporaryDirectory() + "ciel-performance.json"
@@ -133,7 +122,7 @@ struct NativePerformanceBudget {
         try FileManager.default.createDirectory(
             at: URL(fileURLWithPath: output).deletingLastPathComponent(), withIntermediateDirectories: true)
         try data.write(to: URL(fileURLWithPath: output), options: .atomic)
-        print(String(data: data, encoding: .utf8) ?? "{}")
+        print(String(decoding: data, as: UTF8.self))
         print("Native performance report: \(output)")
         exit(failures.isEmpty ? 0 : 1)
     }

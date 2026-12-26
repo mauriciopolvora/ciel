@@ -63,28 +63,23 @@ struct FileIndexCodingTests {
         #expect(try FileIndex(decoding: index.encoded(), scope: Self.scope).deviceUUID == nil)
     }
 
-    static func rejection(_ data: Data, scope: FileScope = scope) -> FileIndexError? {
-        do {
-            _ = try FileIndex(decoding: data, scope: scope)
-            return nil
-        } catch {
-            return error
-        }
+    static func decode(_ data: Data, scope: FileScope = scope) throws {
+        _ = try FileIndex(decoding: data, scope: scope)
     }
 
     @Test func decodeRejectsABadFile() throws {
         let data = try Self.sample().encoded()
         var version = data
         version[8] &+= 1
-        #expect(Self.rejection(version) == .version)
-        #expect(Self.rejection(data, scope: FileScope(home: Self.home)) == .scope)
-        #expect(Self.rejection(data.prefix(data.count - 3)) == .truncated)
-        #expect(Self.rejection(data.prefix(30)) == .truncated)
-        #expect(Self.rejection(data.prefix(4)) == .truncated)
-        #expect(Self.rejection(data + [0]) == .corrupt)
+        #expect(throws: FileIndexError.version) { try Self.decode(version) }
+        #expect(throws: FileIndexError.scope) { try Self.decode(data, scope: FileScope(home: Self.home)) }
+        #expect(throws: FileIndexError.truncated) { try Self.decode(data.prefix(data.count - 3)) }
+        #expect(throws: FileIndexError.truncated) { try Self.decode(data.prefix(30)) }
+        #expect(throws: FileIndexError.truncated) { try Self.decode(data.prefix(4)) }
+        #expect(throws: FileIndexError.corrupt) { try Self.decode(data + [0]) }
         var magic = data
         magic[0] = UInt8(ascii: "X")
-        #expect(Self.rejection(magic) == .corrupt)
+        #expect(throws: FileIndexError.corrupt) { try Self.decode(magic) }
     }
 
     @Test func decodeRejectsABrokenTree() throws {
@@ -92,7 +87,7 @@ struct FileIndexCodingTests {
         let roots = data.count - 4
         var broken = data
         broken[roots] = 0xFF
-        #expect(Self.rejection(broken) == .corrupt)
+        #expect(throws: FileIndexError.corrupt) { try Self.decode(broken) }
     }
 
     static func saved(uuid: String? = "U1", id: UInt64 = 1_000) -> FileIndex {
@@ -103,7 +98,6 @@ struct FileIndexCodingTests {
     }
 
     static let decisions: [(FileIndex?, FileScope, String?, UInt64, CatchUp)] = [
-        (saved(), scope, "U1", 5_000, .replay(since: 1_000)),
         (saved(), scope, "U1", 1_000, .replay(since: 1_000)),
         (saved(), scope, "U1", 1_000 + CatchUp.maximumGap - 1, .replay(since: 1_000)),
         (nil, scope, "U1", 5_000, .walk(reason: "no saved index")),

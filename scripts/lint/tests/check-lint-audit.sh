@@ -25,6 +25,8 @@ expect() {
     fi
 }
 
+expect 1 "a malware record with no score" 1 '{"results":[{"packages":[{"package":{"name":"chalk","version":"5.6.1","ecosystem":"npm"},"vulnerabilities":[{"id":"MAL-2025-46969","aliases":["GHSA-2v46-p5h4-248w"],"database_specific":{"malicious-packages-origins":[]}}],"groups":[{"ids":["MAL-2025-46969"],"aliases":["GHSA-2v46-p5h4-248w","MAL-2025-46969"],"max_severity":""}]}]}]}'
+
 finding() {
     local max="$1" severity="$2"
     printf '{"results":[{"packages":[{"package":{"name":"pkg","version":"1.0.0","ecosystem":"PyPI"},"vulnerabilities":[{"id":"GHSA-xxxx-xxxx-xxxx","database_specific":%s}],"groups":[{"ids":["GHSA-xxxx-xxxx-xxxx"],"max_severity":"%s"}]}]}]}' "$severity" "$max"

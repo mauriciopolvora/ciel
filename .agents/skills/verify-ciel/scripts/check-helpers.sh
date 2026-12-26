@@ -7,7 +7,7 @@ mkdir -p .build
 scratch="$(mktemp -d "$PWD/.build/check-verify-helpers.XXXXXX")"
 trap 'rm -rf "$scratch"' EXIT
 failures=0
-eval "$(awk '/^(launcher_rows_in|launcher_rows_now|snapshot|first_app_row_font|log_count|log_line|wait_front)\(\) \{/,/^\}/' "$script")"
+eval "$(awk '/^(launcher_rows_in|launcher_rows_now|snapshot|first_app_row_font|log_line|wait_front)\(\) \{/,/^\}/' "$script")"
 evidence_dir() { printf '%s\n' "$scratch"; }
 
 expect() {
@@ -25,35 +25,30 @@ rows_of() {
 
 window='AXWindow title="Ciel" description="system dialog"'
 field='  AXTextField description="Search apps and commands"'
+empty="$window
+$field"
 two_rows='  AXScrollArea description="scroll area"
     AXTable description="Search results"
       AXRow description="table row"
         AXCell description="Automator, Application"
       AXRow description="table row"
         AXCell description="Calculator, Application"'
-expect 0 "an empty launcher with no scroll area" "$(rows_of "$window
-$field")"
-expect 2 "a launcher with 2 rows" "$(rows_of "$window
-$field
+expect 0 "an empty launcher with no scroll area" "$(rows_of "$empty")"
+expect 2 "a launcher with 2 rows" "$(rows_of "$empty
 $two_rows")"
-expect "exit 1" "a tree with a read error" "$(rows_of "$window
-$field
+expect "exit 1" "a tree with a read error" "$(rows_of "$empty
   AXReadError")"
 expect "exit 1" "a tree with no search field" "$(rows_of "$window")"
 expect "exit 1" "a tree with no launcher window" "$(rows_of 'AXWindow title="Ciel Settings" description="dialog"')"
-expect 0 "rows of another window do not count" "$(rows_of "$window
-$field
+expect 0 "rows of another window do not count" "$(rows_of "$empty
 AXWindow title=\"Ciel Settings\" description=\"dialog\"
 $two_rows")"
-expect 1 "a row with no title or description" "$(rows_of "$window
-$field
+expect 1 "a row with no title or description" "$(rows_of "$empty
   AXScrollArea description=\"scroll area\"
     AXTable description=\"Search results\"
       AXRow
         AXCell description=\"Calculator, Application\"")"
 
-empty="$window
-$field"
 # WARNING: bash runs each read in a subshell, so the stub counts its reads in a file.
 ax_tree() {
     local n
@@ -99,7 +94,6 @@ row_one="Almost Maximize, Window Management"
 expect "the first row is \"Almost Maximize, Window Management\", not an app
 exit 1" "a first row that is not an app" "$(font_of 0 "$good")"
 
-# WARNING: bash runs each read in a subshell, so the stub writes its osa_limit to a file.
 # WARNING: SECONDS also counts real time, and a busy host can add a second between two reads. After unset, it is a plain variable that only the stub of sleep changes.
 unset SECONDS
 SECONDS=0
@@ -117,6 +111,41 @@ front_with() {
 }
 expect "0||10" "wait_front finds the pid at once" "$(front_with "42, TextEdit")"
 expect "1|7, Finder|10 7 4 1" "wait_front stops after 10 s, and each read stops within the time left" "$(front_with "7, Finder")"
+
+# WARNING: exit and the EXIT trap act only on the main shell, so each case runs in its own bash, on all of the script above its commands.
+{
+    sed -e '/^\[\[ \$# -ge 1 \]\] || usage$/,$d' -e 's|^bundle_id=.*|bundle_id=verify|' "$script"
+    cat <<'STUBS'
+evidence_dir() { printf '%s\n' "$scratch"; }
+ciel_pid() { [[ "$ciel" == runs ]] && printf '42\n'; }
+osa() { if [[ "$*" == *close-alerts.js* ]]; then printf '%s\n' "$alert"; fi; }
+screencapture() { :; }
+sleep() { :; }
+doctor() { printf 'doctor ran\n'; }
+cleanup() { printf 'cleanup ran\n'; }
+owned=1
+eval "$drive"
+STUBS
+} >"$scratch/journey.sh"
+journey_with() {
+    local out status=0
+    out="$(scratch="$scratch" CI=true ciel="$1" alert="$2" drive="$3" bash "$scratch/journey.sh" 2>&1)" || status=$?
+    printf '%s\nexit %s\n' "$out" "$status"
+}
+ends_with() {
+    printf 'FAIL %s\nDoctor after the failure:\ndoctor ran\ncleanup ran\nexit 1' "$1"
+}
+expect "$(ends_with "step: no row. See gone.ax.txt and gone.png.")" "a crash of Ciel keeps the message of the step" \
+    "$(journey_with crashed "" 'wait_for row 1 || fail_with_evidence gone "step: no row."')"
+expect "$(ends_with "no Ciel instance from this script is running. Run launch first.")" "a snapshot of a crashed Ciel says why the journey ends" \
+    "$(journey_with crashed "" 'snapshot gone >/dev/null')"
+covered="close-alerts: the \"The file can't be found.\" alert covers the capture: CoreServicesUIAgent"
+expect "$(ends_with "$covered")" "an open alert in shot says why the journey ends" \
+    "$(journey_with runs "open CoreServicesUIAgent" 'shot gone >/dev/null')"
+expect "$(ends_with "$covered")" "an open alert in shot_window says why the journey ends" \
+    "$(journey_with runs "open CoreServicesUIAgent" 'shot_window gone Ciel >/dev/null')"
+expect "$(ends_with "step: no row. See gone.ax.txt. No screenshot: $covered")" "an open alert joins the message of a failed step" \
+    "$(journey_with runs "open CoreServicesUIAgent" 'fail_with_evidence gone "step: no row."')"
 
 if ((failures > 0)); then
     printf 'check-verify-helpers: %s cases failed\n' "$failures"

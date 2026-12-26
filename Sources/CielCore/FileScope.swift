@@ -71,7 +71,7 @@ struct FileRules: Sendable {
         blocked = Set(scope.exclusions + hidden + [library])
         parents = Set(blocked.map { ($0 as NSString).deletingLastPathComponent })
         let extra = allowed.filter { path in
-            path.hasPrefix(library + "/") && scope.roots.contains { path.hasPrefix($0 + "/") }
+            path.hasPrefix(library + "/") && scope.roots.contains { FileSettings.isWithin(path, $0) }
                 && !scope.exclusions.contains { FileSettings.isWithin(path, $0) }
         }
         roots = scope.roots + extra.filter { !scope.roots.contains($0) }

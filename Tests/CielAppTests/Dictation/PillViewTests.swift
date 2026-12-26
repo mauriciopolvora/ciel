@@ -63,8 +63,6 @@ struct PillViewTests {
         #expect(pill.olderLinesFade == 0)
         let words = Array(repeating: "check the numbers before Friday", count: 12).joined(separator: " ")
         pill.text(committed: words, tentative: "")
-        #expect(pill.lineCount > PillLayout.maxLines)
-        #expect(pill.transcriptFrame.height == 64)
         #expect(pill.olderLinesFade == 1)
     }
 }

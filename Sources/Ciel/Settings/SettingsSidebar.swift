@@ -48,7 +48,6 @@ final class SettingsRow: NSButton {
         setAccessibilityRole(.radioButton)
         setAccessibilityTitle(section.title)
         setAccessibilityLabel(section.title)
-        setAccessibilityValue(0)
         cell?.setAccessibilityElement(false)
     }
     required init?(coder: NSCoder) { fatalError() }
@@ -148,14 +147,12 @@ final class SettingsSidebar: SurfaceView {
         window?.makeFirstResponder(row(next))
     }
 
-    static func ruleFrame(for row: NSRect) -> NSRect {
-        NSRect(x: ruleX, y: row.minY + 7, width: Theme.rule, height: row.height - 14)
-    }
-
     func select(_ section: SettingsSection, animated: Bool) {
         selected = section
         for row in rows { row.isChosen = row.section == section }
-        let target = Self.ruleFrame(for: row(section).frame)
+        let chosen = row(section).frame
+        let target = NSRect(
+            x: Self.ruleX, y: chosen.minY + 7, width: Theme.rule, height: chosen.height - 14)
         let motion = Theme.motion(pointer: animated)
         if motion == .full {
             OffMainCallbacks.animate { context in

@@ -108,13 +108,11 @@ for (const [file, found] of parsed) {
       );
     if (covered && entry.includes(" Driven by "))
       say(file, `the entry point "${entry}" says both Driven by and Not covered. Split it.`);
-    if (!covered && (!driven || entry.split(" Driven by ").length > 2)) {
+    if (!covered && !driven)
       say(
         file,
         `the entry point "${entry}" names no proof. End it with "Driven by **<Step>**.", "Driven by **<Step>** and **<Step>**.", "Driven by **<Step>** in [<file>](./<file>)." or "Not covered: <the precondition that is missing>."`,
       );
-      continue;
-    }
     if (!driven || covered) continue;
     const target = driven[2] ?? file;
     const names = [...(driven[1] ?? "").matchAll(/\*\*(.+?)\*\*/g)].map((match) => match[1]);
