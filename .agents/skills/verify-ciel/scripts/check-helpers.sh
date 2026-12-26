@@ -147,6 +147,42 @@ expect "$(ends_with "$covered")" "an open alert in shot_window says why the jour
 expect "$(ends_with "step: no row. See gone.ax.txt. No screenshot: $covered")" "an open alert joins the message of a failed step" \
     "$(journey_with runs "open CoreServicesUIAgent" 'fail_with_evidence gone "step: no row."')"
 
+# close-alerts.js runs in osascript on macOS. Here node runs it on a System Events that the case makes.
+alerts_with() {
+    local out status=0
+    out="$(
+        node - "$PWD/.agents/skills/verify-ciel/scripts/close-alerts.js" "$1" 2>&1 <<'JS'
+const [file, first] = process.argv.slice(2);
+let open = true;
+const alert = {
+  staticTexts: { value: () => ["The file can\u2019t be found."] },
+  buttons: { byName: () => ({ click: () => (open = false) }) },
+};
+const kinds = {
+  quit: {
+    name: () => {
+      throw new Error("Error: Can't get object. (-1728)");
+    },
+  },
+  finder: { name: () => "Finder", windows: () => [] },
+};
+const agent = { name: () => "CoreServicesUIAgent", windows: () => (open ? [alert] : []) };
+const events = { processes: () => [kinds[first], agent] };
+const source = require("node:fs").readFileSync(file, "utf8");
+const run = new Function("Application", "delay", source + "\nreturn run();");
+try {
+  console.log(run(() => events, () => {}));
+} catch (error) {
+  console.log(String(error));
+  process.exit(1);
+}
+JS
+    )" || status=$?
+    printf '%s|%s' "$status" "$(head -n 1 <<<"$out")"
+}
+expect "0|closed CoreServicesUIAgent" "close-alerts closes the alert next to another process" "$(alerts_with finder)"
+expect "0|closed CoreServicesUIAgent" "close-alerts passes over a process that quit before the read of its name" "$(alerts_with quit)"
+
 if ((failures > 0)); then
     printf 'check-verify-helpers: %s cases failed\n' "$failures"
     exit 1
