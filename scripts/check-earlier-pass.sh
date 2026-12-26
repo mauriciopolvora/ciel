@@ -26,10 +26,12 @@ esac
 GH
 chmod +x "$scratch/bin/gh"
 
+# The first argument is the exit status. full is a status of 0 with no reuse, so the run checks the head in full.
 expect() {
     local want="$1" name="$2" text="$3" jobs="$4" reuse="" output status=0
     shift 4
-    [[ "$want" -ne 0 ]] || reuse=reuse=true
+    [[ "$want" != 0 ]] || reuse=reuse=true
+    [[ "$want" != full ]] || want=0
     jq -Rn '[inputs | select(length > 0) | split(" ") | {run: (.[0] | tonumber), sha: .[1], id: (.[2] | tonumber), name: .[3], conclusion: (.[4] | if . == "null" then null else . end)}]' \
         <<<"$jobs" >"$scratch/jobs.json"
     : >"$scratch/output"
@@ -62,27 +64,36 @@ expect 0 "a pass of the same tree after a failure on another base" "check passed
 expect 1 "a cancelled job" "check ended with cancelled" "
 1 $head 1 check success
 4 $head 7 check cancelled" "$head" check
+expect 1 "a job that timed out" "check ended with timed_out" "
+1 $head 1 check timed_out" "$head" check
 expect 0 "a skipped job after a pass" "check passed on $head in https://example/1" "
 1 $head 1 check success
 4 $head 7 check skipped" "$head" check
 expect 1 "a skipped job after a failure" "check ended with failure" "
 1 $head 1 check failure
 4 $head 7 check skipped" "$head" check
-expect 1 "a job of this run" "No earlier pull_request run of checks.yml finished check" "
+expect full "a head with no run, as after an edit that replaced the pending run of a push" "checks $head as a push does" "" "$head" check mutants-1
+expect full "a job of this run" "No earlier pull_request run of checks.yml finished check" "
 9 $head 1 check success" "$head" check
-expect 1 "a job that has not finished" "No earlier pull_request run of checks.yml finished check" "
+expect full "a job that has not finished" "No earlier pull_request run of checks.yml finished check" "
 1 $head 1 check null" "$head" check
-expect 1 "a pass on another head" "No earlier pull_request run of checks.yml finished check" "
+expect full "a pass on another head" "No earlier pull_request run of checks.yml finished check" "
 1 fedcba9876543210fedcba9876543210fedcba98 1 check success" "$head" check
-expect 1 "a job that never ran" "finished dead-code" "
+expect full "a job that never ran next to a pass" "finished dead-code" "
 1 $head 1 check success" "$head" check dead-code
+expect full "a pass after a job that never ran" "finished dead-code" "
+1 $head 1 check success" "$head" dead-code check
+expect 1 "a job that never ran next to a failure" "check ended with failure on $head in https://example/1" "
+1 $head 1 check failure" "$head" check dead-code
+expect 1 "a failure next to a job that never ran" "check ended with failure on $head in https://example/1" "
+1 $head 1 check failure" "$head" dead-code check
 API_FAILS=1 expect 1 "an API error" "Could not read repos/owner/repo/actions/workflows/checks.yml" "
 1 $head 1 check success" "$head" check
 expect 64 "a short sha" "Usage:" "" 0123456 check
 expect 64 "no job" "Usage:" "" "$head"
 
 if [[ "$failures" -gt 0 ]]; then
-    echo "check-earlier-pass: $failures case(s) failed. Fix scripts/earlier-pass.sh so an edit reuses only the newest finished pass of each job on its head." >&2
+    echo "check-earlier-pass: $failures case(s) failed. Fix scripts/earlier-pass.sh so an edit reuses only the newest finished pass of each job on its head, fails on a failed job, and checks a head with no result in full." >&2
     exit 1
 fi
 echo "check-earlier-pass: ok"
