@@ -69,6 +69,33 @@ expect 1 "an edit step that cannot read the runs" check-pass-reuse.mjs "does not
     "perl -0pi -e 's/      actions: read\n//' $checks && ! grep -q 'actions: read' $checks"
 expect 1 "an output that ignores the edit reuse" check-pass-reuse.mjs "passed output coverage_dead_code is" \
     "perl -0pi -e 's/(      coverage_dead_code: ).*\n/\$1\\\$\\{\\{ steps.coverage_dead_code.outputs.cache-hit \\}\\}\n/' $checks && grep -q '^      coverage_dead_code: \\\${{ steps.coverage_dead_code' $checks"
+expect 1 "a merged pull request on another event" check-pass-reuse.mjs "another event could reuse the results of a merged pull request" \
+    "perl -0pi -e 's/if: [^\n]*(\n        id: merged)/if: github.event_name != \x27pull_request\x27\$1/' $checks && grep -B1 'id: merged' $checks | grep -q '!='"
+expect 1 "a merged step that skips a job it does not judge" check-pass-reuse.mjs "could skip a macOS job that it does not judge, or fail on an API error" \
+    "perl -0pi -e 's/ coverage-dead-code( \|\| echo)/\$1/' $checks && grep -q 'mutants-2 || echo' $checks"
+expect 1 "a merged step that can fail the run" check-pass-reuse.mjs "or fail on an API error" \
+    "perl -0pi -e 's/( coverage-dead-code) \|\| echo[^\n]*/\$1/' $checks && ! grep -q 'The lookup failed' $checks"
+expect 1 "a merged step on another repo" check-pass-reuse.mjs "with only GH_TOKEN set" \
+    "perl -0pi -e 's/(        id: merged\n        env:\n)/\$1          GITHUB_REPOSITORY: other\/repo\n/' $checks && grep -q 'GITHUB_REPOSITORY: other' $checks"
+expect 1 "a merged step that cannot read the pull request" check-pass-reuse.mjs "does not have the permission pull-requests: read" \
+    "perl -0pi -e 's/      pull-requests: read\n//' $checks && ! grep -q 'pull-requests: read' $checks"
+expect 1 "a checkout without the parent" check-pass-reuse.mjs "does not have fetch-depth: 2" \
+    "perl -0pi -e 's/          fetch-depth: 2\n//' $checks && ! grep -q 'fetch-depth: 2' $checks"
+expect 1 "an output that ignores the merged reuse" check-pass-reuse.mjs "passed output check is" \
+    "perl -0pi -e 's/ \|\| steps.merged.outputs.reuse == .true.//' $checks && ! grep -q '^      check: .*merged' $checks"
+saves="does not end with its merged step and then one actions/cache/save step for each output"
+expect 1 "a pass that main does not save" check-pass-reuse.mjs "$saves" \
+    "perl -0pi -e 's/      - name: Save the pass of coverage-dead-code for main\n(        .*\n)+//' $checks && ! grep -q 'Save the pass of coverage-dead-code' $checks"
+expect 1 "a save without a reuse" check-pass-reuse.mjs "$saves" \
+    "perl -0pi -e 's/steps.merged.outputs.reuse == .true. && (steps.coverage_dead_code)/\$1/' $checks && grep -q 'if: steps.coverage_dead_code.outputs' $checks"
+expect 1 "a save of the record of another job" check-pass-reuse.mjs "$saves" \
+    "perl -0pi -e 's/(for main\n(?:        .*\n)*?          path: .build\/passed\/)mutants-1/\$1mutants-2/' $checks && [ \$(grep -c 'path: .build/passed/mutants-2' $checks) = 4 ]"
+expect 1 "a save with the key of another job" check-pass-reuse.mjs "$saves" \
+    "perl -0pi -e 's/(cache.save.*\n.*\n.*\n          key: ciel-passed-check-... steps.inputs.outputs.)check/\$1coverage_dead_code/' $checks && grep -q 'passed-check-.*outputs.coverage' $checks"
+expect 1 "another save before the merged step" check-pass-reuse.mjs "$saves" \
+    "perl -0pi -e 's/(      - name: Hash the files)/      - uses: actions\/cache\/save\@v6.1.0\n\$1/' $checks && grep -A1 'uses: actions/cache/save' $checks | grep -q 'Hash the files'"
+expect 1 "a step between the merged step and the saves" check-pass-reuse.mjs "$saves" \
+    "perl -0pi -e 's/(      - name: Save the pass of check for main)/      - run: echo late\n\$1/' $checks && grep -q 'run: echo late' $checks"
 expect 0 "the current dependabot file" check-dependabot.mjs "" ":"
 expect 1 "no github-actions entry" check-dependabot.mjs "has no github-actions entry" \
     "sed -i.bak 's/package-ecosystem: github-actions/package-ecosystem: npm/' .github/dependabot.yml && rm .github/dependabot.yml.bak"
