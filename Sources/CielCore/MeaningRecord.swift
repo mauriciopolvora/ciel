@@ -9,6 +9,20 @@ struct MeaningRecord {
     let path: String
     let row: (scale: Float, code: [Int8])?
 
+    func append(to data: inout Data) {
+        let text = Array(path.utf8)
+        var bytes: [UInt8] = []
+        bytes.reserveCapacity(text.count + Self.width + 16)
+        Self.put(UInt32(text.count) | (row == nil ? Self.removal : 0), in: &bytes)
+        bytes += text
+        if let row {
+            Self.put(row.scale.bitPattern, in: &bytes)
+            row.code.withUnsafeBytes { bytes += $0 }
+        }
+        Self.put(Self.checksum(bytes[...]), in: &bytes)
+        data.append(contentsOf: bytes)
+    }
+
     /// Nil, with `offset` unchanged, when no whole record starts there.
     init?(_ bytes: [UInt8], at offset: inout Int) {
         guard bytes.count - offset >= 4 else { return nil }
@@ -32,6 +46,11 @@ struct MeaningRecord {
         offset = end + 8
     }
 
+    init(path: String, row: (scale: Float, code: [Int8])? = nil) {
+        self.path = path
+        self.row = row
+    }
+
     /// Each step maps two sums to two sums, so one changed word always changes the result.
     private static func checksum(_ bytes: ArraySlice<UInt8>) -> UInt64 {
         bytes.withUnsafeBytes { bytes in
@@ -47,6 +66,10 @@ struct MeaningRecord {
             add(bytes[whole...].reduce(0) { $0 << 8 | UInt64($1) })
             return sum
         }
+    }
+
+    private static func put(_ value: some FixedWidthInteger, in bytes: inout [UInt8]) {
+        withUnsafeBytes(of: value.littleEndian) { bytes += $0 }
     }
 
     private static func value<T: FixedWidthInteger>(in bytes: [UInt8], at offset: Int) -> T {
