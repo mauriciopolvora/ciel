@@ -381,7 +381,7 @@ jobs:
         if: ${{ !cancelled() && needs.passed.outputs.mutants_1 != 'true' }}
         env:
           SHARD: 1/2
-        run: bash scripts/mutants.sh --shard "$SHARD"
+        run: bash scripts/mutants.sh --shard "$SHARD" --lanes 2
       - name: Archive mutant logs
         if: ${{ always() && needs.passed.outputs.mutants_1 != 'true' }}
         uses: actions/upload-artifact@v7.0.2
@@ -433,7 +433,7 @@ jobs:
         if: ${{ !cancelled() && needs.passed.outputs.mutants_2 != 'true' }}
         env:
           SHARD: 2/2
-        run: bash scripts/mutants.sh --shard "$SHARD"
+        run: bash scripts/mutants.sh --shard "$SHARD" --lanes 2
       - name: Archive mutant logs
         if: ${{ always() && needs.passed.outputs.mutants_2 != 'true' }}
         uses: actions/upload-artifact@v7.0.2
