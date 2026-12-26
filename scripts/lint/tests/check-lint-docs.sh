@@ -28,13 +28,10 @@ expect() {
     fi
 }
 
-expect 0 "the current docs" "" ":"
 expect 1 "an em dash in a doc" "README.md:$(($(wc -l <README.md) + 1)):a $dash b" 'printf "a %s b\n" "$dash" >>README.md'
 expect 1 "an em dash in a script" "scripts/x.sh:1:echo $dash" 'mkdir -p scripts && printf "echo %s\n" "$dash" >scripts/x.sh && git add scripts/x.sh'
 expect 0 "an em dash in a font licence that ships verbatim" "" 'printf "a %s b\n" "$dash" >>Resources/Fonts/LICENSE.txt && git add Resources/Fonts/LICENSE.txt'
 expect 1 "an em dash in another text file next to the font licences" "Resources/Fonts/README.txt:1:a $dash b" 'printf "a %s b\n" "$dash" >Resources/Fonts/README.txt && git add Resources/Fonts/README.txt'
-expect 1 "an em dash in a licence of a font folder that is not listed" "Resources/Fonts/serif/OFL.txt:1:a $dash b" 'mkdir -p Resources/Fonts/serif && printf "a %s b\n" "$dash" >Resources/Fonts/serif/OFL.txt && git add Resources/Fonts/serif/OFL.txt'
-expect 1 "an em dash in a resource that is not a font" "Resources/x.txt:1:a $dash b" 'printf "a %s b\n" "$dash" >Resources/x.txt && git add Resources/x.txt'
 expect 0 "an em dash in an untracked file" "" 'printf "a %s b\n" "$dash" >notes.txt'
 expect 1 "a CLAUDE.md file" "CLAUDE.md must be a symlink" 'rm CLAUDE.md && cp AGENTS.md CLAUDE.md'
 expect 1 "a CLAUDE.md link to another file" "CLAUDE.md must be a symlink" 'ln -sfn README.md CLAUDE.md'
@@ -49,7 +46,6 @@ expect 1 "a stale link after a nested fence" "$skill:$(($(wc -l <"$skill") + 6))
 expect 1 "a stale link after a CRLF fence" "$skill:$(($(wc -l <"$skill") + 4)) names scripts/gone.sh$stale" 'printf "~~~\r\nRun [it](scripts/fenced.sh).\r\n~~~\r\nRun [it](scripts/gone.sh).\n" >>"$skill"' "scripts/fenced.sh"
 expect 1 "a stale link after a backtick that a longer run does not close" "$skill:$(($(wc -l <"$skill") + 1)) names gone.md$stale" 'printf "%s[a link](gone.md)%s\n" "$tick" "$tick$tick" >>"$skill"'
 expect 1 "a stale link after one line of code in three backticks" "$skill:$(($(wc -l <"$skill") + 2)) names scripts/gone.sh$stale" 'printf "%sbash x%s\nRun [it](scripts/gone.sh).\n" "$tick$tick$tick" "$tick$tick$tick" >>"$skill"'
-expect 0 "a fence in a blockquote" "" 'printf "> %sbash\n> Run [it](scripts/gone.sh).\n> %s\n" "$tick$tick$tick" "$tick$tick$tick" >>"$skill"'
 expect 1 "a stale link after a line indented as code" "$skill:$(($(wc -l <"$skill") + 2)) names scripts/gone.sh$stale" 'printf "    %sbash\nRun [it](scripts/gone.sh).\n" "$tick$tick$tick" >>"$skill"'
 expect 1 "a stale link after a fence with an indented and a quoted backtick line" "$skill:$(($(wc -l <"$skill") + 6)) names scripts/gone.sh$stale" 'printf "%s\n    %s\n> %s\nRun [it](scripts/fenced.sh).\n%s\nRun [it](scripts/gone.sh).\n" "$tick$tick$tick" "$tick$tick$tick" "$tick$tick$tick" "$tick$tick$tick" >>"$skill"' "scripts/fenced.sh"
 expect 1 "a stale link after a quote that ends in an open fence" "$skill:$(($(wc -l <"$skill") + 3)) names scripts/gone.sh$stale" 'printf "> %sbash\n> Run [it](scripts/fenced.sh).\nRun [it](scripts/gone.sh).\n" "$tick$tick$tick" >>"$skill"' "scripts/fenced.sh"

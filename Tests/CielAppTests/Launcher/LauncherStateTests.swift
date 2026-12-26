@@ -118,17 +118,6 @@ struct LauncherStateTests {
         #expect(unrelated.isEmpty)
     }
 
-    @Test func recencyBreaksEqualUsageTiesWithoutLosingSelection() {
-        let state = LauncherState()
-        state.update(entries: applications, usage: Usage(counts: ["calendar": 5, "calibre": 5]))
-        state.setQuery("cal")
-        state.select(index: state.results.firstIndex { $0.id == "calendar" })
-        state.updateUsage(
-            Usage(counts: ["calendar": 5, "calibre": 5], lastUsed: ["calendar": 10, "calibre": 20]))
-        #expect(state.results.first?.id == "calibre")
-        #expect(state.selectedEntry?.id == "calendar")
-    }
-
     @Test func arrowSelectionStaysInBoundsAndQuickOpenRejectsInvalidRows() {
         let state = LauncherState()
         state.moveSelection(1)

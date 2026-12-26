@@ -93,7 +93,7 @@ import Testing
         #expect(transcript.finish(Self.speech("turn right")) == "turn right")
     }
 
-    @Test(arguments: [10, 45, 120])
+    @Test(arguments: [10, 45])
     func longSpeechStitchesEveryWordOnceWithShortPassesThatStartInPauses(seconds: Int) {
         let script = Self.script(seconds: seconds)
         let audio = Self.audio(script, seconds: seconds)

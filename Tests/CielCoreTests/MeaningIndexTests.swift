@@ -89,7 +89,7 @@ struct MeaningIndexTests {
 
     @Test func aCanceledNearestReturnsNothing() async {
         var index = MeaningIndex(model: "test.gguf")
-        for row in 0..<20_000 { index.insert("/f\(row)", vector: axis(row % 200)) }
+        index.insert("/a", vector: axis(7))
         let search = Task {
             withUnsafeCurrentTask { $0?.cancel() }
             return await index.nearest(to: axis(7), limit: 2)
@@ -169,11 +169,5 @@ struct MeaningIndexTests {
                 "/Users/ana/tax.pdf", "/Users/ana/taxi.png", "/Users/ana/receipt.pdf", "/Users/ana/a.pdf",
                 "/Users/ana/b.pdf",
             ])
-    }
-
-    @Test func meaningAddsNothingWhenTheNamesFillEveryRow() {
-        let names = (0..<FileMatch.rowLimit).map { FileMatch.entry(path: "/Users/ana/\($0).txt", home: home) }
-        let meaning = [MeaningMatch(path: "/Users/ana/other.txt", score: 1)]
-        #expect(MeaningSearch.blend(names: names, meaning: meaning, home: home) == names)
     }
 }

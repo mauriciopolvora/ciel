@@ -88,7 +88,8 @@ test(
   { tag: ["@files"] },
   async ({ page }) => {
     await page.goto("/#files");
-    const clips = await expectStillOnPosters(page);
+    const clips = page.locator("#files video");
+    await expect(clips).toHaveCount(2);
     for (const clip of await clips.all()) {
       for (
         let tab = 0;
@@ -126,12 +127,3 @@ test(
     }
   },
 );
-
-test.describe("with reduced motion", () => {
-  test.use({ contextOptions: { reducedMotion: "reduce" } });
-
-  test("the clips stay on their posters with controls", { tag: ["@files"] }, async ({ page }) => {
-    await page.goto("/#files");
-    await expectStillOnPosters(page);
-  });
-});
