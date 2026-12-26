@@ -17,11 +17,7 @@ test(
   async ({ page }) => {
     const input = page.locator("#demo-input");
     await input.pressSequentially("left half");
-    await expect(
-      results(page)
-        .filter({ hasText: /^Left Half$/ })
-        .first(),
-    ).toBeVisible();
+    await expect(results(page).filter({ hasText: /^Left Half$/ })).toBeVisible();
     await input.press("Enter");
     const frame = page.locator("[data-window]");
     await expect
@@ -43,11 +39,7 @@ test(
     await input.pressSequentially("safari");
     await input.press("Tab");
     await expect(chip).toHaveText(/^Apps/);
-    await expect(
-      results(page)
-        .filter({ hasText: /^Safari$/ })
-        .first(),
-    ).toBeVisible();
+    await expect(results(page).filter({ hasText: /^Safari$/ })).toBeVisible();
     await input.press("Tab");
     await expect(chip).toHaveText(/^Windows/);
     await expect(page.locator("#demo-results")).toBeHidden();
@@ -61,11 +53,7 @@ test(
     const input = page.locator("#demo-input");
     const launcher = page.locator("[data-launcher]");
     await input.pressSequentially("safari");
-    await expect(
-      results(page)
-        .filter({ hasText: /^Safari$/ })
-        .first(),
-    ).toBeVisible();
+    await expect(results(page).filter({ hasText: /^Safari$/ })).toBeVisible();
     await launcher.evaluate((node) => {
       new MutationObserver(() => {
         if (node.classList.contains("closed")) node.setAttribute("data-was-closed", "");
