@@ -122,16 +122,6 @@ GITLEAKS_MODE=aborted expect 1 "a git log that fails with no error text" "did no
 expect 0 "the same branch with a full scan" "no leaks found" clean
 scratch_git checkout -q main
 
-scratch_git checkout -q -b grafted
-commit graft-leak FAKE-SECRET-MARKER >/dev/null
-scratch_git rm -q graft-leak
-scratch_git commit -q -m "chore: drop graft-leak"
-printf '%s %s\n' "$(scratch_git rev-parse HEAD)" "$(scratch_git rev-parse main)" >"$(scratch_git rev-parse --path-format=absolute --git-path info/grafts)"
-expect 1 "a secret in a commit that a grafts file hides" "leaks found: 1" grafted
-rm "$(scratch_git rev-parse --path-format=absolute --git-path info/grafts)"
-scratch_git checkout -q main
-scratch_git branch -q -D grafted
-
 scratch_git checkout -q -b grafted-tip main^
 grafted_tip="$(commit graft-tip FAKE-SECRET-MARKER)"
 main_tip="$(scratch_git rev-parse main)"

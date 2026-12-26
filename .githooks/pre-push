@@ -112,7 +112,6 @@ while [ "$ran" = 1 ]; do
       cd "$tree"
       # WARNING: git runs this hook with GIT_DIR and other repo-local git variables set, which would point git in the detached checkout and in the fixture repos of a check at this repo.
       # WARNING: git rev-parse --local-env-vars also lists GIT_NO_REPLACE_OBJECTS and GIT_GRAFT_FILE, so check-fast gets the two history guards again and reads the commits that the push sends.
-      # shellcheck disable=SC2046
       env $(git rev-parse --local-env-vars | sed 's/^/-u /') GIT_NO_REPLACE_OBJECTS=1 GIT_GRAFT_FILE=/dev/null/grafts bash scripts/check-fast.sh </dev/null
     )
     remove_checkout
