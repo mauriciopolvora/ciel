@@ -16,6 +16,8 @@ actor MeaningStore {
         var files: FileIndex?
         var generation = 0
         var dirty = false
+        /// The size at which the last load or save left the file.
+        var fileSize = 0
         var listed: Int?
         var pace = MeaningPace.full
         var shown: MeaningStats?
@@ -24,6 +26,7 @@ actor MeaningStore {
     private nonisolated let file: URL?
     private let model: String
     private nonisolated let writer: FileWriter
+    private nonisolated let appender: FileAppender
     private nonisolated let writing = NSLock()
     private let ticker: Ticker
     private var version = 0
@@ -39,12 +42,14 @@ actor MeaningStore {
     init(
         file: URL? = MeaningStore.defaultFile, model: ModelFile = .embeddingGemma2,
         ticker: Ticker = .system,
-        writer: @escaping FileWriter = { try $0.write(to: $1, options: .atomic) }
+        writer: @escaping FileWriter = { try $0.write(to: $1, options: .atomic) },
+        appender: @escaping FileAppender = MeaningFile.append
     ) {
         self.file = file
         self.model = model.sha256
         self.ticker = ticker
         self.writer = writer
+        self.appender = appender
     }
 
     static var defaultFile: URL {
@@ -113,9 +118,10 @@ actor MeaningStore {
 
     func start(_ meaning: MeaningModel) {
         guard shared.withLock({ $0.model == nil && !$0.quitting }) else { return }
-        let index = load() ?? MeaningIndex(model: model)
+        let saved = load()
         shared.withLock {
-            $0.index = index
+            $0.index = saved?.index ?? MeaningIndex(model: model)
+            $0.fileSize = saved?.size ?? 0
             $0.model = meaning
         }
         version += 1
@@ -171,12 +177,24 @@ actor MeaningStore {
 
     nonisolated func saveForQuit() {
         writing.withLock {
-            let index = shared.withLock { state -> MeaningIndex? in
-                guard state.dirty else { return nil }
+            let due = shared.withLock {
+                state -> (index: MeaningIndex, tail: Data?, size: Int, generation: Int)? in
+                guard state.dirty, state.index != nil else { return nil }
                 state.dirty = false
-                return state.index
+                let tail = state.index!.takeTail(for: state.fileSize)
+                return (state.index!, tail, state.fileSize, state.generation)
             }
-            if let index { write(index) }
+            guard let due, let file else { return }
+            let size = write(due.index, tail: due.tail, at: due.size, to: file)
+            shared.withLock { state in
+                guard state.generation == due.generation, state.index != nil else { return }
+                if let size {
+                    state.fileSize = size
+                } else {
+                    state.index!.putBack(due.tail)
+                    state.dirty = true
+                }
+            }
         }
     }
 
@@ -264,7 +282,9 @@ actor MeaningStore {
 
     /// Outside the lock, because the launcher takes it on the main thread and a pass over every path is slow.
     private func compare(_ files: FileIndex) -> MeaningBacklog {
-        guard var index = shared.withLock({ $0.index }) else { return MeaningBacklog() }
+        // WARNING: never copy the index during a save. The copy has no trace of the records that the save took, so when
+        // the save fails and puts them back, storing the copy below would lose them.
+        guard var index = writing.withLock({ shared.withLock { $0.index } }) else { return MeaningBacklog() }
         comparisons += 1
         let before = (index.count, index.hasGaps)
         let backlog = MeaningBacklog(comparing: files, with: &index)
@@ -293,15 +313,17 @@ actor MeaningStore {
         saveForQuit()
     }
 
-    private nonisolated func write(_ index: MeaningIndex) {
-        guard let file else { return }
+    /// Returns the new size of the file, or nil when the file stayed as it was.
+    private nonisolated func write(_ index: MeaningIndex, tail: Data?, at size: Int, to file: URL) -> Int? {
+        if let tail, (try? appender(tail, file, size)) != nil { return size + tail.count }
         try? FileManager.default.createDirectory(
             at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? writer(index.encoded(), file)
+        let data = index.encoded()
+        return (try? writer(data, file)) == nil ? nil : data.count
     }
 
-    private func load() -> MeaningIndex? {
+    private func load() -> (index: MeaningIndex, size: Int)? {
         guard let file, let data = try? Data(contentsOf: file) else { return nil }
-        return try? MeaningIndex(decoding: data, model: model, dropsTornTail: true)
+        return (try? MeaningIndex(decoding: data, model: model, dropsTornTail: true)).map { ($0, data.count) }
     }
 }
