@@ -276,6 +276,7 @@ import CielCore
                 Task { try? await loading.prepare() }
             }
         } else {
+            dictation.stop()
             transcriber = nil
         }
         hotKeys.retryUnregistered()
