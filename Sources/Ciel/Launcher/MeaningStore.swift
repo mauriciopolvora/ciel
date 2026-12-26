@@ -28,9 +28,10 @@ actor MeaningStore {
     private let ticker: Ticker
     private var version = 0
     private var pruned = -1
+    private var finished = -1
     private var pace = MeaningPace.paused(.lowPower)
-    private var runs = 0
-    private var worker: Task<Void, Never>?
+    private(set) var runs = 0
+    private(set) var worker: Task<Void, Never>?
     private var saving: Task<Void, Never>?
 
     init(
@@ -124,6 +125,7 @@ actor MeaningStore {
         saving?.cancel()
         saving = nil
         pruned = -1
+        finished = -1
         let meaning = shared.withLock { state -> MeaningModel? in
             let meaning = state.model
             state = Shared(
@@ -151,8 +153,9 @@ actor MeaningStore {
     func sync(_ files: FileIndex?, pace: MeaningPace) {
         let changed = shared.withLock { state -> Bool in
             state.pace = pace
-            guard !Self.same(files, state.files) else { return false }
+            let before = state.files?.pathsStamp
             state.files = files
+            guard files?.pathsStamp != before else { return false }
             state.listed = nil
             return true
         }
@@ -180,7 +183,7 @@ actor MeaningStore {
     }
 
     private func run() {
-        guard worker == nil, pace.batch != nil || pruned != version,
+        guard worker == nil, finished != version, pace.batch != nil || pruned != version,
             let meaning = shared.withLock({ $0.files == nil ? nil : $0.model })
         else { return }
         runs += 1
@@ -200,7 +203,11 @@ actor MeaningStore {
                 prunedAt = Now.instant
                 pending = prune()
             }
-            guard let size = pace.batch, !pending.isEmpty else { break }
+            guard !pending.isEmpty else {
+                finished = seen
+                break
+            }
+            guard let size = pace.batch else { break }
             let batch = Array(pending.suffix(size).reversed())
             pending.removeLast(batch.count)
             let vectors: [[Float]]
