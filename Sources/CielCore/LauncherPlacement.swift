@@ -80,8 +80,7 @@ public final class LauncherPlacementStore {
     public func placement(for display: String) -> LauncherPlacement? {
         guard let data = defaults.data(forKey: key),
             let saved = try? JSONDecoder().decode([String: LauncherPlacement].self, from: data),
-            let value = saved[display], value.horizontal.isFinite, value.vertical.isFinite,
-            (0...1).contains(value.horizontal), (0...1).contains(value.vertical)
+            let value = saved[display], (0...1).contains(value.horizontal), (0...1).contains(value.vertical)
         else { return nil }
         return value
     }

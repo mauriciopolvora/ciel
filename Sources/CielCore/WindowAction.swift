@@ -38,7 +38,7 @@ public enum WindowAction: String, CaseIterable, Codable, Sendable {
         case .nextDisplay, .previousDisplay: return "monitor screen move window"
         case .restore: return "undo reset previous window"
         case .minimize: return "minimise hide dock window"
-        default: return "snap tile resize move window " + title
+        default: return "snap tile resize move window"
         }
     }
 
@@ -63,7 +63,6 @@ public enum WindowAction: String, CaseIterable, Codable, Sendable {
     }
 
     public func frame(in visible: CGRect, current: CGRect) -> CGRect {
-        if self == .minimize { return current }
         guard let unit = unitRect else {
             let size = CGSize(
                 width: min(current.width, visible.width), height: min(current.height, visible.height))
@@ -85,12 +84,11 @@ public enum WindowGeometry {
     }
 
     public static func displayIndex(for window: CGRect, displays: [CGRect]) -> Int? {
-        guard !displays.isEmpty else { return nil }
-        return displays.indices.max { a, b in
+        displays.indices.max { a, b in
             let aRect = window.intersection(displays[a])
             let bRect = window.intersection(displays[b])
-            let areaA = aRect.isNull ? 0 : aRect.width * aRect.height
-            let areaB = bRect.isNull ? 0 : bRect.width * bRect.height
+            let areaA = aRect.width * aRect.height
+            let areaB = bRect.width * bRect.height
             if areaA != areaB { return areaA < areaB }
             let da = hypot(window.midX - displays[a].midX, window.midY - displays[a].midY)
             let db = hypot(window.midX - displays[b].midX, window.midY - displays[b].midY)
