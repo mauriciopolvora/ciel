@@ -35,6 +35,7 @@ A published release is live as soon as the workflow uploads it, even when the ch
 
 - `gh release edit v<previous> --latest` points the download link and the appcast back to the previous release. Releases before 0.6.0 have no appcast, so after a rollback to one of them installed copies find no update. Releases up to and including 0.6.0 have no `Ciel.dmg`, so after a rollback to one of them the site download buttons return 404 until you point `site/public/index.html` at `Ciel.zip` and deploy the site.
 - `gh release delete v<bad> --cleanup-tag` removes the release and its tag, so the workflow can release that version again.
+- `gh release delete-asset v<version> <delta file>` is the smallest fix when only one delta is bad. The copies that ask for it then download the full archive.
 
 Sparkle never offers a lower or equal build, so copies that already updated stay on the bad build. To fix them, release a new version from a newer commit. A deleted release is not in the build number check, so after `gh release delete`, release from a commit whose build number is higher than the build of the deleted release.
 
@@ -48,9 +49,21 @@ NOTARY_PROFILE='ciel-notary' \
 bash scripts/release.sh
 ```
 
-The script publishes nothing. It prints the `gh release create` command that uploads the seven files. Review the signed app before you run it.
+The script publishes nothing. It prints the `gh release create` command that uploads the files. Review the signed app before you run it.
 
 To change the disk image window, edit the geometry at the top of `scripts/release/dmg.sh`, run `bash scripts/release/dmg.sh --layout` on a Mac that holds no release secrets, build an image, look at its window in Finder, and commit `Resources/DiskImage.DS_Store`.
+
+## Update deltas
+
+An installed copy downloads a Sparkle delta instead of the whole app when the appcast has one for its build. A release makes a delta from each of the 3 newest earlier releases, and copies of older releases download the full archive. A copy also gets the full archive when its delta does not download or does not apply.
+
+- An earlier zip counts only when its signature in the `appcast.xml` of its release matches `SUPublicEDKey`. `scripts/release/previous-releases.sh` checks it before the job reads a secret, and `scripts/release/deltas.sh` checks it again before it opens the zip. A change of `SUPublicEDKey` leaves out the deltas from every release that the old key signed.
+- A problem with one delta leaves out that delta, and the release goes on: an earlier zip that does not download or has no valid signature, an error of `BinaryDelta`, or a delta that is not smaller than the full archive. The log has a line that starts with `No delta from`, `No zip in` or `Could not list the releases`. A delta that does not rebuild the new app exactly is also left out, and the run shows a warning that names the earlier version.
+- The release fails before anything is published when the appcast has a wrong length or signature, lists a delta that is missing, or does not list a delta that would be uploaded.
+- The deltas use format 4, which needs Sparkle 2.7 or later in the old copy. Every release since 0.6.0 has it. Before you raise the format in `scripts/release/deltas.sh`, check the Sparkle version of the 3 releases that the deltas start from.
+- `scripts/release/prove-deltas.sh` tests all of this on small apps with a key that it makes. The release job runs it before it reads a secret. After a change to these scripts, run it on a Mac.
+
+On a Mac, run `bash scripts/release/previous-releases.sh <version> dist/previous Resources/Info.plist` before `scripts/release.sh`. Without it, the release has only the full archive.
 
 ## Check the release
 
