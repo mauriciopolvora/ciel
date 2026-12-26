@@ -99,8 +99,21 @@ actor FileIndexStore {
             return FileManager.default.fileExists(atPath: $0, isDirectory: &isFolder) && isFolder.boolValue
         }
         guard scope != self.scope else { return resume() }
+        let narrowed = walking == nil ? index?.excluding(scope) : nil
         self.scope = scope
-        start(scope, fresh: false)
+        guard let narrowed, replays(narrowed, scope: scope) else { return start(scope, fresh: false) }
+        stop()
+        index = narrowed
+        publish(narrowed, phase: .ready, unsaved: .index)
+        scheduleSave()
+        listen(scope, since: narrowed.lastEventID, generation: generation)
+    }
+
+    private func replays(_ index: FileIndex, scope: FileScope) -> Bool {
+        let device = FileEventStream.deviceUUID(for: scope.home)
+        let current = FileEventStream.currentEventID()
+        return CatchUp.decide(saved: index, scope: scope, currentUUID: device, currentEventID: current)
+            == .replay(since: index.lastEventID)
     }
 
     func recheck() {
