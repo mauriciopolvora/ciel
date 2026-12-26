@@ -509,28 +509,9 @@ extension FileIndex {
     public func search(_ query: String, usage: Usage, limit: Int = FileMatch.rowLimit) -> [SearchEntry] {
         let parsed = NameQuery(query, loose: false)
         guard limit > 0, !parsed.isEmpty else { return [] }
-        let key = SearchEngine.queryKey(query)
-        var learned: [UInt32: Int] = [:]
-        var candidates = Set(
-            names.search(parsed, limit: limit + Self.slack, order: order).map { UInt32($0.index) })
-        for pick in usage.picks where pick.query.hasPrefix(key) {
-            guard let node = node(forID: pick.id) else { continue }
-            learned[node, default: 0] += 1
-            candidates.insert(node)
-        }
-        for id in usage.lastUsed.keys {
-            if let node = node(forID: id) { candidates.insert(node) }
-        }
-        let ranked = candidates.compactMap { node -> Ranked? in
-            guard flags[Int(node)].isDisjoint(with: Flags.unlisted),
-                let score = names.score(Int(node), parsed)
-            else { return nil }
-            let path = path(of: node)
-            return Ranked(
-                path: path, exact: names.isWhole(Int(node), parsed), learned: learned[node, default: 0],
-                score: score, file: !flags[Int(node)].contains(.directory),
-                recency: usage.lastUsed["file:" + path] ?? mtime(node), depth: depth(of: node))
-        }
-        return ranked.sorted(by: <).prefix(limit).map { FileMatch.entry(path: $0.path, home: scope.home) }
+        let found = names.search(parsed, limit: limit + Self.slack, order: order).map { UInt32($0.index) }
+        return rows(
+            parsed, key: SearchEngine.queryKey(query), usage: usage, found: Set(found), limit: limit
+        ).map { FileMatch.entry(path: $0.path, home: scope.home) }
     }
 }
