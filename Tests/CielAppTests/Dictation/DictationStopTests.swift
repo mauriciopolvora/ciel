@@ -6,7 +6,7 @@ import Testing
 /// Ciel stops a dictation when the user turns off Speech to text or removes the model.
 @MainActor @Suite("Dictation stop", .timeLimit(.minutes(1)))
 struct DictationStopTests {
-    enum Step: CaseIterable { case holding, tapped, tappedAgain }
+    enum Step: CaseIterable { case pressed, tapped, tappedAgain }
 
     @Test(arguments: Step.allCases)
     func aStopClosesTheMicrophoneAndDropsTheRecording(step: Step) {
@@ -22,8 +22,13 @@ struct DictationStopTests {
             }, deliver: { Issue.record("Unexpected paste: \($0)") }, fail: { failures.append($0) },
             onActivity: { activity = $0 })
         dictation.press()
-        if step != .holding { dictation.release() }
-        if step == .tappedAgain { dictation.press() }
+        switch step {
+        case .pressed: break
+        case .tapped: dictation.release()
+        case .tappedAgain:
+            dictation.release()
+            dictation.press()
+        }
         #expect(recorder.isRecording)
         isOn = false
         dictation.stop()
@@ -39,13 +44,15 @@ struct DictationStopTests {
 
     @Test func aStopLetsARunningTranscriptionPaste() async throws {
         var delivered: [String] = []
+        let recorder = CountingRecorder()
         let dictation = Dictation(
-            recorder: CountingRecorder(), tapLimit: .zero, transcriber: { EchoTranscriber() },
+            recorder: recorder, tapLimit: .zero, transcriber: { EchoTranscriber() },
             deliver: { delivered.append($0) }, fail: { Issue.record("Unexpected failure: \($0)") })
         dictation.press()
         dictation.release()
         dictation.stop()
         try await waitUntil { delivered == ["hello"] }
+        #expect(recorder.stops == 1)
     }
 }
 
