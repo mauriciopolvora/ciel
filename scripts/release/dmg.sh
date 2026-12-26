@@ -95,7 +95,9 @@ placed() {
 settings_at="$(grep -abo icvpblob "$layout" | cut -d: -f1 || true)"
 [[ "$settings_at" =~ ^[0-9]+$ ]] ||
     fail "$layout does not hold one set of icon view settings. Run bash scripts/release/dmg.sh --layout."
-tail -c "+$((settings_at + 13))" "$layout" | head -c "$((16#$(xxd -s "$((settings_at + 8))" -l 4 -p "$layout")))" >"$work/icvp.plist"
+settings_size="$((16#$(xxd -s "$((settings_at + 8))" -l 4 -p "$layout")))"
+# WARNING: tail into head fails with SIGPIPE when head exits first, so head comes first.
+head -c "$((settings_at + 12 + settings_size))" "$layout" | tail -c "$settings_size" >"$work/icvp.plist"
 setting() { plutil -extract "$1" raw "$work/icvp.plist"; }
 # WARNING: a .DS_Store background reference is a length, the path, and a zero byte of padding.
 background_path='Ciel:.background.tiff'
@@ -116,7 +118,7 @@ cp "$layout" "$stage/.DS_Store"
 # WARNING: hdiutil create sometimes fails with Resource busy while the system still holds the new image, and leaves that file attached.
 for attempt in 1 2 3 4 5; do
     status=0
-    hdiutil create -srcfolder "$stage" -volname Ciel -fs HFS+ -format UDZO -imagekey zlib-level=9 \
+    hdiutil create -srcfolder "$stage" -volname Ciel -fs HFS+ -format ULMO \
         "$work/Ciel-$attempt.dmg" >/dev/null || status=$?
     [[ "$status" -ne 0 ]] || break
     if [[ "$attempt" -eq 5 ]]; then
@@ -127,6 +129,8 @@ for attempt in 1 2 3 4 5; do
     sleep 2
 done
 mv "$work/Ciel-$attempt.dmg" "$work/Ciel.dmg"
+format="$(hdiutil imageinfo -format "$work/Ciel.dmg")"
+[[ "$format" == ULMO ]] || fail "The disk image has the format $format, not ULMO. Fix the hdiutil create call in scripts/release/dmg.sh."
 
 attach "$work/Ciel.dmg"
 codesign --verify --strict --deep "$mountpoint/Ciel.app" || fail 'Ciel.app in the disk image fails codesign --verify.'
@@ -146,4 +150,4 @@ detach
 
 mkdir -p "$(dirname "$output")"
 mv -f "$work/Ciel.dmg" "$output"
-printf 'Built %s\n' "$output"
+printf 'Built %s, %s bytes\n' "$output" "$(wc -c <"$output" | tr -d ' ')"

@@ -34,12 +34,25 @@ expect() {
 line_of() { grep -n -m 1 "$1" scripts/release/dmg.sh | cut -d: -f1; }
 expect "a failed top level command" 3 '^dmg\.sh:[0-9]+: swift .* exited 3$' swift 3
 expect "a failed command inside a function" 4 "^dmg\.sh:$(line_of '^hex() '): .* exited 4\$" swift 0 tiffutil 0 xxd 4
-expect "hdiutil create failing on every attempt" 17 '^hdiutil create failed on attempt 1 of 5\. ' \
-    swift 0 sleep 0 hdiutil 17 \
-    tiffutil 'while [ $# -gt 1 ]; do [ "$1" = -out ] && : >"$2"; shift; done' \
-    ditto 'mkdir -p "$2"' \
-    plutil 'case $2 in iconSize) echo 128.000000 ;; textSize) echo 13.000000 ;; backgroundType) echo 2 ;; *) echo alias ;; esac' \
+through_create=(
+    swift 0 sleep 0
+    tiffutil 'while [ $# -gt 1 ]; do [ "$1" = -out ] && : >"$2"; shift; done'
+    ditto 'mkdir -p "$2"'
+    plutil 'case $2 in iconSize) echo 128.000000 ;; textSize) echo 13.000000 ;; backgroundType) echo 2 ;; *) echo alias ;; esac'
     base64 "cat >/dev/null; printf '\\000\\025Ciel:.background.tiff\\000'"
+)
+expect "hdiutil create failing on every attempt" 17 '^hdiutil create failed on attempt 1 of 5\. ' \
+    "${through_create[@]}" hdiutil 17
+# The hdiutil stub reports the format it was asked to create, or the one in its argument. Its attach exits 6.
+hdiutil_stub() {
+    printf '%s\n' 'case $1 in' \
+        "create) while [ \$# -gt 1 ]; do [ \"\$1\" = -format ] && format=\$2; shift; done; echo \"${1:-\$format}\" >\"\$1\" ;;" \
+        'imageinfo) cat "$3" ;;' '*) exit 6 ;;' esac
+}
+expect "a disk image that is not ULMO" 1 '^The disk image has the format UDZO, not ULMO\. ' \
+    "${through_create[@]}" hdiutil "$(hdiutil_stub UDZO)"
+expect "an ULMO disk image, up to a failed attach" 6 "^dmg\.sh:$(line_of 'hdiutil attach'): hdiutil attach .* exited 6\$" \
+    "${through_create[@]}" hdiutil "$(hdiutil_stub)"
 
 if [[ "$failures" -gt 0 ]]; then
     exit 1
