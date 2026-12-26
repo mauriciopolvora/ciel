@@ -8,7 +8,6 @@ final class AboutController: NSWindowController {
             backing: .buffered, defer: false)
         window.title = "About Ciel"
         window.isReleasedWhenClosed = false
-        window.appearance = NSAppearance(named: .darkAqua)
         window.contentView = content
         super.init(window: window)
         content.refreshSurface()

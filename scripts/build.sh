@@ -19,13 +19,12 @@ mkdir -p dist
 staging_dir="$(mktemp -d "$PWD/dist/.ciel-build.XXXXXX")"
 trap 'rm -rf "$staging_dir"' EXIT
 staged_app="$staging_dir/Ciel.app"
-mkdir -p "$staged_app/Contents/MacOS" "$staged_app/Contents/Resources"
+mkdir -p "$staged_app/Contents/MacOS" "$staged_app/Contents/Resources" "$staged_app/Contents/Frameworks"
 cp "$binary_dir/Ciel" "$staged_app/Contents/MacOS/Ciel"
 if [[ "$(lipo -archs "$staged_app/Contents/MacOS/Ciel")" != arm64 ]]; then
     printf 'Ciel builds for Apple Silicon only. Build on an Apple Silicon Mac or set CIEL_ARCH=arm64.\n' >&2
     exit 1
 fi
-mkdir -p "$staged_app/Contents/Frameworks"
 engines=()
 for name in CTranscribe llama; do
     engine="$staged_app/Contents/Frameworks/$name.framework"

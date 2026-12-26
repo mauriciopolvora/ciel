@@ -12,15 +12,15 @@ export const featureMap = JSON.parse(
 export const matches = (file, pattern) =>
   existsSync(resolve(repoRoot, pattern)) ? file === pattern : matchesGlob(file, pattern);
 
-export function select(files, map = featureMap) {
+export function select(files) {
   const tags = new Set();
   for (const file of files) {
-    const owners = Object.keys(map.tags).filter((tag) =>
-      map.tags[tag]?.some((pattern) => matches(file, pattern)),
+    const owners = Object.keys(featureMap.tags).filter((tag) =>
+      featureMap.tags[tag]?.some((pattern) => matches(file, pattern)),
     );
     if (owners.length > 0) {
       for (const tag of owners) tags.add(tag);
-    } else if (!map.criticalOnly.some((pattern) => matches(file, pattern))) {
+    } else if (!featureMap.criticalOnly.some((pattern) => matches(file, pattern))) {
       return { all: true, tags: [] };
     }
   }
@@ -31,8 +31,8 @@ const escape = (name) => name.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`)
 
 const tag = (name) => ` ${escape(name)}( |$)`;
 
-export function grep(selection, map = featureMap) {
-  const tags = selection.all ? Object.keys(map.tags) : selection.tags;
+export function grep(selection) {
+  const tags = selection.all ? Object.keys(featureMap.tags) : selection.tags;
   if (tags.length === 0) return tag("@critical");
   return `${tag("@critical")}| (${tags.map(escape).join("|")})( |$)`;
 }

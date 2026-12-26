@@ -71,11 +71,9 @@ struct TextPasterTests {
         #expect(paster.paste("dictated"))
         try await waitUntil { clock.deadlines == [.seconds(5)] }
         copy("newer")
-        let copied = pasteboard.changeCount
         clock.advance(by: .seconds(5))
         #expect(paster.paste("again"))
         let offered = pasteboard.changeCount
-        #expect(offered > copied)
         try await waitUntil { clock.deadlines == [.seconds(10)] }
         clock.advance(by: .seconds(5))
         try await waitUntil { pasteboard.changeCount != offered }

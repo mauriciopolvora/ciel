@@ -23,10 +23,7 @@ import QuartzCore
     static let hoverDuration: CFTimeInterval = 0.12
     static let easeOut = CAMediaTimingFunction(controlPoints: 0.23, 1, 0.32, 1)
     static let spring = CAMediaTimingFunction(controlPoints: 0.34, 1.56, 0.64, 1)
-    static var reduceMotion: Bool {
-        NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-            || !Preferences().animations
-    }
+    static var reduceMotion: Bool { motion() != .full }
     static func motion(pointer: Bool = true) -> MotionStyle {
         motion(
             pointer: pointer, reduce: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
@@ -45,9 +42,7 @@ import QuartzCore
         return result
     }
     static func voice(_ size: CGFloat) -> NSFont { Typography.font(.voice, size: size) }
-    static func mono(_ size: CGFloat, weight: NSFont.Weight = .regular) -> NSFont {
-        Typography.font(.mono, size: size, weight: weight)
-    }
+    static func mono(_ size: CGFloat) -> NSFont { Typography.font(.mono, size: size) }
     static func body(_ size: CGFloat, weight: NSFont.Weight = .regular) -> NSFont {
         Typography.font(.body, size: size, weight: weight)
     }
@@ -283,7 +278,6 @@ final class MenuRecorder: ShortcutRecorder {
 class SurfaceView: FlippedView {
     var isGroup = false
     var isFloating = false
-    var isCapsule = false
     private var observer: Cleanup?
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -303,7 +297,7 @@ class SurfaceView: FlippedView {
     }
     func refreshSurface() {
         layer?.backgroundColor = isGroup ? nil : Theme.cg(Theme.surface, in: self)
-        layer?.cornerRadius = isCapsule ? bounds.height / 2 : isFloating ? Theme.statusRadius : 0
+        layer?.cornerRadius = isFloating ? Theme.statusRadius : 0
         layer?.borderWidth = isFloating ? 1 : 0
         layer?.borderColor = Theme.cg(Theme.hairline, in: self)
     }
@@ -316,14 +310,13 @@ final class Divider: SurfaceView {
 final class FillView: SurfaceView {
     var fill = Theme.selection { didSet { refreshSurface() } }
     var ring: NSColor? { didSet { refreshSurface() } }
-    var ringWidth: CGFloat = 1 { didSet { refreshSurface() } }
     var radius: CGFloat = 0 { didSet { refreshSurface() } }
     var takesClicks = true
     override func hitTest(_ point: NSPoint) -> NSView? { takesClicks ? super.hitTest(point) : nil }
     override func refreshSurface() {
         layer?.backgroundColor = Theme.cg(fill, in: self)
         layer?.cornerRadius = radius
-        layer?.borderWidth = ring == nil ? 0 : ringWidth
+        layer?.borderWidth = ring == nil ? 0 : 1.5
         layer?.borderColor = ring.map { Theme.cg($0, in: self) }
     }
 }
@@ -419,13 +412,12 @@ enum MotionStyle: Sendable {
         layer.add(nudge, forKey: "nudge")
     }
 
-    static func ring(around view: NSView, style: MotionStyle = Theme.motion()) {
+    static func ring(around view: NSView, style: MotionStyle) {
         guard let parent = view.superview else { return }
         let ring = FillView(frame: drawn(view).insetBy(dx: -3, dy: -3))
         ring.takesClicks = false
         ring.fill = NSColor.clear
         ring.ring = Theme.text
-        ring.ringWidth = 1.5
         ring.radius = 8
         parent.addSubview(ring)
         if style != .still {
@@ -446,7 +438,7 @@ enum MotionStyle: Sendable {
         (view as? TextButton)?.titleFrame ?? view.alignmentRect(forFrame: view.frame)
     }
 
-    static func appear(_ view: NSView, style: MotionStyle = Theme.motion()) {
+    static func appear(_ view: NSView, style: MotionStyle) {
         view.isHidden = false
         guard style != .still else {
             view.alphaValue = 1

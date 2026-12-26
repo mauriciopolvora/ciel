@@ -13,10 +13,6 @@ public struct NameIndex: Sendable {
 
     public init() {}
 
-    public init(names: some Sequence<some StringProtocol>) {
-        for name in names { append(name) }
-    }
-
     public mutating func append(_ name: some StringProtocol, isDirectory: Bool = false) {
         let original = Array(name.utf8)
         let ascii = original.allSatisfy { $0 < 0x80 }

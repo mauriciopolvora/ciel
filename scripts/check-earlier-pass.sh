@@ -27,21 +27,17 @@ GH
 chmod +x "$scratch/bin/gh"
 
 expect() {
-    local want="$1" name="$2" text="$3" jobs="$4" output status=0
+    local want="$1" name="$2" text="$3" jobs="$4" reuse="" output status=0
     shift 4
+    [[ "$want" -ne 0 ]] || reuse=reuse=true
     jq -Rn '[inputs | select(length > 0) | split(" ") | {run: (.[0] | tonumber), sha: .[1], id: (.[2] | tonumber), name: .[3], conclusion: (.[4] | if . == "null" then null else . end)}]' \
         <<<"$jobs" >"$scratch/jobs.json"
     : >"$scratch/output"
     output="$(PATH="$scratch/bin:$PATH" JOBS="$scratch/jobs.json" HEAD="$head" GITHUB_REPOSITORY=owner/repo GITHUB_RUN_ID=9 \
         GITHUB_OUTPUT="$scratch/output" GITHUB_STEP_SUMMARY=/dev/null bash scripts/earlier-pass.sh "$@" 2>&1)" || status=$?
-    if [[ "$status" -ne "$want" || "$output" != *"$text"* ]]; then
-        printf 'FAIL %s: exit %s, expected %s with "%s". Output:\n%s\n' "$name" "$status" "$want" "$text" "$output"
-        failures=$((failures + 1))
-    elif [[ "$want" -eq 0 && "$(cat "$scratch/output")" != reuse=true ]]; then
-        printf 'FAIL %s: passed but wrote "%s" to GITHUB_OUTPUT, not reuse=true\n' "$name" "$(cat "$scratch/output")"
-        failures=$((failures + 1))
-    elif [[ "$want" -ne 0 && -s "$scratch/output" ]]; then
-        printf 'FAIL %s: failed but wrote "%s" to GITHUB_OUTPUT\n' "$name" "$(cat "$scratch/output")"
+    if [[ "$status" -ne "$want" || "$output" != *"$text"* || "$(cat "$scratch/output")" != "$reuse" ]]; then
+        printf 'FAIL %s: exit %s, expected %s with "%s". GITHUB_OUTPUT has "%s", expected "%s". Output:\n%s\n' \
+            "$name" "$status" "$want" "$text" "$(cat "$scratch/output")" "$reuse" "$output"
         failures=$((failures + 1))
     fi
 }

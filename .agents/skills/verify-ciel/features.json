@@ -27,7 +27,6 @@
     "Tests/**",
     "Resources/**",
     "assets/**",
-    "docs/**",
     "scripts/**",
     "Package.swift",
     "Package.resolved",

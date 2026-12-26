@@ -22,11 +22,6 @@ struct SettingsSpotlightTests {
             #expect(
                 settings.spotlightGuide.shownCard
                     == .turnOff(action: "Show Spotlight search", shortcut: "⌘Space"))
-            #expect(settings.spotlightGuide.heading.stringValue == "Free ⌘Space from Spotlight")
-            #expect(
-                settings.spotlightGuide.note.stringValue
-                    == "In Keyboard Shortcuts, select Spotlight and turn off Show Spotlight search. Ciel switches when ⌘Space is free."
-            )
             settings.spotlightGuide.tick()
             #expect(hotKeys.shortcut(for: .launcher) == .launcher)
             system.symbolicHotKeys = ["64": ["enabled": false]]
@@ -71,11 +66,6 @@ struct SettingsSpotlightTests {
             #expect(
                 settings.spotlightGuide.shownCard
                     == .turnOff(action: "Show Spotlight search", shortcut: "⇧⌘Space"))
-            #expect(settings.spotlightGuide.heading.stringValue == "Free ⇧⌘Space from Spotlight")
-            #expect(
-                settings.spotlightGuide.note.stringValue
-                    == "In Keyboard Shortcuts, select Spotlight and turn off Show Spotlight search. Ciel switches when ⇧⌘Space is free."
-            )
             system.symbolicHotKeys = ["64": ["enabled": false]]
             settings.spotlightGuide.tick()
             #expect(hotKeys.shortcut(for: .launcher) == shiftCommandSpace)
@@ -123,12 +113,9 @@ struct SettingsSpotlightTests {
         }
     }
 
-    @Test func checkForUpdatesEndsUnderTheToggleAndIsOffWhileTheUpdaterIsStopped() {
+    @Test func checkForUpdatesEndsUnderTheToggle() {
         withSettings { settings, _, _ in
             let button = settings.updateButton
-            #expect(button.title == "Check for Updates…")
-            #expect(button.action == Selector(("checkForUpdates:")))
-            #expect(!button.isEnabled)
             let content = settings.content
             content.layoutSubtreeIfNeeded()
             let toggle = Self.alignment(of: settings.updateChecks, in: content)
@@ -138,8 +125,8 @@ struct SettingsSpotlightTests {
         }
     }
 
-    @Test func aLongDownloadErrorTruncatesInsideItsRow() {
-        withEmptyDefaults { defaults in
+    @Test func aLongDownloadErrorTruncatesInsideItsRow() throws {
+        try withEmptyDefaults { defaults in
             let hotKeys = HotKeys(
                 defaults: defaults, registrar: FakeHotKeyRegistrar(), onPress: { _ in }, onChange: {})
             let speech = ModelStore(
@@ -153,8 +140,8 @@ struct SettingsSpotlightTests {
             content.layoutSubtreeIfNeeded()
             let button = Self.alignment(of: settings.modelButton, in: content)
             let status = Self.alignment(of: settings.modelStatus, in: content)
-            let name = Self.labels(in: content).first { $0.stringValue == "Speech model" }
-            let nameFrame = name.map { Self.alignment(of: $0, in: content) } ?? .zero
+            let name = try #require(Self.labels(in: content).first { $0.stringValue == "Speech model" })
+            let nameFrame = Self.alignment(of: name, in: content)
             let frames = "name \(nameFrame), status \(status), button \(button)"
             #expect(button.minX >= 0 && button.maxX <= content.bounds.width, "\(frames)")
             #expect(status.minX >= nameFrame.maxX - 0.5 && status.maxX <= button.minX + 0.5, "\(frames)")

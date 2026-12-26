@@ -34,10 +34,7 @@ import Foundation
         var selectionChanged = false
         var fileSearchChanged = false
 
-        var isEmpty: Bool {
-            !queryChanged && !hasQueryChanged && !filterChanged && !resultsChanged && !selectionChanged
-                && !fileSearchChanged
-        }
+        var isEmpty: Bool { self == Change() }
 
         static let initial = Change(hasQueryChanged: true, filterChanged: true, selectionChanged: true)
     }

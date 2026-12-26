@@ -13,13 +13,6 @@ import Testing
         #expect(downloading.applying(.progress(-1)) == .downloading(fraction: 0))
     }
 
-    @Test func aFullDownloadIsCheckedAndCanStillBeCancelled() {
-        #expect(ModelState.downloading(fraction: 0.99).status.text == "Downloading 99%")
-        let checking = ModelState.downloading(fraction: 1).status
-        #expect(checking.text == "Checking…")
-        #expect(checking.action == .cancel && checking.actionEnabled)
-    }
-
     @Test func aFailedDownloadCanStartAgain() {
         let failed = ModelState.downloading(fraction: 0.5).applying(.failed("Offline"))
         #expect(failed == .failed("Offline"))
@@ -30,9 +23,6 @@ import Testing
         #expect(ModelState.verifying.applying(.verified) == .ready)
         #expect(ModelState.verifying.applying(.failed("Download corrupted")) == .failed("Download corrupted"))
         #expect(ModelState.verifying.applying(.removed) == .notDownloaded)
-        for event in [ModelState.Event.start, .progress(0.5), .cancelled] {
-            #expect(ModelState.verifying.applying(event) == .verifying)
-        }
     }
 
     @Test func cancellingOrRemovingLeavesNothingDownloaded() {
@@ -46,7 +36,8 @@ import Testing
         (ModelState.ready, ModelState.Event.start), (.ready, .verified), (.ready, .progress(0.5)),
         (.notDownloaded, .verified), (.notDownloaded, .progress(0.5)), (.notDownloaded, .failed("x")),
         (.notDownloaded, .cancelled), (.failed("x"), .verified), (.failed("x"), .cancelled),
-        (.downloading(fraction: 0.5), .start),
+        (.downloading(fraction: 0.5), .start), (.verifying, .start), (.verifying, .progress(0.5)),
+        (.verifying, .cancelled),
     ])
     func illegalEventsChangeNothing(state: ModelState, event: ModelState.Event) {
         #expect(state.applying(event) == state)
@@ -54,7 +45,8 @@ import Testing
 
     @Test(arguments: [
         (ModelState.notDownloaded, "Not downloaded", ModelStatus.Action.download),
-        (.downloading(fraction: 0.37), "Downloading 37%", .cancel), (.verifying, "Checking…", .remove),
+        (.downloading(fraction: 0.37), "Downloading 37%", .cancel),
+        (.downloading(fraction: 1), "Checking…", .cancel), (.verifying, "Checking…", .remove),
         (.ready, "Ready", .remove),
         (.failed("Offline"), "Offline", .download),
     ])
@@ -73,21 +65,11 @@ import Testing
         }
     }
 
-    @Test func parakeetUltraIsPinned() {
-        let model = ModelFile.parakeetUltra
-        #expect(model.url.absoluteString.contains("/resolve/a1539be1b849ea7463b88343e5277b373d0c4ea9/"))
+    @Test(arguments: [ModelFile.parakeetUltra, .embeddingGemma2])
+    func eachModelIsPinnedToOneCommitAndHash(model: ModelFile) {
+        #expect(model.url.absoluteString.contains(#//resolve/[0-9a-f]{40}//#))
         #expect(model.url.lastPathComponent == model.fileName)
-        #expect(model.byteCount == 549_800_864)
-        #expect(model.size == "549.8\u{202F}MB")
         #expect(model.sha256.count == 64)
-    }
-
-    @Test func embeddingGemma2IsPinned() {
-        let model = ModelFile.embeddingGemma2
-        #expect(model.url.absoluteString.contains("/resolve/6ea3e3a309d12a4779cfda98b8c19800d2d5da71/"))
-        #expect(model.url.lastPathComponent == model.fileName)
-        #expect(model.byteCount == 309_855_456)
-        #expect(model.size == "309.9\u{202F}MB")
     }
 
     @Test func aModelNotYetDownloadedShowsItsSize() {

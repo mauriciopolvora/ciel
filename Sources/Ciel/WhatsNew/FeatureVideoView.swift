@@ -46,9 +46,7 @@ final class FeatureVideoView: NSView {
         let player = AVPlayer(playerItem: item)
         player.isMuted = true
         player.preventsDisplaySleepDuringVideoPlayback = false
-        player.actionAtItemEnd = .pause
         playerLayer.player = player
-        playerLayer.videoGravity = .resizeAspect
         playerLayer.frame = bounds
         layer?.addSublayer(playerLayer)
         self.player = player

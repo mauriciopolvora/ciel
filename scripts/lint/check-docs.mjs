@@ -82,7 +82,7 @@ const linkPath = (target, doc) => {
     /^\.\.(\/|$)/.test(bare) ||
     [bare, real(bare)].some((each) => (slash ? trackedDirs : known).has(each))
     ? null
-    : { path, tries: [`${bare}${slash}`] };
+    : { path, full: `${bare}${slash}` };
 };
 const prose = (text) => {
   let rest = "";
@@ -177,10 +177,7 @@ if (stale.length) {
       execFileSync("git", ["check-ignore", "--no-index", "--stdin", "-z"], {
         encoding: "utf8",
         maxBuffer: 1 << 30,
-        input: stale
-          .flatMap(({ tries }) => tries)
-          .map((path) => `${asked(path)}\0`)
-          .join(""),
+        input: stale.map(({ full }) => `${asked(full)}\0`).join(""),
       }).split("\0"),
     );
   } catch (error) {
@@ -188,28 +185,17 @@ if (stale.length) {
       throw error;
     }
   }
-  for (const { doc, line, path } of stale.filter(
-    ({ tries }) => !tries.some((path) => ignored.has(asked(path))),
-  )) {
+  for (const { doc, line, path } of stale.filter(({ full }) => !ignored.has(asked(full)))) {
     problems.push(
       `${doc}:${line} names ${path}, but git tracks no file or folder at that path. Change it to the path that git tracks now, or remove it.`,
     );
   }
 }
 
-const fontLicences = ["Resources/Fonts/LICENSE.txt"];
-
 try {
   const lines = execFileSync(
     "git",
-    [
-      "grep",
-      "-nIF",
-      "\u2014",
-      "--",
-      ".",
-      ...fontLicences.map((path) => `:(exclude,literal)${path}`),
-    ],
+    ["grep", "-nIF", "\u2014", "--", ".", ":(exclude,literal)Resources/Fonts/LICENSE.txt"],
     { encoding: "utf8" },
   );
   problems.push(

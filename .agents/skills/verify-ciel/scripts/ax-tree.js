@@ -1,8 +1,7 @@
 let failed = false;
 const read = (element, property) => {
   try {
-    const value = element[property]();
-    return value === null || value === undefined ? "" : String(value);
+    return String(element[property]() ?? "");
   } catch {
     // WARNING: a label that fails to read looks like a label that is gone, so wait-gone could pass on a window that is still open. Mark the read as not complete.
     if (property !== "value") failed = true;

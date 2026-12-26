@@ -22,24 +22,12 @@ function run(argv) {
     const screen = nsScreens.objectAtIndex(index);
     screens.push({ full: topLeft(screen.frame), visible: topLeft(screen.visibleFrame) });
   }
-  screens.sort((a, b) => (a.full.x === b.full.x ? a.full.y - b.full.y : a.full.x - b.full.x));
   const overlap = (frame) =>
     Math.max(0, Math.min(x + width, frame.x + frame.width) - Math.max(x, frame.x)) *
     Math.max(0, Math.min(y + height, frame.y + frame.height) - Math.max(y, frame.y));
-  const distance = (frame) =>
-    Math.hypot(
-      x + width / 2 - (frame.x + frame.width / 2),
-      y + height / 2 - (frame.y + frame.height / 2),
-    );
   let best = 0;
   for (let index = 1; index < screens.length; index++) {
-    const area = overlap(screens[index].full);
-    const bestArea = overlap(screens[best].full);
-    if (
-      area > bestArea ||
-      (area === bestArea && distance(screens[index].full) < distance(screens[best].full))
-    )
-      best = index;
+    if (overlap(screens[index].full) > overlap(screens[best].full)) best = index;
   }
   const compare = expected === undefined ? best : Number(expected);
   if (!(compare >= 0 && compare < screens.length))

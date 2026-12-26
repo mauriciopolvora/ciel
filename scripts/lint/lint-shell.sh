@@ -1,5 +1,4 @@
 #!/bin/bash
-# WARNING: bash -n checks only its first file, so only scripts/lint/check-syntax.sh may call it.
 set -euo pipefail
 caller="$PWD"
 cd "$(dirname "$0")/../.."

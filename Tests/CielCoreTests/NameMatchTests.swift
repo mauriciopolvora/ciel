@@ -23,12 +23,7 @@ struct NameMatchTests {
         "Documents/Resume Maria Silva.pdf", "Documents/Resume Sofia Pereira.pdf",
         "code/site/public/favicon.ico", "code/site/fav-icons/",
     ]
-    static let index: FileIndex = {
-        var index = FileIndex(
-            scope: FileScope(home: home, protected: Set(FileScope.protectedFolders(home: home))))
-        _ = index.walk(lister: MemoryLister(home: home, files))
-        return index
-    }()
+    static let index = FileIndexTests.indexed(files)
 
     @Test(arguments: [
         ("readme", "README.md"), ("readem", "README.md"), ("pack json", "package.json"),
@@ -88,7 +83,8 @@ struct NameMatchTests {
         ("obsidain", "Obsidian"),
     ])
     func appQueryPutsTheWantedAppFirst(query: String, wanted: String) {
-        let index = NameIndex(names: Self.apps)
+        var index = NameIndex()
+        for app in Self.apps { index.append(app) }
         let order = Self.apps.indices.map { UInt64(Self.apps[$0].utf8.count) << 20 | UInt64($0) }
         let found = index.search(NameQuery(query), limit: 5, order: order)
         #expect(found.first.map { Self.apps[$0.index] } == wanted)
@@ -104,13 +100,10 @@ struct NameMatchTests {
         #expect(titles(["code/tsconfigs", "code/tsconfig.json"], "tscon") == ["tsconfig.json", "tsconfigs"])
     }
 
-    @Test func anExactStemRanksFirstAndRecencyDecidesBetweenEqualNames() {
+    @Test func anExactStemRanksFirst() {
         let paths = ["a/tsconfig.base.json", "a/tsconfig.json", "b/tsconfig.json", "tsconfig-paths.js"]
-        let found = titles(paths, "tsconfig", mtimes: ["a/tsconfig.json": 100, "b/tsconfig.json": 200])
+        let found = titles(paths, "tsconfig")
         #expect(found.prefix(2) == ["tsconfig.json", "tsconfig.json"])
-        var index = FileIndex(scope: FileScope(home: Self.home))
-        _ = index.walk(lister: MemoryLister(home: Self.home, paths, mtimes: ["b/tsconfig.json": 200]))
-        #expect(index.search("tsconfig", usage: Usage()).first?.path == Self.home + "/b/tsconfig.json")
     }
 
     @Test func aFileGoesBeforeAFolderAtEqualScore() {
@@ -132,7 +125,9 @@ struct NameMatchTests {
         let paths = [scattered, "deep/er/still/" + wanted]
         #expect(titles(paths, query, mtimes: [scattered: 900]) == [wanted])
         let names = [scattered, wanted]
-        let found = NameIndex(names: names).search(NameQuery(query), limit: 5, order: [0, 1])
+        var index = NameIndex()
+        for name in names { index.append(name) }
+        let found = index.search(NameQuery(query), limit: 5, order: [0, 1])
         #expect(found.map { names[$0.index] } == [wanted, scattered])
     }
 

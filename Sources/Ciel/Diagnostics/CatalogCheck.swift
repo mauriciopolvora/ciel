@@ -8,7 +8,6 @@ final class CatalogCheck {
     private let root = FileManager.default.temporaryDirectory.appendingPathComponent(
         "ciel-events-" + UUID().uuidString)
     private var phase = 0
-    private var finished = false
     private var publicationCount = 0
     private var invalidatedPaths: Set<String> = []
     private var iconWriteStarted = false
@@ -19,15 +18,13 @@ final class CatalogCheck {
             return
         }
         catalog = AppCatalog(roots: [root], useCache: false)
-        catalog?.onUpdate = { [weak self] update in
-            guard let self else { return }
+        catalog?.onUpdate = { update in
             if update.entriesChanged { self.publicationCount += 1 }
             self.invalidatedPaths.formUnion(update.invalidatedIconPaths)
             self.changed()
         }
         catalog?.refresh()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 18) { [weak self] in
-            guard let self else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 18) {
             self.finish(
                 false,
                 "Watcher timed out at phase \(self.phase): entry paths \(self.catalog?.entries.compactMap(\.path) ?? []), icon paths \(self.invalidatedPaths.sorted())"
@@ -44,7 +41,7 @@ final class CatalogCheck {
             .write(to: contents.appendingPathComponent("Info.plist"), options: .atomic)
     }
     private func changed() {
-        guard !finished, let entries = catalog?.entries else { return }
+        guard let entries = catalog?.entries else { return }
         do {
             switch phase {
             case 0:
@@ -65,8 +62,7 @@ final class CatalogCheck {
                 print("PASS automatic Info.plist update")
                 phase = 3
                 // Let prior metadata events finish before changing only an icon resource.
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
-                    guard let self else { return }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
                     do {
                         self.invalidatedPaths = []
                         self.iconWriteStarted = true
@@ -95,8 +91,6 @@ final class CatalogCheck {
         } catch { finish(false, "Fixture: \(error)") }
     }
     private func finish(_ success: Bool, _ message: String) {
-        guard !finished else { return }
-        finished = true
         catalog = nil
         try? FileManager.default.removeItem(at: root)
         print(message)

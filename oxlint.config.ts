@@ -7,11 +7,9 @@ export default {
   env: { browser: true, builtin: true, es2024: true, node: true },
   ignorePatterns: ["**/node_modules/**", ".build/**", ".claude/**", "site/public/assets/lenis/**"],
   overrides: [
-    { files: ["server/**/*.tsx"], rules: { "no-console": "error" } },
     { files: ["scripts/**"], rules: { "no-console": "off" } },
     {
       files: ["site/public/**"],
-      env: { browser: true },
       globals: { Lenis: "readonly" },
       rules: { "unicorn/prefer-string-replace-all": "off" },
     },

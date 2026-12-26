@@ -20,8 +20,8 @@ Nothing checks these: read them first.
 
 ## PRs and reviews
 
-- A fix PR for a bug that a PR with a Verify PASS shipped has the line `Verify missed: #<pr>` on its own line in its body, where `<pr>` is the PR that Verify passed. Rule from Maurício, 2026-12-05: "Yes, start both counting rules", so the gardener can count for the 2026-12-16 decision.
-- The brief of each review child (each review round, the `risky pr reviewer` and the `tie-break`) tells it to end its last message with the line `Findings with evidence: <n>.`, where <n> is the number of its findings with runnable evidence, 0 when there are none.
+- A fix PR for a bug that a PR with a Verify PASS shipped has the line `Verify missed: #<pr>` on its own line in its body, where `<pr>` is the PR that Verify passed. Rule from Maurício, 2026-12-05: "Yes, start both counting rules", so the gardener can count.
+- The brief of each review child tells it to end its last message with the line `Findings with evidence: <n>.`, where <n> is the number of its findings with runnable evidence, 0 when there are none.
 
 ## When the operator corrects you
 

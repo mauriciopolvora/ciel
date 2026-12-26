@@ -115,10 +115,8 @@ import AppKit
             note.stringValue =
                 "In Keyboard Shortcuts, select Spotlight and turn off \(action). Ciel switches when \(held.display) is free."
         }
-        if note.frame.width > 0 {
-            let bounds = NSRect(x: 0, y: 0, width: note.frame.width, height: 400)
-            note.frame.size.height = max(ceil(note.cell?.cellSize(forBounds: bounds).height ?? 0), 32)
-        }
+        let bounds = NSRect(x: 0, y: 0, width: note.frame.width, height: 400)
+        note.frame.size.height = max(ceil(note.cell?.cellSize(forBounds: bounds).height ?? 0), 32)
         for (status, button) in rows {
             button.isHidden = replaced
             button.text = held == nil ? "Use " + SpotlightShortcuts.commandSpace.display : "Open Settings…"

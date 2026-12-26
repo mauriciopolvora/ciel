@@ -19,7 +19,6 @@ import AppKit
         p.ignoresMouseEvents = true
         let view = SurfaceView(frame: NSRect(x: 0, y: 0, width: width, height: 54))
         view.isFloating = true
-        view.refreshSurface()
         view.layer?.masksToBounds = true
         let icon = NSImageView(frame: NSRect(x: 17, y: 17, width: 20, height: 20))
         icon.image = NSImage(

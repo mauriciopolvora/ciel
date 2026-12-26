@@ -51,7 +51,6 @@ for (const file of files) {
   }
   const everyJob = runsScript({ ...document, jobs: null });
   const jobs = Object.entries(document.jobs).filter(([, job]) => everyJob || runsScript(job));
-  if (!jobs.length) continue;
   const on = events(document.on);
   for (const event of banned.filter((name) => on.includes(name))) {
     problems.push(

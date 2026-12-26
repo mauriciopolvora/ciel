@@ -5,8 +5,7 @@ import os
 @MainActor enum MeaningQuitCheck {
     static func run() {
         guard let path = LaunchEnvironment[.meaningModel] else {
-            print("FAIL the meaning quit check needs CIEL_MEANING_MODEL to name a meaning model file")
-            exit(1)
+            fail("the meaning quit check needs CIEL_MEANING_MODEL to name a meaning model file")
         }
         let embedder = WatchedEmbedder(llama: LlamaEmbedder(modelURL: URL(fileURLWithPath: path)))
         let model = MeaningModel(embedder)
@@ -18,24 +17,26 @@ import os
             do {
                 _ = try await model.documents(Array(names.prefix(8)), pace: .full)
             } catch {
-                print("FAIL meaning model load or batch: \(error.localizedDescription)")
-                exit(1)
+                fail("meaning model load or batch: \(error.localizedDescription)")
             }
             print("PASS meaning model loaded and read one batch of file names")
             atexit(failWhenOpen)
             DispatchQueue.global().asyncAfter(deadline: .now() + 60) {
-                print("FAIL quitting with the meaning model loaded did not finish within 60 s")
-                exit(1)
+                fail("quitting with the meaning model loaded did not finish within 60 s")
             }
             Task { _ = try? await model.documents(names, pace: .full) }
             try? await Task.sleep(for: .milliseconds(100))
             guard WatchedEmbedder.state.withLock({ $0.running }) else {
-                print("FAIL no batch ran when the quit started")
-                exit(1)
+                fail("no batch ran when the quit started")
             }
             NSApp.terminate(nil)
         }
     }
+}
+
+private func fail(_ message: String) -> Never {
+    print("FAIL " + message)
+    exit(1)
 }
 
 // WARNING: ggml aborts the exit only for a model on the GPU, and a CI Mac runs the model on the CPU, so the exit itself checks that the model is free.

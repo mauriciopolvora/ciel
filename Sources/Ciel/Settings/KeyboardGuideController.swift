@@ -15,22 +15,19 @@ final class KeyboardGuideController: PreferencesController {
             ("⌘1 … ⌘9", "Run one of the first nine results"), ("⇥  /  ⇧⇥", "Change search category"),
             ("⎋", "Close Ciel"), ("⌘,", "Open Settings"),
         ]
-        let list = Self.group(NSRect(x: 20, y: 88, width: 440, height: 7 * 36), in: content)
+        let list = FlippedView(frame: NSRect(x: 20, y: 88, width: 440, height: 7 * 36))
+        content.addSubview(list)
         for (index, row) in rows.enumerated() {
             let y = CGFloat(index) * 36 + 8
             list.addSubview(Divider(frame: NSRect(x: 0, y: y - 8, width: list.bounds.width, height: 1)))
-            if index == 0 {
-                launcherShortcut.frame = NSRect(x: 16, y: y, width: 132, height: 21)
-                list.addSubview(launcherShortcut)
-            } else {
-                label(row.0, y: y, width: 132, size: 13, color: Theme.accent, in: list)
-            }
+            let key = index == 0 ? launcherShortcut : Theme.label(row.0, size: 13, color: Theme.accent)
+            key.frame = NSRect(x: 16, y: y, width: 132, height: 21)
+            list.addSubview(key)
             label(row.1, x: 154, y: y, width: 270, size: 13, in: list)
         }
         label(
             "Hold Command to show result shortcuts.", x: 28, y: 350,
             width: 424, size: 12, color: Theme.secondary, in: content)
-        refresh()
     }
     required init?(coder: NSCoder) { fatalError() }
     override func refresh() {

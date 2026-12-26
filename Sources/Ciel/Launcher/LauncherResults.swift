@@ -3,11 +3,10 @@ import CielCore
 import CoreImage
 import QuartzCore
 
-final class ActionIcon: NSView {
+final class ActionIcon: FlippedView {
     var action: WindowAction? { didSet { needsDisplay = true } }
     var line = Theme.secondary { didSet { needsDisplay = true } }
     var ink = Theme.text { didSet { needsDisplay = true } }
-    override var isFlipped: Bool { true }
     override func draw(_ dirtyRect: NSRect) {
         let screen = bounds.insetBy(dx: 2, dy: 5)
         let border = NSBezierPath(roundedRect: screen, xRadius: 3, yRadius: 3)
@@ -51,7 +50,6 @@ final class ResultRow: NSTableRowView {
         hoverLayer.backgroundColor = Theme.cg(Theme.faint, in: self)
         hoverLayer.opacity = 0
         layer?.addSublayer(hoverLayer)
-        meaningRule.isHidden = true
         addSubview(meaningRule)
     }
     required init?(coder: NSCoder) { fatalError() }
@@ -115,7 +113,7 @@ final class ResultCell: NSTableCellView {
     private var currentIconPath: String?
     private var isFile = false
     private var isNotice = false
-    private static var loggedFirstApp: (label: String, font: NSFont)?
+    private static var loggedFirstApp: String?
     private let grayscale: [CIFilter] = {
         guard let filter = CIFilter(name: "CIColorControls") else { return [] }
         filter.setValue(0, forKey: kCIInputSaturationKey)
@@ -161,7 +159,6 @@ final class ResultCell: NSTableCellView {
     func mark(index: Int, selected: Bool, showKeys: Bool) {
         hintLabel.stringValue = isNotice ? "" : showKeys && index < 9 ? "⌘\(index + 1)" : selected ? "↵" : ""
         titleLabel.textColor = selected ? Theme.text : Theme.idle
-        hintLabel.textColor = Theme.secondary
         folderLabel.textColor = selected ? Theme.secondary : Theme.idle
         appIcon.contentTintColor = selected ? Theme.text : Theme.idle
         let quiet = !selected && isFile
@@ -199,10 +196,8 @@ final class ResultCell: NSTableCellView {
         commandIcon.action = entry.action
         let label = entry.subtitle.isEmpty ? entry.title : entry.title + ", " + entry.subtitle
         setAccessibilityLabel(label)
-        guard index == 0, entry.kind == .application, let font = titleLabel.font,
-            Self.loggedFirstApp?.label != label || Self.loggedFirstApp?.font != font
-        else { return }
-        Self.loggedFirstApp = (label, font)
+        guard index == 0, entry.kind == .application, Self.loggedFirstApp != label else { return }
+        Self.loggedFirstApp = label
         NSLog("Ciel: type drawn: first app row %@: %@", label, drawnFont)
     }
 

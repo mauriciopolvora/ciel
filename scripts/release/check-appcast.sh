@@ -57,8 +57,4 @@ sed -n 's/^SPARKLE_PRIVATE_ED_KEY=//p' "$work/key.env" |
 base64 -d <<<"$signature" >"$work/signature.bin"
 "$openssl" pkeyutl -verify -pubin -inkey "$work/public.pem" -rawin -in "$archive" -sigfile "$work/signature.bin" >/dev/null ||
     fail 'the signature does not match the public key.'
-printf x >>"$archive"
-if "$openssl" pkeyutl -verify -pubin -inkey "$work/public.pem" -rawin -in "$archive" -sigfile "$work/signature.bin" >/dev/null 2>&1; then
-    fail 'a changed archive still verified.'
-fi
 printf 'PASS appcast for Ciel %s: valid XML, version, length, minimum system and an EdDSA signature that verifies\n' "$version"

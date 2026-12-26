@@ -71,21 +71,12 @@ import UniformTypeIdentifiers
             }
             print("PASS keyboard guide")
             preferences.sidebar.select(.general, animated: false)
-            for (name, controller) in [
-                ("settings", preferences as PreferencesController),
-                ("keyboard-guide", guide as PreferencesController),
-            ] {
-                let view =
-                    controller === preferences
-                    ? preferences.window?.contentView ?? preferences.content
-                    : controller.content
-                capture(view, name, output: output)
-                for (mode, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
-                    NSApp.appearance = NSAppearance(named: appearance)
-                    capture(view, name + "-" + mode, output: output)
-                }
-                NSApp.appearance = NSAppearance(named: .darkAqua)
+            capture(guide.content, "keyboard-guide", output: output)
+            for (mode, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+                NSApp.appearance = NSAppearance(named: appearance)
+                capture(guide.content, "keyboard-guide-" + mode, output: output)
             }
+            NSApp.appearance = NSAppearance(named: .darkAqua)
             shot(preferences, "settings-general", output: output)
             await checkFilesSection(preferences, output: output)
             checkSettings(preferences, speech: speech, output: output)
@@ -230,20 +221,15 @@ import UniformTypeIdentifiers
         else { return "ready shows \(files.meaningCount.stringValue) \(files.modelText.stringValue)" }
         shot(settings, "settings-files-ready", output: output)
         if let failure = sizeFailure(settings, output: output) { return failure }
-        let saved = preferences.fileSettings
+        preferences.fileSettings.access = .folders
         let chosen = { (access: FolderAccess) in
             FileIndexStatus(phase: .ready, count: 31_002, updated: updated, access: access)
         }
-        for (mode, status, access) in [
-            (FileAccessMode.folders, chosen(FolderAccess(state: .allowed)), "Allowed"),
-            (.folders, chosen(FolderAccess(denied: ["Downloads"])), "Partly allowed"),
-            (
-                .folders, chosen(FolderAccess(denied: ["Documents", "Downloads"], state: .denied)),
-                "Not allowed"
-            ),
+        for (status, access) in [
+            (chosen(FolderAccess(state: .allowed)), "Allowed"),
+            (chosen(FolderAccess(denied: ["Downloads"])), "Partly allowed"),
+            (chosen(FolderAccess(denied: ["Documents", "Downloads"], state: .denied)), "Not allowed"),
         ] {
-            preferences.fileSettings = FileSettings(
-                folders: saved.folders, exclusions: saved.exclusions, access: mode)
             store.showForCheck(status)
             settings.refresh()
             let note = access == "Allowed" ? nil : status.access.note
@@ -327,7 +313,6 @@ import UniformTypeIdentifiers
         settings.refresh()
         shot(settings, "settings-dictation", output: output)
         settings.sidebar.select(.general, animated: false)
-        print("PASS speech settings states")
     }
 
     private static func checkSettings(
@@ -573,7 +558,6 @@ import UniformTypeIdentifiers
         let card = DragCard(frame: NSRect(origin: .zero, size: DragCard.size))
         let trail = DragTrail(
             frame: NSRect(x: 0, y: 0, width: DragCard.iconFrame.width, height: DragTrail.height))
-        for view in [card, trail] { view.appearance = NSAppearance(named: .darkAqua) }
         guard let cardImage = captureLayer(of: card, "onboarding-drag-card", output: output),
             let trailLayer = trail.layer
         else {
@@ -610,12 +594,10 @@ import UniformTypeIdentifiers
             print("FAIL drag hint GIF")
             exit(1)
         }
-        print("PASS drag hint animation")
     }
 
     private static func captureSpotlightCard(output: String) {
         let card = SpotlightCard(frame: NSRect(origin: .zero, size: SpotlightCard.size))
-        card.appearance = NSAppearance(named: .darkAqua)
         card.state = .turnOff(
             action: "Show Spotlight search", shortcut: SpotlightShortcuts.commandSpace.display)
         card.show(at: 0)
@@ -653,7 +635,6 @@ import UniformTypeIdentifiers
             print("FAIL Spotlight card freed")
             exit(1)
         }
-        print("PASS Spotlight card states and untick animation")
     }
 
     private static func captureFileSearch(_ launcher: LauncherView, output: String) async {
@@ -720,6 +701,15 @@ import UniformTypeIdentifiers
         launcher.folderAccess = { FolderAccess(denied: ["Downloads"]) }
         var allowed = false
         launcher.onAllowAccess = { allowed = true }
+        func pressOptionReturn(_ place: String) {
+            _ = launcher.control(
+                launcher.searchField, textView: NSTextView(),
+                doCommandBy: #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)))
+            guard allowed else {
+                print("FAIL file search: Option-Return \(place) did not allow access")
+                exit(1)
+            }
+        }
         launcher.searchField.stringValue = "calcu"
         launcher.updateResults()
         await waitFor("the folder access note") { launcher.fileLine.stringValue == "No access to Downloads" }
@@ -728,13 +718,7 @@ import UniformTypeIdentifiers
                 && launcher.allowAccessButton.frame.minX >= launcher.fileLine.frame.maxX
         }
         capture(launcher, "file-search-no-access", output: output)
-        _ = launcher.control(
-            launcher.searchField, textView: NSTextView(),
-            doCommandBy: #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)))
-        guard allowed else {
-            print("FAIL file search: Option-Return beside a result did not allow access")
-            exit(1)
-        }
+        pressOptionReturn("beside a result")
         allowed = false
         launcher.searchField.stringValue = "window"
         launcher.updateResults()
@@ -744,13 +728,7 @@ import UniformTypeIdentifiers
                 && launcher.bounds.contains(launcher.allowAccessButton.frame)
         }
         capture(launcher, "file-search-no-access-many", output: output)
-        _ = launcher.control(
-            launcher.searchField, textView: NSTextView(),
-            doCommandBy: #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)))
-        guard allowed else {
-            print("FAIL file search: Option-Return below seven results did not allow access")
-            exit(1)
-        }
+        pressOptionReturn("below seven results")
         allowed = false
         launcher.searchField.stringValue = "qzxv"
         launcher.updateResults()
@@ -780,17 +758,9 @@ import UniformTypeIdentifiers
 
     private static func settleIcons(in launcher: LauncherView) async {
         launcher.layoutSubtreeIfNeeded()
-        let deadline = Now.uptime + 5
-        while launcher.pendingIconCount > 0 {
-            guard Now.uptime < deadline else {
-                print("FAIL smoke icon loads timed out")
-                exit(1)
-            }
-            try? await Task.sleep(for: .milliseconds(10))
-        }
+        await waitFor("the icons") { launcher.pendingIconCount == 0 }
     }
 
-    @discardableResult
     private static func captureLayer(of view: NSView, _ name: String, output: String) -> NSBitmapImageRep? {
         let bitmap = renderLayer(of: view)
         if let png = bitmap?.representation(using: .png, properties: [:]) {
@@ -844,8 +814,7 @@ import UniformTypeIdentifiers
         return bitmap
     }
 
-    @discardableResult
-    private static func capture(_ view: NSView, _ name: String, output: String) -> NSBitmapImageRep? {
+    private static func capture(_ view: NSView, _ name: String, output: String) {
         view.layoutSubtreeIfNeeded()
         // WARNING: CI displays run at 1x. Render at 2x, since the docs screenshots come from these captures.
         guard
@@ -853,13 +822,12 @@ import UniformTypeIdentifiers
                 bitmapDataPlanes: nil, pixelsWide: Int(view.bounds.width * 2),
                 pixelsHigh: Int(view.bounds.height * 2), bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
                 isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)
-        else { return nil }
+        else { return }
         bitmap.size = view.bounds.size
         view.cacheDisplay(in: view.bounds, to: bitmap)
         if let png = bitmap.representation(using: .png, properties: [:]) {
             try? png.write(to: URL(fileURLWithPath: output + "/" + name + ".png"))
         }
-        return bitmap
     }
 }
 

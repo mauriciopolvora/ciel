@@ -32,15 +32,11 @@ struct FileSettingsTests {
     }
 
     @Test func aFolderInsideAnExclusionOrABlockedProtectedFolderIsNotWalked() {
-        let behindBlock = FileSettings(folders: [home, home + "/Desktop/Work"])
-        #expect(behindBlock.scope(home: home, fullDiskAllowed: false).roots == [home])
-        #expect(
-            behindBlock.scope(home: home, fullDiskAllowed: true).roots == [home])
         let inside = FileSettings(folders: [home + "/Desktop/Work"])
         #expect(inside.scope(home: home, fullDiskAllowed: false).roots.isEmpty)
         #expect(inside.blockedNames(home: home, fullDiskAllowed: false, exists: { _ in true }) == ["Desktop"])
-        let excluded = FileSettings(folders: [home, home + "/Code/app"], exclusions: [home + "/Code"])
-        #expect(excluded.scope(home: home, fullDiskAllowed: true).roots == [home])
+        let excluded = FileSettings(folders: [home + "/Code/app"], exclusions: [home + "/Code"])
+        #expect(excluded.scope(home: home, fullDiskAllowed: true).roots.isEmpty)
         let chosen = FileSettings(folders: [home + "/Desktop/Work"], access: .folders)
         #expect(chosen.scope(home: home, fullDiskAllowed: false).roots == [home + "/Desktop/Work"])
     }

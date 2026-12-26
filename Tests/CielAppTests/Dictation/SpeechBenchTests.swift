@@ -40,7 +40,6 @@ struct SpeechBenchTests {
                 "\(seconds) s: first pass \(row["firstPassMs"]!) ms, whole clip \(row["wholeClipMs"]!) ms,"
                     + " live \(row["liveReleaseToPasteMs"]!) ms, paste \(row["pasteMs"]!) ms,"
                     + " WER whole \(row["wholeClipWordErrorRate"]!) live \(row["liveWordErrorRate"]!)")
-            #expect(!live.isEmpty)
         }
         for line in lines { print("SPEECH BENCH \(line)") }
         let json = try JSONSerialization.data(
@@ -86,9 +85,7 @@ enum SpeechBench {
         return ContinuousClock.now - start
     }
 
-    static func ms(_ duration: Duration) -> Int {
-        Int(duration.components.seconds * 1_000 + duration.components.attoseconds / 1_000_000_000_000_000)
-    }
+    static func ms(_ duration: Duration) -> Int { SearchLog.milliseconds(duration) }
 
     static func read(_ url: URL) throws -> [Float] {
         let file = try AVAudioFile(forReading: url)

@@ -3,7 +3,6 @@ import Foundation
 
 enum MeaningBenchmark {
     struct Report: Codable {
-        let schemaVersion: Int
         let kind: String
         let rows: Int
         let keptRows: Int
@@ -64,7 +63,7 @@ enum MeaningBenchmark {
         }
         let passed = pruneMilliseconds <= budget
         let report = Report(
-            schemaVersion: 1, kind: "meaning-index", rows: rows, keptRows: index.count,
+            kind: "meaning-index", rows: rows, keptRows: index.count,
             buildMilliseconds: buildMilliseconds, pruneMilliseconds: pruneMilliseconds,
             budgetPruneMilliseconds: budget, nearestP50Milliseconds: p50,
             nearestP95Milliseconds: percentile(0.95, sorted: samples),

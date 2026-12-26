@@ -39,7 +39,7 @@ public struct WhatsNew: Decodable, Equatable, Sendable {
     }
 }
 
-public struct WhatsNewLaunch: Equatable, Sendable {
+public struct WhatsNewLaunch: Sendable {
     public private(set) var show: WhatsNew?
     public private(set) var remember: String?
 
@@ -89,7 +89,7 @@ public struct UpdateOffer: Dated, Equatable, Sendable {
     }
 }
 
-public enum LauncherNotice: String, CaseIterable, Sendable {
+public enum LauncherNotice: String, Sendable {
     case whatsNew = "notice.whatsNew"
     case update = "notice.update"
 

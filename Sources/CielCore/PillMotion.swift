@@ -1,7 +1,7 @@
 import CoreText
 import Foundation
 
-public struct Spring: Equatable {
+public struct Spring {
     public private(set) var value: Double
     public private(set) var velocity = 0.0
     public var target: Double
@@ -40,7 +40,7 @@ public struct Spring: Equatable {
     private static let precision = 0.002
 }
 
-public struct LevelMeter: Equatable {
+public struct LevelMeter {
     private var queue: [Slice] = []
     private var input = 0.0
     public private(set) var level = 0.0
@@ -82,13 +82,13 @@ public struct LevelMeter: Equatable {
         return min(max((decibels - quietestDecibels) / span, 0), 1)
     }
 
-    private struct Slice: Equatable {
+    private struct Slice {
         let level: Double
         var duration: Double
     }
 }
 
-public struct Waveform: Equatable {
+public struct Waveform {
     public static let bars = 15
     public static let period = 1.0 / 24
     private static let half = bars / 2
