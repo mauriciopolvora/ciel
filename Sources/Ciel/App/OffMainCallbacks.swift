@@ -3,7 +3,6 @@ import AppKit
 
 // WARNING: Apple runs the launch, microphone and tap handlers off the main thread, where a main actor closure traps.
 enum OffMainCallbacks {
-    // WARNING: AppKit calls handler on a LaunchServices queue.
     @MainActor static func launchApplication(
         at url: URL, configuration: NSWorkspace.OpenConfiguration,
         handler: @escaping @Sendable (NSRunningApplication?, (any Error)?) -> Void
@@ -11,7 +10,6 @@ enum OffMainCallbacks {
         NSWorkspace.shared.openApplication(at: url, configuration: configuration, completionHandler: handler)
     }
 
-    // WARNING: AVFoundation calls handler on an arbitrary queue.
     static func requestMicrophoneAccess(handler: @escaping @Sendable (Bool) -> Void) {
         AVCaptureDevice.requestAccess(for: .audio, completionHandler: handler)
     }
