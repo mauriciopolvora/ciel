@@ -279,7 +279,7 @@ struct LearnedRankingTests {
         #expect(top("first t", [("first t", firstThreeFourths)]) == firstThreeFourths)
     }
 
-    @Test
+    @Test @MainActor
     func aPickRecordedThroughHistoryRanksForTheTypedText() {
         let suite = "ciel.history.test." + UUID().uuidString
         defer { UserDefaults(suiteName: suite)!.removePersistentDomain(forName: suite) }
@@ -328,7 +328,7 @@ struct LearnedRankingTests {
     }
 }
 
-@Suite
+@MainActor @Suite
 struct UsageHistoryTests {
     func withDefaults(_ body: (String) -> Void) {
         let suite = "ciel.history.test." + UUID().uuidString
