@@ -10,10 +10,10 @@
     "prepare": "[ \"$(git rev-parse --show-toplevel 2>/dev/null)\" = \"$(pwd -P)\" ] && [ -z \"$(git config --get core.hooksPath)\" ] && git config --local core.hooksPath .githooks || true"
   },
   "devDependencies": {
-    "@nkzw/oxlint-config": "4.1.0",
-    "@playwright/test": "1.65.1",
-    "@types/node": "^26.6.6",
-    "knip": "^6.48.0",
+    "@nkzw/oxlint-config": "4.2.1",
+    "@playwright/test": "1.66.0",
+    "@types/node": "^26.6.12",
+    "knip": "^6.56.0",
     "yaml": "^2.9.1"
   },
   "knip": {
