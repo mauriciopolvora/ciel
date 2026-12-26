@@ -1,4 +1,5 @@
 import { fileURLToPath } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 import { readYaml } from "./yaml.mjs";
 
 process.chdir(fileURLToPath(new URL("../..", import.meta.url)));
@@ -52,6 +53,11 @@ if (passed) {
     );
   }
   checksOut("passed", steps.slice(1));
+  if (steps[1]?.with?.["fetch-depth"] !== 2) {
+    problems.push(
+      "the checkout of the passed job does not have fetch-depth: 2, so its merged step cannot read the parent of the commit and never reuses a result.",
+    );
+  }
   const inputs = steps.find((step) => step.id === "inputs");
   const inputsRun = `for job in ${jobNames.join(" ")}; do\n  hash=$(bash scripts/job-inputs.sh "$job")\n  echo "\${job//-/_}=$hash" >>"$GITHUB_OUTPUT"\ndone\n`;
   if (inputs?.run !== inputsRun) {
@@ -87,10 +93,58 @@ if (passed) {
   }
 }
 
+const mergedRun = `timeout 120 bash scripts/merged-pass.sh ${jobNames.join(" ")} || echo "The lookup failed, so this run reuses no result of a pull request."`;
+const merged = steps.find((step) => step.id === "merged");
+if (passed) {
+  if (merged?.if !== "github.event_name == 'push'") {
+    problems.push(
+      "the passed job has no step with the id merged and the condition github.event_name == 'push', so another event could reuse the results of a merged pull request.",
+    );
+  }
+  if (
+    merged?.run !== mergedRun ||
+    !isDeepStrictEqual(merged?.env, { GH_TOKEN: "${{ github.token }}" })
+  ) {
+    problems.push(
+      `the merged step of the passed job does not run ${mergedRun} with only GH_TOKEN set, to github.token, so a push to main could skip a macOS job that it does not judge, or fail on an API error.`,
+    );
+  }
+  if (passed.permissions?.["pull-requests"] !== "read") {
+    problems.push(
+      "the passed job does not have the permission pull-requests: read, so its merged step cannot read the merged pull request.",
+    );
+  }
+  // WARNING: a save in the passed job gives main a pass that no macOS job of the run made, so the job has these saves and no other step after merged.
+  const saves = Object.keys(outputs).map((output) => {
+    const job = output.replaceAll("_", "-");
+    return {
+      if: `steps.merged.outputs.reuse == 'true' && steps.${output}.outputs.cache-hit != 'true'`,
+      with: {
+        path: `.build/passed/${job}`,
+        key: `ciel-passed-${job}-\${{ steps.inputs.outputs.${output} }}`,
+      },
+    };
+  });
+  const last = steps.slice(steps.indexOf(merged) + 1);
+  const isSave = (step) => save.test(step.uses ?? "");
+  if (
+    !last.every(isSave) ||
+    steps.filter(isSave).length !== saves.length ||
+    !isDeepStrictEqual(
+      last.map((step) => ({ if: step.if, with: step.with })),
+      saves,
+    )
+  ) {
+    problems.push(
+      `the passed job does not end with its merged step and then one actions/cache/save step for each output, in the order of the outputs: ${JSON.stringify(saves)}. Another save could give main a pass that no job made, and a missing one leaves main with no pass for later pull requests.`,
+    );
+  }
+}
+
 for (const [output, value] of Object.entries(outputs)) {
   const job = output.replaceAll("_", "-");
   const where = `passed output ${output}`;
-  const reuse = `\${{ steps.edit.outputs.reuse == 'true' && 'true' || steps.${output}.outputs.cache-hit }}`;
+  const reuse = `\${{ (steps.edit.outputs.reuse == 'true' || steps.merged.outputs.reuse == 'true') && 'true' || steps.${output}.outputs.cache-hit }}`;
   if (value !== reuse) {
     problems.push(`${where} is ${JSON.stringify(value)}. Set it to ${reuse}.`);
   }
@@ -192,5 +246,5 @@ if (problems.length) {
   process.exit(1);
 }
 console.log(
-  `check-pass-reuse: ok, ${Object.keys(outputs).length} macOS jobs reuse a pass only on the same inputs and never on a fork pull request or a manual run, and an edit of the title or the body reuses their newest result on the head`,
+  `check-pass-reuse: ok, ${Object.keys(outputs).length} macOS jobs reuse a pass only on the same inputs and never on a fork pull request or a manual run, an edit of the title or the body reuses their newest result on the head, and a push to main reuses those of its merged pull request`,
 );
