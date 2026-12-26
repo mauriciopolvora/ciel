@@ -77,12 +77,10 @@ public enum SearchEngine {
         let tokens = tokens(in: query)
         guard limit > 0, !tokens.isEmpty else { return [] }
         let key = queryKey(query)
-        let trimmed = normalize(query).trimmingCharacters(in: .whitespacesAndNewlines)
-        var learned: [String: Int] = [:]
-        for pick in usage.picks where pick.query.hasPrefix(key) { learned[pick.id, default: 0] += 1 }
+        let trimmed = trimmed(query)
+        let learned = learned(key, from: usage.picks)
         return entries.compactMap { entry -> Ranked? in
             if let kind, entry.kind != kind { return nil }
-            let history = min(max(0, usage.counts[entry.id, default: 0]), 30)
             var score = 0
             for token in tokens {
                 if entry.normalizedTitle == token {
@@ -102,7 +100,8 @@ public enum SearchEngine {
             let exact = entry.normalizedTitle == key || entry.normalizedTitle == trimmed
             if exact { score += 500 }
             return Ranked(
-                entry: entry, exact: exact, learned: learned[entry.id, default: 0], score: score + history,
+                entry: entry, exact: exact, learned: learned[entry.id, default: 0],
+                score: score + usage.boost(entry.id),
                 lastUsed: usage.lastUsed[entry.id, default: 0])
         }.sorted {
             if $0.exact != $1.exact { return $0.exact }
@@ -113,25 +112,39 @@ public enum SearchEngine {
         }.prefix(limit).map(\.entry)
     }
 
+    static func trimmed(_ query: String) -> String {
+        normalize(query).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    static func learned(_ key: String, from picks: [Usage.Pick]) -> [String: Int] {
+        var learned: [String: Int] = [:]
+        for pick in picks where pick.query.hasPrefix(key) { learned[pick.id, default: 0] += 1 }
+        return learned
+    }
+
+    static func allowedEdits(_ token: String) -> Int { token.count < 4 ? 0 : token.count < 13 ? 1 : 2 }
+
     private static func typoPoints(_ entry: SearchEntry, _ token: String) -> Int? {
         var folded = entry.normalizedTitle
         var original = entry.title
         var token = token
-        let edits = token.count < 4 ? 0 : token.count < 13 ? 1 : 2
+        let edits = allowedEdits(token)
         return folded.withUTF8 { name in
             original.withUTF8 { original in
-                token.withUTF8 { text in typoPoints(name, original, text, edits) }
+                token.withUTF8 { text in
+                    typoPoints(
+                        name, NameIndex.wordStarts(original.count == name.count ? original : name), text,
+                        edits, NameIndex.bag(text) & ~NameIndex.bag(name))
+                }
             }
         }
     }
 
-    private static func typoPoints(
-        _ name: UnsafeBufferPointer<UInt8>, _ original: UnsafeBufferPointer<UInt8>,
-        _ text: UnsafeBufferPointer<UInt8>, _ edits: Int
+    static func typoPoints(
+        _ name: UnsafeBufferPointer<UInt8>, _ words: UInt64, _ text: UnsafeBufferPointer<UInt8>,
+        _ edits: Int, _ missing: UInt64
     ) -> Int? {
         guard !name.isEmpty, !text.isEmpty else { return nil }
-        let words = NameIndex.wordStarts(original.count == name.count ? original : name)
-        let missing = NameIndex.bag(text) & ~NameIndex.bag(name)
         let subsequence = missing == 0 ? NameIndex.subsequence(name, name.count, words, text) : nil
         let typo =
             edits > 0 && missing.nonzeroBitCount <= edits
@@ -188,4 +201,8 @@ public enum SearchEngine {
         let score: Int
         let lastUsed: Double
     }
+}
+
+extension Usage {
+    func boost(_ id: String) -> Int { min(max(0, counts[id, default: 0]), 30) }
 }
