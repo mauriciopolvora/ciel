@@ -32,5 +32,4 @@ function run(argv) {
     );
   $.CGEventPost(hidTap, $.CGEventCreateMouseEvent(null, leftDown, point, leftButton));
   $.CGEventPost(hidTap, $.CGEventCreateMouseEvent(null, leftUp, point, leftButton));
-  return "clicked";
 }

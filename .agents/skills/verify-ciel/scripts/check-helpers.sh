@@ -7,7 +7,7 @@ mkdir -p .build
 scratch="$(mktemp -d "$PWD/.build/check-verify-helpers.XXXXXX")"
 trap 'rm -rf "$scratch"' EXIT
 failures=0
-eval "$(awk '/^(launcher_rows_in|launcher_rows_now|snapshot|first_app_row_font|log_count|log_line|wait_front)\(\) \{/,/^\}/' "$script")"
+eval "$(awk '/^(launcher_rows_in|launcher_rows_now|snapshot|first_app_row_font|log_line|wait_front)\(\) \{/,/^\}/' "$script")"
 evidence_dir() { printf '%s\n' "$scratch"; }
 
 expect() {
@@ -25,35 +25,30 @@ rows_of() {
 
 window='AXWindow title="Ciel" description="system dialog"'
 field='  AXTextField description="Search apps and commands"'
+empty="$window
+$field"
 two_rows='  AXScrollArea description="scroll area"
     AXTable description="Search results"
       AXRow description="table row"
         AXCell description="Automator, Application"
       AXRow description="table row"
         AXCell description="Calculator, Application"'
-expect 0 "an empty launcher with no scroll area" "$(rows_of "$window
-$field")"
-expect 2 "a launcher with 2 rows" "$(rows_of "$window
-$field
+expect 0 "an empty launcher with no scroll area" "$(rows_of "$empty")"
+expect 2 "a launcher with 2 rows" "$(rows_of "$empty
 $two_rows")"
-expect "exit 1" "a tree with a read error" "$(rows_of "$window
-$field
+expect "exit 1" "a tree with a read error" "$(rows_of "$empty
   AXReadError")"
 expect "exit 1" "a tree with no search field" "$(rows_of "$window")"
 expect "exit 1" "a tree with no launcher window" "$(rows_of 'AXWindow title="Ciel Settings" description="dialog"')"
-expect 0 "rows of another window do not count" "$(rows_of "$window
-$field
+expect 0 "rows of another window do not count" "$(rows_of "$empty
 AXWindow title=\"Ciel Settings\" description=\"dialog\"
 $two_rows")"
-expect 1 "a row with no title or description" "$(rows_of "$window
-$field
+expect 1 "a row with no title or description" "$(rows_of "$empty
   AXScrollArea description=\"scroll area\"
     AXTable description=\"Search results\"
       AXRow
         AXCell description=\"Calculator, Application\"")"
 
-empty="$window
-$field"
 # WARNING: bash runs each read in a subshell, so the stub counts its reads in a file.
 ax_tree() {
     local n
@@ -99,7 +94,6 @@ row_one="Almost Maximize, Window Management"
 expect "the first row is \"Almost Maximize, Window Management\", not an app
 exit 1" "a first row that is not an app" "$(font_of 0 "$good")"
 
-# WARNING: bash runs each read in a subshell, so the stub writes its osa_limit to a file.
 # WARNING: SECONDS also counts real time, and a busy host can add a second between two reads. After unset, it is a plain variable that only the stub of sleep changes.
 unset SECONDS
 SECONDS=0
