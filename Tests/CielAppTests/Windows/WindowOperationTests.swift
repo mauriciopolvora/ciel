@@ -777,7 +777,7 @@ private final class FakeWindowClock: WindowOperationClock {
     func sleep(for interval: TimeInterval) { now += interval }
 }
 
-private final class FakeWindowAccessibility: WindowAccessibility, ApplicationWindows {
+final class FakeWindowAccessibility: WindowAccessibility, ApplicationWindows {
     var isTrusted = true
     var window: (any WindowAccess)?
     var main: (any WindowAccess)?
@@ -815,7 +815,7 @@ private final class FakeWindowAccessibility: WindowAccessibility, ApplicationWin
     }
 }
 
-private final class FakeWindow: WindowAccess {
+final class FakeWindow: WindowAccess {
     enum Write: Equatable {
         case size(CGSize)
         case position(CGPoint)
