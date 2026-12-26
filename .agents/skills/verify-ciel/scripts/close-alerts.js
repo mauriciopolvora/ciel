@@ -1,5 +1,12 @@
 const owner = "CoreServicesUIAgent";
 const message = "The file can't be found.";
+const isOwner = (process) => {
+  try {
+    return process.name() === owner;
+  } catch {
+    return false;
+  }
+};
 const windowsOf = (process) => {
   try {
     return process.windows();
@@ -27,9 +34,7 @@ const clicked = (window) => {
 };
 function run() {
   const lines = [];
-  for (const process of Application("System Events")
-    .processes()
-    .filter((process) => process.name() === owner)) {
+  for (const process of Application("System Events").processes().filter(isOwner)) {
     const alerts = alertsOf(process);
     if (alerts.length === 0) continue;
     if (!alerts.every(clicked)) {
