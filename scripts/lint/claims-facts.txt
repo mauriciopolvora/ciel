@@ -1,3 +1,4 @@
+arch|.github/workflows/checks.yml: - name: Build the arm64 app and run its native checks
 arch|.github/workflows/checks.yml: CIEL_ARCH: arm64
 arch|.github/workflows/checks.yml: [[ $archs == arm64 ]] || { echo "::error::$binary has the architectures $archs, not only arm64. Build with CIEL_ARCH=arm64 bash scripts/build.sh."; exit 1; }
 arch|.github/workflows/checks.yml: archs=$(lipo -archs "dist/Ciel.app/Contents/$binary")

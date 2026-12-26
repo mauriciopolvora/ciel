@@ -165,9 +165,9 @@ expect missing 1 1 'NOT TESTED: the log'
 
 root="$scratch/root"
 stub="$scratch/bin"
-mkdir -p "$root/scripts" "$root/Sources/CielCore" "$stub" "$scratch/tmp"
+mkdir -p "$root/scripts" "$stub" "$scratch/tmp"
 cp scripts/mutants.sh scripts/mutant-result.sh scripts/test.sh "$root/scripts/"
-cp Sources/CielCore/LauncherPlacement.swift "$root/Sources/CielCore/"
+cp -R Sources "$root/"
 total="$(grep -cE '^    "M[0-9]+\|' scripts/mutants.sh)"
 cat >"$stub/xcrun" <<'STUB'
 #!/bin/bash
@@ -183,7 +183,10 @@ echo "$runs" >"$STUB_RUNS"
 if [[ "${STUB_MODE:-}" == unrelated ]] && ((runs > 1)); then
     printf '%s/Sources/Ciel/App/UpdateController.swift:1:8: error: no such module '\''Sparkle'\''\n' "$PWD"
     exit 1
-elif grep -q horizontalFraction Sources/CielCore/LauncherPlacement.swift; then
+elif [[ "${STUB_MODE:-}" == load && "$PWD" != "$(cat "$STUB_RUNS.first" 2>/dev/null || pwd | tee "$STUB_RUNS.first")" ]]; then
+    printf '✘ Test a() failed after 0.1 seconds.\n✘ Test run with 1 tests failed after 1.0 seconds with 1 issue.\n'
+    exit 1
+elif [[ "${STUB_MODE:-}" != survive ]] && grep -q horizontalFraction Sources/CielCore/LauncherPlacement.swift; then
     case "${STUB_MODE:-link}" in
         link) printf 'error: link command failed with exit code 1 (use -v to see invocation)\n' ;;
         compile) printf '%s/Sources/CielCore/LauncherPlacement.swift:1:1: error: x\n' "$PWD" ;;
@@ -195,13 +198,18 @@ fi
 printf '✔ Test run with %s tests passed after 1.0 seconds.\n' "${STUB_TESTS:-1}"
 STUB
 printf '#!/bin/bash\nexit 1\n' >"$stub/failing-mv"
-chmod +x "$stub/xcrun" "$stub/swift" "$stub/failing-mv"
+# WARNING: lane 1 copies the checkout first, so the second copy is the one of lane 2.
+printf '#!/bin/bash\necho x >>"$STUB_RUNS.rsync"\n(($(wc -l <"$STUB_RUNS.rsync") == 1)) || exit 1\nexec %q "$@"\n' "$(command -v rsync)" >"$stub/second-rsync-fails"
+printf '#!/bin/bash\n%q "$@" || exit 1\nfor path; do [[ "$path" != */claimed ]] || chmod a-w "$path"; done\n' "$(command -v mkdir)" >"$stub/no-claim-mkdir"
+chmod +x "$stub/xcrun" "$stub/swift" "$stub/failing-mv" "$stub/second-rsync-fails" "$stub/no-claim-mkdir"
 
 run_mutants() {
     local name="$1" code_want="$2" want="$3" got code=0
     shift 3
     echo 0 >"$scratch/runs"
-    got="$(env "$@" STUB_RUNS="$scratch/runs" PATH="$stub:$PATH" TMPDIR="$scratch/tmp" bash "$root/scripts/mutants.sh" --shard "1/$total" 2>&1)" || code=$?
+    rm -f "$scratch/runs.first" "$scratch/runs.rsync"
+    got="$(env "$@" STUB_RUNS="$scratch/runs" PATH="$stub:$PATH" TMPDIR="$scratch/tmp" bash "$root/scripts/mutants.sh" --shard "${SHARD:-1/$total}" ${LANES:+--lanes "$LANES"} 2>&1)" || code=$?
+    mutants_output="$got"
     if [[ "$code" != "$code_want" || "$got" != *"$want"* ]]; then
         fail "mutants $name: want exit $code_want and \"$want\", got exit $code and \"$got\""
     fi
@@ -215,6 +223,20 @@ run_mutants zero-baseline 1 'The unmutated suite must pass with at least one tes
 run_mutants link-after-clean 1 '| M1 | Rename a LauncherPlacement field | NOT TESTED: no Swift Testing run finished, so the run proves nothing. The first error is `error: link command failed'
 run_mutants compile 0 '| M1 | Rename a LauncherPlacement field | caught: compile fail `LauncherPlacement.swift:1:1: error: x`, confirmed by a clean build and a passing control build without the mutant |' STUB_MODE=compile
 run_mutants unrelated 1 "| M1 | Rename a LauncherPlacement field | NOT TESTED: compile fail \`UpdateController.swift:1:8: error: no such module 'Sparkle'\`, but the control build without the mutant did not pass: compile fail" STUB_MODE=unrelated
+LANES=2 run_mutants lanes 0 '| M1 | Rename a LauncherPlacement field | caught: compile fail `LauncherPlacement.swift:1:1: error: x`, confirmed by a clean build and a passing control build without the mutant |' STUB_MODE=compile
+LANES=2 run_mutants lanes-survived 1 '| M1 | Rename a LauncherPlacement field | SURVIVED: 1 tests passed, none failed |' STUB_MODE=survive
+LANES=2 SHARD="1/$(((total + 1) / 2))" run_mutants lanes-share 1 '2 mutant(s) survived, failed to apply or were not tested.' STUB_MODE=survive
+rows="$(grep -oE '^\| M[0-9]+ \|' <<<"$mutants_output" | sort)"
+[[ "$(wc -l <<<"$rows" | tr -d ' ')" == 2 && "$rows" == "$(sort -u <<<"$rows")" ]] ||
+    fail "mutants lanes-share: 2 lanes must print each of the 2 mutants of the shard once, got \"$mutants_output\""
+ln -s "$stub/second-rsync-fails" "$stub/rsync"
+LANES=2 run_mutants lanes-dead-lane 1 'A lane of scripts/mutants.sh stopped before it tested each of its mutants.' STUB_MODE=compile
+rm "$stub/rsync"
+ln -s "$stub/no-claim-mkdir" "$stub/mkdir"
+LANES=2 run_mutants lanes-no-claim 1 'Only 0 of the 1 mutants of this run were tested' STUB_MODE=compile
+rm "$stub/mkdir"
+LANES=2 run_mutants lanes-load 1 'The unmutated suite passed alone, then did not pass in a second lane while the lanes ran at once (lane 2: caught: 1 test(s) fail, including `a()`)' STUB_MODE=load
+LANES=0 run_mutants lanes-zero 64 'Usage: bash scripts/mutants.sh [--shard <n>/<total>] [--lanes <count>]'
 run_mutants signal 1 '| M1 | Rename a LauncherPlacement field | NOT TESTED: the run ended with exit status 143, from a signal' STUB_MODE=signal STUB_LOG="$scratch/tests.log"
 mkdir -p "$root/.build/mutants"
 cp "$scratch/tests.log" "$root/.build/mutants/M1.log"
