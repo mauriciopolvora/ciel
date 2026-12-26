@@ -47,8 +47,15 @@ enum WindowOutcome: Equatable, Sendable {
 }
 
 @MainActor final class WindowController {
-    private let worker = WindowWorker()
+    private let worker: WindowWorker
     private(set) var isBusy = false
+
+    init(
+        accessibility: any WindowAccessibility & Sendable = SystemWindowAccessibility(),
+        clock: any WindowOperationClock & Sendable = SystemWindowClock()
+    ) {
+        worker = WindowWorker(accessibility: accessibility, clock: clock)
+    }
 
     static var isTrusted: Bool { AXIsProcessTrusted() }
 
@@ -93,12 +100,58 @@ enum WindowOutcome: Equatable, Sendable {
 /// Swift's shared cooperative executor. The actor confines all mutable AX state.
 private actor WindowWorker {
     private nonisolated let executor = WindowExecutor()
-    private let engine = WindowOperationEngine(accessibility: SystemWindowAccessibility())
+    private let accessibility: any WindowAccessibility & Sendable
+    private let clock: any WindowOperationClock & Sendable
+    private let engine: WindowOperationEngine
+    /// The opens that wait for the next lookup of an app. An app has an entry only while a lookup of it runs.
+    private var waiting: [pid_t?: [CheckedContinuation<WindowSelection, Never>]] = [:]
+
+    init(accessibility: any WindowAccessibility & Sendable, clock: any WindowOperationClock & Sendable) {
+        self.accessibility = accessibility
+        self.clock = clock
+        engine = WindowOperationEngine(accessibility: accessibility, clock: clock)
+    }
 
     nonisolated var unownedExecutor: UnownedSerialExecutor { executor.asUnownedSerialExecutor() }
 
-    func capture(_ process: ForeignProcess?) -> WindowSelection {
-        engine.capture(process) { [weak self] id in
+    /// A hung app holds its lookup for up to 1 s, so lookups leave the command queue. Each app has at most one lookup that
+    /// runs, because an app answers one call at a time and calls that wait for each other time out. An open during that
+    /// lookup waits for the next one, which all such opens share. They cannot share the one that runs: it may have read the
+    /// window in front before the open.
+    func capture(_ process: ForeignProcess?) async -> WindowSelection {
+        if waiting[process?.pid] != nil {
+            return await withCheckedContinuation { waiting[process?.pid]?.append($0) }
+        }
+        waiting[process?.pid] = []
+        let selection = pin(await lookUp(process))
+        lookUpForWaitingOpens(process)
+        return selection
+    }
+
+    private func lookUpForWaitingOpens(_ process: ForeignProcess?) {
+        guard let opens = waiting.removeValue(forKey: process?.pid), !opens.isEmpty else { return }
+        waiting[process?.pid] = []
+        Task {
+            let found = await lookUp(process)
+            for open in opens { open.resume(returning: pin(found)) }
+            lookUpForWaitingOpens(process)
+        }
+    }
+
+    private func lookUp(_ process: ForeignProcess?) async -> WindowLookup {
+        let accessibility = accessibility
+        let clock = clock
+        return await withCheckedContinuation { continuation in
+            DispatchQueue(label: "app.ciel.windows.lookup", qos: .userInitiated).async {
+                continuation.resume(
+                    returning: WindowOperationEngine.lookUp(
+                        process, accessibility: accessibility, clock: clock))
+            }
+        }
+    }
+
+    private func pin(_ found: WindowLookup) -> WindowSelection {
+        engine.pin(found) { [weak self] id in
             Task { await self?.releaseCapture(id) }
         }
     }
