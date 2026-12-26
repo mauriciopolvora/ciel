@@ -87,9 +87,11 @@ public enum CatchUp: Equatable, Sendable {
 
         static func exclusions(for scope: FileScope) -> [String] {
             let library = scope.home + FileRules.library
-            let inside = FileRules(scope: scope).roots.contains { $0.hasPrefix(library + "/") }
-            let noisy = inside ? noisy.map { scope.home + $0 } : [library]
-            return Array((noisy + scope.exclusions).prefix(exclusionLimit))
+            let roots = FileRules(scope: scope).roots
+            let holdsRoot = { (folder: String) in roots.contains { FileSettings.isWithin($0, folder) } }
+            let quiet =
+                holdsRoot(library) ? noisy.map { scope.home + $0 }.filter { !holdsRoot($0) } : [library]
+            return Array((quiet + scope.exclusions).prefix(exclusionLimit))
         }
 
         public func start() -> Bool {

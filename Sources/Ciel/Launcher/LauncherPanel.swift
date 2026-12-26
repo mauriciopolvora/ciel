@@ -1,4 +1,5 @@
 import AppKit
+import Carbon
 import CielCore
 
 final class LauncherPanel: NSPanel {
@@ -156,11 +157,31 @@ final class LauncherPanel: NSPanel {
             ? fieldEditor : super.fieldEditor(createFlag, for: object)
     }
 
+    private static let numberRow = [
+        kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3, kVK_ANSI_4, kVK_ANSI_5, kVK_ANSI_6, kVK_ANSI_7, kVK_ANSI_8,
+        kVK_ANSI_9,
+    ]
+
+    /// French AZERTY types a digit only with Shift, so a key of the number row counts by its position.
+    static func row(typing character: String?, key: Int, shift: Bool) -> Int? {
+        if let number = character.flatMap({ Int($0) }), (1...9).contains(number) { return number - 1 }
+        return shift ? nil : numberRow.firstIndex(of: key)
+    }
+
+    /// Russian and Dvorak - QWERTY ⌘ type other letters while Command is down, and only `typed` has those. Shift,
+    /// Option and Control change `typed` too, so with one of them only `plain` still names the key.
+    static func commandCharacter(typed: String?, plain: String?, flags: NSEvent.ModifierFlags) -> String? {
+        flags.isDisjoint(with: [.shift, .option, .control]) ? typed : plain
+    }
+
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         if event.modifierFlags.contains(.command) {
+            let plain = event.charactersIgnoringModifiers
+            let character = Self.commandCharacter(
+                typed: event.characters, plain: plain, flags: event.modifierFlags)
             // Accessory apps have no Edit menu, so nothing else routes these shortcuts to the field editor.
             if let editor = firstResponder as? NSTextView {
-                switch event.charactersIgnoringModifiers {
+                switch character {
                 case "a":
                     editor.selectAll(nil)
                     return true
@@ -183,14 +204,13 @@ final class LauncherPanel: NSPanel {
                 default: break
                 }
             }
-            if event.charactersIgnoringModifiers == "," {
+            if character == "," {
                 onSettings?()
                 return true
             }
-            if let character = event.charactersIgnoringModifiers, let number = Int(character),
-                (1...9).contains(number)
-            {
-                launcher.execute(at: number - 1)
+            let shift = event.modifierFlags.contains(.shift)
+            if let row = Self.row(typing: plain, key: Int(event.keyCode), shift: shift) {
+                launcher.execute(at: row)
                 return true
             }
         }

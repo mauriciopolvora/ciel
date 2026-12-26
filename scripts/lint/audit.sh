@@ -26,13 +26,14 @@ high="$(jq -r '
   [.results[]?.packages[]? | . as $p | .groups[]?
     | . as $g
     | select(
-        ((.max_severity // "") | tonumber? // 0) >= 7
+        any($g.ids[]; startswith("MAL-"))
+        or ((.max_severity // "") | tonumber? // 0) >= 7
         or any($p.vulnerabilities[]? | select(.id as $id | $g.ids | index($id));
           (.database_specific.severity // "" | ascii_upcase) | . == "HIGH" or . == "CRITICAL"))
     | "\($p.package.ecosystem) \($p.package.name) \($p.package.version): \($g.ids | join(", ")) (CVSS \($g.max_severity // "unknown"))"]
   | unique[]' "$report")"
 if [[ -n "$high" ]]; then
-    printf 'audit.sh: high or critical advisories:\n%s\nUpdate each package to a version that fixes its advisory: swift package update <name> in the folder of Package.resolved or scripts/lint/wrappers/Package.resolved, bun update <name> in the folder of bun.lock or site/bun.lock, and a new pin in scripts/release/dmg-requirements.txt.\n' "$high" >&2
+    printf 'audit.sh: malware, high or critical advisories:\n%s\nUpdate each package to a version that fixes its advisory: swift package update <name> in the folder of Package.resolved or scripts/lint/wrappers/Package.resolved, bun update <name> in the folder of bun.lock or site/bun.lock, and a new pin in scripts/release/dmg-requirements.txt.\n' "$high" >&2
     exit 1
 fi
-printf 'audit: no high or critical advisory\n'
+printf 'audit: no malware, high or critical advisory\n'

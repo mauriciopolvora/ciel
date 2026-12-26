@@ -50,13 +50,17 @@ USAGE
     exit 64
 }
 
+# WARNING: many callers send the stdout of a helper to /dev/null. A fail in the main shell ends the script, so it writes to the stdout that the script started with. A fail in a subshell ends only the subshell, so its caller gets the text.
+exec 3>&1
 fail() {
+    if ((BASH_SUBSHELL == 0)); then exec >&3; fi
     printf 'FAIL %s\n' "$*"
     exit 1
 }
 
 on_exit() {
     local status=$?
+    exec >&3
     if [[ $owned -eq 1 && $status -ne 0 ]]; then
         printf 'Doctor after the failure:\n'
         (doctor) || true
@@ -144,7 +148,7 @@ launch() {
         defaults write "$bundle_id" lastSeenVersion -string "$seen"
     fi
     new_evidence_dir
-    nohup "$binary" >"$(evidence_dir)/ciel.log" 2>&1 9>&- &
+    nohup "$binary" >"$(evidence_dir)/ciel.log" 2>&1 3>&- 9>&- &
     printf '%s\n' "$!" >"$pid_file"
     disown
     local ready="Search apps and commands"
@@ -295,8 +299,10 @@ click_tab() {
 }
 
 fail_with_evidence() {
-    snapshot "$1" >/dev/null 2>&1 || true
-    shot "$1" >/dev/null 2>&1 || true
+    local shown
+    # WARNING: fail exits, and || true cannot catch an exit, so each capture runs in a subshell.
+    (snapshot "$1") >/dev/null 2>&1 || true
+    shown="$(shot "$1" 2>&1)" || fail "$2 See $1.ax.txt. No screenshot: ${shown##*FAIL }"
     fail "$2 See $1.ax.txt and $1.png."
 }
 
@@ -699,7 +705,7 @@ journey_file_search_relaunch() {
     later="$readme_dir/$word.txt"
     printf '%s\n' "$word" >"$later"
     step "file-search: wrote $later while Ciel was not running"
-    nohup "$binary" >"$(evidence_dir)/ciel-relaunch.log" 2>&1 9>&- &
+    nohup "$binary" >"$(evidence_dir)/ciel-relaunch.log" 2>&1 3>&- 9>&- &
     printf '%s\n' "$!" >"$pid_file"
     disown
     wait_for 'Search apps and commands' 15 || fail "file-search: Ciel did not open its launcher after the relaunch."

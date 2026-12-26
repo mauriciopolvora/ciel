@@ -506,6 +506,7 @@ function initDemo(stage) {
 
   const close = (refocus) => {
     launcher.classList.add("closed");
+    const focused = document.activeElement;
     clearTimeout(reopenTimer);
     reopenTimer = setTimeout(() => {
       input.value = "";
@@ -513,7 +514,7 @@ function initDemo(stage) {
       selected = 0;
       render();
       launcher.classList.remove("closed");
-      if (refocus) input.focus({ preventScroll: true });
+      if (refocus && document.activeElement === focused) input.focus({ preventScroll: true });
     }, 900);
   };
 
@@ -556,6 +557,7 @@ function initDemo(stage) {
       event.preventDefault();
       run(selected, true);
     } else if (event.key === "Tab") {
+      if (chip.hidden) return;
       event.preventDefault();
       cycleCategory(event.shiftKey ? -1 : 1);
     } else if (event.key === "Escape") {

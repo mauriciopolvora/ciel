@@ -98,9 +98,13 @@ private let logger = Logger(subsystem: AppIdentity.bundleIdentifier, category: "
     }
 
     func cancel() {
+        if case .stopping = phase { phase = .toggled } else { stop() }
+    }
+
+    /// Closes the microphone and drops the recording. A transcription that already runs goes on.
+    func stop() {
         switch phase {
-        case .stopping: phase = .toggled
-        case .pressed, .holding, .toggled:
+        case .pressed, .holding, .toggled, .stopping:
             _ = recorder.stop()
             live?.cancel()
             phase = .idle
