@@ -155,7 +155,6 @@ private final class SystemWindowAccess: WindowAccess {
         try value(window, "AXFullScreen", timeout: timeout) as? Bool == true
     }
 
-    /// Asks the window to leave full screen, and presses its green button when the app refuses the attribute.
     func exitFullScreen(timeout: TimeInterval) throws {
         let deadline = Now.uptime + timeout
         do {
@@ -223,8 +222,7 @@ private final class SystemWindowAccess: WindowAccess {
 
 private func element(_ value: CFTypeRef?) -> AXUIElement? {
     guard let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
-    let found = value as! AXUIElement
-    return found
+    return (value as! AXUIElement)
 }
 
 private func value(_ element: AXUIElement, _ name: String, timeout: TimeInterval) throws -> CFTypeRef? {
@@ -238,8 +236,7 @@ private func value(_ element: AXUIElement, _ name: String, timeout: TimeInterval
 
 private func set(_ element: AXUIElement, _ name: String, value: CFTypeRef, timeout: TimeInterval) throws {
     try setTimeout(element, timeout)
-    let result = AXUIElementSetAttributeValue(element, name as CFString, value)
-    try check(result)
+    try check(AXUIElementSetAttributeValue(element, name as CFString, value))
 }
 
 private func setTimeout(_ element: AXUIElement, _ timeout: TimeInterval) throws {
