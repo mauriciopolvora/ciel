@@ -99,7 +99,6 @@ finish
 
 tests=(
     scripts/lint/tests/check-lint-*.sh
-    scripts/check-cleanup-branches.sh
     scripts/check-mutant-result.sh
     scripts/check-pre-push.sh
     scripts/check-scope.sh

@@ -82,3 +82,23 @@ test(
     await expect(page.locator(".win-title [data-app-name]")).toHaveText("Calculator");
   },
 );
+
+test(
+  "Tab and Shift+Tab leave the empty demo field, and focus stays out when Escape reopens the launcher",
+  { tag: ["@demo"] },
+  async ({ page }) => {
+    const input = page.locator("#demo-input");
+    const launcher = page.locator("[data-launcher]");
+    for (const key of ["Tab", "Shift+Tab"]) {
+      await input.focus();
+      await input.press(key);
+      await expect(input).not.toBeFocused();
+    }
+    await input.focus();
+    await input.press("Escape");
+    await expect(launcher).toHaveClass(/\bclosed\b/);
+    await input.press("Tab");
+    await expect(launcher).not.toHaveClass(/\bclosed\b/);
+    await expect(input).not.toBeFocused();
+  },
+);
