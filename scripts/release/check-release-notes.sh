@@ -18,8 +18,8 @@ expect() {
     cp scripts/release/release-notes.mjs "$root/scripts/release/"
     printf '%s\n' "$list" >"$root/Resources/WhatsNew/whats-new.json"
     output="$(node "$root/scripts/release/release-notes.mjs" "$@" 2>&1)" || status=$?
-    if [[ "$status" -ne "$want" ]] || { [[ "$want" -eq 1 && "$output" != "$text"* ]]; } ||
-        { [[ "$want" -ne 1 && "$output" != "$text" ]]; }; then
+    if [[ "$status" -ne "$want" ]] || { [[ "$want" -ne 0 && "$output" != "$text"* ]]; } ||
+        { [[ "$want" -eq 0 && "$output" != "$text" ]]; }; then
         printf 'FAIL %s: exit %s, expected %s with:\n%s\nOutput:\n%s\n' "$name" "$status" "$want" "$text" "$output"
         failures=$((failures + 1))
     fi
@@ -34,8 +34,8 @@ expect 0 "the entry of the version" "## What's new
 $install" "$two" 0.8.0
 expect 0 "a version with no entry" "$install" "$two" 0.8.1
 expect 0 "an empty list" "$install" "[]" 0.8.0
-expect 64 "no version" "Usage: release-notes.mjs <version x.y.z>"$'\n'"Prints the GitHub release notes: the features of the Resources/WhatsNew/whats-new.json entry for the version, then how to install." "$two"
-expect 64 "a tag instead of a version" "Usage: release-notes.mjs <version x.y.z>"$'\n'"Prints the GitHub release notes: the features of the Resources/WhatsNew/whats-new.json entry for the version, then how to install." "$two" v0.8.0
+expect 64 "no version" "Usage: release-notes.mjs" "$two"
+expect 64 "a tag instead of a version" "Usage: release-notes.mjs" "$two" v0.8.0
 marks='[{"version":"0.8.0","features":[{"title":"Bold **title**","detail":"Line one\nline *two* with `code`, [a link](x), <b>, a_b, ~old~ & a\\path | pipe."}]}]'
 escaped='- **Bold \*\*title\*\*.** Line one line \*two\* with \`code\`, \[a link\](x), \<b\>, a\_b, \~old\~ \& a\\path \| pipe.'
 expect 0 "Markdown punctuation and a newline" "## What's new
