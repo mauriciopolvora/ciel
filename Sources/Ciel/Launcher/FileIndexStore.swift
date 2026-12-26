@@ -203,17 +203,16 @@ actor FileIndexStore {
     }
 
     private func listen(_ scope: FileScope, since: UInt64, generation: Int) {
-        let (batches, input) = AsyncStream.makeStream(of: [FileEvent].self)
-        let stream = FileEventStream(scope: scope, since: since) { _ = input.yield($0) }
+        let inbox = FileEventInbox()
+        let stream = FileEventStream(scope: scope, since: since) { inbox.put($0) }
         guard stream.start() else {
-            input.finish()
             NSLog("Ciel: file events did not start, Ciel tries again at the next activation")
             return
         }
         self.stream = stream
         receiving = Task { [weak self] in
-            for await events in batches {
-                await self?.receive(events, generation: generation)
+            for await _ in inbox.arrivals {
+                await self?.receive(inbox.take(), generation: generation)
             }
         }
     }
