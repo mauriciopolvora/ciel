@@ -46,7 +46,8 @@ mutants=(
     "M31|Open Keyboard settings without the Spotlight anchor|recordingAShortcutSpotlightHoldsKeepsTheOldOneUntilSpotlightLetsGo"
     "M32|Never show the Spotlight card under System Settings|theCardSaysTheShortcutIsFreeThenCloses choosingAgainDuringTheHoldReplacesTheCard"
     "M33|Match a pick only when its query equals the typed query|aPickRanksFirstForEveryStartOfTheQueryItWasPickedFor anExactTitleOutranksALearnedEntry"
-    "M34|Count a test wait's budget in wall time instead of in its own polls|aRefusalFromTheKeyboardRingsDownloadAtOnceAndRemovesTheRingWithoutAFade theDelayedNudgeLandsOnlyOnAStillOfferedDownload"
+    # WARNING: the tests that fail on M34 fail only under the load of the whole suite, and they pass when they run alone, so M34 names none.
+    "M34|Count a test wait's budget in wall time instead of in its own polls"
     "M35|Read a string Info.plist flag as false|testInfoPlistShapes"
     "M36|Drop menu bar apps from search|testDiscovery testInfoPlistShapes"
     "M37|Skip the window list when an app has no focused or main window|unreadableWindowInList refusedAttributeReads"
