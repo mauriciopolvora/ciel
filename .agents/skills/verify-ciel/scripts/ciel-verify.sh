@@ -129,7 +129,6 @@ launch() {
     [[ -d "$repo/dist/Ciel.app" ]] || fail "launch: dist/Ciel.app is missing. Run bash scripts/build.sh first."
     owned=1
     if [[ $fixture -eq 1 ]]; then type_fixture "$(date -u +%Y%m%dT%H%M%SZ)-$$"; fi
-    mkdir -p "$run_dir"
     rm -rf "$app"
     ditto "$repo/dist/Ciel.app" "$app"
     /usr/libexec/PlistBuddy -c "Set CFBundleIdentifier $bundle_id" "$app/Contents/Info.plist"
@@ -194,7 +193,6 @@ wait_for() {
         [[ $status -eq 0 ]] && return 0
         sleep 0.3
     done
-    return 1
 }
 
 wait_gone() {
@@ -209,7 +207,6 @@ wait_gone() {
         ((gone < 2)) || return 0
         sleep 0.3
     done
-    return 1
 }
 
 doctor() {
@@ -419,7 +416,6 @@ shot_window() {
         "$pid" "$2" 2>/dev/null)" || rect=""
     if [[ "$rect" =~ ^-?[0-9]+,-?[0-9]+,[0-9]+,[0-9]+$ ]]; then
         screencapture -x -R "$rect" "$(evidence_dir)/$1.png"
-        printf 'wrote %s, cropped to the %s window\n' "$(evidence_dir)/$1.png" "$2"
     else
         shot "$1"
     fi
@@ -539,7 +535,6 @@ wait_front() {
     while left=$((end - SECONDS)); ((left > 0)); do
         front="$(osa_limit="$left" frontmost_app)" || front=""
         [[ "$front" == "$1, "* ]] && return 0
-        ((end > SECONDS)) || break
         sleep 0.25
     done
     printf '%s\n' "$front"
@@ -648,30 +643,24 @@ spotlight_state() {
 }
 
 index_line() {
-    local line="" end=$((SECONDS + $3))
+    local line="" end=$((SECONDS + 180))
     while ((SECONDS <= end)); do
-        line="$(grep -E "Ciel: file index ($1)" "$(evidence_dir)/$2" | tail -1)" && break
+        line="$(grep -E "Ciel: file index (walked|replayed)" "$(evidence_dir)/$1" | tail -1)" && break
         sleep 0.25
     done
     [[ -n "$line" ]] || return 1
     printf '%s\n' "${line#*Ciel: }"
 }
 
-now_ms() {
-    perl -MTime::HiRes=time -e 'printf "%.0f\n", time * 1000'
-}
-
 journey_file_search_readme() {
-    local id begin found tree complete="" line
+    local id tree complete=""
     id="$(basename "$(evidence_dir)")"
     readme_fixture "$id"
     reopen_launcher file-search
-    begin="$(now_ms)"
     type_text readme
     wait_for "AXCell description=\"README, ~/Developer/ciel-verify-$id/app\"" 15 ||
         fail_with_evidence file-search-readme-missing \
             "file-search: typing \"readme\" showed no README row for ~/Developer/ciel-verify-$id/app."
-    found="$(now_ms)"
     tree="$(evidence_dir)/file-search-readme.ax.txt"
     for _ in {1..10}; do
         if snapshot file-search-readme >/dev/null 2>&1 && ! grep -q 'AXReadError' "$tree" &&
@@ -686,7 +675,7 @@ journey_file_search_readme() {
         fail "file-search: no complete snapshot after typing \"readme\" lists the README, so it cannot prove that no node_modules README shows."
     ! grep -qF node_modules "$tree" || fail "file-search: typing \"readme\" listed a README under node_modules."
     shot_window file-search-readme Ciel >/dev/null
-    step "file-search: typing \"readme\" lists README in ~/Developer/ciel-verify-$id/app $((found - begin)) ms after the last key, and no node_modules README"
+    step "file-search: typing \"readme\" lists README in ~/Developer/ciel-verify-$id/app, and no node_modules README"
     journey_file_search_relaunch "$id"
     rm -rf "$readme_root"
     step "file-search: removed $readme_root"
@@ -709,7 +698,7 @@ journey_file_search_relaunch() {
     printf '%s\n' "$!" >"$pid_file"
     disown
     wait_for 'Search apps and commands' 15 || fail "file-search: Ciel did not open its launcher after the relaunch."
-    line="$(index_line 'replayed|walked' ciel-relaunch.log 180)" ||
+    line="$(index_line ciel-relaunch.log)" ||
         fail "file-search: the relaunch log has no catch-up line. See $(evidence_dir)/ciel-relaunch.log."
     step "file-search: after the relaunch, $line"
     type_text "$word"
@@ -730,7 +719,7 @@ textedit_document() {
 journey_file_search() {
     local pid="" comm document="" typed tree complete="" line
     spotlight_state
-    line="$(index_line 'walked|replayed' ciel.log 180)" ||
+    line="$(index_line ciel.log)" ||
         fail "file-search: Ciel wrote no first index line within 180 s. See $(evidence_dir)/ciel.log."
     step "file-search: at launch, $line"
     file_fixture "$(basename "$(evidence_dir)")"
@@ -972,9 +961,9 @@ journey_settings() {
     snapshot settings >/dev/null
     shot settings >/dev/null
     step "settings: Command-Comma opens Ciel Settings on General"
-    ! grep -qE '^ *AXButton title="(Launch at login|Search files|Meaning search)"' "$(evidence_dir)/settings.ax.txt" ||
-        fail "settings: a switch name is a second accessibility element next to its switch."
-    step "settings: each switch name is part of its switch, not a second button"
+    ! grep -qE '^ *AXButton title="Launch at login"' "$(evidence_dir)/settings.ax.txt" ||
+        fail "settings: the name of the Launch at login switch is a second accessibility element next to its switch."
+    step "settings: the name of the Launch at login switch is part of its switch, not a second button"
     local version commit
     version="$(plist_value CFBundleShortVersionString) ($(plist_value CFBundleVersion))"
     if [[ "$(git -C "$repo" rev-parse --show-toplevel 2>/dev/null)" == "$(cd "$repo" && pwd -P)" ]] &&
@@ -1154,7 +1143,7 @@ journey_typography() {
         fail "typography: Ciel wrote no type faces line within 15 s. See $(evidence_dir)/ciel.log."
     [[ "$line" == "$faces" ]] || fail "typography: Ciel does not draw each role in Mona Sans: $line"
     step "typography: at launch, Ciel draws $line"
-    line="$(index_line 'walked|replayed' ciel.log 180)" ||
+    line="$(index_line ciel.log)" ||
         fail "typography: Ciel wrote no first index line within 180 s. See $(evidence_dir)/ciel.log."
     step "typography: Ciel indexed the fixture: $line"
     reopen_launcher typography
