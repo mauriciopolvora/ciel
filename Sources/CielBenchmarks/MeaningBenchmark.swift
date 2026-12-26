@@ -19,7 +19,7 @@ enum MeaningBenchmark {
 
     static func run(_ arguments: [String]) throws -> Bool {
         let options = try FileBenchmarks.Options(arguments)
-        let rows = 500_000
+        let rows = Int(try options.number("--rows", 500_000))
         let budget = try options.number("--budget-prune-ms", 3000)
         var random = Generator(seed: 0x5EED)
         let (built, buildMilliseconds) = FileBenchmarks.timed {

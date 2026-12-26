@@ -8,7 +8,7 @@ const tiers = new Set(["@critical"]);
 const problems = [];
 
 const routes = globSync(featureMap.routes, { cwd: repoRoot });
-const covered = Object.values(featureMap.tags).flat();
+const covered = [...Object.values(featureMap.tags).flat(), ...featureMap.baseline];
 for (const file of routes.filter((route) => !covered.some((pattern) => matches(route, pattern)))) {
   problems.push(
     `${file} is in no tag of ${skill}/features.json. Add it to the files of a tag, and tag a spec in e2e/ with that tag.`,

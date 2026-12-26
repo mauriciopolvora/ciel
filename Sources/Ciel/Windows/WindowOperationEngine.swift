@@ -1,12 +1,14 @@
 import CielCore
 import Foundation
 
-final class WindowSelection: Sendable {
+final class WindowSelection: Hashable, Sendable {
     fileprivate let id = UUID()
     private let onRelease: (@Sendable (UUID) -> Void)?
 
     init(onRelease: (@Sendable (UUID) -> Void)? = nil) { self.onRelease = onRelease }
     deinit { onRelease?(id) }
+    static func == (lhs: WindowSelection, rhs: WindowSelection) -> Bool { lhs.id == rhs.id }
+    func hash(into hasher: inout Hasher) { hasher.combine(id) }
 }
 
 struct FullScreenCheck: Equatable, Sendable {
