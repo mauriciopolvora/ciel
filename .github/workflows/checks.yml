@@ -123,6 +123,16 @@ jobs:
       - name: Select Swift 6 toolchain
         if: needs.passed.outputs.check != 'true'
         run: sudo xcode-select -s /Applications/Xcode_16.4.app/Contents/Developer
+      - name: Read the Swift version for the key of the lint-wrappers build
+        if: needs.passed.outputs.check != 'true'
+        id: swift
+        run: echo "version=$(swift --version 2>&1 | shasum -a 256 | cut -c1-16)" >>"$GITHUB_OUTPUT"
+      # WARNING: a cold release build of swift-syntax for check-lint-wrappers.sh takes 2 to 2.5 minutes on this runner, so the job keeps the build directory of lint-wrappers.sh, as check-fast does. SwiftPM builds again each source that is newer than its build.
+      - uses: actions/cache@v6.1.0
+        if: needs.passed.outputs.check != 'true'
+        with:
+          path: .git/ciel-lint-wrappers
+          key: ciel-lint-wrappers-${{ runner.os }}-${{ runner.arch }}-${{ steps.swift.outputs.version }}-${{ hashFiles('scripts/lint/wrappers/Package.swift', 'scripts/lint/wrappers/Package.resolved') }}
       - uses: actions/cache@v6.1.0
         if: needs.passed.outputs.check != 'true'
         with:
@@ -144,7 +154,9 @@ jobs:
         run: bash scripts/resolve-packages.sh
       - name: Check format, metadata, unit tests, search budgets, and native app
         if: ${{ !cancelled() && needs.passed.outputs.check != 'true' }}
+        # WARNING: the later steps drive the app that check.sh builds, and a second run of build.sh compiled the app again in 8 of 12 runs (23 to 36 seconds). So check.sh builds with the arm64 flag and no later step builds.
         env:
+          CIEL_ARCH: arm64
           CIEL_RECORD_WHATS_NEW: ${{ github.workspace }}/.build/whats-new
         run: bash scripts/check.sh --no-fast
       - name: Archive performance report
@@ -183,11 +195,6 @@ jobs:
           path: .build/whats-new/*.mp4
           if-no-files-found: warn
           retention-days: 14
-      - name: Build Apple Silicon app
-        if: ${{ !cancelled() && needs.passed.outputs.check != 'true' }}
-        env:
-          CIEL_ARCH: arm64
-        run: bash scripts/build.sh
       - name: Verify architecture and signature
         if: needs.passed.outputs.check != 'true'
         run: |
