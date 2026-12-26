@@ -32,12 +32,22 @@ struct Shortcut: Codable, Equatable, Sendable {
         if flags.contains(.shift) { mods |= UInt32(shiftKey) }
         return Shortcut(keyCode: UInt32(event.keyCode), modifiers: mods)
     }
+    private static let functionKeys = [
+        kVK_F1, kVK_F2, kVK_F3, kVK_F4, kVK_F5, kVK_F6, kVK_F7, kVK_F8, kVK_F9, kVK_F10, kVK_F11, kVK_F12,
+        kVK_F13, kVK_F14, kVK_F15, kVK_F16, kVK_F17, kVK_F18, kVK_F19, kVK_F20,
+    ]
     static func keyName(_ code: UInt32) -> String {
         let special: [UInt32: String] = [
             49: "Space", 36: "↩", 48: "⇥", 51: "⌫", 53: "⎋", 123: "←", 124: "→", 125: "↓", 126: "↑",
+            115: "↖", 119: "↘", 116: "⇞", 121: "⇟", 117: "⌦",
         ]
         if let name = special[code] { return name }
-        if let character = KeyboardLayout.current?.character(code) { return character.uppercased() }
+        if let index = functionKeys.firstIndex(of: Int(code)) { return "F\(index + 1)" }
+        if let character = KeyboardLayout.current?.character(code),
+            !character.unicodeScalars.contains(where: { $0.properties.generalCategory == .control })
+        {
+            return character.uppercased()
+        }
         return "Key \(code)"
     }
 }
