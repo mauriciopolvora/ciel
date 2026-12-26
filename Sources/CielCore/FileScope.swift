@@ -1,6 +1,6 @@
 import Foundation
 
-public struct FileScope: Codable, Equatable, Sendable {
+public struct FileScope: Equatable, Sendable {
     public var home: String
     public var roots: [String]
     public var exclusions: [String]
