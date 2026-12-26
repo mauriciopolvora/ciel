@@ -71,6 +71,6 @@ Saved shortcuts and launch history belong to the bundle identifier `app.mauricio
 
 ## What's New and release notes
 
-After an update, Ciel shows What's New once when `Resources/WhatsNew/whats-new.json` has an entry for the running version. The release notes come from the same entry, so write it before you release, and keep no separate changelog. The videos come from the `Ciel-whats-new-videos` artifact of a `Check Ciel` run. When the `check` job of that run reused a pass, the artifact is in the run that its summary links. A video names its `file` and a `label` that says what the clip shows.
+After an update, Ciel shows What's New once when `Resources/WhatsNew/whats-new.json` has an entry for the running version. The release notes come from the same entry, so write it before you release, and keep no separate changelog. The videos come from the `Ciel-whats-new-videos` artifact of a `Check Ciel` run. When the `app` job of that run reused a pass, the artifact is in the run that its summary links. A video names its `file` and a `label` that says what the clip shows.
 
 Ciel 0.5.0 and older have no updater. People who installed those versions must download Ciel once by hand.
