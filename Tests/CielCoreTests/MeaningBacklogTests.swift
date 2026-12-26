@@ -14,15 +14,29 @@ struct MeaningBacklogTests {
         }
     }
 
-    /// The pass over every path that `MeaningStore` made for each change before the backlog could follow.
+    /// A plain version of the pass over every path. It keeps the text that the model read for each row.
     struct EveryPath {
-        var index = MeaningIndex(model: "test")
+        var rows: [(path: String, text: String)] = []
 
         mutating func pending(_ files: FileIndex) -> [String] {
             let paths = files.paths
-            let kept = Set(paths)
-            index.keep { kept.contains($0) }
-            return paths.filter { !index.contains($0) }
+            var waiting: [String] = []
+            for path in paths where !rows.contains(where: { $0.path == path }) {
+                let text = MeaningSearch.document(path: path)
+                if let row = rows.firstIndex(where: { $0.text == text && !paths.contains($0.path) }) {
+                    rows[row].path = path
+                } else {
+                    waiting.append(path)
+                }
+            }
+            rows.removeAll { !paths.contains($0.path) }
+            return waiting
+        }
+
+        var index: MeaningIndex {
+            var index = MeaningIndex(model: "test")
+            for row in rows { index.insert(row.path, vector: vector(row.path)) }
+            return index
         }
     }
 
@@ -39,9 +53,44 @@ struct MeaningBacklogTests {
         _ = files.apply([event], lister: lister(paths))
     }
 
+    /// What the model gives for the text of `path`: each byte of the text changes it.
     static func vector(_ path: String) -> [Float] {
-        let sum = path.utf8.reduce(7) { ($0 &* 31 &+ Int($1)) & 0xFFFF }
+        let text = MeaningSearch.document(path: path).utf8
+        let sum = text.reduce(7) { ($0 &* 31 &+ Int($1)) & 0xFFFF_FFFF }
         return (0..<MeaningSearch.dimensions).map { Float((sum &* ($0 + 3)) % 251) - 125 }
+    }
+
+    /// The files that a move from `before` to `after` leaves to the model, on the fast pass or on the full one.
+    static func left(
+        _ before: Set<String>, _ after: Set<String>, at folders: [String] = [""], full: Bool
+    ) throws -> (index: MeaningIndex, backlog: MeaningBacklog) {
+        var files = walked(before)
+        var indexes = [MeaningIndex(model: "test")]
+        var backlog = MeaningBacklog(comparing: files, with: &indexes[0])
+        read(.max, &backlog, &indexes)
+        for folder in folders { apply(after, at: folder, to: &files) }
+        if full {
+            backlog = MeaningBacklog(comparing: files, with: &indexes[0])
+        } else {
+            let change = try #require(backlog.change(to: files))
+            backlog = try #require(MeaningBacklog(change, to: &indexes[0]))
+        }
+        #expect(indexes[0].paths.allSatisfy(files.lists(path:)))
+        #expect(Set(indexes[0].paths).isDisjoint(with: backlog.next(.max)))
+        #expect(indexes[0].count + backlog.next(.max).count == files.paths.count)
+        #expect(indexes[0] == relearned(indexes[0]))
+        return (indexes[0], backlog)
+    }
+
+    /// The same rows when the model reads each path again.
+    static func relearned(_ index: MeaningIndex) -> MeaningIndex {
+        var again = MeaningIndex(model: "test")
+        for path in index.paths { again.insert(path, vector: vector(path)) }
+        return again
+    }
+
+    static func names(_ backlog: MeaningBacklog) -> Set<String> {
+        Set(backlog.next(.max).map { String($0.dropFirst(home.count + 1)) })
     }
 
     static func read(_ count: Int, _ backlog: inout MeaningBacklog, _ indexes: inout [MeaningIndex]) {
@@ -92,8 +141,8 @@ struct MeaningBacklogTests {
             paths = paths.filter { !$0.hasPrefix(folder + "/") }
             return parent(folder)
         case 7:
-            move(folder, to: "moved \(step)")
-            return ""
+            move(folder, to: "moved \(step)" + (dice.roll(2) == 0 ? "" : "/" + folder))
+            return dice.roll(2) == 0 ? "" : parent(folder)
         default:
             guard !folder.isEmpty else { return "" }
             let tag = folder + "/CACHEDIR.TAG"
@@ -105,7 +154,7 @@ struct MeaningBacklogTests {
     @Test(arguments: 0..<12)
     func randomChangesGiveTheRowsAndTheOrderOfAPassOverEveryPath(seed: Int) {
         var dice = Dice(state: UInt64(seed) &* 7919 &+ 1)
-        var paths = Set((0..<60).map { "d\($0 % 5)/e\($0 % 3)/file \($0).txt" })
+        var paths = Set((0..<60).map { "d\($0 % 5)/e\($0 % 3)/f/g\($0 % 2)/file \($0).txt" })
         var files = Self.walked(paths)
         var every = EveryPath()
         var index = MeaningIndex(model: "test")
@@ -131,11 +180,14 @@ struct MeaningBacklogTests {
             let pending = every.pending(files)
             #expect(backlog.next(.max) == pending)
             #expect(backlog.listed == files.paths.count)
-            #expect(index.paths == every.index.paths && index == every.index)
-            var indexes = [index, every.index]
-            Self.read(dice.roll(3) == 0 ? .max : dice.roll(6), &backlog, &indexes)
-            (index, every.index) = (indexes[0], indexes[1])
+            #expect(index.paths == every.rows.map(\.path) && index == every.index)
+            var indexes = [index]
+            let count = dice.roll(3) == 0 ? pending.count : dice.roll(6)
+            Self.read(count, &backlog, &indexes)
+            index = indexes[0]
+            every.rows += pending.prefix(count).map { ($0, MeaningSearch.document(path: $0)) }
         }
+        #expect(index.reused > 5)
         #expect(followed > 40 && compared > 0)
     }
 
@@ -190,6 +242,119 @@ struct MeaningBacklogTests {
         #expect(atStart.change(to: Self.walked(paths)) == nil)
         #expect(try atStart.change(to: FileIndex(decoding: start.encoded(), scope: start.scope)) == nil)
         #expect(MeaningBacklog().change(to: start) == nil)
+    }
+
+    @Test(arguments: [false, true])
+    func aRenamedFolderLeavesOnlyTheNamesNearItToTheModel(full: Bool) throws {
+        let inside = ["a.txt", "one/b.txt", "one/two/c.txt", "one/two/three/d.txt"]
+        let (index, backlog) = try Self.left(
+            Set(inside.map { "Old/" + $0 } + ["other.txt"]), Set(inside.map { "New/" + $0 } + ["other.txt"]),
+            full: full)
+        // The text holds the last two folders, so the new name is in the text of what is one or two levels down.
+        #expect(Self.names(backlog) == ["New", "New/a.txt", "New/one", "New/one/b.txt", "New/one/two"])
+        #expect(index.reused == 3 && index.contains(Self.home + "/New/one/two/c.txt"))
+    }
+
+    @Test(arguments: [false, true])
+    func aFolderMovedDeeperKeepsEveryNameWithTheSameTwoFolders(full: Bool) throws {
+        let (_, backlog) = try Self.left(
+            ["Work/one/a.txt", "Work/one/two/b.txt", "Docs/x/y.txt"],
+            ["Docs/x/Work/one/a.txt", "Docs/x/Work/one/two/b.txt", "Docs/x/y.txt"], at: ["", "Docs/x"],
+            full: full)
+        #expect(Self.names(backlog) == ["Docs/x/Work", "Docs/x/Work/one"])
+    }
+
+    @Test(arguments: [false, true])
+    func aRowOfAFileThatStaysIsNotTakenAndOneRowServesOneFile(full: Bool) throws {
+        let (index, backlog) = try Self.left(
+            ["1/p/q/same.txt", "2/p/q/same.txt"], ["1/p/q/same.txt", "3/p/q/same.txt", "4/p/q/same.txt"],
+            full: full)
+        let left = Self.names(backlog)
+        #expect(left.isSuperset(of: ["3", "4"]) && index.contains(Self.home + "/1/p/q/same.txt"))
+        // The file with the lowest node gets the row, so both passes choose the same one.
+        #expect(left.intersection(["3/p/q/same.txt", "4/p/q/same.txt"]) == ["4/p/q/same.txt"])
+    }
+
+    @Test(arguments: [false, true])
+    func twoFilesWithOneTextThatMoveEachKeepARow(full: Bool) throws {
+        let (index, backlog) = try Self.left(
+            ["1/p/q/same.txt", "2/p/q/same.txt"], ["3/p/q/same.txt", "4/p/q/same.txt"], full: full)
+        #expect(Self.names(backlog) == ["3", "3/p", "3/p/q", "4", "4/p", "4/p/q"])
+        #expect(index.reused == 2)
+    }
+
+    @Test(arguments: [false, true])
+    func aNameInAnotherUnicodeFormIsAnotherText(full: Bool) throws {
+        let (composed, decomposed) = ("caf\u{E9}.txt", "cafe\u{301}.txt")
+        let (index, backlog) = try Self.left(
+            ["1/p/q/\(composed)", "1/p/q/tea.txt"], ["2/p/q/\(decomposed)", "2/p/q/tea.txt"], full: full)
+        let left = backlog.next(.max).map { Array($0.utf8) }
+        #expect(left.contains(Array((Self.home + "/2/p/q/" + decomposed).utf8)))
+        #expect(index.contains(Self.home + "/2/p/q/tea.txt"))
+    }
+
+    @Test(arguments: [false, true])
+    func aRowWhoseFileChangedItsUnicodeFormInPlaceIsReadAgainAfterAMove(full: Bool) throws {
+        let (composed, decomposed) = ("caf\u{E9}.txt", "cafe\u{301}.txt")
+        var (index, _) = Self.filled(Self.walked(["1/p/q/\(composed)", "1/p/q/tea.txt"]))
+        var files = Self.walked(["1/p/q/\(decomposed)", "1/p/q/tea.txt"])
+        var backlog = MeaningBacklog(comparing: files, with: &index)
+        #expect(backlog.isEmpty)
+        Self.apply(["2/p/q/\(decomposed)", "2/p/q/tea.txt"], at: "", to: &files)
+        if full {
+            backlog = MeaningBacklog(comparing: files, with: &index)
+        } else {
+            let change = try #require(backlog.change(to: files))
+            backlog = try #require(MeaningBacklog(change, to: &index))
+        }
+        #expect(backlog.next(.max).contains(Self.home + "/2/p/q/" + decomposed))
+        #expect(index.reused == 1 && index == Self.relearned(index))
+    }
+
+    @Test(arguments: [false, true])
+    func aFileThatStillWaitsTakesTheRowOfAPathThatGoesLater(full: Bool) throws {
+        var files = Self.walked(["1/p/q/a.txt", "1/p/q/b.txt"])
+        var (index, backlog) = Self.filled(files)
+        for after in [
+            ["1/p/q/a.txt", "1/p/q/b.txt", "2/p/q/a.txt", "2/p/q/b.txt"], ["2/p/q/a.txt", "2/p/q/b.txt"],
+        ] {
+            Self.apply(Set(after), at: "", to: &files)
+            if full {
+                backlog = MeaningBacklog(comparing: files, with: &index)
+            } else {
+                let change = try #require(backlog.change(to: files))
+                backlog = try #require(MeaningBacklog(change, to: &index))
+            }
+        }
+        #expect(backlog.next(.max) == ["2", "2/p", "2/p/q"].map { Self.home + "/" + $0 })
+        #expect(index.reused == 2 && index == Self.relearned(index))
+    }
+
+    @Test(arguments: [false, true])
+    func afterThePathsGoTheirRowsAreGoneSoALaterAddIsReadAgain(full: Bool) throws {
+        var files = Self.walked(["1/p/q/a.txt", "b.txt"])
+        var (index, backlog) = Self.filled(files)
+        for after in [["b.txt"], ["2/p/q/a.txt", "b.txt"]] {
+            Self.apply(Set(after), at: "", to: &files)
+            if full {
+                backlog = MeaningBacklog(comparing: files, with: &index)
+            } else {
+                let change = try #require(backlog.change(to: files))
+                backlog = try #require(MeaningBacklog(change, to: &index))
+            }
+        }
+        #expect(Self.names(backlog) == ["2", "2/p", "2/p/q", "2/p/q/a.txt"])
+        #expect(index.reused == 0 && index.paths == [Self.home + "/b.txt"])
+    }
+
+    @Test func aFolderMovedOutOfTheScopeLeavesNoRows() throws {
+        let before: Set = ["Work/one/two/a.txt", "Private/b.txt"]
+        var files = Self.walked(before, excluding: ["Private"])
+        var (index, backlog) = Self.filled(files)
+        Self.apply(["Private/Work/one/two/a.txt", "Private/b.txt"], at: "", to: &files)
+        let change = try #require(backlog.change(to: files))
+        backlog = try #require(MeaningBacklog(change, to: &index))
+        #expect(backlog.isEmpty && index.count == 0 && index.reused == 0 && files.paths.isEmpty)
     }
 
     @Test func aCompactionOrTooManyMovesNeedsAFullPass() throws {
