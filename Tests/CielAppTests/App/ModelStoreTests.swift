@@ -11,7 +11,8 @@ import os
 struct ModelStoreTests {
     /// URLSession holds back the first 512 bytes of a reply to sniff its type, so every reply that
     /// breaks off sends more than that.
-    private let body = Data((0..<4000).map { UInt8($0 % 251) })
+    private let body = Data("GGUF".utf8) + Data((4..<4000).map { UInt8($0 % 251) })
+    private let page = StubURLProtocol.Reply(status: 200, body: Data(repeating: 60, count: 2048))
 
     @Test func theFetchStopsShortOf100SoOnlyTheChecksumStepSaysChecking() {
         #expect(ModelDownload.percent(0, of: 200) == 0)
@@ -29,11 +30,147 @@ struct ModelStoreTests {
             let saved = try Data(contentsOf: store.fileURL)
             #expect(saved == body)
             #expect(!FileManager.default.fileExists(atPath: store.partialURL.path))
-            let reopened = ModelStore(
-                model: store.model, folder: store.fileURL.deletingLastPathComponent())
-            #expect(reopened.state != .ready)
+            let gate = VerifyGate()
+            #expect(reopen(store, gate).state == .ready)
+            #expect(await gate.entered == 0)
+        }
+    }
+
+    enum Stale: CaseIterable {
+        case noStamp, unreadableStamp, touched, replacedByACopy, rewrittenWithItsOldDate
+    }
+
+    @Test(arguments: Stale.allCases)
+    func aFileThatItsStampDoesNotNameIsHashedOnLaunch(_ stale: Stale) async throws {
+        try await withStore(replies: [.init(status: 200, body: body)]) { store in
+            store.download()
+            await store.idle()
+            let stamp = ModelStamp.url(for: store.fileURL)
+            switch stale {
+            case .noStamp: try FileManager.default.removeItem(at: stamp)
+            case .unreadableStamp: try Data("{".utf8).write(to: stamp)
+            case .touched:
+                try FileManager.default.setAttributes(
+                    [.modificationDate: Date(timeIntervalSince1970: 1)], ofItemAtPath: store.fileURL.path)
+            case .replacedByACopy:
+                let copy = store.fileURL.appendingPathExtension("copy")
+                try FileManager.default.copyItem(at: store.fileURL, to: copy)
+                try FileManager.default.removeItem(at: store.fileURL)
+                try FileManager.default.moveItem(at: copy, to: store.fileURL)
+            case .rewrittenWithItsOldDate: try rewriteWithItsOldDate(store.fileURL)
+            }
+            let reopened = reopen(store)
+            #expect(reopened.state == .verifying)
             await reopened.idle()
+            let sound = stale != .rewrittenWithItsOldDate
+            #expect(
+                reopened.state
+                    == (sound ? .ready : .failed(ModelDownloadError.mismatch.localizedDescription)))
+            #expect(reopen(store).state == (sound ? .ready : .verifying))
+        }
+    }
+
+    @Test func aNewPinnedDigestIsHashedOnLaunch() async throws {
+        try await withStore(replies: [.init(status: 200, body: body)]) { store in
+            store.download()
+            await store.idle()
+            let next = ModelFile(
+                fileName: store.model.fileName, url: store.model.url, byteCount: store.model.byteCount,
+                sha256: hex(Data("next version".utf8)))
+            let updated = ModelStore(model: next, folder: store.fileURL.deletingLastPathComponent())
+            #expect(updated.state == .verifying)
+            await updated.idle()
+            #expect(updated.state == .failed(ModelDownloadError.mismatch.localizedDescription))
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func aFileThatChangesWhileItIsHashedGetsNoStamp(download: Bool) async throws {
+        let verify: @Sendable (URL, ModelFile) async -> Bool = { file, model in
+            let matches = await ModelDownload.matches(file, model)
+            try? Data(repeating: 0, count: Int(model.byteCount)).write(to: file)
+            return matches
+        }
+        try await withStore(replies: [.init(status: 200, body: body)], verify: verify) { store in
+            if download {
+                store.download()
+                await store.idle()
+            } else {
+                try FileManager.default.createDirectory(
+                    at: store.fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try body.write(to: store.fileURL)
+                await ModelStore(
+                    model: store.model, folder: store.fileURL.deletingLastPathComponent(), verify: verify
+                ).idle()
+            }
+            let reopened = reopen(store)
+            #expect(reopened.state == .verifying)
+            await reopened.idle()
+            #expect(reopened.state == .failed(ModelDownloadError.mismatch.localizedDescription))
+        }
+    }
+
+    enum Engine: CaseIterable { case speech, meaning }
+
+    @Test(arguments: Engine.allCases)
+    func aStampedModelThatTheEngineCannotOpenIsHashed(_ engine: Engine) async throws {
+        let name = engine == .meaning ? ModelFile.embeddingGemma2.fileName : nil
+        try await withStore(replies: [.init(status: 200, body: body)], fileName: name) { store in
+            store.download()
+            await store.idle()
+            try rewriteWithItsOldDate(store.fileURL)
+            try #require(ModelStamp(of: store.fileURL, store.model)).save(for: store.fileURL)
+            let reopened = reopen(store)
             #expect(reopened.state == .ready)
+            switch engine {
+            case .speech: await reopened.load(TranscribeCppTranscriber(modelURL: reopened.fileURL))
+            case .meaning:
+                await #expect(throws: EmbedderError.load) {
+                    try await MeaningModel(UnloadableEmbedder()).query("tax")
+                }
+            }
+            try await waitUntil { reopened.state != .ready }
+            await reopened.idle()
+            #expect(reopened.state == .failed(ModelDownloadError.mismatch.localizedDescription))
+            #expect(reopen(store).state == .verifying)
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func aLoadThatSaysNothingNewAboutTheFileHashesNothing(quitting: Bool) async throws {
+        try await withStore(replies: [.init(status: 200, body: body)]) { store in
+            store.download()
+            await store.idle()
+            if !quitting { try FileManager.default.removeItem(at: ModelStamp.url(for: store.fileURL)) }
+            let gate = VerifyGate()
+            await gate.open()
+            let reopened = reopen(store, gate)
+            await reopened.idle()
+            let hashes = await gate.entered
+            #expect(hashes == (quitting ? 0 : 1))
+            let engine = TranscribeCppTranscriber(modelURL: reopened.fileURL)
+            if quitting { await engine.close() }
+            await reopened.load(engine)
+            #expect(reopened.state == .ready)
+            await reopened.idle()
+            #expect(await gate.entered == hashes)
+        }
+    }
+
+    @Test func aSoundModelThatTheEngineCannotOpenIsHashedOnce() async throws {
+        try await withStore(replies: [.init(status: 200, body: body)]) { store in
+            store.download()
+            await store.idle()
+            let gate = VerifyGate()
+            await gate.open()
+            let reopened = reopen(store, gate)
+            for _ in 0..<2 {
+                ModelStore.loadFailed(store.model.fileName)
+                await withCheckedContinuation { done in DispatchQueue.main.async { done.resume() } }
+                await reopened.idle()
+                #expect(reopened.state == .ready)
+                #expect(await gate.entered == 1)
+            }
         }
     }
 
@@ -149,6 +286,149 @@ struct ModelStoreTests {
         }
     }
 
+    @Test(arguments: [false, true])
+    func aPageInPlaceOfTheModelKeepsTheDownloadedPart(ignoresTheRange: Bool) async throws {
+        let good = StubURLProtocol.Reply(
+            status: ignoresTheRange ? 200 : 206, body: ignoresTheRange ? body : body.suffix(2400))
+        let dropped = StubURLProtocol.Reply(status: 200, body: body.prefix(1600), ending: .drop)
+        try await withStore(replies: [dropped, page, page, page, good]) { store in
+            for _ in 0..<4 {
+                store.download()
+                await store.idle()
+                guard case .failed = store.state else {
+                    Issue.record("Expected a failure, got \(store.state)")
+                    return
+                }
+                let partial = try Data(contentsOf: store.partialURL)
+                #expect(partial == body.prefix(1600))
+            }
+            store.download()
+            await store.idle()
+            #expect(store.state == .ready)
+            let saved = try Data(contentsOf: store.fileURL)
+            #expect(saved == body)
+            let ranges = StubURLProtocol.requests(for: store.model.url).map {
+                $0.value(forHTTPHeaderField: "Range")
+            }
+            #expect(ranges == [nil, "bytes=1600-", "bytes=1600-", "bytes=1600-", "bytes=1600-"])
+        }
+    }
+
+    @Test func aPageInPlaceOfANewDownloadIsNotSaved() async throws {
+        try await withStore(replies: [page, page, page, .init(status: 200, body: body)]) { store in
+            for _ in 0..<3 {
+                store.download()
+                await store.idle()
+                #expect(store.state == .failed(ModelDownloadError.incomplete.localizedDescription))
+            }
+            store.download()
+            await store.idle()
+            #expect(store.state == .ready)
+            let ranges = StubURLProtocol.requests(for: store.model.url).map {
+                $0.value(forHTTPHeaderField: "Range")
+            }
+            #expect(ranges == [nil, nil, nil, nil])
+        }
+    }
+
+    @Test func aModelWithAYoungStampIsNotHashedAgain() async throws {
+        try await withStore(replies: [.init(status: 200, body: body)]) { store in
+            let clock = ManualTicker()
+            let gate = VerifyGate()
+            let reopened = try await reopenLater(store, days: 29, gate, clock)
+            await reopened.idle()
+            #expect(reopened.state == .ready)
+            #expect(clock.deadlines == [])
+            #expect(await gate.entered == 0)
+        }
+    }
+
+    @Test(arguments: [-1, 31])
+    func aModelWithAnOldStampIsHashedOnceWhileItIsReady(days: Int) async throws {
+        try await withStore(replies: [.init(status: 200, body: body)]) { store in
+            let clock = ManualTicker()
+            let gate = VerifyGate()
+            let reopened = try await reopenLater(store, days: days, gate, clock)
+            try await waitUntil { clock.deadlines == [ModelStore.recheckDelay] }
+            #expect(await gate.entered == 0)
+            clock.advance(by: ModelStore.recheckDelay)
+            try await waitFor { await gate.entered == 1 }
+            #expect(reopened.state == .ready)
+            #expect(try stampDate(store) == stamped)
+            await gate.open()
+            await reopened.idle()
+            #expect(reopened.state == .ready)
+            #expect(try stampDate(store) != stamped)
+            #expect(await gate.entered == 1)
+            #expect(reopen(store).state == .ready)
+        }
+    }
+
+    @Test func damageUnderAnOldStampIsShownLikeAtLaunch() async throws {
+        try await withStore(replies: [.init(status: 200, body: body), .init(status: 200, body: body)]) {
+            store in
+            let clock = ManualTicker()
+            let gate = VerifyGate()
+            await gate.open()
+            let reopened = try await reopenLater(store, days: 31, gate, clock, damaged: true)
+            #expect(reopened.state == .ready)
+            try await waitUntil { clock.deadlines == [ModelStore.recheckDelay] }
+            clock.advance(by: ModelStore.recheckDelay)
+            await reopened.idle()
+            #expect(reopened.state == .failed(ModelDownloadError.mismatch.localizedDescription))
+            #expect(reopened.state.status(for: reopened.model).action == .download)
+            #expect(reopen(store).state == .verifying)
+            store.remove()
+            await store.idle()
+            store.download()
+            await store.idle()
+            #expect(store.state == .ready)
+        }
+    }
+
+    @Test func aQuitDuringTheBackgroundHashLeavesTheStampOld() async throws {
+        try await withStore(replies: [.init(status: 200, body: body)]) { store in
+            let clock = ManualTicker()
+            let gate = VerifyGate()
+            let reopened = try await reopenLater(store, days: 31, gate, clock)
+            try await waitUntil { clock.deadlines == [ModelStore.recheckDelay] }
+            clock.advance(by: ModelStore.recheckDelay)
+            try await waitFor { await gate.entered == 1 }
+            #expect(try stampDate(store) == stamped)
+            #expect(ModelStamp.matches(store.fileURL, store.model))
+            reopened.remove()
+            #expect(reopened.state == .notDownloaded)
+            await gate.open()
+            await reopened.idle()
+            #expect(reopened.state == .notDownloaded)
+            #expect(!FileManager.default.fileExists(atPath: store.fileURL.path))
+            #expect(!FileManager.default.fileExists(atPath: ModelStamp.url(for: store.fileURL).path))
+        }
+    }
+
+    @Test func oldStampsOfTwoModelsAreHashedOneAfterTheOther() async throws {
+        let good = StubURLProtocol.Reply(status: 200, body: body)
+        try await withStore(replies: [good]) { first in
+            try await withStore(replies: [good]) { second in
+                let clock = ManualTicker()
+                let gate = VerifyGate()
+                let stores = [
+                    try await reopenLater(first, days: 31, gate, clock),
+                    try await reopenLater(second, days: 31, gate, clock),
+                ]
+                try await waitUntil { clock.deadlines.count == 2 }
+                clock.advance(by: ModelStore.recheckDelay)
+                try await waitFor { await gate.entered == 1 }
+                try? await waitUntil(polls: 50) { false }
+                #expect(await gate.entered == 1)
+                await gate.open()
+                for store in stores { await store.idle() }
+                #expect(await gate.entered == 2)
+                #expect(stores.map(\.state) == [.ready, .ready])
+            }
+        }
+    }
+
     @Test func removeDeletesAReadyModel() async throws {
         try await withStore(replies: [.init(status: 200, body: body)]) { store in
             store.download()
@@ -157,6 +437,7 @@ struct ModelStoreTests {
             #expect(store.state == .notDownloaded)
             await store.idle()
             #expect(!FileManager.default.fileExists(atPath: store.fileURL.path))
+            #expect(!FileManager.default.fileExists(atPath: ModelStamp.url(for: store.fileURL).path))
         }
     }
 
@@ -206,18 +487,63 @@ struct ModelStoreTests {
         throw WaitTimedOut()
     }
 
+    private func reopen(_ store: ModelStore, _ gate: VerifyGate? = nil) -> ModelStore {
+        let folder = store.fileURL.deletingLastPathComponent()
+        guard let gate else { return ModelStore(model: store.model, folder: folder) }
+        return ModelStore(model: store.model, folder: folder) { await gate.verify($0, $1) }
+    }
+
+    private let stamped = Date(timeIntervalSince1970: 1_000_000)
+
+    private func stampDate(_ store: ModelStore) throws -> Date? {
+        let stamp = ModelStamp.url(for: store.fileURL).path
+        return try FileManager.default.attributesOfItem(atPath: stamp)[.modificationDate] as? Date
+    }
+
+    /// Downloads the model, and starts a store on it `days` after the date of its stamp.
+    private func reopenLater(
+        _ store: ModelStore, days: Int, _ gate: VerifyGate, _ clock: ManualTicker, damaged: Bool = false
+    ) async throws -> ModelStore {
+        store.download()
+        await store.idle()
+        if damaged {
+            try rewriteWithItsOldDate(store.fileURL)
+            try #require(ModelStamp(of: store.fileURL, store.model)).save(for: store.fileURL)
+        }
+        try FileManager.default.setAttributes(
+            [.modificationDate: stamped], ofItemAtPath: ModelStamp.url(for: store.fileURL).path)
+        return ModelStore(
+            model: store.model, folder: store.fileURL.deletingLastPathComponent(),
+            verify: { await gate.verify($0, $1) }, now: stamped.addingTimeInterval(Double(days) * 86_400),
+            ticker: clock.ticker)
+    }
+
+    /// Only the change time tells this file from the one before.
+    private func rewriteWithItsOldDate(_ file: URL) throws {
+        var info = stat()
+        let read = stat(file.path, &info)
+        try #require(read == 0)
+        let handle = try FileHandle(forUpdating: file)
+        try handle.write(contentsOf: Data(repeating: 0, count: body.count))
+        try handle.close()
+        let times = [info.st_atimespec, info.st_mtimespec]
+        #expect(utimensat(AT_FDCWD, file.path, times, 0) == 0)
+    }
+
     private func withStore(
-        replies: [StubURLProtocol.Reply], sha256: String? = nil,
+        replies: [StubURLProtocol.Reply], sha256: String? = nil, fileName: String? = nil,
         verify: @escaping @Sendable (URL, ModelFile) async -> Bool = ModelDownload.matches,
         _ run: (ModelStore) async throws -> Void
     ) async throws {
         let folder = FileManager.default.temporaryDirectory.appending(
             path: "ciel-speech-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: folder) }
+        // A load failure names its file, so each store has its own name and hears only its own failure.
+        let name = fileName ?? "\(UUID().uuidString).gguf"
         let url = URL(string: "https://example.invalid/\(UUID().uuidString)/model.gguf")!
         StubURLProtocol.queue(replies, for: url)
         let model = ModelFile(
-            fileName: "model.gguf", url: url, byteCount: Int64(body.count), sha256: sha256 ?? hex(body))
+            fileName: name, url: url, byteCount: Int64(body.count), sha256: sha256 ?? hex(body))
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [StubURLProtocol.self]
         try await run(ModelStore(model: model, folder: folder, configuration: configuration, verify: verify))
@@ -226,6 +552,12 @@ struct ModelStoreTests {
     private func hex(_ data: Data) -> String {
         SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
+}
+
+private struct UnloadableEmbedder: Embedder {
+    func prepare() async throws { throw EmbedderError.load }
+    func embed(_ texts: [String]) async throws -> [[Float]] { [] }
+    func close() async {}
 }
 
 actor VerifyGate {
