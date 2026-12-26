@@ -4,13 +4,23 @@ cd "$(dirname "$0")/.."
 root="$PWD"
 shard=1
 shards=1
-if [[ $# -eq 2 && "$1" == --shard && "$2" =~ ^([1-9][0-9]*)/([1-9][0-9]*)$ ]] && ((BASH_REMATCH[1] <= BASH_REMATCH[2])); then
-    shard=${BASH_REMATCH[1]}
-    shards=${BASH_REMATCH[2]}
-elif [[ $# -ne 0 ]]; then
-    printf 'Usage: bash scripts/mutants.sh [--shard <n>/<total>]\nWith --shard, runs every mutant whose 0-based index modulo <total> is <n> - 1.\n' >&2
-    exit 64
-fi
+lanes=1
+usage='Usage: bash scripts/mutants.sh [--shard <n>/<total>] [--lanes <count>]
+With --shard, runs every mutant whose 0-based index modulo <total> is <n> - 1.
+With --lanes, <count> checkouts test mutants at the same time. A test run leaves half of a 3 core runner idle, so 2 lanes test two mutants in about the time of one. Each lane after the first runs the unmutated suite while the others work, and the run fails when that suite fails.
+'
+while [[ $# -gt 0 ]]; do
+    if [[ $# -ge 2 && "$1" == --shard && "$2" =~ ^([1-9][0-9]*)/([1-9][0-9]*)$ ]] && ((BASH_REMATCH[1] <= BASH_REMATCH[2])); then
+        shard=${BASH_REMATCH[1]}
+        shards=${BASH_REMATCH[2]}
+    elif [[ $# -ge 2 && "$1" == --lanes && "$2" =~ ^[1-9]$ ]]; then
+        lanes=$2
+    else
+        printf '%s' "$usage" >&2
+        exit 64
+    fi
+    shift 2
+done
 
 mutants=(
     "M1|Rename a LauncherPlacement field"
@@ -289,13 +299,26 @@ test_mutant() {
     echo "caught: $result, confirmed by a clean build and a passing control build without the mutant"
 }
 
-work="$(mktemp -d "${TMPDIR:-/tmp}/ciel-mutants.XXXXXX")"
-trap 'rm -rf "$work"' EXIT
-work="$(cd "$work" && pwd -P)"
+works=()
+pids=()
+state=""
+# WARNING: a lane is a background job, which ignores Control-C, and a kill of the lane leaves its swift test running. So each lane leads its own process group (set -m), and stop kills each group.
+stop() {
+    for pid in ${pids[@]+"${pids[@]}"}; do kill -- "-$pid" 2>/dev/null || true; done
+    rm -rf ${works[@]+"${works[@]}"} ${state:+"$state"}
+}
+trap stop EXIT
+for ((lane = 1; lane <= lanes; lane++)); do
+    work="$(mktemp -d "${TMPDIR:-/tmp}/ciel-mutants.XXXXXX")"
+    works+=("$(cd "$work" && pwd -P)")
+done
+state="$(mktemp -d "${TMPDIR:-/tmp}/ciel-mutants-state.XXXXXX")"
+mkdir "$state/claimed" "$state/failed" "$state/tested"
 logs="$root/.build/mutants"
 mkdir -p "$logs"
-rsync -a --exclude /.build --exclude /dist --exclude /.git "$root/" "$work/"
 
+work="${works[0]}"
+rsync -a --exclude /.build --exclude /dist --exclude /.git "$root/" "$work/"
 id=baseline
 code=0
 baseline="$(classify baseline)" || code=$?
@@ -304,23 +327,68 @@ if ((code != 3)); then
     exit 1
 fi
 
-failures=0
-printf '| Mutant | Mistake | Result |\n| --- | --- | --- |\n'
-for index in "${!mutants[@]}"; do
-    ((index % shards == shard - 1)) || continue
-    entry="${mutants[index]}"
-    id="${entry%%|*}"
-    touched=()
-    if ! mutate "$id"; then
-        result="FAILED TO APPLY"
-        failures=$((failures + 1))
-    elif ! result="$(test_mutant)"; then
-        failures=$((failures + 1))
+# WARNING: a lane is a subshell, so it counts a failure as a file in $state/failed and a printed row as a file in $state/tested. Each lane takes the next mutant that no lane has claimed. A file made with noclobber claims it, because only one such write of a path succeeds.
+run_lane() {
+    local lane="$1" index entry result code=0
+    work="${works[lane - 1]}"
+    if ((lane > 1)); then
+        rsync -a --exclude /.build --exclude /dist --exclude /.git "$root/" "$work/"
+        id="baseline.lane$lane"
+        result="$(classify "$id")" || code=$?
+        if ((code != 3)); then
+            printf 'lane %s: %s\n' "$lane" "$result" >"$state/load"
+            return
+        fi
     fi
-    for file in ${touched[@]+"${touched[@]}"}; do cp "$root/$file" "$work/$file"; done
-    printf '| %s | %s | %s |\n' "$id" "${entry#*|}" "$result"
-done
+    for index in "${!mutants[@]}"; do
+        ((index % shards == shard - 1)) || continue
+        [[ ! -e "$state/load" ]] || return
+        (set -C && : >"$state/claimed/$index") 2>/dev/null || continue
+        entry="${mutants[index]}"
+        id="${entry%%|*}"
+        touched=()
+        if ! mutate "$id"; then
+            result="FAILED TO APPLY"
+            : >"$state/failed/$id"
+        elif ! result="$(test_mutant)"; then
+            : >"$state/failed/$id"
+        fi
+        for file in ${touched[@]+"${touched[@]}"}; do cp "$root/$file" "$work/$file"; done
+        printf '| %s | %s | %s |\n' "$id" "${entry#*|}" "$result"
+        : >"$state/tested/$id"
+    done
+}
 
+printf '| Mutant | Mistake | Result |\n| --- | --- | --- |\n'
+expected=0
+for index in "${!mutants[@]}"; do
+    ((index % shards != shard - 1)) || expected=$((expected + 1))
+done
+set -m
+for ((lane = 1; lane <= lanes; lane++)); do
+    run_lane "$lane" </dev/null &
+    pids+=($!)
+done
+set +m
+crashed=0
+for pid in "${pids[@]}"; do wait "$pid" || crashed=1; done
+pids=()
+
+if [[ -e "$state/load" ]]; then
+    printf 'The unmutated suite passed alone, then did not pass in a second lane while the lanes ran at once (%s). A test that fails under load makes a mutant look caught, so no result of this run counts. Fix that test, or run with --lanes 1. Its log is .build/mutants/baseline.lane<n>.log.\n' "$(cat "$state/load")" >&2
+    exit 1
+fi
+if ((crashed != 0)); then
+    printf 'A lane of scripts/mutants.sh stopped before it tested each of its mutants. Read the error above.\n' >&2
+    exit 1
+fi
+# WARNING: a claim can fail for another reason than a lane that has the mutant, such as a full disk, and then no lane tests it.
+tested="$(find "$state/tested" -type f | wc -l | tr -d ' ')"
+if ((tested != expected)); then
+    printf 'Only %d of the %d mutants of this run were tested, so the run proves nothing for the others. Read the error above, and check that %s can be written.\n' "$tested" "$expected" "$state" >&2
+    exit 1
+fi
+failures="$(find "$state/failed" -type f | wc -l | tr -d ' ')"
 if ((failures > 0)); then
     printf '%d mutant(s) survived, failed to apply or were not tested. For SURVIVED, add or fix a test that fails on that mistake. For FAILED TO APPLY, update its pattern in scripts/mutants.sh. For NOT TESTED, read its log and make the run reach the tests. Logs are in .build/mutants.\n' "$failures" >&2
     exit 1
