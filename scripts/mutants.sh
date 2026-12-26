@@ -8,7 +8,7 @@ lanes=1
 usage='Usage: bash scripts/mutants.sh [--shard <n>/<total>] [--lanes <count>]
 With --shard, runs every mutant whose 0-based index modulo <total> is <n> - 1.
 A mutant can name the tests that fail on it, after a second |. Those tests run first, and the whole suite runs only when they do not fail.
-With --lanes, <count> checkouts test mutants at the same time. A test run leaves half of a 3 core runner idle, so 2 lanes test two mutants in about the time of one. Each lane after the first runs the unmutated suite while the others work, and the run fails when that suite fails.
+With --lanes, <count> checkouts test mutants at the same time. A test run leaves half of a 3 core runner idle, so 2 lanes test two mutants in about the time of one. Each lane after the first runs the unmutated suite while the others work. When that suite fails, the lanes were too much for the machine, and each mutant is tested again, one at a time.
 '
 while [[ $# -gt 0 ]]; do
     if [[ $# -ge 2 && "$1" == --shard && "$2" =~ ^([1-9][0-9]*)/([1-9][0-9]*)$ ]] && ((BASH_REMATCH[1] <= BASH_REMATCH[2])); then
@@ -374,7 +374,7 @@ run_lane() {
     fi
     for index in "${!mutants[@]}"; do
         ((index % shards == shard - 1)) || continue
-        [[ ! -e "$state/load" ]] || return
+        [[ ! -e "$state/load" ]] || return 0
         (set -C && : >"$state/claimed/$index") 2>/dev/null || continue
         entry="${mutants[index]}"
         id="${entry%%|*}"
@@ -402,19 +402,27 @@ expected=0
 for index in "${!mutants[@]}"; do
     ((index % shards != shard - 1)) || expected=$((expected + 1))
 done
-set -m
-for ((lane = 1; lane <= lanes; lane++)); do
-    run_lane "$lane" </dev/null &
-    pids+=($!)
-done
-set +m
-crashed=0
-for pid in "${pids[@]}"; do wait "$pid" || crashed=1; done
-pids=()
+run_lanes() {
+    local count="$1" lane pid
+    set -m
+    for ((lane = 1; lane <= count; lane++)); do
+        run_lane "$lane" </dev/null &
+        pids+=($!)
+    done
+    set +m
+    crashed=0
+    for pid in "${pids[@]}"; do wait "$pid" || crashed=1; done
+    pids=()
+}
+run_lanes "$lanes"
 
-if [[ -e "$state/load" ]]; then
-    printf 'The unmutated suite passed alone, then did not pass in a second lane while the lanes ran at once (%s). A test that fails under load makes a mutant look caught, so no result of this run counts. Fix that test, or run with --lanes 1. Its log is .build/mutants/baseline.lane<n>.log.\n' "$(cat "$state/load")" >&2
-    exit 1
+# WARNING: two suites at once run at about half the speed, and a test that waits a fixed time for background work can then time out (four tests of ModelStoreTests, run 52005112953). A failed job for that blocks a pull request that did not cause it, so the mutants are tested again in one lane, where the suite ran alone and passed.
+if [[ -e "$state/load" ]] && ((crashed == 0)); then
+    printf 'The unmutated suite passed alone, then did not pass in a second lane while the lanes ran at once (%s). A test that fails under load makes a mutant look caught, so no result above counts, and each mutant is tested again, one at a time. The test that failed waits too short a time on a busy machine. Its log is .build/mutants/baseline.lane<n>.log.\n' "$(cat "$state/load")" >&2
+    rm -rf "$state/claimed" "$state/failed" "$state/tested" "$state/load"
+    mkdir "$state/claimed" "$state/failed" "$state/tested"
+    printf '| Mutant | Mistake | Result |\n| --- | --- | --- |\n'
+    run_lanes 1
 fi
 if ((crashed != 0)); then
     printf 'A lane of scripts/mutants.sh stopped before it tested each of its mutants. Read the error above.\n' >&2
