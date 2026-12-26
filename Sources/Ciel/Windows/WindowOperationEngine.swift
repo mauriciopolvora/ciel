@@ -23,7 +23,17 @@ protocol WindowOperationClock {
 
 private struct SystemWindowClock: WindowOperationClock {
     var now: TimeInterval { Now.uptime }
-    func sleep(for interval: TimeInterval) { Thread.sleep(forTimeInterval: interval) }
+    /// macOS groups the wakeups of an app that is not in front, which turns a `Thread.sleep` of 10 ms into 40 to 80 ms.
+    func sleep(for interval: TimeInterval) {
+        let done = DispatchSemaphore(value: 0)
+        let timer = DispatchSource.makeTimerSource(flags: .strict, queue: .global(qos: .userInteractive))
+        timer.schedule(
+            deadline: DispatchTime(uptimeNanoseconds: Now.nanoseconds) + interval, leeway: .nanoseconds(0))
+        timer.setEventHandler { done.signal() }
+        timer.resume()
+        done.wait()
+        timer.cancel()
+    }
 }
 
 final class WindowOperationEngine {
@@ -33,11 +43,36 @@ final class WindowOperationEngine {
         var window: (any WindowAccess)?
     }
 
+    /// Where Ciel put a window with a refused size, and where it goes when the app takes the size after the command.
+    private final class OnScreenMove {
+        let window: any WindowAccess
+        let requested: CGRect
+        let visible: CGRect
+        var origin: CGPoint
+        var lastSize: CGSize?
+
+        init(window: any WindowAccess, origin: CGPoint, requested: CGRect, visible: CGRect) {
+            self.window = window
+            self.origin = origin
+            self.requested = requested
+            self.visible = visible
+        }
+    }
+
     private let accessibility: any WindowAccessibility
     private let clock: any WindowOperationClock
     private var captures: [Capture] = []
     private var history: [(window: any WindowAccess, frame: CGRect)] = []
+    /// The frame that each window ended at when its app limited the size, with the frame that Ciel had asked for.
+    private var limits: [(window: any WindowAccess, desired: CGRect, frame: CGRect, at: TimeInterval)] = []
+    private var onScreenMoves: [OnScreenMove] = []
+    static let lateSizeChecks = 5
+    static let lateSizeInterval: TimeInterval = 0.2
+    /// A command that comes during a check waits for it.
+    private static let lateSizeTimeout: TimeInterval = 0.05
     static let frameBudget: TimeInterval = 0.5
+    /// A slow app can still take the size after the command ends, so only an older limit is an answer.
+    private static let limitAge: TimeInterval = 1
     private static let minimizeBudget: TimeInterval = 1
     private static let callTimeout: TimeInterval = 0.25
     private static let pollInterval: TimeInterval = 0.01
@@ -79,9 +114,11 @@ final class WindowOperationEngine {
 
     func perform(
         _ action: WindowAction, selection: WindowSelection, displays: [DisplaySnapshot],
-        budgetStart: TimeInterval? = nil
+        budgetStart: TimeInterval? = nil, isolation: isolated (any Actor)? = #isolation
     ) throws -> WindowOutcome {
         let window = try window(for: selection)
+        onScreenMoves.removeAll { $0.window.isSameWindow(as: window) }
+        defer { followOnScreenMove(of: window, isolation: isolation) }
         let duration = Self.budget(for: action)
         var budget = Budget(clock: clock, duration: duration, from: budgetStart ?? clock.now)
         let leftFullScreen = try leaveFullScreen(window, check: budget)
@@ -125,22 +162,73 @@ final class WindowOperationEngine {
         let canResize = try window.isSettable(.size, timeout: budget.timeout())
         if !canResize && desired.size != original.size { throw WindowError.unsupported }
 
+        // Only the size can still change here, so an app that answers after this command ends at the desired frame.
+        let repeatsLimit = limits.contains {
+            $0.window.isSameWindow(as: window) && $0.desired == desired && $0.frame == original
+                && original.origin == desired.origin && clock.now - $0.at >= Self.limitAge
+        }
+
         let actual = try withEnhancedUserInterfaceDisabled(window, budget: budget) {
             try update(
                 window, from: original, to: desired, canResize: canResize,
                 crossesDisplay: targetVisible != source, budget: budget)
+            if repeatsLimit, try window.frame(timeout: budget.timeout()) == original { return original }
             let settled = try waitForFrame(
                 window, original: original, desired: desired, canResize: canResize,
                 visible: targetVisible, budget: budget)
-            return try keepReachable(window, settled, in: targetVisible, budget: budget)
+            return try keepReachable(window, settled, desired: desired, in: targetVisible, budget: budget)
         }
 
+        if repeatsLimit, actual == original { return .sizeLimited }
+        limits.removeAll { $0.window.isSameWindow(as: window) }
+        if !FrameSettle.matches(actual.size, desired.size) {
+            limits.append((window, desired, actual, clock.now))
+            if limits.count > 24 { limits.removeFirst() }
+        }
         history.removeAll { $0.window.isSameWindow(as: window) }
         history.append((window, original))
         if history.count > 24 { history.removeFirst() }
         if !FrameSettle.matches(actual.size, desired.size) { return .sizeLimited }
         if !FrameSettle.matches(actual.origin, desired.origin) { return .positionLimited }
         return .applied
+    }
+
+    private func followOnScreenMove(of window: any WindowAccess, isolation: isolated (any Actor)?) {
+        guard isolation != nil, let move = onScreenMoves.first(where: { $0.window.isSameWindow(as: window) })
+        else { return }
+        Task {
+            _ = isolation
+            for _ in 0..<Self.lateSizeChecks where onScreenMoves.contains(where: { $0 === move }) {
+                try? await Task.sleep(for: .seconds(Self.lateSizeInterval))
+                checkLateSizes(of: move.window)
+            }
+            onScreenMoves.removeAll { $0 === move }
+        }
+    }
+
+    private func remember(
+        _ window: any WindowAccess, movedTo origin: CGPoint, for desired: CGRect, in visible: CGRect
+    ) {
+        onScreenMoves.removeAll { $0.window.isSameWindow(as: window) }
+        onScreenMoves.append(
+            OnScreenMove(window: window, origin: origin, requested: desired, visible: visible))
+    }
+
+    /// Ciel owes the requested place to a window that got its size only after the command.
+    /// It moves the window only from the exact place where Ciel put it, so never one that the user moved.
+    func checkLateSizes(of window: any WindowAccess) {
+        guard let move = onScreenMoves.first(where: { $0.window.isSameWindow(as: window) }),
+            let frame = try? window.frame(timeout: Self.lateSizeTimeout)
+        else { return }
+        // An app can round the size, for example to whole characters. Such a size counts when it held still since the
+        // last look, so an animation does not move the window at each step.
+        let isFinal = FrameSettle.matches(frame.size, move.requested.size) || frame.size == move.lastSize
+        move.lastSize = frame.size
+        let place = FrameSettle.reachableOrigin(
+            CGRect(origin: move.requested.origin, size: frame.size), in: move.visible)
+        guard isFinal, frame.origin == move.origin, !FrameSettle.matches(place, move.origin) else { return }
+        move.origin = place
+        try? window.setPosition(place, timeout: Self.lateSizeTimeout)
     }
 
     private func window(for selection: WindowSelection) throws -> any WindowAccess {
@@ -268,14 +356,29 @@ final class WindowOperationEngine {
     }
 
     private func keepReachable(
-        _ window: any WindowAccess, _ frame: CGRect, in visible: CGRect, budget: Budget
+        _ window: any WindowAccess, _ settled: FrameSettle, desired: CGRect, in visible: CGRect,
+        budget: Budget
     ) throws -> CGRect {
-        let reachable = FrameSettle.reachableOrigin(frame, in: visible)
-        if FrameSettle.matches(frame.origin, reachable) { return frame }
-        try window.setPosition(reachable, timeout: budget.timeout())
+        let frame = settled.actual
+        let reachable = FrameSettle.reachableOrigin(settled.last, in: visible)
+        if FrameSettle.matches(frame.origin, reachable) {
+            if settled.hasMoveUnderWay {
+                try? window.setPosition(reachable, timeout: FrameSettle.visibilityCorrectionReserve)
+            }
+            return frame
+        }
+        // Ciel moved the window before the app was done with the size, so it owes the right place even at the deadline.
+        let budget =
+            settled.isWhereCielMovedIt || settled.retriedUnderWay
+            ? Budget(clock: clock, duration: max(budget.remaining, FrameSettle.visibilityCorrectionReserve))
+            : budget
+        let timeout = try budget.timeout()
+        remember(window, movedTo: reachable, for: desired, in: visible)
+        try window.setPosition(reachable, timeout: timeout)
         return try waitForFrame(
             window, original: frame, desired: CGRect(origin: reachable, size: frame.size), canResize: false,
-            budget: budget)
+            budget: budget
+        ).actual
     }
 
     private func minimize(_ window: any WindowAccess, budget: Budget) throws {
@@ -316,15 +419,24 @@ final class WindowOperationEngine {
     private func waitForFrame(
         _ window: any WindowAccess, original: CGRect, desired: CGRect,
         canResize: Bool, visible: CGRect? = nil, budget: Budget
-    ) throws -> CGRect {
+    ) throws -> FrameSettle {
         let first = try window.frame(timeout: budget.timeout())
         var settle = FrameSettle(
             original: original, desired: desired, visible: visible, first: first, at: clock.now)
         while true {
+            if let origin = settle.originForRefusedSize(at: clock.now) {
+                // When this write fails, the window comes back at the end of the command.
+                settle.movedOnScreen(to: origin)
+                if let visible { remember(window, movedTo: origin, for: desired, in: visible) }
+                try? window.setPosition(origin, timeout: budget.timeout())
+            }
             switch settle.decide(now: clock.now, remaining: budget.remaining) {
             case .matched, .constrained, .yieldForVisibilityCorrection:
-                return settle.last
+                return settle
             case .retry:
+                if settle.hasMoveUnderWay {
+                    try window.setPosition(desired.origin, timeout: budget.timeout())
+                }
                 try update(window, from: settle.last, to: desired, canResize: canResize, budget: budget)
                 let retried = try window.frame(timeout: budget.timeout())
                 settle.retried(retried, at: clock.now)
@@ -337,7 +449,7 @@ final class WindowOperationEngine {
                 settle.observe(observed, at: clock.now)
             } catch WindowError.timedOut {
                 if settle.isUnchanged { throw WindowError.timedOut }
-                return settle.last
+                return settle
             }
         }
     }
