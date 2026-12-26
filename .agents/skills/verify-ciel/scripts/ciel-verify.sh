@@ -295,8 +295,9 @@ click_tab() {
 }
 
 fail_with_evidence() {
-    snapshot "$1" >/dev/null 2>&1 || true
-    shot "$1" >/dev/null 2>&1 || true
+    # WARNING: fail exits, and || true cannot catch an exit, so each capture runs in a subshell.
+    (snapshot "$1") >/dev/null 2>&1 || true
+    (shot "$1") >/dev/null 2>&1 || true
     fail "$2 See $1.ax.txt and $1.png."
 }
 
