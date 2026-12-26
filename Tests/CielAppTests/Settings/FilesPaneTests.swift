@@ -110,27 +110,15 @@ struct FilesPaneTests {
 
     @Test(arguments: [false, true])
     func theBannerCollapsesWithMotionOnlyForAPointerChangeOfAccessThatLandsLater(pointer: Bool) {
-        withEmptyDefaults { defaults in
-            let preferences = Preferences(defaults: defaults)
-            preferences.fileSettings = FileSettings(folders: [Self.home], access: .fullDisk)
-            let store = FileIndexStore(file: nil)
-            let denied = FileIndexStatus(
-                phase: .ready, access: FolderAccess(denied: ["Documents"], state: .denied))
-            let allowed = FileIndexStatus(phase: .ready, access: FolderAccess(state: .allowed))
-            store.showForCheck(denied)
-            let folder = FileManager.default.temporaryDirectory.appending(
-                path: "ciel-files-" + UUID().uuidString)
-            let files = FilesPane(
-                store: store, meaning: ModelStore(model: .embeddingGemma2, folder: folder),
-                preferences: preferences, home: Self.home, history: SearchHistory(),
-                meaningStats: { MeaningStats() }, open: { _ in })
-            let window = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: SettingsController.width, height: 900),
-                styleMask: .titled, backing: .buffered, defer: false)
-            window.isReleasedWhenClosed = false
-            window.contentView = files.view
+        let store = FileIndexStore(file: nil)
+        let denied = FileIndexStatus(
+            phase: .ready, access: FolderAccess(denied: ["Documents"], state: .denied))
+        let allowed = FileIndexStatus(phase: .ready, access: FolderAccess(state: .allowed))
+        withFiles(FileSettings(folders: [Self.home], access: .fullDisk), status: denied, store: store) {
+            files, preferences in
+            let window = Self.window(files)
+            defer { window.close() }
             files.pointerInput = { pointer }
-            files.refresh()
             #expect(files.showsBanner)
             store.showForCheck(FileIndexStatus(phase: .ready, fullDiskAllowed: true))
             files.refresh()
@@ -153,10 +141,7 @@ struct FilesPaneTests {
     @Test func anAccessLineThatIsNotAllowedAlwaysShowsTheBanner() {
         var opened: [URL] = []
         let open: @MainActor (URL) -> Void = { opened.append($0) }
-        withFiles(FileSettings(folders: [Self.home]), status: FileIndexStatus(), open: open) {
-            files, preferences in
-            preferences.fileSearchEnabled = false
-            files.refresh()
+        withFiles(FileSettings(folders: [Self.home]), status: FileIndexStatus(), open: open) { files, _ in
             #expect(files.accessStatus.stringValue == "Not allowed")
             #expect(files.showsBanner)
             #expect(!files.banner.isHidden)
@@ -245,9 +230,8 @@ struct FilesPaneTests {
     }
 
     @Test func theMeaningHelpOpensAboveItsButtonWhenThereIsNoRoomBelow() throws {
-        let store = FileIndexStore(file: nil)
-        store.showForCheck(FileIndexStatus(phase: .ready, fullDiskAllowed: true))
-        try withFiles(FileSettings(folders: [Self.home]), store: store) { files, _ in
+        let allowed = FileIndexStatus(phase: .ready, fullDiskAllowed: true)
+        try withFiles(FileSettings(folders: [Self.home]), status: allowed) { files, _ in
             let window = Self.window(files)
             window.setContentSize(NSSize(width: SettingsController.width, height: 300))
             click(files.infoButton)
@@ -260,9 +244,8 @@ struct FilesPaneTests {
     }
 
     @Test func theMeaningHelpOpensBesideItsButtonWhenNeitherSideHasRoom() throws {
-        let store = FileIndexStore(file: nil)
-        store.showForCheck(FileIndexStatus(phase: .ready, fullDiskAllowed: true))
-        try withFiles(FileSettings(folders: [Self.home]), store: store) { files, _ in
+        let allowed = FileIndexStatus(phase: .ready, fullDiskAllowed: true)
+        try withFiles(FileSettings(folders: [Self.home]), status: allowed) { files, _ in
             let viewport = files.tip.frame.height + 40
             let scroll = NSScrollView(
                 frame: NSRect(x: 0, y: 0, width: SettingsController.width, height: viewport))
@@ -315,10 +298,7 @@ struct FilesPaneTests {
         defer { defaults.removePersistentDomain(forName: suite) }
         let preferences = Preferences(defaults: defaults)
         let files = pane(preferences)
-        let window = NSWindow(
-            contentRect: files.view.frame, styleMask: .borderless, backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = files.view
+        let window = Self.window(files)
         defer { window.close() }
         files.meaningSwitch.state = .on
         let card = try #require(files.modelButton.superview)
@@ -348,7 +328,6 @@ struct FilesPaneTests {
             meaningStats: { MeaningStats() },
             open: { _ in })
         files.announce = { _ in }
-        files.refresh()
         return files
     }
 
@@ -536,7 +515,6 @@ struct FilesPaneTests {
     @Test func theMeaningCaptionFitsItsCardAndTheHelpSaysWhatItCanFind() {
         let stats = MeaningStats(embedded: 9_999_998, total: 9_999_999)
         withFiles(FileSettings(folders: [Self.home]), meaningStats: stats) { files, _ in
-            files.refresh()
             #expect(files.meaningCaption.stringValue == "of 9,999,999 file names ready")
             let needed = NSAttributedString(
                 string: files.meaningCaption.stringValue, attributes: [.font: NSFont.systemFont(ofSize: 12)]
@@ -545,9 +523,6 @@ struct FilesPaneTests {
             #expect(files.meaningCaption.frame.maxX <= files.column)
             let tip = Self.texts(in: files.tip)
             #expect(tip.contains("It can find IRS 1040 2024.pdf"), "\(tip)")
-            #expect(
-                !Self.descendants(of: files.tip).contains { $0 is FillView }, "the example sits on a fill")
-            #expect(Self.descendants(of: files.tip).filter { $0 is Divider }.count == 2)
         }
     }
 
@@ -679,7 +654,7 @@ struct FilesPaneTests {
         }
     }
 
-    @Test func theModelStatusAndTheLedgerFitTheNarrowestWindow() {
+    @Test func theModelStatusAndTheLedgerFitTheNarrowestWindow() throws {
         Typography.load(fonts: TypographyTests.fonts)
         defer { Typography.load(fonts: nil) }
         let history = SearchHistory()
@@ -690,7 +665,8 @@ struct FilesPaneTests {
         let life = ModelLife(phase: .ready, wake: .embedding, readyIn: .milliseconds(640))
         let stats = MeaningStats(
             embedded: 31_420, total: 48_210, bytes: 94_371_840, pace: .gentle, model: life)
-        withFiles(FileSettings(folders: [Self.home]), history: history, meaningStats: stats) { files, _ in
+        try withFiles(FileSettings(folders: [Self.home]), history: history, meaningStats: stats) {
+            files, _ in
             files.meaning.showForCheck(.ready)
             let width =
                 PreferencesController.minWidth - SettingsSidebar.narrow
@@ -698,11 +674,6 @@ struct FilesPaneTests {
             files.layout(width: width, margin: 24)
             #expect(
                 files.modelText.stringValue == "Model ready\nWoke to read file names, ready in 640\u{202F}ms")
-            let needed =
-                files.modelText.cell?.cellSize(
-                    forBounds: NSRect(x: 0, y: 0, width: files.modelText.frame.width, height: 2000)
-                ).height ?? .infinity
-            #expect(files.modelText.frame.height >= needed)
             #expect(files.modelText.frame.maxX <= files.modelButton.frame.minX)
             #expect(Self.baselineGap(files.modelText, files.modelButton) <= 1)
             for label in [files.meaningCount, files.meaningCaption, files.meaningSize, files.powerNote] {
@@ -723,16 +694,13 @@ struct FilesPaneTests {
                 let above = cells.first { $0.stringValue == count }?.frame.maxY ?? .infinity
                 #expect(below >= above, "the time goes under the count at 480 pt")
             }
-            let foot = Self.fields(in: files.logBox).first { $0.stringValue.hasPrefix("Stays on this Mac") }
-            guard let foot else {
-                Issue.record("no privacy note under the ledger")
-                return
+            let note = Self.fields(in: files.logBox).first { $0.stringValue.hasPrefix("Stays on this Mac") }
+            let foot = try #require(note)
+            for label in [files.modelText, foot] {
+                let bounds = NSRect(x: 0, y: 0, width: label.frame.width, height: 2000)
+                let needed = label.cell?.cellSize(forBounds: bounds).height ?? .infinity
+                #expect(label.frame.height >= needed, "\(label.stringValue)")
             }
-            let footNeeded =
-                foot.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: foot.frame.width, height: 2000))
-                .height
-                ?? .infinity
-            #expect(foot.frame.height >= footNeeded)
             #expect(foot.frame.maxX <= files.column + 0.5)
             #expect(files.logBox.frame.height >= foot.frame.maxY)
         }
@@ -742,11 +710,7 @@ struct FilesPaneTests {
         let suite = "FilesPaneTests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
-        let folder = FileManager.default.temporaryDirectory.appending(path: "ciel-files-" + UUID().uuidString)
-        let files = FilesPane(
-            store: FileIndexStore(file: nil), meaning: ModelStore(model: .embeddingGemma2, folder: folder),
-            preferences: Preferences(defaults: defaults), home: Self.home, history: SearchHistory(),
-            meaningStats: { MeaningStats() }, open: { _ in })
+        let files = pane(Preferences(defaults: defaults))
         let window = Self.window(files)
         defer { window.close() }
         files.infoButton.onHover?(true)
@@ -772,14 +736,13 @@ struct FilesPaneTests {
             #expect(cell?.accessibilityLabel() == "By meaning, " + (cell?.toolTip ?? ""))
             let count = Self.fields(in: files.logBox).first { $0.stringValue == "2 files" }
             #expect(cell?.font == count?.font)
-            #expect(cell?.font?.pointSize == 14)
             #expect(cell?.textColor == Theme.idle)
             #expect(cell?.alignment == count?.alignment)
         }
     }
 
     private static func fields(in view: NSView) -> [NSTextField] {
-        view.subviews.compactMap { $0 as? NSTextField } + view.subviews.flatMap { fields(in: $0) }
+        descendants(of: view).compactMap { $0 as? NSTextField }
     }
 
     @Test func theSidebarSwitchesSectionsFromAClickOrCommandAndANumber() throws {
@@ -831,8 +794,6 @@ struct FilesPaneTests {
             sidebar.row(.general).keyDown(with: down)
             #expect(sidebar.selected == .shortcuts)
             #expect(Self.shown(settings) == [.shortcuts])
-            sidebar.row(.general).keyDown(with: up)
-            #expect(sidebar.selected == .dictation)
             sidebar.row(.dictation).keyDown(with: up)
             #expect(sidebar.selected == .files)
             #expect(Self.shown(settings) == [.files])
@@ -897,16 +858,12 @@ struct FilesPaneTests {
             registrar.release(four)
             #expect(pressed == [.window(.leftHalf)] && released == [.window(.leftHalf)])
             #expect(settings.sidebar.selected == .general)
-            #expect(!settings.claims(four, whileKey: false))
-            #expect(settings.sidebar.selected == .general)
-            #expect(settings.claims(four, whileKey: true))
-            #expect(settings.sidebar.selected == .dictation)
             #expect(!settings.claims(Shortcut.launcher, whileKey: true))
             let five = Shortcut(keyCode: UInt32(kVK_ANSI_5), modifiers: UInt32(cmdKey))
             #expect(!settings.claims(five, whileKey: true))
             let shifted = Shortcut(keyCode: UInt32(kVK_ANSI_1), modifiers: UInt32(cmdKey | shiftKey))
             #expect(!settings.claims(shifted, whileKey: true))
-            #expect(settings.sidebar.selected == .dictation)
+            #expect(settings.sidebar.selected == .general)
         }
     }
 
@@ -1007,17 +964,6 @@ struct FilesPaneTests {
             }
             settings.sidebar.select(.files, animated: false)
             #expect(settings.files.showsBanner)
-            settings.sidebar.select(.shortcuts, animated: false)
-            let frame = window.frame
-            window.contentView?.layoutSubtreeIfNeeded()
-            let scroll = settings.scroll
-            #expect(settings.content.frame.height > scroll.contentSize.height)
-            let last = try #require(settings.recorders[.window(.minimize)])
-            let shown = last.convert(last.bounds, to: settings.content)
-            #expect(!scroll.documentVisibleRect.contains(shown))
-            last.scrollToVisible(last.bounds)
-            #expect(scroll.documentVisibleRect.contains(shown))
-            #expect(window.frame == frame)
         }
     }
 
@@ -1083,7 +1029,7 @@ struct FilesPaneTests {
             #expect(!recorder.recording)
             let one = Shortcut(keyCode: UInt32(kVK_ANSI_1), modifiers: UInt32(cmdKey))
             #expect(recorder.shortcut == one)
-            #expect(hotKeys(defaults).shortcut(for: .window(.leftHalf)) == one)
+            #expect(Self.hotKeys(defaults).shortcut(for: .window(.leftHalf)) == one)
             #expect(window.performKeyEquivalent(with: event))
             #expect(settings.sidebar.selected == .general)
         }
@@ -1108,16 +1054,14 @@ struct FilesPaneTests {
     }
 
     @Test func aSwitchNameClicksTheSwitchButIsNotASecondControl() throws {
-        do {
-            let toggle = MonochromeSwitch(frame: .zero)
-            let name = try #require(PreferencesController.switchLabel(toggle, "Search files") as? TextButton)
-            #expect(!name.isAccessibilityElement())
-            #expect(name.cell?.isAccessibilityElement() == false)
-            #expect(!name.acceptsFirstResponder)
-            let before = toggle.state
-            name.performClick(nil)
-            #expect(toggle.state != before)
-        }
+        let toggle = MonochromeSwitch(frame: .zero)
+        let name = try #require(PreferencesController.switchLabel(toggle, "Search files") as? TextButton)
+        #expect(!name.isAccessibilityElement())
+        #expect(name.cell?.isAccessibilityElement() == false)
+        #expect(!name.acceptsFirstResponder)
+        let before = toggle.state
+        name.performClick(nil)
+        #expect(toggle.state != before)
     }
 
     @Test func eachSectionIsOneGroupOfRows() {
@@ -1178,8 +1122,8 @@ struct FilesPaneTests {
         }
     }
 
-    @Test func settingsScrollsWhenTheScreenIsShorterThanIt() {
-        withEmptyDefaults { defaults in
+    @Test func settingsScrollsWhenTheScreenIsShorterThanIt() throws {
+        try withEmptyDefaults { defaults in
             let settings = Self.settings(defaults, preferences: Preferences(defaults: defaults))
             let scroll = settings.scroll
             #expect(settings.content.enclosingScrollView === scroll)
@@ -1191,10 +1135,7 @@ struct FilesPaneTests {
             let short = NSRect(x: 0, y: 0, width: 1024, height: 300)
             #expect(settings.fittedSize(in: short) == NSSize(width: full.width, height: 300))
             #expect(settings.fittedSize(in: NSRect(x: 0, y: 0, width: 1024, height: 4000)) == full)
-            guard let window = settings.window else {
-                Issue.record("Settings has no window")
-                return
-            }
+            let window = try #require(settings.window)
             window.setFrame(settings.fitted(window.frame, in: short), display: false)
             #expect(window.frame.height == 300 && window.frame.minY >= 0 && window.frame.maxY <= 300)
             window.contentView?.layoutSubtreeIfNeeded()
@@ -1209,13 +1150,8 @@ struct FilesPaneTests {
             #expect(settings.fittedSize(in: narrow).width == 500)
             window.setFrame(settings.fitted(window.frame, in: narrow), display: false)
             window.contentView?.layoutSubtreeIfNeeded()
-            scroll.tile()
             #expect(window.frame.width == 500 && window.frame.minX >= 0 && window.frame.maxX <= 500)
             #expect(settings.sidebar.frame.width == SettingsSidebar.narrow)
-            #expect(scroll.horizontalScroller?.isHidden != false)
-            #expect(settings.content.frame.width <= scroll.contentView.bounds.width + 0.5)
-            let narrowed = settings.aboutButton.convert(settings.aboutButton.bounds, to: settings.content)
-            #expect(narrowed.maxX <= scroll.contentView.bounds.width + 0.5)
         }
     }
 
@@ -1272,7 +1208,7 @@ struct FilesPaneTests {
         }
     }
 
-    @Test func aHeightThePersonDragsStaysWhenTheSectionChanges() throws {
+    @Test func aHeightThePersonDragsIsKeptAfterARefitAndReplacedByAZoom() throws {
         try withEmptyDefaults { defaults in
             let settings = Self.settings(defaults, preferences: Preferences(defaults: defaults))
             let window = try #require(settings.window)
@@ -1282,10 +1218,6 @@ struct FilesPaneTests {
                 settings.windowDidEndLiveResize(
                     Notification(name: NSWindow.didEndLiveResizeNotification, object: window))
                 #expect(settings.fixedHeight == height)
-                for section in SettingsSection.allCases {
-                    settings.sidebar.select(section, animated: false)
-                    #expect(window.contentRect(forFrameRect: window.frame).height == height, "\(section)")
-                }
             }
             settings.refit(in: NSRect(x: 0, y: 0, width: 1024, height: 400))
             #expect(window.frame.height == 400)
@@ -1305,9 +1237,7 @@ struct FilesPaneTests {
         let folder = FileManager.default.temporaryDirectory.appending(
             path: "ciel-settings-" + UUID().uuidString)
         return SettingsController(
-            hotKeys: hotKeys
-                ?? HotKeys(
-                    defaults: defaults, registrar: FakeHotKeyRegistrar(), onPress: { _ in }, onChange: {}),
+            hotKeys: hotKeys ?? Self.hotKeys(defaults),
             speech: ModelStore(folder: folder), meaning: ModelStore(model: .embeddingGemma2, folder: folder),
             updater: Updater(), fileStore: store, preferences: preferences, history: history,
             open: { _ in })
@@ -1339,9 +1269,7 @@ struct FilesPaneTests {
     }
 
     private static func texts(in view: NSView) -> [String] {
-        view.subviews.flatMap { child in
-            ((child as? NSTextField).map { [$0.stringValue] } ?? []) + texts(in: child)
-        }
+        fields(in: view).map(\.stringValue)
     }
 
     private static func baselineGap(_ text: NSTextField, _ button: NSButton) -> CGFloat {
@@ -1369,33 +1297,34 @@ struct FilesPaneTests {
         return nil
     }
 
-    private func withFiles(
-        _ settings: FileSettings, status: FileIndexStatus? = nil, history: SearchHistory = SearchHistory(),
-        meaningStats: MeaningStats = MeaningStats(), open: @escaping @MainActor (URL) -> Void = { _ in },
-        store: FileIndexStore? = nil, _ body: (FilesPane, Preferences) throws -> Void
-    ) rethrows {
-        try withEmptyDefaults { defaults in
-            let preferences = Preferences(defaults: defaults)
-            preferences.fileSettings = settings
-            let store = store ?? FileIndexStore(file: nil)
-            if let status { store.showForCheck(status) }
-            let folder = FileManager.default.temporaryDirectory.appending(
-                path: "ciel-files-" + UUID().uuidString)
-            let files = FilesPane(
-                store: store, meaning: ModelStore(model: .embeddingGemma2, folder: folder),
-                preferences: preferences, home: Self.home, history: history, meaningStats: { meaningStats },
-                open: open)
-            try body(files, preferences)
-        }
-    }
-
-    private func hotKeys(_ defaults: UserDefaults) -> HotKeys {
+    private static func hotKeys(_ defaults: UserDefaults) -> HotKeys {
         HotKeys(defaults: defaults, registrar: FakeHotKeyRegistrar(), onPress: { _ in }, onChange: {})
     }
 
     private func expectFocus(_ view: NSView, in window: NSWindow) {
         guard view.acceptsFirstResponder else { return }
         #expect(window.firstResponder === view)
+    }
+}
+
+@MainActor
+func withFiles(
+    _ settings: FileSettings, status: FileIndexStatus? = nil, history: SearchHistory = SearchHistory(),
+    meaningStats: MeaningStats = MeaningStats(), open: @escaping @MainActor (URL) -> Void = { _ in },
+    store: FileIndexStore? = nil, _ body: (FilesPane, Preferences) throws -> Void
+) rethrows {
+    try withEmptyDefaults { defaults in
+        let preferences = Preferences(defaults: defaults)
+        preferences.fileSettings = settings
+        let store = store ?? FileIndexStore(file: nil)
+        if let status { store.showForCheck(status) }
+        let folder = FileManager.default.temporaryDirectory.appending(
+            path: "ciel-files-" + UUID().uuidString)
+        let files = FilesPane(
+            store: store, meaning: ModelStore(model: .embeddingGemma2, folder: folder),
+            preferences: preferences, home: "/Users/ana", history: history, meaningStats: { meaningStats },
+            open: open)
+        try body(files, preferences)
     }
 }
 

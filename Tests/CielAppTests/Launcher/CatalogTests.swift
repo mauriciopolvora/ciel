@@ -67,15 +67,12 @@ struct CatalogTests {
         defer { fixture.remove() }
         let catalog = AppCatalog(roots: [fixture.root], cacheURL: nil, watchChanges: false)
         var completions = 0
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            catalog.onUpdate = { _ in
-                completions += 1
-                if completions == 2 { continuation.resume() }
-            }
-            catalog.refresh()
-            catalog.refresh()
-            catalog.refresh()
-        }
+        catalog.onUpdate = { _ in completions += 1 }
+        catalog.refresh()
+        catalog.refresh()
+        catalog.refresh()
+        try await waitUntil { completions >= 2 }
+        try? await waitUntil(polls: 100) { completions > 2 }
         #expect(completions == 2)
         catalog.onUpdate = nil
     }

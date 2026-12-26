@@ -384,10 +384,7 @@ class ShortcutRecorder: NSButton {
         }
     }
     override func keyDown(with event: NSEvent) {
-        guard recording else {
-            super.keyDown(with: event)
-            return
-        }
+        guard recording else { return super.keyDown(with: event) }
         for index in gestures.indices { _ = gestures[index].interrupt() }
         if let recorded = Shortcut.from(event) { return accept(recorded) }
         if event.keyCode == 53 {

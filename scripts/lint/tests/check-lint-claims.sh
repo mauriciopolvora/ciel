@@ -1,8 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
-scratch=$(mktemp -d)
-trap 'rm -rf "$scratch"' EXIT
+source scripts/lint/support/self-test.sh
 listed="$scratch/files"
 git ls-files -z | while IFS= read -r -d '' file; do
     if [ -e "$file" ] || [ -L "$file" ]; then printf '%s\0' "$file"; fi
@@ -12,13 +11,11 @@ edit() {
     sed -e "$1" "$2" >"$2.new" && ! cmp -s "$2" "$2.new" && mv "$2.new" "$2"
 }
 expect() {
-    rm -rf "$scratch/repo" && mkdir "$scratch/repo" && tar -xf "$scratch/repo.tar" -C "$scratch/repo"
-    (cd "$scratch/repo" && eval "$4") || { printf 'check-lint-claims: %s: the command that breaks the copy failed.\n' "$1" >&2; exit 1; }
-    status=0 && bash "$scratch/repo/scripts/lint/lint-claims.sh" 2>"$scratch/err" || status=$?
-    if [ "$status" != "$2" ] || ! { [ -z "$3" ] || grep -qF -- "$3" "$scratch/err"; }; then
-        printf 'check-lint-claims: %s: expected exit %s with "%s", got exit %s:\n' "$1" "$2" "$3" "$status" >&2
-        cat "$scratch/err" >&2 && exit 1
-    fi
+    local output status=0
+    unpack_copy
+    edit_copy "$1" "$scratch/repo" "$4"
+    output="$(bash "$scratch/repo/scripts/lint/lint-claims.sh" 2>&1)" || status=$?
+    report "$2" "$1" "$status" "$output" "$3"
 }
 expect 'a new network call' 1 'network README.md:' \
     'printf "let (data, _) = try await URLSession.shared.data(from: url)\n" >>Sources/Ciel/App/Updater.swift'
@@ -66,3 +63,4 @@ expect 'two fact names in one ledger line' 2 "unknown fact 'network arch'" \
     'edit "s/^network|README.md|It makes/network arch|README.md|It makes/" scripts/lint/claims.txt'
 expect 'a missing ledger' 2 'cannot read scripts/lint/claims.txt' 'rm scripts/lint/claims.txt'
 expect 'a missing probed file' 2 'the network probe cannot read' 'rm scripts/release/appcast.sh'
+finish

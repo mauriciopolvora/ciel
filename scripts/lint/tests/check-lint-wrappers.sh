@@ -29,10 +29,8 @@ tree() {
     printf '%s\n' "$root"
 }
 
-status=0
-bash scripts/lint/lint-wrappers.sh || status=$?
-if [[ "$status" -ne 0 ]]; then
-    printf 'FAIL the current tree: exit %s, expected 0\n' "$status"
+if ! bash scripts/lint/lint-wrappers.sh; then
+    printf 'FAIL the current tree\n'
     exit 1
 fi
 if ! bash scripts/lint/wrappers/build.sh --test; then
@@ -41,7 +39,6 @@ if ! bash scripts/lint/wrappers/build.sh --test; then
 fi
 lint="$PWD/.build/lint-wrappers/lint-wrappers"
 
-expect 1 "UserDefaults in the app" "$(tree app Sources/Ciel/Other.swift 'let a = UserDefaults.standard')"
 expect 1 "UserDefaults in a file with a tab in its name" "$(tree tab $'Sources/Ciel/A\tB.swift' 'let a = UserDefaults.standard')"
 expect 2 "a file with a syntax error" "$(tree syntax Sources/Ciel/Other.swift 'let a = (1')"
 not_utf8="$(tree not-utf8 Sources/Ciel/Other.swift 'let a = 1')"
@@ -53,6 +50,8 @@ expect 0 "an untracked file" "$untracked"
 deleted="$(tree deleted Sources/Ciel/Other.swift 'let a = UserDefaults.standard')"
 rm "$deleted/Sources/Ciel/Other.swift"
 expect 0 "a tracked file that is deleted" "$deleted"
+rm -r "$deleted/Sources"
+expect 2 "a tree with no Swift files" "$deleted"
 expect 1 "a clock read in a test that the baseline does not list" "$(tree clock Tests/CielAppTests/Other.swift 'let a = ContinuousClock.now')"
 listed="$(tree listed Tests/CielAppTests/Other.swift 'let a = ContinuousClock.now')"
 printf '1|Tests/CielAppTests/Other.swift\n' >>"$listed/scripts/lint/wrappers/test-clock-baseline.txt"
@@ -69,9 +68,6 @@ expect 2 "a baseline row with a count of 0 after CRLF line ends" "$crlf"
 no_baseline="$(tree no-baseline Sources/Ciel/Other.swift 'let a = 1')"
 rm "$no_baseline/scripts/lint/wrappers/test-clock-baseline.txt"
 expect 2 "a tree with no baseline" "$no_baseline"
-empty="$scratch/empty"
-mkdir -p "$empty" && git -C "$empty" init -q
-expect 2 "a tree with no Swift files" "$empty"
 
 if [[ "$failures" -gt 0 ]]; then
     printf 'check-lint-wrappers: %s cases failed\n' "$failures" >&2

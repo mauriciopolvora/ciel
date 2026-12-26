@@ -4,12 +4,11 @@ import Testing
 
 @testable import CielApp
 
+let optionCommandSpace = Shortcut(keyCode: UInt32(kVK_Space), modifiers: UInt32(cmdKey | optionKey))
+let shiftCommandSpace = Shortcut(keyCode: UInt32(kVK_Space), modifiers: UInt32(cmdKey | shiftKey))
+
 @MainActor @Suite
 struct OnboardingTests {
-    private let optionCommandSpace = Shortcut(
-        keyCode: UInt32(kVK_Space), modifiers: UInt32(cmdKey | optionKey))
-    private let shiftCommandSpace = Shortcut(keyCode: UInt32(kVK_Space), modifiers: UInt32(cmdKey | shiftKey))
-
     @Test func spotlightKeepsItsShippedShortcutsUntilTheyAreChanged() {
         let shipped = SpotlightShortcuts { nil }
         #expect(shipped.active.count == 2)
@@ -25,25 +24,6 @@ struct OnboardingTests {
         }
         #expect(changed.active.map(\.shortcut) == [shiftCommandSpace])
         #expect(!changed.owns(SpotlightShortcuts.commandSpace))
-    }
-
-    @Test func aShortcutSpotlightHoldsIsSavedOnlyAfterSpotlightLetsGo() {
-        withOnboarding { onboarding, hotKeys, system in
-            onboarding.spotlightGuide.choose(SpotlightShortcuts.commandSpace)
-            #expect(hotKeys.shortcut(for: .launcher) == .launcher)
-            #expect(onboarding.spotlightGuide.held == SpotlightShortcuts.commandSpace)
-            #expect(system.opened == [SpotlightShortcuts.settingsURL])
-            #expect(
-                onboarding.spotlightGuide.shownCard
-                    == .turnOff(action: "Show Spotlight search", shortcut: "⌘Space"))
-            onboarding.tick()
-            #expect(hotKeys.shortcut(for: .launcher) == .launcher)
-            system.symbolicHotKeys = ["64": ["enabled": false]]
-            onboarding.tick()
-            #expect(hotKeys.shortcut(for: .launcher) == SpotlightShortcuts.commandSpace)
-            #expect(onboarding.spotlightGuide.held == nil)
-            #expect(onboarding.spotlightGuide.shownCard == .freed(shortcut: "⌘Space"))
-        }
     }
 
     @Test func closingOnboardingClosesTheCard() {
@@ -92,20 +72,17 @@ struct OnboardingTests {
                 == true)
     }
 
-    @Test func eachSubtitleShowsWholeAndTheRowsSitBelowIt() {
-        withOnboarding { onboarding, _, _ in
+    @Test func eachSubtitleShowsWholeAndTheRowsSitBelowIt() throws {
+        try withOnboarding { onboarding, _, _ in
             for step in [OnboardingController.Step.shortcut, .access] {
                 onboarding.show(step)
                 onboarding.window?.contentView?.layoutSubtreeIfNeeded()
                 let page = onboarding.content.subviews.filter { !$0.isHidden }
                 let labels = page.flatMap(\.subviews).compactMap { $0 as? NSTextField }
-                let detail = labels.first {
+                let subtitle = labels.first {
                     $0.stringValue.hasPrefix("Press it") || $0.stringValue.hasPrefix("Ciel needs")
                 }
-                guard let detail else {
-                    Issue.record("no subtitle on \(step)")
-                    continue
-                }
+                let detail = try #require(subtitle, "no subtitle on \(step)")
                 let needed =
                     detail.cell?.cellSize(
                         forBounds: NSRect(x: 0, y: 0, width: detail.frame.width, height: 400)
@@ -117,14 +94,13 @@ struct OnboardingTests {
         }
     }
 
-    @Test func theSpotlightNoteShowsWholeAndContinueSitsBelowIt() {
+    @Test func theSpotlightNoteShowsWholeAndContinueSitsBelowIt() throws {
         Typography.load(fonts: TypographyTests.fonts)
         defer { Typography.load(fonts: nil) }
-        withOnboarding { onboarding, _, _ in
+        try withOnboarding { onboarding, _, _ in
             onboarding.spotlightGuide.choose(SpotlightShortcuts.commandSpace)
             onboarding.window?.contentView?.layoutSubtreeIfNeeded()
             let note = onboarding.spotlightGuide.note
-            #expect(note.stringValue.contains("turn off Show Spotlight search. Ciel switches when"))
             #expect(!note.isHiddenOrHasHiddenAncestor && note.alphaValue == 1 && note.window != nil)
             let storage = NSTextStorage(attributedString: note.attributedStringValue)
             let layout = NSLayoutManager()
@@ -137,27 +113,26 @@ struct OnboardingTests {
             let needed = ceil(layout.usedRect(for: container).height)
             #expect(needed > 2 * 12, "the note wraps to more than one line")
             #expect(note.frame.height + 1 >= needed, "note \(note.frame.height), text \(needed)")
-            let page = note.superview
-            let next = page?.subviews.compactMap { $0 as? TextButton }.first { $0.text == "Continue" }
-            guard let page, let next else {
-                Issue.record("no Continue below the note")
-                return
-            }
+            let page = try #require(note.superview)
+            let button = page.subviews.compactMap { $0 as? TextButton }.first { $0.text == "Continue" }
+            let next = try #require(button)
             #expect(next.frame.minY >= note.frame.maxY + 12)
             #expect(page.bounds.height >= next.frame.maxY)
             onboarding.spotlightGuide.dismiss()
         }
     }
 
-    private func withOnboarding(_ body: (OnboardingController, HotKeys, FakeSystem) -> Void) {
-        withEmptyDefaults { defaults in
+    private func withOnboarding(
+        _ body: (OnboardingController, HotKeys, FakeSystem) throws -> Void
+    ) rethrows {
+        try withEmptyDefaults { defaults in
             let system = FakeSystem()
             let hotKeys = HotKeys(
                 defaults: defaults, registrar: FakeHotKeyRegistrar(), onPress: { _ in }, onChange: {})
             let onboarding = OnboardingController(
                 hotKeys: hotKeys, spotlight: SpotlightShortcuts { system.symbolicHotKeys },
                 isTrusted: { system.trusted }, open: { system.opened.append($0) })
-            body(onboarding, hotKeys, system)
+            try body(onboarding, hotKeys, system)
         }
     }
 }

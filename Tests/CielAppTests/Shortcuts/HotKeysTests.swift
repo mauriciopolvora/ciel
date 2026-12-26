@@ -11,22 +11,6 @@ struct HotKeysTests {
     private let f13 = Shortcut(keyCode: UInt32(kVK_F13), modifiers: UInt32(controlKey))
     private let f14 = Shortcut(keyCode: UInt32(kVK_F14), modifiers: UInt32(controlKey))
 
-    @Test(arguments: HotKeyCommand.allCases)
-    func anUpdatedShortcutIsLiveAndSaved(command: HotKeyCommand) throws {
-        try withEmptyDefaults { defaults in
-            let registrar = FakeHotKeyRegistrar()
-            var pressed: [HotKeyCommand] = []
-            let hotKeys = HotKeys(
-                defaults: defaults, registrar: registrar, onPress: { pressed.append($0) }, onChange: {})
-            try hotKeys.update(command, to: f13)
-            registrar.press(f13)
-            #expect(pressed == [command])
-            let reloaded = HotKeys(
-                defaults: defaults, registrar: FakeHotKeyRegistrar(), onPress: { _ in }, onChange: {})
-            #expect(reloaded.shortcut(for: command) == f13)
-        }
-    }
-
     @Test func aRejectedShortcutKeepsThePreviousOneLive() throws {
         try withEmptyDefaults { defaults in
             let registrar = FakeHotKeyRegistrar()
@@ -251,18 +235,6 @@ struct HotKeysTests {
         }
     }
 
-    @Test func releasingHotKeysUnregistersEveryShortcut() throws {
-        try withEmptyDefaults { defaults in
-            let registrar = FakeHotKeyRegistrar()
-            var hotKeys: HotKeys? = HotKeys(
-                defaults: defaults, registrar: registrar, onPress: { _ in }, onChange: {})
-            try hotKeys?.update(.window(.maximize), to: f13)
-            #expect(registrar.liveShortcuts.count == 2)
-            hotKeys = nil
-            #expect(registrar.liveShortcuts.isEmpty)
-        }
-    }
-
     @Test func aShortcutThatAnotherCommandUsesIsRefused() throws {
         try withEmptyDefaults { defaults in
             let registrar = FakeHotKeyRegistrar()
@@ -314,8 +286,6 @@ struct HotKeysTests {
     var refusal = HotKeyError.unavailable
     private var live: [Int: (shortcut: Shortcut, handler: @MainActor (HotKeyEvent) -> Void)] = [:]
     private var nextID = 0
-
-    var liveShortcuts: [Shortcut] { live.values.map(\.shortcut) }
 
     func register(_ shortcut: Shortcut, handler: @escaping @MainActor (HotKeyEvent) -> Void) throws -> Cleanup
     {

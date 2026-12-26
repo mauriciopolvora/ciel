@@ -3,10 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../../.."
 
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR
-mkdir -p .build
-scratch="$(mktemp -d "$PWD/.build/check-lint-git-auth.XXXXXX")"
-trap 'rm -rf "$scratch"' EXIT
-failures=0
+source scripts/lint/support/self-test.sh
 case_number=0
 
 read_only='on: [pull_request]
@@ -34,10 +31,7 @@ expect() {
     else
         output="$(node "$root/scripts/lint/check-git-auth.mjs" 2>&1)" || status=$?
     fi
-    if [[ "$status" -ne "$want" || "$output" != *"$text"* ]]; then
-        printf 'FAIL %s: exit %s, expected %s with "%s". Output:\n%s\n' "$name" "$status" "$want" "$text" "$output"
-        failures=$((failures + 1))
-    fi
+    report "$want" "$name" "$status" "$output" "$text"
 }
 
 expect 0 "a read-only workflow" "" "" "$read_only"
@@ -87,21 +81,12 @@ expect 1 "a pull_request_target string" 'starts on pull_request_target' "" "${re
 expect 1 "a workflow_run map" 'starts on workflow_run' "" "${read_only/\[pull_request\]/
   workflow_run:
     workflows: [x]}"
-composite='runs:
-  using: composite
-  steps:
-    - run: bash scripts/git-auth.sh
-      shell: bash'
 expect 1 "a workflow file outside .github/workflows" 'ci/x.yml names git-auth.sh' ci/x.yml "$read_only"
-expect 1 "a composite action under workflows" '.github/workflows/auth/action.yml names git-auth.sh' .github/workflows/auth/action.yml "$composite"
-expect 1 "a composite action that runs the script" '.github/actions/auth/action.yml names git-auth.sh' .github/actions/auth/action.yml 'runs:
+expect 1 "a composite action under workflows" '.github/workflows/auth/action.yml names git-auth.sh' .github/workflows/auth/action.yml 'runs:
   using: composite
   steps:
     - run: bash scripts/git-auth.sh
       shell: bash'
 nobun=1 expect 2 "no bun" 'bun did not parse' "" "$read_only"
 
-if [[ "$failures" -gt 0 ]]; then
-    printf 'check-lint-git-auth: %s cases failed\n' "$failures" >&2
-    exit 1
-fi
+finish

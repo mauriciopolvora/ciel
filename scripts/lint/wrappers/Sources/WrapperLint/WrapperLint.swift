@@ -76,7 +76,7 @@ private enum Names {
     static let environment: Set = ["getenv", "setenv", "unsetenv", "putenv", "environ", "_NSGetEnviron"]
     static let clockFunctions: Set = [
         "CFAbsoluteTimeGetCurrent", "mach_absolute_time", "mach_continuous_time", "mach_approximate_time",
-        "mach_continuous_approximate_time", "clock_gettime_nsec_np", "gettimeofday",
+        "mach_continuous_approximate_time", "clock_gettime", "clock_gettime_nsec_np", "gettimeofday",
         "systemUptime", "timeIntervalSinceNow",
     ]
     static let modules: Set = [
@@ -91,7 +91,6 @@ private enum Names {
     static let emptyInitTypes: Set = ["Date", "NSDate", "ContinuousClock", "SuspendingClock"]
     static let dates: Set = ["Date", "NSDate"]
     static let processes: Set = ["ProcessInfo", "Process"]
-    static let cpuClocks: Set = ["CLOCK_PROCESS_CPUTIME_ID", "CLOCK_THREAD_CPUTIME_ID"]
     static let deadlineLabels: Set = ["deadline", "wallDeadline"]
 }
 
@@ -216,31 +215,7 @@ private final class Checker: SyntaxVisitor {
         if Names.environment.contains(text) { flag(token, .environment) }
         if Names.clockFunctions.contains(text) { flag(token, .clock) }
         if text == "CACurrentMediaTime" { flag(token, .mediaTime) }
-        if text == "clock_gettime" && !isCPUClockCall(token) { flag(token, .clock) }
         return .skipChildren
-    }
-
-    func isCPUClockCall(_ token: TokenSyntax) -> Bool {
-        guard let reference = token.parent?.as(DeclReferenceExprSyntax.self) else { return false }
-        var called = ExprSyntax(reference)
-        if let member = reference.parent?.as(MemberAccessExprSyntax.self), member.declName.id == reference.id
-        {
-            guard let module = member.base?.as(DeclReferenceExprSyntax.self),
-                Names.modules.contains(name(module))
-            else { return false }
-            called = ExprSyntax(member)
-        }
-        guard let call = callee(of: called), let first = call.arguments.first, first.label == nil else {
-            return false
-        }
-        let clock = unwrapParentheses(first.expression)
-        if let reference = clock.as(DeclReferenceExprSyntax.self) {
-            return Names.cpuClocks.contains(name(reference))
-        }
-        guard let member = clock.as(MemberAccessExprSyntax.self),
-            let module = member.base?.as(DeclReferenceExprSyntax.self), Names.modules.contains(name(module))
-        else { return false }
-        return Names.cpuClocks.contains(name(member.declName))
     }
 
     override func visit(_ node: MemberAccessExprSyntax) -> SyntaxVisitorContinueKind {

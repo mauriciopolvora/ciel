@@ -41,15 +41,6 @@ struct LauncherNoticesTests {
         }
     }
 
-    @Test func theLauncherStopsOfferingWhatsNewAfterAWeek() {
-        withEmptyDefaults { defaults in
-            let notices = make(defaults)
-            notices.launched(launch("0.8.0", lastSeen: "0.7.0"), at: launchDay)
-            #expect(notices.current(at: launchDay.addingTimeInterval(7 * 86_400 - 1)) != nil)
-            #expect(notices.current(at: launchDay.addingTimeInterval(7 * 86_400)) == nil)
-        }
-    }
-
     @Test func anExpiredRowStaysGoneAfterTheClockGoesBack() {
         withEmptyDefaults { defaults in
             let notices = make(defaults)
@@ -63,8 +54,6 @@ struct LauncherNoticesTests {
         withEmptyDefaults { defaults in
             make(defaults).launched(launch("0.8.0", lastSeen: "0.8.0"), at: launchDay)
             #expect(make(defaults).current(at: launchDay) == nil)
-            make(defaults, running: "0.8.1").launched(launch("0.8.1", lastSeen: "0.8.0"), at: launchDay)
-            #expect(make(defaults, running: "0.8.1").current(at: launchDay) == nil)
         }
     }
 

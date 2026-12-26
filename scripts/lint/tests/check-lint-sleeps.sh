@@ -2,20 +2,17 @@
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR
-mkdir -p .build
-scratch=$(mktemp -d "$PWD/.build/check-lint-sleeps.XXXXXX")
-trap 'rm -rf "$scratch"' EXIT
+source scripts/lint/support/self-test.sh
 git ls-files -z -- 'Sources/*.swift' 'Tests/*.swift' scripts/lint/lint-sleeps.sh scripts/lint/sleep-baseline.txt |
     tar -cf "$scratch/repo.tar" --null -T -
 expect() {
-    rm -rf "$scratch/repo" && mkdir "$scratch/repo" && tar -xf "$scratch/repo.tar" -C "$scratch/repo"
-    (cd "$scratch/repo" && git init -q && eval "$4" && git add -A) ||
-        { printf 'check-lint-sleeps: %s: the command that breaks the copy failed.\n' "$1" >&2; exit 1; }
-    status=0 && (cd "$scratch/repo" && bash scripts/lint/lint-sleeps.sh) 2>"$scratch/err" || status=$?
-    if [ "$status" != "$2" ] || ! { [ -z "$3" ] || grep -qF -- "$3" "$scratch/err"; }; then
-        printf 'check-lint-sleeps: %s: expected exit %s with "%s", got exit %s:\n' "$1" "$2" "$3" "$status" >&2
-        cat "$scratch/err" >&2 && exit 1
-    fi
+    local root="$scratch/repo" output status=0
+    unpack_copy
+    git -C "$root" init -q
+    edit_copy "$1" "$root" "$4"
+    git -C "$root" add -A
+    output="$(bash "$root/scripts/lint/lint-sleeps.sh" 2>&1)" || status=$?
+    report "$2" "$1" "$status" "$output" "$3"
 }
 expect 'a new Task.sleep' 1 'now:      1|Tests/CielCoreTests/Nap.swift' \
     'printf "func nap() async throws { try await Task.sleep(for: .milliseconds(300)) }\n" >Tests/CielCoreTests/Nap.swift'
@@ -33,3 +30,4 @@ expect 'a sleep in Sources' 0 '' \
     'printf "func nap() async throws { try await Task.sleep(for: .seconds(1)) }\n" >Sources/CielCore/Nap.swift'
 expect 'a fake clock with a sleep method' 0 '' \
     'printf "struct Clock { var now = 0.0; mutating func sleep(for interval: Double) { now += interval } }\n" >Tests/CielCoreTests/Clock.swift'
+finish

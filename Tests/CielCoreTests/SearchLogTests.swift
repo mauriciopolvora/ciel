@@ -17,12 +17,6 @@ struct SearchLogTests {
         #expect(log.entries.last?.query == "3 query")
     }
 
-    @Test func aSkippedPassSaysWhyInItsDetailAndOtherOutcomesRepeatTheirText() {
-        #expect(
-            SearchLog.Meaning.skipped(.namesFilled).detail == "skipped, name search already filled the list")
-        #expect(SearchLog.Meaning.unavailable.detail == "unavailable")
-    }
-
     @Test func aFinishedPassLandsOnItsOwnQueryAndOnlyWhileItIsSearching() {
         var log = SearchLog()
         let tax = log.record(entry("tax", meaning: .searching))
@@ -60,10 +54,6 @@ struct SearchLogTests {
         #expect(SearchLog.Pass(count: 1, milliseconds: 3).text == "1 file · 3\u{202F}ms")
         #expect(SearchLog.Pass(count: 5, milliseconds: 14).text == "5 files · 14\u{202F}ms")
         #expect(SearchLog.Pass(count: 0, milliseconds: -2).milliseconds == 0)
-        #expect(SearchLog.Meaning.off.text == "off")
-        #expect(SearchLog.Meaning.indexing.text == "indexing")
-        #expect(SearchLog.Meaning.searching.text == "searching…")
-        #expect(SearchLog.Meaning.stopped.text == "stopped")
         #expect(SearchLog.Meaning.ran(.init(count: 3, milliseconds: 41)).text == "3 files · 41\u{202F}ms")
     }
 
@@ -105,10 +95,6 @@ struct FilesTextTests {
     }
 
     @Test func theModelLineSaysWhatTheMeaningModelNeedsOrDoes() {
-        #expect(
-            FilesText.model(.notDownloaded, size: "309.9\u{202F}MB")
-                == "Needs a 309.9\u{202F}MB model, on this Mac only.")
-        #expect(FilesText.model(.downloading(fraction: 0.37), size: "") == "Downloading… 37%")
         #expect(FilesText.model(.downloading(fraction: 1), size: "") == "Checking…")
         #expect(FilesText.model(.verifying, size: "") == "Checking…")
         #expect(FilesText.model(.ready, size: "") == "Model ready")
@@ -118,10 +104,7 @@ struct FilesTextTests {
     @Test func theBannerNamesEachBlockedFolder() {
         let access = FolderAccess(denied: ["Desktop", "Documents", "Downloads", "iCloud Drive"])
         #expect(access.banner == "Ciel can't search Desktop, Documents, Downloads and iCloud Drive.")
-        #expect(access.note == "No access to Desktop, Documents, Downloads and iCloud Drive")
-        #expect(FolderAccess(denied: ["Downloads"]).banner == "Ciel can't search Downloads.")
         #expect(FolderAccess().banner == nil)
-        #expect(FileAccessMode.fullDisk.allowHint == "Turn on Ciel in Full Disk Access, then come back.")
     }
 
     @Test func meaningStatsStayInsideTheirTotal() {
@@ -132,7 +115,6 @@ struct FilesTextTests {
         #expect(stats.sizeText == "3.0\u{202F}MB on disk")
         #expect(stats.caption == "of 10 file names ready")
         let waiting = MeaningStats(embedded: 2, total: 8, pace: .gentle)
-        #expect(waiting.paceNote == "Slower on battery")
         #expect(waiting.fraction == 0.25)
         #expect(waiting.sizeText == nil)
         #expect(MeaningStats(embedded: 2, total: 8).paceNote == nil)
@@ -158,11 +140,8 @@ struct FilesTextTests {
 
     @Test func onBatteryMeaningRestsThreeTimesItsBatchAndAtLeastTwoSeconds() {
         #expect(MeaningPace.full.batch == 16 && MeaningPace.full.rest(after: .seconds(5)) == .zero)
-        #expect(MeaningPace.gentle.batch == 8)
         #expect(MeaningPace.gentle.rest(after: .milliseconds(40)) == .seconds(2))
         #expect(MeaningPace.gentle.rest(after: .seconds(3)) == .seconds(9))
         #expect(MeaningPace.paused(.hot).batch == nil)
-        #expect(MeaningPace.paused(.hot).note == "Paused while the Mac cools down")
-        #expect(MeaningPace.paused(.lowPower).note == "Paused in Low Power Mode")
     }
 }

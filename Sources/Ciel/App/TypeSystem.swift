@@ -40,7 +40,6 @@ struct TypeFace {
 }
 
 @MainActor enum Typography {
-    static let files = TypeFamily.allCases.map(\.file)
     private static var faces: [TypeFamily: CTFontDescriptor] = [:]
 
     static func load(fonts: URL? = folder) {

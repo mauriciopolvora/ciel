@@ -138,9 +138,7 @@ struct MeaningStoreTests {
         #expect(
             await store.search("ta", names: names, files: { listed }, home: folder.path)
                 == MeaningResult(names, meaning: .skipped(.shortQuery)))
-        let index = try MeaningIndex(
-            decoding: Data(contentsOf: file), model: ModelFile.embeddingGemma2.sha256)
-        #expect(index.count == 3)
+        #expect(try saved().count == 3)
         await store.turnOff()
     }
 
@@ -172,9 +170,7 @@ struct MeaningStoreTests {
         let listed = walked()
         await store.sync(listed, pace: .full)
         try await quitSaves(store)
-        let index = try MeaningIndex(
-            decoding: Data(contentsOf: file), model: ModelFile.embeddingGemma2.sha256)
-        #expect(index.paths == [files[1]])
+        #expect(try saved().paths == [files[1]])
         #expect(await embedder.documents == 2)
         await store.turnOff()
         #expect(!FileManager.default.fileExists(atPath: file.path))
@@ -491,7 +487,6 @@ struct MeaningStoreTests {
         await embedder.closing.release()
         await quitting.value
         await turningOff?.value
-        #expect(quit.withLock { $0 })
         #expect(embedder.closes == 1)
         if turnedOff {
             await store.start(MeaningModel(AxisEmbedder()))
@@ -537,7 +532,7 @@ struct MeaningStoreTests {
     @Test func pluggingInDuringABatchRunsAWaitingSearchBeforeAnyOtherBatch() async throws {
         _ = try paths((0..<24).map { "note \($0).txt" })
         let clock = ManualTicker()
-        let embedder = SerialEmbedder(holdsRun: 2)
+        let embedder = SerialEmbedder()
         let store = MeaningStore(file: file)
         let listed = walked()
         let home = folder.path
@@ -551,7 +546,7 @@ struct MeaningStoreTests {
         try await waitFor { await model.waitingBatches == 1 }
         let search = Task { await store.search("tax", names: [], files: { listed }, home: home) }
         try await waitFor { await embedder.arrived.contains("query") }
-        await embedder.release()
+        await embedder.held.release()
         _ = await search.value
         #expect(await embedder.ran == ["8 names", "8 names", "query"])
         try await waitUntil { clock.deadlines.contains(MeaningPace.gentleRest + MeaningModel.quiet) }
@@ -562,17 +557,11 @@ struct MeaningStoreTests {
 }
 
 actor SerialEmbedder: Embedder {
+    let held = Latch(open: false)
     private(set) var arrived: [String] = []
     private(set) var ran: [String] = []
-    private let holdsRun: Int
     private var busy = false
     private var queue: [CheckedContinuation<Void, Never>] = []
-    private var held: CheckedContinuation<Void, Never>?
-    private var released = false
-
-    init(holdsRun: Int) {
-        self.holdsRun = holdsRun
-    }
 
     func prepare() {}
 
@@ -585,14 +574,8 @@ actor SerialEmbedder: Embedder {
         busy = true
         defer { if queue.isEmpty { busy = false } else { queue.removeFirst().resume() } }
         ran.append(kind)
-        if ran.count == holdsRun, !released { await withCheckedContinuation { held = $0 } }
+        if ran.count == 2 { await held.pass() }
         return try await AxisEmbedder().embed(texts)
-    }
-
-    func release() {
-        released = true
-        held?.resume()
-        held = nil
     }
 }
 

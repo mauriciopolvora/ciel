@@ -3,18 +3,12 @@ set -euo pipefail
 cd "$(dirname "$0")/../../.."
 
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR
-mkdir -p .build
-scratch="$(mktemp -d "$PWD/.build/check-lint-casts.XXXXXX")"
-trap 'rm -rf "$scratch"' EXIT
-failures=0
+source scripts/lint/support/self-test.sh
 
 expect() {
     local want="$1" name="$2" root="$3" output status=0
     output="$(bash "$root/scripts/lint/lint-casts.sh" 2>&1)" || status=$?
-    if [[ "$status" -ne "$want" ]]; then
-        printf 'FAIL %s: exit %s, expected %s. Lint output:\n%s\n' "$name" "$status" "$want" "$output"
-        failures=$((failures + 1))
-    fi
+    report "$want" "$name" "$status" "$output"
 }
 
 tree() {
@@ -51,14 +45,8 @@ bun_lint_case() {
     ln -s "$PWD/node_modules" "$root/node_modules"
     printf 'declare const value: string;\n%s\n' "$line" >"$root/$file"
     output="$(cd "$root" && bun lint --no-script --deny-warnings "$file" 2>&1)" || status=$?
-    if [[ "$status" -ne "$want" ]]; then
-        printf 'FAIL %s: bun lint exit %s, expected %s. Output:\n%s\n' "$name" "$status" "$want" "$output"
-        failures=$((failures + 1))
-    fi
+    report "$want" "$name" "$status" "$output"
 }
 bun_lint_case 1 "an as cast in TypeScript" a.ts 'export const wide = value as unknown;' as
 
-if [[ "$failures" -gt 0 ]]; then
-    printf 'check-lint-casts: %s cases failed\n' "$failures" >&2
-    exit 1
-fi
+finish

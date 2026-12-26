@@ -154,7 +154,6 @@ import CielCore
         fileSearchChanged()
         updater.start()
         canCheckObservation = updater.observeCanCheck { [weak self] _ in self?.refreshNotice() }
-        Preferences().dropRetiredKeys()
         let accessLost = Preferences().windowAccessLost(trusted: WindowController.isTrusted)
         if !hotKeys.isLive(.launcher) {
             hud.show(
@@ -306,7 +305,7 @@ import CielCore
         panel.launcher.update(entries: entries, usage: history.usage)
     }
 
-    private func recordUsage(_ id: SearchEntry.ID, query: String? = nil) {
+    private func recordUsage(_ id: SearchEntry.ID, query: String?) {
         history.record(id, query: query)
         panel.launcher.updateUsage(history.usage)
     }

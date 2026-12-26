@@ -5,8 +5,6 @@ public enum SettingsKey: String, CaseIterable, Sendable {
     case fileAccess, fileFolders, fileExclusions, onboarded, hadWindowAccess, lastSeenVersion
     case recentUpdate, availableUpdate, shortcuts, usage, lastUsed, picks
     case launcherPlacements = "launcher.placements"
-    case retiredSettingsDesign = "designPreview.settings"
-    case retiredLauncherDesign = "designPreview.launcher"
 }
 
 public struct SettingsStore {
@@ -56,8 +54,6 @@ public struct SettingsStore {
     public func data(forKey key: SettingsKey) -> Data? { defaults.data(forKey: key.rawValue) }
 
     public func set(_ value: Any?, forKey key: SettingsKey) { defaults.set(value, forKey: key.rawValue) }
-
-    public func removeObject(forKey key: SettingsKey) { defaults.removeObject(forKey: key.rawValue) }
 
     public static func systemDictionary(_ key: String, inDomain domain: String) -> [String: Any]? {
         CFPreferencesAppSynchronize(domain as CFString)

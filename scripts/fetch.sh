@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 retries="${FETCH_RETRIES:-6}"
-if [[ $# -ne 3 || ! "$2" =~ ^[0-9a-f]{64}$ || -d "$3" || ! "$retries" =~ ^[0-9]+$ ]]; then
+if [[ $# -ne 3 || ! "$2" =~ ^[0-9a-f]{64}$ || -d "$3" ]]; then
     printf 'Usage: bash scripts/fetch.sh <url> <sha256> <file>\n<file> is a file path, not a folder. Downloads <url> to <file>, unless <file> already has the sha256, and fails unless <file> has it. A failed download is tried FETCH_RETRIES more times (a whole number, 6 by default), 10 seconds apart.\n' >&2
     exit 64
 fi
