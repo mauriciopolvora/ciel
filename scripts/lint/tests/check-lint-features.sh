@@ -3,22 +3,15 @@ set -euo pipefail
 cd "$(dirname "$0")/../../.."
 
 skill=.agents/skills/verify-ciel
-mkdir -p .build
-scratch="$(mktemp -d "$PWD/.build/check-lint-features.XXXXXX")"
-trap 'rm -rf "$scratch"' EXIT
-failures=0
+source scripts/lint/support/self-test.sh
 
 expect() {
     local want="$1" name="$2" text="$3" root="$scratch/repo" output status=0
     rm -rf "$root" && mkdir -p "$root/.agents/skills"
     cp -R "$skill" "$root/$skill"
-    (cd "$root/$skill" && eval "$4") ||
-        { printf 'check-lint-features: %s: the command that breaks the copy failed.\n' "$name" >&2; exit 1; }
+    edit_copy "$name" "$root/$skill" "$4"
     output="$(node "$root/$skill/scripts/check-features.mjs" 2>&1)" || status=$?
-    if [[ "$status" -ne "$want" || "$output" != *"$text"* ]]; then
-        printf 'FAIL %s: exit %s, expected %s with "%s". Output:\n%s\n' "$name" "$status" "$want" "$text" "$output"
-        failures=$((failures + 1))
-    fi
+    report "$want" "$name" "$status" "$output" "$text"
 }
 
 expect 1 "an entry point with no proof" 'the entry point "- Click an app row." names no proof' \
@@ -57,5 +50,4 @@ expect 0 "a paragraph on two lines" "every entry point names its proof" \
 expect 1 "a journey with no function" "journey open-app has no function journey_open_app()" \
     'sed -i.bak "s/^journey_open_app() {$/journey_open() {/" scripts/ciel-verify.sh'
 
-[[ "$failures" -eq 0 ]] || exit 1
-echo "check-lint-features: every case gave the expected result."
+finish
