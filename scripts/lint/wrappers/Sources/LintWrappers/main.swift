@@ -3,15 +3,9 @@ import WrapperLint
 
 let baseline = "scripts/lint/wrappers/test-clock-baseline.txt"
 
-func fail(_ message: String, status: Int32) -> Never {
+func fail(_ message: String) -> Never {
     FileHandle.standardError.write(Data("lint-wrappers: \(message)\n".utf8))
-    exit(status)
-}
-
-guard CommandLine.arguments.count == 1 else {
-    fail(
-        "Usage: lint-wrappers\nRun it from the repo root. It fails on each Swift line under Sources that calls a wrapped API outside its wrapper file, and when a Swift test file has a different count of real clock reads than \(baseline).",
-        status: 64)
+    exit(2)
 }
 
 let git = Process()
@@ -19,34 +13,34 @@ git.executableURL = URL(fileURLWithPath: "/usr/bin/env")
 git.arguments = ["git", "ls-files", "-z", "--", "Sources/*.swift", "Tests/*.swift"]
 let pipe = Pipe()
 git.standardOutput = pipe
-do { try git.run() } catch { fail("cannot run git ls-files: \(error)", status: 2) }
+do { try git.run() } catch { fail("cannot run git ls-files: \(error)") }
 let listing = pipe.fileHandleForReading.readDataToEndOfFile()
 git.waitUntilExit()
-guard git.terminationStatus == 0 else { fail("git ls-files failed", status: 2) }
+guard git.terminationStatus == 0 else { fail("git ls-files failed") }
 
 let paths = listing.split(separator: 0).map { String(decoding: $0, as: UTF8.self) }
     .filter { FileManager.default.fileExists(atPath: $0) }
 guard paths.contains(where: { $0.hasPrefix("Sources/") }) else {
-    fail("found no Swift files under Sources", status: 2)
+    fail("found no Swift files under Sources")
 }
 let files = paths.map { path in
     guard let data = FileManager.default.contents(atPath: path),
         let text = String(data: data, encoding: .utf8)
     else {
-        fail("cannot read \(path) as UTF-8", status: 2)
+        fail("cannot read \(path) as UTF-8")
     }
     return SourceFile(path: path, text: text)
 }
 
 guard let baselineText = try? String(contentsOfFile: baseline, encoding: .utf8) else {
-    fail("cannot read \(baseline)", status: 2)
+    fail("cannot read \(baseline)")
 }
 let want = baselineText.split(whereSeparator: \.isNewline).filter { !$0.hasPrefix("#") }.map(String.init)
     .sorted()
 for row in want where row.wholeMatch(of: /[1-9][0-9]*\|Tests\/.+\.swift/) == nil {
     fail(
-        "\(baseline) has the row \"\(row)\". Write each row as count|Tests/<path>.swift with a count of 1 or more, and delete the row of a file that has no real clock reads left.",
-        status: 2)
+        "\(baseline) has the row \"\(row)\". Write each row as count|Tests/<path>.swift with a count of 1 or more, and delete the row of a file that has no real clock reads left."
+    )
 }
 
 let report = lint(files)
