@@ -72,12 +72,12 @@ struct LauncherPlacementTests {
         defer { defaults.removePersistentDomain(forName: suite) }
         let original = CGRect(x: 300, y: 600, width: 640, height: 68)
         let placement = LauncherPlacement(frame: original, screen: screen, headerHeight: 68)
-        let store = LauncherPlacementStore(defaults: defaults)
+        let store = LauncherPlacementStore(defaults: SettingsStore(defaults))
         store.save(placement, for: "display-A")
         let other = LauncherPlacement(
             frame: CGRect(x: 700, y: 100, width: 640, height: 68), screen: screen, headerHeight: 68)
         store.save(other, for: "display-B")
-        let reopened = LauncherPlacementStore(defaults: UserDefaults(suiteName: suite)!)
+        let reopened = LauncherPlacementStore(defaults: SettingsStore(UserDefaults(suiteName: suite)!))
         #expect(reopened.placement(for: "display-A") == placement)
         #expect(reopened.placement(for: "display-B") == other)
         #expect(reopened.placement(for: "unknown-display") == nil)
@@ -92,7 +92,8 @@ struct LauncherPlacementTests {
         defer { defaults.removePersistentDomain(forName: suite) }
         defaults.set(
             Data(#"{"main":{"horizontal":0.25,"vertical":0.5}}"#.utf8), forKey: "launcher.placements")
-        let saved = try #require(LauncherPlacementStore(defaults: defaults).placement(for: "main"))
+        let saved = try #require(
+            LauncherPlacementStore(defaults: SettingsStore(defaults)).placement(for: "main"))
         let frame = saved.frame(
             size: CGSize(width: 600, height: 68), screen: CGRect(x: 0, y: 0, width: 1000, height: 800),
             headerHeight: 68)
@@ -106,8 +107,8 @@ struct LauncherPlacementTests {
         defer { defaults.removePersistentDomain(forName: suite) }
         defaults.set(
             Data("{\"display\":{\"horizontal\":5,\"vertical\":0.5}}".utf8), forKey: "launcher.placements")
-        #expect(LauncherPlacementStore(defaults: defaults).placement(for: "display") == nil)
+        #expect(LauncherPlacementStore(defaults: SettingsStore(defaults)).placement(for: "display") == nil)
         defaults.set(Data("invalid".utf8), forKey: "launcher.placements")
-        #expect(LauncherPlacementStore(defaults: defaults).placement(for: "display") == nil)
+        #expect(LauncherPlacementStore(defaults: SettingsStore(defaults)).placement(for: "display") == nil)
     }
 }

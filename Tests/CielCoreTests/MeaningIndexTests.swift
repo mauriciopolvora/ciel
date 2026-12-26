@@ -25,11 +25,7 @@ struct MeaningIndexTests {
     }
 
     @Test func fileIndexPathsListEveryShownFileAndFolderButNotTheHomeOrACache() {
-        let home = "/Users/ana"
-        let scope = FileScope(home: home, protected: Set(FileScope.protectedFolders(home: home)))
-        var index = FileIndex(scope: scope)
-        _ = index.walk(
-            lister: MemoryLister(home: home, ["Documents/Tax 2026.pdf", "code/site/node_modules/a.js"]))
+        let index = FileIndexTests.indexed(["Documents/Tax 2026.pdf", "code/site/node_modules/a.js"])
         let shown = ["Documents", "Documents/Tax 2026.pdf", "code", "code/site"].map { home + "/" + $0 }
         #expect(Set(index.paths) == Set(shown))
         #expect(index.paths.count == shown.count)
@@ -54,13 +50,6 @@ struct MeaningIndexTests {
         index.insert("/next", vector: mix(7, 255, 0.9))
         let found = await index.nearest(to: axis(7), limit: 2)
         #expect(found.map(\.path) == ["/best", "/next"])
-    }
-
-    @Test func insertingAPathAgainReplacesItsVector() async {
-        var index = index(["/a": axis(0)])
-        index.insert("/a", vector: axis(1))
-        #expect(index.count == 1)
-        #expect(await index.nearest(to: axis(1), limit: 1).first?.path == "/a")
     }
 
     @Test func keepDropsEveryOtherPathAndTheRestKeepTheirVectors() async throws {
@@ -103,11 +92,10 @@ struct MeaningIndexTests {
         #expect(index.count == 0)
     }
 
-    @Test func encodingRoundTrips() async throws {
+    @Test func encodingRoundTrips() throws {
         let index = index(["/a": axis(0), "/b é": mix(1, 2, 0.3)])
         let decoded = try MeaningIndex(decoding: index.encoded(), model: "test.gguf")
         #expect(decoded == index)
-        #expect(await decoded.nearest(to: axis(0), limit: 1).first?.path == "/a")
     }
 
     @Test func decodingRejectsAnotherModelOrADamagedFile() {

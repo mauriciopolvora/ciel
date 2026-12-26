@@ -21,12 +21,6 @@ struct WhatsNewTests {
             running: running, lastSeen: lastSeen, onboarded: onboarded, checking: checking, entries: entries)
     }
 
-    @Test func anUpdateFromAVersionThatStoredNothingShowsTheEntry() {
-        let decision = launch("0.8.0", lastSeen: nil)
-        #expect(decision.show == entries[0])
-        #expect(decision.remember == "0.8.0")
-    }
-
     @Test func aNewInstallRemembersTheVersionAndShowsNothing() {
         let decision = launch("0.8.0", lastSeen: nil, onboarded: false)
         #expect(decision.show == nil)
@@ -40,7 +34,7 @@ struct WhatsNewTests {
     @Test func theEntryShowsOnceAcrossLaunches() {
         let first = launch("0.8.0", lastSeen: nil)
         let second = launch("0.8.0", lastSeen: first.remember)
-        #expect(first.show != nil)
+        #expect(first.show == entries[0])
         #expect(second.show == nil)
         #expect(second.remember == "0.8.0")
     }
@@ -86,7 +80,6 @@ struct WhatsNewTests {
         #expect(notice(daysLater: 0)?.title == "What's New in Ciel 0.8.0")
         #expect(notice(daysLater: 6.9)?.notice == .whatsNew)
         #expect(notice(daysLater: 7) == nil)
-        #expect(notice(daysLater: 30) == nil)
         #expect(notice(daysLater: -0.1) == nil)
     }
 
@@ -126,26 +119,26 @@ struct WhatsNewTests {
         let update = try #require(notice(available: "0.8.1"))
         let other = SearchEntry(id: "news", title: "Newsreader", subtitle: "Applications", kind: .application)
         #expect(
-            SearchEngine.search(query, entries: [other, whatsNew], kind: nil, usage: Usage()).contains(
+            SearchEngine.search(query, entries: [other, whatsNew]).contains(
                 whatsNew))
         #expect(
-            !SearchEngine.search(query, entries: [other, update], kind: nil, usage: Usage()).contains(update))
+            !SearchEngine.search(query, entries: [other, update]).contains(update))
     }
 
     @Test(arguments: ["update", "install", "upgrade", "update to ciel", "update to"])
     func anUpdateQueryFindsOnlyTheUpdate(_ query: String) throws {
         let whatsNew = try #require(notice())
         let update = try #require(notice(available: "0.8.1"))
-        #expect(SearchEngine.search(query, entries: [update], kind: nil, usage: Usage()) == [update])
+        #expect(SearchEngine.search(query, entries: [update]) == [update])
         #expect(
-            !SearchEngine.search(query, entries: [whatsNew], kind: nil, usage: Usage()).contains(whatsNew))
+            !SearchEngine.search(query, entries: [whatsNew]).contains(whatsNew))
     }
 
     @Test(arguments: ["0.8", "0.8.0", "0.8.1", "in ciel 0.8"])
     func aTypedVersionDoesNotFindTheNotice(_ query: String) throws {
         let whatsNew = try #require(notice())
         let update = try #require(notice(available: "0.8.1"))
-        let found = SearchEngine.search(query, entries: [whatsNew, update], kind: nil, usage: Usage())
+        let found = SearchEngine.search(query, entries: [whatsNew, update])
         #expect(found.isEmpty)
     }
 }

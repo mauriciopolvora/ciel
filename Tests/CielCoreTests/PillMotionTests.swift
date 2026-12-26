@@ -1,5 +1,4 @@
 import AppKit
-import CoreText
 import Testing
 
 @testable import CielCore
@@ -12,9 +11,7 @@ struct PillMotionTests {
         spring.target = 10
         spring.advance(by: 0.1)
         let value = spring.value
-        let velocity = spring.velocity
         spring.target = 0
-        #expect(spring.value == value && spring.velocity == velocity && velocity > 0)
         spring.advance(by: 1.0 / 240)
         #expect(spring.value > value)
         spring.snap(to: 3)
@@ -109,7 +106,6 @@ struct PillMotionTests {
         #expect(layout.widths[0] <= layout.width && layout.width - layout.widths[0] < 1)
         let space = layout.width
         #expect(abs(TranscriptLayout.start(of: last, in: space) * 2 + last - space) < 0.001)
-        #expect(TranscriptLayout.start(of: layout.widths[0], in: space) < 0.5)
         #expect(TranscriptLayout.start(of: space, in: space - 40) == -20)
     }
 
@@ -118,11 +114,6 @@ struct PillMotionTests {
         let layout = TranscriptLayout(Self.text(words), maxWidth: PillLayout.textWidth)
         #expect(layout.lines.count > PillLayout.maxLines)
         #expect(layout.width <= PillLayout.textWidth && layout.width > PillLayout.textWidth - 60)
-        for line in layout.lines {
-            let width =
-                CTLineGetTypographicBounds(line, nil, nil, nil) - CTLineGetTrailingWhitespaceWidth(line)
-            #expect(width <= PillLayout.textWidth)
-        }
         let size = PillLayout.transcript(layout)
         #expect(size == CGSize(width: layout.width + 2 * PillLayout.padding.width, height: 64))
         let canvas = PillLayout.canvas

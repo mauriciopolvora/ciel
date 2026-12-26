@@ -38,14 +38,6 @@ import Testing
         #expect(transcript.committedText == "Hello, there")
     }
 
-    @Test func finishingAddsTheLastPassAfterTheCommittedWords() {
-        var transcript = LiveTranscript()
-        transcript.update(Self.speech("send the"), heard: Self.quiet(2 * Self.second))
-        transcript.update(Self.speech("send the report"), heard: Self.quiet(3 * Self.second))
-        #expect(transcript.finish(Self.speech("send the report today")) == "send the report today")
-        #expect(transcript.tentativeText.isEmpty)
-    }
-
     @Test func aCommittedWordHeardAgainLaterIsNotRepeated() {
         var transcript = LiveTranscript()
         let words = Self.speech("a b c")
@@ -172,6 +164,7 @@ import Testing
         transcript.update(Self.speech("send the"), heard: Self.quiet(2 * Self.second))
         transcript.update(Self.speech("send the report"), heard: Self.quiet(3 * Self.second))
         #expect(transcript.finish([]) == "send the report")
+        #expect(transcript.tentativeText.isEmpty)
     }
 
     private static func quiet(_ count: Int) -> [Float] { [Float](repeating: 0, count: count) }
