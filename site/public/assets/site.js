@@ -34,12 +34,12 @@ function setMenu(open) {
   burger.setAttribute("aria-expanded", String(open));
   burger.setAttribute("aria-label", open ? "Close menu" : "Open menu");
   document.body.style.overflow = open ? "hidden" : "";
-  if (open) lenis?.stop();
-  else lenis?.start();
   if (open) {
+    lenis?.stop();
     menu.hidden = false;
     requestAnimationFrame(() => requestAnimationFrame(() => menu.classList.add("open")));
   } else {
+    lenis?.start();
     menu.classList.remove("open");
     setTimeout(
       () => {
@@ -225,10 +225,10 @@ function pillPlayer(pill) {
     fitLine();
   };
 
-  const still = (words) => {
+  const still = () => {
     history = [0.8, 0.55, 0.7, 0.4, 0.5];
     placeBars();
-    showWords(words, 6);
+    showWords(DICTATED[1], 6);
     pill.classList.add("on");
   };
 
@@ -274,7 +274,7 @@ const append = (note, text) => (note.textContent += (note.textContent ? "\n" : "
 
 document
   .querySelectorAll("[data-pill-still]")
-  .forEach((pill) => pillPlayer(pill).still(DICTATED[1]));
+  .forEach((pill) => pillPlayer(pill).still());
 
 const talk = document.querySelector("[data-talk]");
 if (talk) initTalk(talk);
@@ -287,7 +287,7 @@ function initTalk(stage) {
   if (reduceMotion) {
     note.textContent = DICTATED[0].join(" ");
     key.classList.add("down");
-    voice.still(DICTATED[1]);
+    voice.still();
     return;
   }
 
@@ -610,7 +610,7 @@ function initDemo(stage) {
   if (reduceMotion) {
     append(note, DICTATED[0].join(" "));
     key.classList.add("down");
-    voice.still(DICTATED[1]);
+    voice.still();
   } else void play();
 
   async function play() {
