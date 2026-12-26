@@ -52,7 +52,7 @@ public struct FileIndex: Sendable {
     /// Moves only when `paths` can change, so not for a new modification time. Unique, because a walk starts again
     /// and can end at an equal count.
     public internal(set) var pathsStamp = UUID()
-    var pathChanges = 0
+    var moves = PathMoves()
     let rules: FileRules
     var names = NameIndex()
     var display: [UInt8] = []
@@ -204,7 +204,7 @@ extension FileIndex {
         flags.append(kind)
         live += 1
         changes += 1
-        pathChanges += 1
+        moves.append(node)
         return node
     }
 
@@ -218,7 +218,7 @@ extension FileIndex {
             live -= 1
             removed += 1
             changes += 1
-            pathChanges += 1
+            moves.append(current)
         }
     }
 
@@ -226,7 +226,7 @@ extension FileIndex {
         guard flags[Int(node)].contains(flag) != value else { return }
         if value { flags[Int(node)].insert(flag) } else { flags[Int(node)].remove(flag) }
         changes += 1
-        if !flag.isDisjoint(with: Flags.unlisted) { pathChanges += 1 }
+        if !flag.isDisjoint(with: Flags.unlisted) { moves.append(node) }
     }
 
     mutating func tombstoneChildren(of node: UInt32) {
@@ -318,8 +318,13 @@ extension FileIndex {
     mutating func merge(
         _ pending: Pending, _ result: Result<[DirectoryItem], ListError>, stats: inout WalkStats
     ) -> [Pending] {
-        let before = pathChanges
-        defer { if pathChanges != before { pathsStamp = UUID() } }
+        let before = moves.nodes.count
+        defer {
+            if moves.nodes.count != before {
+                moves.close(from: pathsStamp, at: before)
+                pathsStamp = UUID()
+            }
+        }
         let node = pending.node
         let items: [DirectoryItem]
         switch result {
