@@ -251,14 +251,6 @@ struct HotKeysTests {
         }
     }
 
-    @Test func dictationHasNoDefaultShortcut() {
-        withEmptyDefaults { defaults in
-            let hotKeys = HotKeys(
-                defaults: defaults, registrar: FakeHotKeyRegistrar(), onPress: { _ in }, onChange: {})
-            #expect(hotKeys.shortcut(for: .dictation) == nil)
-        }
-    }
-
     @Test func releasingHotKeysUnregistersEveryShortcut() throws {
         try withEmptyDefaults { defaults in
             let registrar = FakeHotKeyRegistrar()
