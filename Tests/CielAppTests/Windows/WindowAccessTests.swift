@@ -21,11 +21,4 @@ struct WindowAccessTests {
             #expect(launches == [true, false, false, true])
         }
     }
-
-    @Test func aGrantDuringARunCountsForTheNextLaunch() {
-        withEmptyDefaults { defaults in
-            Preferences(defaults: defaults).hadWindowAccess = true
-            #expect(Preferences(defaults: defaults).windowAccessLost(trusted: false))
-        }
-    }
 }

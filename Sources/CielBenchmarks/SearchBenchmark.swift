@@ -20,7 +20,7 @@ struct Configuration {
           --max-regression-factor 4  Baseline allowance, with a 1 ms baseline floor.
           --output FILE             Save JSON to this path. JSON is also written to stdout.
 
-        Run a release build. This measures SearchEngine only. It excludes icons,
+        Run a release build. This measures CatalogIndex.search only. It excludes icons,
         AppKit layout, launch latency, and time until pixels appear on screen.
         """
 
@@ -164,18 +164,20 @@ func run(_ configuration: Configuration) throws -> Report {
     var measurements: [Measurement] = []
     for count in configuration.applicationCounts {
         let entries = catalog(applicationCount: count)
+        let index = CatalogIndex(entries, usage: Usage())
         for query in queries {
+            let expected = SearchEngine.search(query.query, entries: entries)
             var samples: [Double] = []
             var matchCount = 0
             var correct = true
             for iteration in 0..<(configuration.warmupIterations + configuration.iterations) {
                 let start = Now.nanoseconds
-                let results = SearchEngine.search(query.query, entries: entries)
+                let results = index.search(query.query)
                 let elapsed = Double(Now.nanoseconds - start) / 1_000_000
                 matchCount = results.count
                 correct =
                     correct && (query.expectsMatches ? !results.isEmpty : results.isEmpty)
-                    && results.count <= 60
+                    && results.count <= 60 && results == expected
                 if iteration >= configuration.warmupIterations { samples.append(elapsed) }
             }
             samples.sort()
