@@ -12,7 +12,7 @@ enum FileBenchmarks {
                CielBenchmarks index <home> [--lister bulk|posix] [--protected] [--queries FILE]
                                     [--output FILE]
                CielBenchmarks watch <home> [--samples 50] [--idle-seconds 60] [--protected] [--output FILE]
-               CielBenchmarks meaning [--rows 500000] [--budget-prune-ms 3000] [--output FILE]
+               CielBenchmarks meaning [--budget-prune-ms 3000] [--output FILE]
 
         files measures a seeded synthetic index. index walks a real home folder. watch needs macOS: it
         measures the time from a file change under a new <home>/ciel-sweep-probe-<uuid> folder to a search that finds it.
@@ -155,27 +155,18 @@ enum FileBenchmarks {
     }
 
     static func footprintBytes() -> UInt64 {
-        #if os(macOS)
-            return resourceUsage().ri_phys_footprint
-        #else
-            let status = (try? String(contentsOfFile: "/proc/self/status", encoding: .utf8)) ?? ""
-            let line = status.split(separator: "\n").first { $0.hasPrefix("VmRSS:") }
-            let kilobytes = line?.split(separator: " ").dropFirst().first.flatMap { UInt64($0) }
-            return (kilobytes ?? 0) * 1024
-        #endif
+        resourceUsage().ri_phys_footprint
     }
 
-    #if os(macOS)
-        static func resourceUsage() -> rusage_info_v4 {
-            var info = rusage_info_v4()
-            _ = withUnsafeMutablePointer(to: &info) { pointer in
-                pointer.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) {
-                    proc_pid_rusage(getpid(), RUSAGE_INFO_V4, $0)
-                }
+    static func resourceUsage() -> rusage_info_v4 {
+        var info = rusage_info_v4()
+        _ = withUnsafeMutablePointer(to: &info) { pointer in
+            pointer.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) {
+                proc_pid_rusage(getpid(), RUSAGE_INFO_V4, $0)
             }
-            return info
         }
-    #endif
+        return info
+    }
 }
 
 extension FileBenchmarks {
@@ -199,7 +190,6 @@ extension FileBenchmarks {
             let maximumBytesPerEntry: Double
             let maximumLoadMilliseconds: Double?
         }
-        let schemaVersion: Int
         let kind: String
         let measuredAt: String
         let runtime: Report.Runtime
@@ -244,7 +234,7 @@ extension FileBenchmarks {
                     decodeMilliseconds: decode, search: search, withinBudget: within))
         }
         let report = FilesReport(
-            schemaVersion: 1, kind: "file-index", measuredAt: ISO8601DateFormatter().string(from: Now.date),
+            kind: "file-index", measuredAt: ISO8601DateFormatter().string(from: Now.date),
             runtime: runtime(),
             parameters: .init(
                 sizes: sizes, budgetP95Milliseconds: budget, maximumBytesPerEntry: maximumBytes,
@@ -266,7 +256,6 @@ extension FileBenchmarks {
 
 extension FileBenchmarks {
     struct IndexReport: Codable {
-        let schemaVersion: Int
         let kind: String
         let measuredAt: String
         let runtime: Report.Runtime
@@ -298,9 +287,7 @@ extension FileBenchmarks {
     static func lister(_ name: String) throws -> any DirectoryLister {
         switch name {
         case "posix": return POSIXLister()
-        #if os(macOS)
-            case "bulk": return BulkLister()
-        #endif
+        case "bulk": return BulkLister()
         default: throw BenchmarkError("Unknown lister \(name)")
         }
     }
@@ -308,11 +295,7 @@ extension FileBenchmarks {
     static func index(_ arguments: [String]) throws -> Bool {
         let options = try Options(arguments, flags: ["--protected"])
         let scope = try scope(options)
-        #if os(macOS)
-            let name = options.values["--lister"] ?? "bulk"
-        #else
-            let name = options.values["--lister"] ?? "posix"
-        #endif
+        let name = options.values["--lister"] ?? "bulk"
         let lister = try lister(name)
         let typed = try options.values["--queries"].map {
             try String(contentsOfFile: $0, encoding: .utf8).split(separator: "\n").map(String.init)
@@ -325,7 +308,7 @@ extension FileBenchmarks {
         let data = try index.encoded()
         let decode = try median(3) { _ = try FileIndex(decoding: data, scope: scope) }
         let report = IndexReport(
-            schemaVersion: 1, kind: "file-index-home",
+            kind: "file-index-home",
             measuredAt: ISO8601DateFormatter().string(from: Now.date),
             runtime: runtime(), home: scope.home, lister: name, protected: !scope.protected.isEmpty,
             wallMilliseconds: wall, cpuMilliseconds: cpuMilliseconds, directories: stats.directories,

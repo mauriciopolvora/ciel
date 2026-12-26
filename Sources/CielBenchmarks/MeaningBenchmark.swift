@@ -3,7 +3,6 @@ import Foundation
 
 enum MeaningBenchmark {
     struct Report: Codable {
-        let schemaVersion: Int
         let kind: String
         let rows: Int
         let keptRows: Int
@@ -20,7 +19,7 @@ enum MeaningBenchmark {
 
     static func run(_ arguments: [String]) throws -> Bool {
         let options = try FileBenchmarks.Options(arguments)
-        let rows = Int(try options.number("--rows", 500_000))
+        let rows = 500_000
         let budget = try options.number("--budget-prune-ms", 3000)
         var random = Generator(seed: 0x5EED)
         let (built, buildMilliseconds) = FileBenchmarks.timed {
@@ -64,7 +63,7 @@ enum MeaningBenchmark {
         }
         let passed = pruneMilliseconds <= budget
         let report = Report(
-            schemaVersion: 1, kind: "meaning-index", rows: rows, keptRows: index.count,
+            kind: "meaning-index", rows: rows, keptRows: index.count,
             buildMilliseconds: buildMilliseconds, pruneMilliseconds: pruneMilliseconds,
             budgetPruneMilliseconds: budget, nearestP50Milliseconds: p50,
             nearestP95Milliseconds: percentile(0.95, sorted: samples),

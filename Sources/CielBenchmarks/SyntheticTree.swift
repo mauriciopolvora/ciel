@@ -4,8 +4,6 @@ import Foundation
 struct SplitMix {
     var state: UInt64
 
-    init(_ seed: UInt64) { state = seed }
-
     mutating func next(_ bound: Int) -> Int {
         state &+= 0x9E37_79B9_7F4A_7C15
         var value = state
@@ -51,9 +49,9 @@ struct SyntheticTree: DirectoryLister {
     private let tree: [String: [DirectoryItem]]
 
     init(entries: Int, seed: UInt64) {
-        var random = SplitMix(seed)
+        var random = SplitMix(state: seed)
         var tree: [String: [DirectoryItem]] = [Self.home: []]
-        var taken: [String: Set<String>] = [Self.home: []]
+        var taken: [String: Set<String>] = [:]
         var folders: [(path: String, depth: Int)] = []
         var files: [String] = []
         var count = 0
@@ -63,10 +61,7 @@ struct SyntheticTree: DirectoryLister {
             tree[parent, default: []].append(DirectoryItem(name: name, isDirectory: folder, mtime: mtime))
             count += 1
             let path = parent + "/" + name
-            if folder {
-                tree[path] = []
-                taken[path] = []
-            }
+            if folder { tree[path] = [] }
             return path
         }
         for name in Self.top {
@@ -92,7 +87,7 @@ struct SyntheticTree: DirectoryLister {
         for index in 0..<50 { usage.lastUsed["app:\(index)"] = 1_700_000_000 }
         usage.picks = (0..<UsageHistory.pickLimit).map { _ in
             let path = random.pick(files)
-            let name = path[path.index(after: path.lastIndex(of: "/") ?? path.startIndex)...].lowercased()
+            let name = (path as NSString).lastPathComponent.lowercased()
             return Usage.Pick(
                 query: SearchEngine.queryKey(String(name.prefix(2 + random.next(5)))), id: "file:" + path)
         }
