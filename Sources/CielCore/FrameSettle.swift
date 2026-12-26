@@ -13,15 +13,24 @@ public struct FrameSettle {
     public static let settleInterval: TimeInterval = 0.12
     public static let unchangedRetryDelay: TimeInterval = 0.2
     public static let visibilityCorrectionReserve: TimeInterval = 0.05
+    /// One frame of a 60 Hz animation. A frame that holds still for longer is an answer, not a step on the way.
+    public static let refusalHold: TimeInterval = 0.017
     static let tolerance: CGFloat = 3
 
     private let original: CGRect
     private let desired: CGRect
     private let visible: CGRect?
     private let started: TimeInterval
+    /// The frame that the decisions read. While the window sits at `onScreenOrigin`, this has the requested origin,
+    /// so a window that Ciel moved early settles, retries and reports as one that it did not move.
     public private(set) var last: CGRect
+    public private(set) var actual: CGRect
     private var stableSince: TimeInterval
+    private var heldSince: TimeInterval
     private var retryFrame: CGRect?
+    private var onScreenOrigin: CGPoint?
+    /// The retry asked for the requested origin again, because the move on screen did not show yet.
+    public private(set) var retriedUnderWay = false
 
     public init(original: CGRect, desired: CGRect, visible: CGRect?, first: CGRect, at now: TimeInterval) {
         self.original = original
@@ -29,14 +38,22 @@ public struct FrameSettle {
         self.visible = visible
         started = now
         last = first
+        actual = first
         stableSince = now
+        heldSince = now
     }
 
     public var isUnchanged: Bool { Self.matches(last, original) }
 
     public func decide(now: TimeInterval, remaining: TimeInterval) -> Decision {
         if Self.matches(last, desired) { return .matched }
-        guard now - stableSince >= Self.settleInterval else { return .keepPolling }
+        guard now - stableSince >= Self.settleInterval else {
+            // A long animation can end too late for the full hold. The app that dropped the size still gets it again.
+            let isLastChance =
+                remaining <= Self.visibilityCorrectionReserve && now - heldSince >= Self.refusalHold
+            return retryFrame == nil && onScreenOrigin == nil && !isUnchanged && isLastChance
+                ? .retry : .keepPolling
+        }
         guard let retryFrame else {
             let waitedForUnchanged = now - started >= Self.unchangedRetryDelay
             return appearsSizeConstrained || waitedForUnchanged ? .retry : .keepPolling
@@ -49,15 +66,49 @@ public struct FrameSettle {
         return .keepPolling
     }
 
+    /// Where a window whose size the app refused is fully on screen, or nil while nothing proves a refusal.
+    /// The app must have moved the window to the requested origin and then held another size still.
+    public func originForRefusedSize(at now: TimeInterval) -> CGPoint? {
+        guard let visible, onScreenOrigin == nil, !isUnchanged,
+            Self.matches(last.origin, desired.origin), !Self.matches(last.size, desired.size),
+            now - heldSince >= Self.refusalHold
+        else { return nil }
+        let origin = Self.reachableOrigin(last, in: visible)
+        return Self.matches(last.origin, origin) ? nil : origin
+    }
+
+    public mutating func movedOnScreen(to origin: CGPoint) { onScreenOrigin = origin }
+
+    public var isWhereCielMovedIt: Bool {
+        guard let onScreenOrigin else { return false }
+        return Self.matches(actual.origin, onScreenOrigin)
+    }
+
+    /// The app has the move on screen but did not show it yet, so it can still land after a size that came late.
+    public var hasMoveUnderWay: Bool { onScreenOrigin == nil ? retriedUnderWay : !isWhereCielMovedIt }
+
     public mutating func observe(_ frame: CGRect, at now: TimeInterval) {
-        if !Self.matches(frame, last) { stableSince = now }
-        last = frame
+        let previous = last
+        // An animation starts slowly, so each new frame counts here, also one within the tolerance.
+        if frame != actual { heldSince = now }
+        read(frame)
+        if !Self.matches(last, previous) { stableSince = now }
     }
 
     public mutating func retried(_ frame: CGRect, at now: TimeInterval) {
-        last = frame
-        retryFrame = frame
+        read(frame)
+        if hasMoveUnderWay {
+            retriedUnderWay = true
+            onScreenOrigin = nil
+        }
+        retryFrame = last
         stableSince = now
+        heldSince = now
+    }
+
+    private mutating func read(_ frame: CGRect) {
+        actual = frame
+        last = isWhereCielMovedIt ? CGRect(origin: desired.origin, size: frame.size) : frame
     }
 
     private var appearsSizeConstrained: Bool {
