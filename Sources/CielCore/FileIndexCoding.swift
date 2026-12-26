@@ -123,6 +123,7 @@ extension FileIndex {
         var copy = FileIndex(scope: scope, lastEventID: lastEventID, deviceUUID: deviceUUID)
         copy.updated = updated
         copy.changes = changes
+        copy.pathsStamp = pathsStamp
         let kept = self.flags.indices.filter { !self.flags[$0].contains(.removed) }
         var moved = Array(repeating: Self.none, count: self.flags.count)
         var names = NameIndex()
