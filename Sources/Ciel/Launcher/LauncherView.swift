@@ -10,6 +10,7 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
     static let listTop: CGFloat = 77
     static let listChrome: CGFloat = 89
     static let margin: CGFloat = 26
+    static let meaningDelay: Duration = .milliseconds(40)
     var onExecute: ((SearchEntry, String) -> Void)?
     var onDismiss: (() -> Void)?
     var onHeightChange: ((CGFloat) -> Void)?
@@ -35,6 +36,7 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
     let allowAccessButton = TextButton(size: 13, color: Theme.text, underline: true, target: nil, action: nil)
     var onAllowAccess: (() -> Void)?
     var history = SearchHistory.shared
+    var ticker = Ticker.system
     private var fileTask: Task<Void, Never>?
     private var fileTaskKey: String?
     private(set) var meaningEnabled = false
@@ -456,8 +458,8 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
         fileTaskKey = key
         let source = fileSource
         let usage = state.usage
+        let meaningDue = ticker.now() + Self.meaningDelay
         fileTask = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(40))
             guard !Task.isCancelled else { return }
             let began = Now.instant
             let files = await source.files(for: key, usage: usage)
@@ -470,6 +472,8 @@ final class LauncherView: FlippedView, NSTextFieldDelegate, NSTableViewDataSourc
             guard !Task.isCancelled else { return history.finish(ticket, meaning: .stopped) }
             render(state.receiveFiles(files, for: key, meaningFollows: meaningEnabled))
             guard meaningEnabled else { return history.finish(ticket, meaning: .off) }
+            try? await ticker.sleep(max(meaningDue - ticker.now(), .zero))
+            guard !Task.isCancelled else { return history.finish(ticket, meaning: .stopped) }
             let result = await source.meaning(for: key, names: files)
             history.finish(ticket, meaning: result.meaning)
             await holdIndicator()
