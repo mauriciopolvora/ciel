@@ -21,8 +21,8 @@ typealias FileWriter = @Sendable (Data, URL) throws -> Void
 actor FileIndexStore {
     typealias Observer = @MainActor @Sendable () -> Void
     static let shared = FileIndexStore()
-    static let saveDelay: Duration = .seconds(5)
-    static let eventIDSaveDelay: Duration = .seconds(300)
+    static let saveDelay: Duration = .seconds(300)
+    static let walkSaveDelay: Duration = .seconds(5)
 
     private enum Unsaved: Int { case nothing, eventID, index }
 
@@ -47,7 +47,6 @@ actor FileIndexStore {
     private(set) var generation = 0
     private var pending: [FileEvent] = []
     private var saving: Task<Void, Never>?
-    private var savingEventID: Task<Void, Never>?
     private var walking: Task<Void, Never>?
     private var blocked: [String] = []
 
@@ -170,8 +169,6 @@ actor FileIndexStore {
         receiving = nil
         saving?.cancel()
         saving = nil
-        savingEventID?.cancel()
-        savingEventID = nil
         walking?.cancel()
         walking = nil
         pending = []
@@ -254,9 +251,9 @@ actor FileIndexStore {
         index = walked
         let events = pending
         pending = []
+        scheduleSave(after: Self.walkSaveDelay)
         if events.isEmpty {
             publish(walked, phase: .ready, unsaved: .index)
-            scheduleSave()
         } else {
             apply(events, unsaved: .index)
         }
@@ -278,18 +275,17 @@ actor FileIndexStore {
         case .applied:
             index.lastEventID = max(index.lastEventID, events.map(\.id).max() ?? 0)
             self.index = index
-            let due = index.changes == before ? unsaved : .index
-            publish(index, phase: .ready, unsaved: due)
-            if due == .index { scheduleSave() } else { scheduleEventIDSave() }
+            publish(index, phase: .ready, unsaved: index.changes == before ? unsaved : .index)
+            scheduleSave()
         case .fullWalk:
             start(scope, fresh: true)
         }
     }
 
-    private func scheduleSave() {
-        saving?.cancel()
+    private func scheduleSave(after delay: Duration = FileIndexStore.saveDelay) {
+        guard saving == nil else { return }
         saving = Task { [weak self, ticker] in
-            try? await ticker.sleep(Self.saveDelay)
+            try? await ticker.sleep(delay)
             guard !Task.isCancelled else { return }
             await self?.save()
         }
@@ -298,18 +294,7 @@ actor FileIndexStore {
     private func save() {
         saving?.cancel()
         saving = nil
-        savingEventID?.cancel()
-        savingEventID = nil
         saveForQuit()
-    }
-
-    private func scheduleEventIDSave() {
-        guard savingEventID == nil else { return }
-        savingEventID = Task { [weak self, ticker] in
-            try? await ticker.sleep(Self.eventIDSaveDelay)
-            guard !Task.isCancelled else { return }
-            await self?.save()
-        }
     }
 
     private nonisolated func write(_ index: FileIndex, to file: URL) -> Bool {

@@ -978,10 +978,23 @@ struct FileIndexStoreTests {
             return added
         }
 
+        func saveDocument(second: Int) async throws {
+            try FileManager.default.setAttributes(
+                [.modificationDate: Date(timeIntervalSince1970: 1_800_000_000 + Double(second))],
+                ofItemAtPath: home.path + "/Code/app/README.md")
+            await receive(FileEvent(path: home.path + "/Code/app", id: ignored.id - 1))
+        }
+
         @MainActor func firstSave() async throws {
-            try await waitUntil { clock.deadlines.contains(FileIndexStore.saveDelay) }
-            clock.advance(by: FileIndexStore.saveDelay)
+            try await waitUntil { clock.deadlines.contains(FileIndexStore.walkSaveDelay) }
+            clock.advance(by: FileIndexStore.walkSaveDelay)
             try await waitUntil { FileManager.default.fileExists(atPath: file.path) }
+        }
+
+        @MainActor func nextSave() async throws -> Duration {
+            let due = clock.now + FileIndexStore.saveDelay
+            try await waitUntil { clock.deadlines == [due] }
+            return due
         }
 
         func stop() async {
@@ -998,15 +1011,12 @@ struct FileIndexStoreTests {
         let (number, before) = (try saved.fileNumber(), try saved.index())
         #expect(before.lastEventID < saved.ignored.id)
         await saved.receive(saved.ignored)
-        try await waitUntil {
-            let deadlines = saved.clock.deadlines
-            return !deadlines.isEmpty && deadlines.allSatisfy { $0 >= FileIndexStore.eventIDSaveDelay }
-        }
+        _ = try await saved.nextSave()
         #expect(try saved.index().lastEventID < saved.ignored.id)
         if quits {
             saved.store.saveForQuit()
         } else {
-            saved.clock.advance(by: FileIndexStore.eventIDSaveDelay)
+            saved.clock.advance(by: FileIndexStore.saveDelay)
         }
         try await waitUntil { (try? saved.index().lastEventID) == saved.ignored.id }
         #expect(try saved.fileNumber() == number)
@@ -1014,18 +1024,80 @@ struct FileIndexStoreTests {
         await saved.stop()
     }
 
-    @Test func aChangedFolderSavesTheWholeIndexAfterFiveSecondsAlsoWhenIgnoredEventsFollow() async throws {
+    @Test func aChangedFolderSavesTheWholeIndexAfterFiveMinutesAlsoWhenIgnoredEventsFollow() async throws {
         let saved = Saved(home: try home())
         await saved.start()
         try await saved.firstSave()
         let number = try saved.fileNumber()
         let added = try await saved.add("CHANGELOG.md")
+        let due = try await saved.nextSave()
         await saved.receive(saved.ignored)
-        try await waitUntil { saved.clock.deadlines.contains(FileIndexStore.saveDelay * 2) }
-        saved.clock.advance(by: FileIndexStore.saveDelay)
+        saved.clock.advance(by: FileIndexStore.saveDelay - .seconds(1))
+        #expect(saved.clock.deadlines == [due])
+        #expect(try saved.fileNumber() == number)
+        saved.clock.advance(by: .seconds(1))
         try await waitUntil { (try? saved.index().contains(path: added)) == true }
         #expect(try saved.fileNumber() != number)
         #expect(try saved.index().lastEventID == saved.ignored.id)
+        await saved.stop()
+    }
+
+    @Test func changesEveryTwoSecondsStillSaveAfterFiveMinutes() async throws {
+        let saved = Saved(home: try home())
+        await saved.start()
+        try await saved.firstSave()
+        let number = try saved.fileNumber()
+        try await saved.saveDocument(second: 0)
+        let due = try await saved.nextSave()
+        for second in stride(from: 2, to: 300, by: 2) {
+            saved.clock.advance(by: .seconds(2))
+            try await saved.saveDocument(second: second)
+        }
+        #expect(saved.clock.deadlines == [due])
+        #expect(try saved.fileNumber() == number)
+        saved.clock.advance(by: .seconds(2))
+        try await waitUntil { (try? saved.fileNumber()) != number }
+        await saved.stop()
+    }
+
+    @Test func aDocumentSavedEveryMinuteWritesTheIndexTwelveTimesAnHour() async throws {
+        let writes = OSAllocatedUnfairLock(initialState: 0)
+        let saved = Saved(home: try home()) { data, file in
+            try data.write(to: file, options: .atomic)
+            writes.withLock { $0 += 1 }
+        }
+        await saved.start()
+        try await saved.firstSave()
+        try await waitUntil { writes.withLock { $0 } == 1 }
+        for minute in 0..<60 {
+            try await saved.saveDocument(second: minute * 60)
+            try await waitUntil { !saved.clock.deadlines.isEmpty }
+            let due = try #require(saved.clock.deadlines.first)
+            let before = writes.withLock { $0 }
+            saved.clock.advance(by: .seconds(60))
+            guard due <= saved.clock.now else { continue }
+            try await waitUntil { writes.withLock { $0 } > before }
+        }
+        #expect(writes.withLock { $0 } == 1 + 12)
+        await saved.stop()
+    }
+
+    @Test func aStoreThatReopensWithoutAQuitReplaysFromTheOldEventID() async throws {
+        let saved = Saved(home: try home())
+        await saved.start()
+        try await saved.firstSave()
+        let old = try saved.index().lastEventID
+        let added = try await saved.add("CHANGELOG.md")
+        _ = try await saved.nextSave()
+        await saved.receive(saved.ignored)
+        #expect(try saved.index().lastEventID == old)
+        #expect(try !saved.index().contains(path: added))
+        let reopened = FileIndexStore(file: saved.file, lister: POSIXLister(), ticker: ManualTicker().ticker)
+        await reopened.configure(saved.settings, fullDiskAllowed: true, home: saved.home.path)
+        let replaying = try #require(reopened.readyIndex)
+        #expect(replaying.lastEventID >= old)
+        #expect(replaying.lastEventID < saved.ignored.id - 1)
+        await reopened.configure(nil, fullDiskAllowed: true, home: saved.home.path)
         await saved.stop()
     }
 
@@ -1042,23 +1114,19 @@ struct FileIndexStoreTests {
         await saved.stop()
     }
 
-    @Test func aSaveOfTheWholeIndexRestartsTheFiveMinutes() async throws {
+    @Test func aChangeJoinsTheSaveOfIgnoredEventsAndTheNextEventStartsANewFiveMinutes() async throws {
         let saved = Saved(home: try home())
         await saved.start()
         try await saved.firstSave()
         await saved.receive(saved.ignored)
-        try await waitUntil { !saved.clock.deadlines.isEmpty }
-        let due = try #require(saved.clock.deadlines.first)
-        saved.clock.advance(by: due - saved.clock.now - .seconds(1))
+        let due = try await saved.nextSave()
+        saved.clock.advance(by: FileIndexStore.saveDelay - .seconds(1))
         let added = try await saved.add("CHANGELOG.md")
-        try await waitUntil { saved.clock.deadlines.contains(saved.clock.now + FileIndexStore.saveDelay) }
+        #expect(saved.clock.deadlines == [due])
         saved.clock.advance(by: .seconds(1))
         try await waitUntil { (try? saved.index().contains(path: added)) == true }
         _ = await saved.receiveNextIgnored()
-        try await waitUntil {
-            let deadlines = saved.clock.deadlines
-            return !deadlines.isEmpty && deadlines.allSatisfy { $0 >= due + FileIndexStore.eventIDSaveDelay }
-        }
+        _ = try await saved.nextSave()
         await saved.stop()
     }
 
