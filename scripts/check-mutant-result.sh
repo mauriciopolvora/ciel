@@ -162,13 +162,19 @@ if [[ "$1" == package ]]; then
 fi
 runs=$(($(cat "$STUB_RUNS") + 1))
 echo "$runs" >"$STUB_RUNS"
+# WARNING: a lane that still has mutants left when it sees the failure of lane 2 is the case of a real run. So with STUB_LOAD_FIRST, the first test run of a mutant in lane 1 waits until lane 2 has failed.
+if [[ -n "${STUB_LOAD_FIRST:-}" && $runs -gt 2 && ! -e "$STUB_RUNS.loaded" && "$PWD" == "$(cat "$STUB_RUNS.first")" ]]; then
+    for _ in {1..100}; do [[ ! -e "$STUB_RUNS.loaded" ]] || break; sleep 0.1; done
+    sleep 0.3
+fi
 if [[ "${STUB_MODE:-}" == named-fails-alone && " $* " == *" --filter "* ]]; then
     printf '✘ Test a() failed after 0.1 seconds with 1 issue.\n✘ Test run with 1 test failed after 0.1 seconds with 1 issue.\n'
     exit 1
 elif [[ "${STUB_MODE:-}" == unrelated ]] && ((runs > 2)); then
     printf '%s/Sources/Ciel/App/UpdateController.swift:1:8: error: no such module '\''Sparkle'\''\n' "$PWD"
     exit 1
-elif [[ "${STUB_MODE:-}" == load && "$PWD" != "$(cat "$STUB_RUNS.first" 2>/dev/null || pwd | tee "$STUB_RUNS.first")" ]]; then
+elif [[ -n "${STUB_LOAD:-}" && "$PWD" != "$(cat "$STUB_RUNS.first" 2>/dev/null || pwd | tee "$STUB_RUNS.first")" ]]; then
+    : >"$STUB_RUNS.loaded"
     printf '✘ Test a() failed after 0.1 seconds.\n✘ Test run with 1 tests failed after 1.0 seconds with 1 issue.\n'
     exit 1
 elif [[ "${STUB_MODE:-}" != survive ]] && grep -q horizontalFraction Sources/CielCore/LauncherPlacement.swift; then
@@ -202,7 +208,7 @@ run_mutants() {
     local name="$1" code_want="$2" want="$3" got code=0
     shift 3
     echo 0 >"$scratch/runs"
-    rm -f "$scratch/runs.first" "$scratch/runs.rsync"
+    rm -f "$scratch/runs.first" "$scratch/runs.rsync" "$scratch/runs.loaded"
     got="$(env "$@" STUB_RUNS="$scratch/runs" PATH="$stub:$PATH" TMPDIR="$scratch/tmp" bash "$root/scripts/mutants.sh" --shard "${SHARD:-1/$total}" ${LANES:+--lanes "$LANES"} 2>&1)" || code=$?
     mutants_output="$got"
     if [[ "$code" != "$code_want" || "$got" != *"$want"* ]]; then
@@ -243,7 +249,17 @@ rm "$stub/rsync"
 ln -s "$stub/no-claim-mkdir" "$stub/mkdir"
 LANES=2 run_mutants lanes-no-claim 1 'Only 0 of the 1 mutants of this run were tested' STUB_MODE=compile
 rm "$stub/mkdir"
-LANES=2 run_mutants lanes-load 1 'The unmutated suite passed alone, then did not pass in a second lane while the lanes ran at once (lane 2: caught: 1 test(s) fail, including `a()`)' STUB_MODE=load
+load='The unmutated suite passed alone, then did not pass in a second lane while the lanes ran at once (lane 2: caught: 1 test(s) fail, including `a()`). A test that fails under load makes a mutant look caught, so no result above counts, and each mutant is tested again, one at a time.'
+LANES=2 run_mutants lanes-load 0 "$load" STUB_LOAD=1 STUB_MODE=compile
+[[ "${mutants_output##*"$load"}" == *'| M1 | Rename a LauncherPlacement field | caught: compile fail'* ]] ||
+    fail "mutants lanes-load: M1 must be tested again in one lane after the second lane failed under load, got \"$mutants_output\""
+LANES=2 run_mutants lanes-load-survived 1 "$load" STUB_LOAD=1 STUB_MODE=survive
+[[ "${mutants_output##*"$load"}" == *'| M1 | Rename a LauncherPlacement field | SURVIVED: 1 tests passed, none failed |'*'1 mutant(s) survived, failed to apply or were not tested.'* ]] ||
+    fail "mutants lanes-load-survived: a mutant that survives in the one lane must fail the run, got \"$mutants_output\""
+LANES=2 SHARD="1/$(((total + 1) / 2))" run_mutants lanes-load-share 1 "$load" STUB_LOAD=1 STUB_LOAD_FIRST=1 STUB_MODE=survive
+rows="$(grep -oE '^\| M[0-9]+ \|' <<<"${mutants_output##*"$load"}" | sort -u)"
+[[ "$(wc -l <<<"$rows" | tr -d ' ')" == 2 && "$mutants_output" == *'2 mutant(s) survived, failed to apply or were not tested.'* ]] ||
+    fail "mutants lanes-load-share: a lane that has mutants left when lane 2 fails under load must stop without an error, and both mutants of the shard must be tested again in one lane, got \"$mutants_output\""
 LANES=0 run_mutants lanes-zero 64 'Usage: bash scripts/mutants.sh [--shard <n>/<total>] [--lanes <count>]'
 run_mutants signal 1 '| M1 | Rename a LauncherPlacement field | NOT TESTED: the run ended with exit status 143, from a signal' STUB_MODE=signal STUB_LOG="$scratch/tests.log"
 mkdir -p "$root/.build/mutants"
