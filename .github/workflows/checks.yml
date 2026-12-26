@@ -18,7 +18,8 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' && (github.event.action != 'edited' || github.event.changes.base != null) }}
 jobs:
   # WARNING: a run reads only the cache entries of its own ref, of its base branch and of main, so a pass that a workflow_dispatch run saves on a branch does not reach the pull_request runs of that branch.
-  # WARNING: a push run to main reads only the passes that runs on main saved, so no pull request can give main a pass.
+  # WARNING: a pull request can give main a pass in one way only: the step merged of the passed job. It takes the results of the one merged pull request of this repo that made the commit, and only when that pull request checked the same tree. The cache alone gives main no pass of a pull request, because a run on main reads only the entries that runs on main saved.
+  # WARNING: a result of a pull request can itself be a pass that an earlier run of that pull request saved, and a writer of this repo can save a false one with a changed workflow file. So main trusts each writer of a branch of this repo. A fork never gives main a result.
   # WARNING: each run of a pull request can write the cache of that pull request with its own workflow file, so a fork pull request never reads a pass.
   # WARNING: a reused pass can be older than the 14 days that its artifacts last, so a manual run never reads a pass and makes new ones.
   passed:
@@ -27,20 +28,23 @@ jobs:
     permissions:
       actions: read
       contents: read
+      pull-requests: read
     outputs:
-      check: ${{ steps.edit.outputs.reuse == 'true' && 'true' || steps.check.outputs.cache-hit }}
-      app: ${{ steps.edit.outputs.reuse == 'true' && 'true' || steps.app.outputs.cache-hit }}
-      mutants_1: ${{ steps.edit.outputs.reuse == 'true' && 'true' || steps.mutants_1.outputs.cache-hit }}
-      mutants_2: ${{ steps.edit.outputs.reuse == 'true' && 'true' || steps.mutants_2.outputs.cache-hit }}
-      coverage_dead_code: ${{ steps.edit.outputs.reuse == 'true' && 'true' || steps.coverage_dead_code.outputs.cache-hit }}
+      check: ${{ (steps.edit.outputs.reuse == 'true' || steps.merged.outputs.reuse == 'true') && 'true' || steps.check.outputs.cache-hit }}
+      app: ${{ (steps.edit.outputs.reuse == 'true' || steps.merged.outputs.reuse == 'true') && 'true' || steps.app.outputs.cache-hit }}
+      mutants_1: ${{ (steps.edit.outputs.reuse == 'true' || steps.merged.outputs.reuse == 'true') && 'true' || steps.mutants_1.outputs.cache-hit }}
+      mutants_2: ${{ (steps.edit.outputs.reuse == 'true' || steps.merged.outputs.reuse == 'true') && 'true' || steps.mutants_2.outputs.cache-hit }}
+      coverage_dead_code: ${{ (steps.edit.outputs.reuse == 'true' || steps.merged.outputs.reuse == 'true') && 'true' || steps.coverage_dead_code.outputs.cache-hit }}
     steps:
       - name: Fail on an edit of a closed pull request
         if: github.event_name == 'pull_request' && github.event.pull_request.state != 'open'
         run: |
           echo "::error::This pull request is closed, so this run checks nothing. Reopen it to check it again."
           exit 1
+      # WARNING: the step merged compares the pull request with the parent of the commit, so the checkout needs both.
       - uses: actions/checkout@v7.0.1
         with:
+          fetch-depth: 2
           persist-credentials: false
       - name: Hash the files that each macOS job reads
         id: inputs
@@ -99,6 +103,44 @@ jobs:
             job=${run#.build/passed/}
             echo "${job%/run} passed on the same inputs in $(cat "$run"), so this run skips it." | tee -a "$GITHUB_STEP_SUMMARY"
           done
+      # WARNING: this lookup must never fail a run on main, because release.yml needs a passed one. Without a reuse, the macOS jobs run in full.
+      - name: Reuse the macOS results of the merged pull request on a push to main
+        if: github.event_name == 'push'
+        id: merged
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: timeout 120 bash scripts/merged-pass.sh check app mutants-1 mutants-2 coverage-dead-code || echo "The lookup failed, so this run reuses no result of a pull request."
+      # WARNING: a macOS job that reuses a result saves no pass, so these steps save it for main. Later pull requests read the passes of main.
+      - name: Save the pass of check for main
+        if: steps.merged.outputs.reuse == 'true' && steps.check.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6.1.0
+        with:
+          path: .build/passed/check
+          key: ciel-passed-check-${{ steps.inputs.outputs.check }}
+      - name: Save the pass of app for main
+        if: steps.merged.outputs.reuse == 'true' && steps.app.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6.1.0
+        with:
+          path: .build/passed/app
+          key: ciel-passed-app-${{ steps.inputs.outputs.app }}
+      - name: Save the pass of mutants-1 for main
+        if: steps.merged.outputs.reuse == 'true' && steps.mutants_1.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6.1.0
+        with:
+          path: .build/passed/mutants-1
+          key: ciel-passed-mutants-1-${{ steps.inputs.outputs.mutants_1 }}
+      - name: Save the pass of mutants-2 for main
+        if: steps.merged.outputs.reuse == 'true' && steps.mutants_2.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6.1.0
+        with:
+          path: .build/passed/mutants-2
+          key: ciel-passed-mutants-2-${{ steps.inputs.outputs.mutants_2 }}
+      - name: Save the pass of coverage-dead-code for main
+        if: steps.merged.outputs.reuse == 'true' && steps.coverage_dead_code.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6.1.0
+        with:
+          path: .build/passed/coverage-dead-code
+          key: ciel-passed-coverage-dead-code-${{ steps.inputs.outputs.coverage_dead_code }}
   check:
     needs: passed
     runs-on: ${{ needs.passed.outputs.check == 'true' && 'ubuntu-latest' || 'macos-15' }}
