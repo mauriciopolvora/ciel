@@ -302,6 +302,6 @@ actor MeaningStore {
 
     private func load() -> MeaningIndex? {
         guard let file, let data = try? Data(contentsOf: file) else { return nil }
-        return try? MeaningIndex(decoding: data, model: model)
+        return try? MeaningIndex(decoding: data, model: model, dropsTornTail: true)
     }
 }

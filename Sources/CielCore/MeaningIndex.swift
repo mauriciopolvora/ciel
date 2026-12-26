@@ -114,6 +114,10 @@ public struct MeaningIndex: Equatable, Sendable {
     public mutating func insert(_ path: String, vector: [Float]) {
         guard vector.count == Self.width else { return }
         let (code, scale) = Self.quantize(vector)
+        put(path, code: code, scale: scale)
+    }
+
+    private mutating func put(_ path: String, code: [Int8], scale: Float) {
         if let row = rows[path] {
             codes.replaceSubrange(row * Self.width..<(row + 1) * Self.width, with: code)
             scales[row] = scale
@@ -232,7 +236,10 @@ public struct MeaningIndex: Equatable, Sendable {
         return data
     }
 
-    public init(decoding data: Data, model: String) throws {
+    /// With `dropsTornTail`, a file that ends in half a record gives the rows from before it, and its next save writes
+    /// the whole file. The rows have no checksum, and a damaged length in the last one also leaves bytes over. So when
+    /// not even one record is whole, that row goes too.
+    public init(decoding data: Data, model: String, dropsTornTail: Bool = false) throws {
         var reader = Reader(bytes: [UInt8](data))
         let header = try (0..<5).map { _ in try reader.word() }
         guard header[0] == Self.magic, header[1] == Self.version, header[2] == UInt32(Self.width) else {
@@ -245,12 +252,19 @@ public struct MeaningIndex: Equatable, Sendable {
             let scale = Float(bitPattern: try reader.word())
             let code = try reader.take(Self.width).map { Int8(bitPattern: $0) }
             guard rows[path] == nil, scale.isFinite, scale >= 0 else { throw FormatError.header }
-            rows[path] = names.count
-            names.append(path)
-            scales.append(scale)
-            codes.append(contentsOf: code)
+            put(path, code: code, scale: scale)
         }
-        guard reader.atEnd else { throw FormatError.truncated }
+        let end = reader.offset
+        while let change = MeaningRecord(reader.bytes, at: &reader.offset) {
+            if let row = change.row {
+                put(change.path, code: row.code, scale: row.scale)
+            } else {
+                remove(change.path)
+            }
+        }
+        guard !reader.atEnd else { return }
+        guard dropsTornTail else { throw FormatError.truncated }
+        if reader.offset == end, let last = names.last { remove(last) }
     }
 
     private func append(_ value: UInt32, to data: inout Data) {
