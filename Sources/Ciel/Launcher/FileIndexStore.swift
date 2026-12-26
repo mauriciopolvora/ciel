@@ -48,7 +48,7 @@ actor FileIndexStore {
     private var receiving: Task<Void, Never>?
     private(set) var generation = 0
     private var pending: [FileEvent] = []
-    private var saving: Task<Void, Never>?
+    private var saving: (task: Task<Void, Never>, due: Duration)?
     private var walking: Task<Void, Never>?
     private var blocked: [String] = []
 
@@ -127,13 +127,13 @@ actor FileIndexStore {
 
     func recheck() {
         resume()
-        guard walking == nil, var index else { return }
-        let before = index.changes
+        guard walking == nil, let old = index else { return }
+        var index = old
         index.recheckAccess(lister: lister)
-        guard index.changes != before else { return }
+        guard index.changes != old.changes else { return }
         self.index = index
         publish(index, phase: .ready, unsaved: .index)
-        scheduleSave()
+        scheduleSave(of: index, replacing: old)
     }
 
     private func resume() {
@@ -190,7 +190,7 @@ actor FileIndexStore {
         stream = nil
         receiving?.cancel()
         receiving = nil
-        saving?.cancel()
+        saving?.task.cancel()
         saving = nil
         walking?.cancel()
         walking = nil
@@ -213,7 +213,7 @@ actor FileIndexStore {
                 "Ciel: file index replayed events since %llu over %d saved files", since, checked?.count ?? 0)
             publish { $0.savedEventID = since }
             publish(checked, phase: .ready, unsaved: changed ? .index : .nothing)
-            if changed { scheduleSave() }
+            if changed, let checked, let saved { scheduleSave(of: checked, replacing: saved) }
             listen(scope, since: since, generation: generation)
         case .walk:
             // WARNING: only a rescan of the same scope keeps the old index. After a scope change its rows can be of files that the user just put out of scope.
@@ -296,30 +296,41 @@ actor FileIndexStore {
     }
 
     private func apply(_ events: [FileEvent], unsaved: Unsaved) {
-        guard var index, let scope else { return }
-        let before = index.changes
+        guard let old = index, let scope else { return }
+        var index = old
         switch index.apply(events, lister: lister) {
         case .applied:
             index.lastEventID = max(index.lastEventID, events.map(\.id).max() ?? 0)
             self.index = index
-            publish(index, phase: .ready, unsaved: index.changes == before ? unsaved : .index)
-            scheduleSave()
+            let changed = index.changes != old.changes
+            publish(index, phase: .ready, unsaved: changed ? .index : unsaved)
+            if changed { scheduleSave(of: index, replacing: old) } else { scheduleSave() }
         case .fullWalk:
             start(scope, fresh: true)
         }
     }
 
+    /// Saves soon when Ciel lost access to a folder, so its names do not stay in the file.
+    private func scheduleSave(of index: FileIndex, replacing old: FileIndex) {
+        let lost = !Set(index.deniedFolders).isSubset(of: old.deniedFolders)
+        scheduleSave(after: lost ? Self.newIndexSaveDelay : Self.saveDelay)
+    }
+
+    /// Keeps the save that comes first, so no later change can postpone it.
     private func scheduleSave(after delay: Duration = FileIndexStore.saveDelay) {
-        guard saving == nil else { return }
-        saving = Task { [weak self, ticker] in
+        let due = ticker.now() + delay
+        if let saving, saving.due <= due { return }
+        saving?.task.cancel()
+        let task = Task { [weak self, ticker] in
             try? await ticker.sleep(delay)
             guard !Task.isCancelled else { return }
             await self?.save()
         }
+        saving = (task, due)
     }
 
     private func save() {
-        saving?.cancel()
+        saving?.task.cancel()
         saving = nil
         saveForQuit()
     }

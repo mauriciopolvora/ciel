@@ -977,6 +977,26 @@ struct FileIndexStoreTests {
             return due
         }
 
+        func addPlan() throws -> (folder: String, file: String) {
+            let folder = home.path + "/Documents"
+            try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+            try Data("x".utf8).write(to: URL(fileURLWithPath: folder + "/plan.txt"))
+            return (folder, folder + "/plan.txt")
+        }
+
+        /// Sends an event 2 seconds before the save, which must not postpone it.
+        @MainActor func expectSoonSave(of store: FileIndexStore, clock: ManualTicker, without path: String)
+            async throws
+        {
+            let due = clock.now + FileIndexStore.newIndexSaveDelay
+            try await waitUntil { clock.deadlines == [due] }
+            clock.advance(by: FileIndexStore.newIndexSaveDelay - .seconds(2))
+            await store.receive([ignored], generation: store.generation)
+            #expect(try index().contains(path: path))
+            clock.advance(by: .seconds(2))
+            try await waitUntil { (try? index().contains(path: path)) == false }
+        }
+
         func stop() async {
             await store.configure(nil, fullDiskAllowed: true, home: home.path)
             try? FileManager.default.removeItem(at: home)
@@ -1186,6 +1206,52 @@ struct FileIndexStoreTests {
         await store.configure(nil, fullDiskAllowed: true, home: home.path)
     }
 
+    @Test(arguments: [false, true])
+    func namesOfAFolderThatLosesAccessLeaveTheSavedIndexAfterFiveSeconds(eventFirst: Bool) async throws {
+        let lister = DenyingLister(denied: [])
+        let saved = Saved(home: try home(), lister: lister)
+        let plan = try saved.addPlan()
+        await saved.start()
+        try await saved.firstSave()
+        await saved.receive(saved.ignored)
+        _ = try await saved.nextSave()
+        lister.deny(plan.folder)
+        if eventFirst { await saved.receive(FileEvent(path: plan.folder, id: saved.ignored.id - 1)) }
+        await saved.store.recheck()
+        try await saved.expectSoonSave(of: saved.store, clock: saved.clock, without: plan.file)
+        await saved.stop()
+    }
+
+    @Test func namesOfAFolderThatLostAccessBeforeTheLaunchLeaveTheSavedIndexAfterFiveSeconds() async throws {
+        let saved = Saved(home: try home())
+        let plan = try saved.addPlan()
+        await saved.start()
+        try await saved.firstSave()
+        let clock = ManualTicker()
+        let next = FileIndexStore(
+            file: saved.file, lister: DenyingLister(denied: [plan.folder]), ticker: clock.ticker)
+        await next.configure(saved.settings, fullDiskAllowed: true, home: saved.home.path)
+        try await saved.expectSoonSave(of: next, clock: clock, without: plan.file)
+        await next.configure(nil, fullDiskAllowed: true, home: saved.home.path)
+        await saved.stop()
+    }
+
+    @Test func aRecheckThatOnlyFindsNewNamesSavesAfterFiveMinutes() async throws {
+        let saved = Saved(home: try home())
+        let plan = try saved.addPlan()
+        let lister = DenyingLister(denied: [plan.folder])
+        let store = FileIndexStore(file: saved.file, lister: lister, ticker: saved.clock.ticker)
+        await store.configure(saved.settings, fullDiskAllowed: true, home: saved.home.path)
+        try await ready(store)
+        try await saved.firstSave()
+        lister.allow()
+        await store.recheck()
+        #expect(store.readyIndex?.contains(path: plan.file) == true)
+        _ = try await saved.nextSave()
+        await store.configure(nil, fullDiskAllowed: true, home: saved.home.path)
+        await saved.stop()
+    }
+
     @Test func aCanceledSearchReturnsNothingFromAReadyIndex() async throws {
         let home = try home()
         defer { try? FileManager.default.removeItem(at: home) }
@@ -1249,6 +1315,8 @@ private final class DenyingLister: DirectoryLister {
     init(denied: Set<String>) { self.denied = OSAllocatedUnfairLock(initialState: denied) }
 
     func allow() { denied.withLock { $0 = [] } }
+
+    func deny(_ folder: String) { denied.withLock { _ = $0.insert(folder) } }
 
     func list(_ path: String) throws(ListError) -> [DirectoryItem] {
         if denied.withLock({ $0.contains(path) }) { throw .denied }
