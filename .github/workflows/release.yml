@@ -88,8 +88,18 @@ jobs:
               fail "CFBundleVersion $build is not higher than build $highest in the appcast of $highest_tag, so Sparkle would not offer it."
           fi
           printf 'VERSION=%s\n' "$version" >> "$GITHUB_ENV"
+      # WARNING: a missing zip only leaves out its delta, so this step must never stop the release.
+      - name: Download the previous releases for the deltas
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/release/previous-releases.sh "$VERSION" dist/previous Resources/Info.plist
       - name: Build before any step reads a secret
         run: swift build -c release --product Ciel --arch arm64
+      - name: Prove the delta scripts before any step reads a secret
+        timeout-minutes: 5
+        run: bash scripts/release/prove-deltas.sh
       - name: Import the Developer ID certificate into a temporary keychain
         env:
           P12_BASE64: ${{ secrets.CIEL_DEVID_P12_BASE64 }}
@@ -132,11 +142,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          shopt -s nullglob
           gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
             --title "Ciel $VERSION" \
             --notes-file "$RUNNER_TEMP/notes.md" \
             "dist/Ciel-$VERSION-arm64.zip" "dist/Ciel-$VERSION-arm64.zip.sha256" \
-            dist/Ciel.zip dist/Ciel.zip.sha256 dist/appcast.xml dist/Ciel.dmg dist/Ciel.dmg.sha256
+            dist/Ciel.zip dist/Ciel.zip.sha256 dist/appcast.xml dist/Ciel.dmg dist/Ciel.dmg.sha256 \
+            "dist/Ciel-$VERSION-from-"*.delta
       - name: Check the published release
         if: ${{ !inputs.dry_run }}
         run: |
@@ -160,11 +172,13 @@ jobs:
           fetch "$latest/Ciel.zip" "$check/Ciel.zip" dist/Ciel.zip
           fetch "$latest/Ciel.dmg" "$check/Ciel.dmg" dist/Ciel.dmg
           fetch "$enclosure" "$check/Ciel-$VERSION-arm64.zip" "dist/Ciel-$VERSION-arm64.zip"
+          shopt -s nullglob
+          for delta in "dist/Ciel-$VERSION-from-"*.delta; do
+            fetch "${enclosure%/*}/${delta##*/}" "$check/${delta##*/}" "$delta"
+          done
           grep -qF "<sparkle:shortVersionString>$VERSION</sparkle:shortVersionString>" "$check/appcast.xml"
           grep -qF "<enclosure url=\"$enclosure\"" "$check/appcast.xml"
-          signature=$(sed -n 's/.*sparkle:edSignature="\([^"]*\)".*/\1/p' "$check/appcast.xml")
-          swift scripts/release/VerifyUpdate.swift "$(plutil -extract SUPublicEDKey raw Resources/Info.plist)" "$signature" "$check/Ciel-$VERSION-arm64.zip"
-          printf 'The appcast lists %s, and its EdDSA signature matches SUPublicEDKey.\n' "$VERSION"
+          bash scripts/release/verify-appcast.sh "$check/appcast.xml" Resources/Info.plist "$check"
           ditto -x -k "$check/Ciel.zip" "$check"
           xcrun stapler validate "$check/Ciel.app"
           spctl --assess --type execute --verbose=2 "$check/Ciel.app"
