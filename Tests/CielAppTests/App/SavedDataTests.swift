@@ -48,9 +48,10 @@ struct SavedDataTests {
 
     @Test func everySettingReadsTheValueSavedUnderItsShippedKey() {
         let shipped = [
-            "animations", "availableUpdate", "fileAccess", "fileExclusions", "fileFolders", "fileSearchEnabled",
-            "hadWindowAccess", "lastSeenVersion", "lastUsed", "launcher.placements", "meaningSearchEnabled",
-            "onboarded", "picks", "recentUpdate", "shortcuts", "showMenuBarIcon", "speechEnabled", "usage",
+            "animations", "availableUpdate", "fileAccess", "fileExclusions", "fileFolders",
+            "fileSearchEnabled", "hadWindowAccess", "lastSeenVersion", "lastUsed", "launcher.placements",
+            "meaningSearchEnabled", "onboarded", "picks", "recentUpdate", "shortcuts", "showMenuBarIcon",
+            "speechEnabled", "usage",
         ]
         withEmptyDefaults { defaults in
             for key in shipped { defaults.set(key, forKey: key) }
