@@ -1,15 +1,10 @@
 import AppKit
-import Carbon
 import Testing
 
 @testable import CielApp
 
 @MainActor @Suite
 struct SettingsSpotlightTests {
-    private let optionCommandSpace = Shortcut(
-        keyCode: UInt32(kVK_Space), modifiers: UInt32(cmdKey | optionKey))
-    private let shiftCommandSpace = Shortcut(keyCode: UInt32(kVK_Space), modifiers: UInt32(cmdKey | shiftKey))
-
     @Test func recordingAShortcutSpotlightHoldsKeepsTheOldOneUntilSpotlightLetsGo() {
         withSettings { settings, hotKeys, system in
             settings.recorders[.launcher]?.accept(SpotlightShortcuts.commandSpace)

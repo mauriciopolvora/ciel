@@ -26,17 +26,8 @@ struct ContrastTests {
     }
 
     @Test func theFilesCountReadsOnTheSurfaceWithSearchFilesOff() throws {
-        try withEmptyDefaults { defaults in
-            let preferences = Preferences(defaults: defaults)
+        try withFiles(FileSettings(folders: ["/Users/ana"])) { files, preferences in
             preferences.fileSearchEnabled = false
-            let files = FilesPane(
-                store: FileIndexStore(file: nil),
-                meaning: ModelStore(
-                    model: .embeddingGemma2,
-                    folder: FileManager.default.temporaryDirectory.appending(
-                        path: "ciel-" + UUID().uuidString)),
-                preferences: preferences, home: "/Users/ana", history: SearchHistory(),
-                meaningStats: { MeaningStats() }, open: { _ in })
             files.refresh()
             let ink = try #require(files.fileCount.textColor)
             #expect(contrast(ink, Theme.surface) >= 4.5, "the count is \(contrast(ink, Theme.surface)):1")

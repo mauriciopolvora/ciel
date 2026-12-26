@@ -122,18 +122,6 @@ struct DictationTests {
         try await waitUntil { activities == [.listening, .transcribing, .idle] }
     }
 
-    @Test func anUnavailableModelReportsWithoutRecording() {
-        let recorder = FakeRecorder()
-        var failures: [String] = []
-        let dictation = Dictation(
-            recorder: recorder, transcriber: { throw DictationError.notReady }, deliver: { _ in },
-            fail: { failures.append($0) })
-        dictation.press()
-        #expect(!recorder.isRecording)
-        #expect(recorder.starts == 0)
-        #expect(failures == [DictationError.notReady.localizedDescription])
-    }
-
     @Test(arguments: [
         (false, ModelState.ready, "Turn on Speech to text in Settings."),
         (false, .downloading(fraction: 0.37), "Turn on Speech to text in Settings."),

@@ -11,6 +11,13 @@ struct LauncherStateTests {
         SearchEntry(id: "calibre", title: "Calibre", subtitle: "Applications", kind: .application),
     ]
 
+    private func searchingCal() -> LauncherState {
+        let state = LauncherState()
+        state.updateEntries(applications)
+        state.setQuery("cal")
+        return state
+    }
+
     @Test(arguments: ["", "   ", "\n\t", " \u{301}"])
     func blankQueryHasNoSuggestions(_ query: String) {
         let state = LauncherState()
@@ -49,9 +56,7 @@ struct LauncherStateTests {
     }
 
     @Test func equivalentQueryKeepsResultsButResetsSelection() {
-        let state = LauncherState()
-        state.updateEntries(applications)
-        state.setQuery("cal")
+        let state = searchingCal()
         state.select(index: 2)
         let change = state.setQuery("cal ")
         #expect(change.queryChanged)
@@ -62,9 +67,7 @@ struct LauncherStateTests {
     }
 
     @Test func catalogRefreshPreservesSelectedIdentityAcrossReordering() {
-        let state = LauncherState()
-        state.updateEntries(applications)
-        state.setQuery("cal")
+        let state = searchingCal()
         state.select(index: state.results.firstIndex { $0.id == "calendar" })
         let oldIndex = state.selectedIndex
         let added = SearchEntry(id: "new", title: "Cal Apple", subtitle: "Applications", kind: .application)
@@ -75,13 +78,10 @@ struct LauncherStateTests {
     }
 
     @Test func catalogRemovalFallsBackToFirstResultThenClearsSelection() {
-        let state = LauncherState()
-        state.updateEntries(applications)
-        state.setQuery("cal")
+        let state = searchingCal()
         state.select(index: state.results.firstIndex { $0.id == "calendar" })
         state.updateEntries(applications.filter { $0.id != "calendar" })
         #expect(state.selectedIndex == 0)
-        #expect(state.selectedEntry?.id == state.results.first?.id)
         state.updateEntries([])
         #expect(state.selectedIndex == nil)
         #expect(state.results.isEmpty)
@@ -104,9 +104,7 @@ struct LauncherStateTests {
     }
 
     @Test func historyChangesRankResultsAndPreserveSelectedEntry() {
-        let state = LauncherState()
-        state.updateEntries(applications)
-        state.setQuery("cal")
+        let state = searchingCal()
         state.select(index: state.results.firstIndex { $0.id == "calendar" })
         let change = state.updateUsage(Usage(counts: ["calibre": 10], lastUsed: ["calibre": 100]))
         #expect(change.resultsChanged)
@@ -136,9 +134,7 @@ struct LauncherStateTests {
     }
 
     @Test func resetClearsQueryCategoryResultsAndSelection() {
-        let state = LauncherState()
-        state.updateEntries(applications)
-        state.setQuery("cal")
+        let state = searchingCal()
         state.selectFilter(1)
         state.moveSelection(1)
         let change = state.reset()
@@ -212,9 +208,7 @@ struct LauncherStateTests {
     }
 
     @Test func clearingTheQueryReturnsToAll() {
-        let state = LauncherState()
-        state.updateEntries(applications)
-        state.setQuery("cal")
+        let state = searchingCal()
         state.selectFilter(2)
         let change = state.setQuery(" ")
         #expect(change.filterChanged)

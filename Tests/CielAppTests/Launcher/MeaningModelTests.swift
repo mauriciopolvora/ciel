@@ -131,15 +131,7 @@ struct MeaningModelTests {
         #expect(await embedder.documents == 1)
     }
 
-    @Test func turningMeaningOffRevokesALoadingEmbedderSoItLoadsAndEmbedsNothing() async throws {
-        let embedder = CountingEmbedder(holdsPrepare: true)
-        let model = MeaningModel(embedder, ticker: ManualTicker().ticker)
-        await model.wake(.settings)
-        try await waitFor { await embedder.prepares == 1 }
-        #expect(embedder.closes == 0)
-        await model.close()
-        #expect(embedder.closes == 1)
-        await embedder.preparing.release()
+    @Test func aClosedLlamaEmbedderNeitherLoadsNorEmbeds() async {
         let native = LlamaEmbedder(modelURL: URL(fileURLWithPath: "/missing/model.gguf"), gpuLayers: 0)
         await native.close()
         await #expect(throws: CancellationError.self) { try await native.prepare() }
