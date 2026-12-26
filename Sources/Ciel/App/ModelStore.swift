@@ -16,6 +16,9 @@ private let logger = Logger(subsystem: AppIdentity.bundleIdentifier, category: "
     private let verify: @Sendable (URL, ModelFile) async -> Bool
     private var work: Task<Void, Never>?
     private var attempt = 0
+    private var loadFailure: Cleanup?
+    private static var rechecking: Task<Bool, Never>?
+    static let recheckDelay = Duration.seconds(60)
 
     static var defaultFolder: URL {
         URL.applicationSupportDirectory.appending(
@@ -27,7 +30,8 @@ private let logger = Logger(subsystem: AppIdentity.bundleIdentifier, category: "
     init(
         model: ModelFile = .parakeetUltra, folder: URL = defaultFolder,
         configuration: URLSessionConfiguration = .default,
-        verify: @escaping @Sendable (URL, ModelFile) async -> Bool = ModelDownload.matches
+        verify: @escaping @Sendable (URL, ModelFile) async -> Bool = ModelDownload.matches,
+        now: Date = Now.date, ticker: Ticker = .system
     ) {
         self.model = model
         self.configuration = configuration
@@ -35,8 +39,31 @@ private let logger = Logger(subsystem: AppIdentity.bundleIdentifier, category: "
         fileURL = folder.appending(path: model.fileName)
         let size = try? fileURL.resourceValues(forKeys: [.fileSizeKey]).fileSize
         let installed = size.map(Int64.init) == model.byteCount
+        if installed, ModelStamp.matches(fileURL, model) {
+            state = .ready
+            loadFailure = NotificationCenter.default.observe(Self.failure(of: model.fileName)) {
+                [weak self] in self?.checkAgain()
+            }
+            if ModelStamp.isOld(fileURL, at: now) { recheck(after: ticker) }
+            return
+        }
         state = installed ? .verifying : .notDownloaded
         if installed { check() }
+    }
+
+    /// Loads the model into its engine, and hashes a file that only its stamp vouched for when the engine cannot open it.
+    func load(_ engine: any Transcriber) async {
+        do { try await engine.prepare() } catch is CancellationError {} catch { checkAgain() }
+    }
+
+    /// The same for an engine that Ciel loads far from this store.
+    nonisolated static func loadFailed(_ fileName: String) {
+        let name = failure(of: fileName)
+        DispatchQueue.main.async { NotificationCenter.default.post(name: name, object: nil) }
+    }
+
+    private nonisolated static func failure(of fileName: String) -> Notification.Name {
+        Notification.Name("CielModelLoadFailed.\(fileName)")
     }
 
     var partialURL: URL { ModelDownload.partialURL(for: fileURL) }
@@ -61,8 +88,9 @@ private let logger = Logger(subsystem: AppIdentity.bundleIdentifier, category: "
                     await self.apply(.progress(fraction), attempt: attempt)
                 }
                 apply(.progress(1), attempt: attempt)
+                let hashed = ModelStamp(of: partialURL, model)
                 let matches = await verify(partialURL, model)
-                try promote(matches, attempt: attempt)
+                try promote(matches, hashed, attempt: attempt)
             } catch is CancellationError {} catch {
                 apply(.failed(error.localizedDescription), attempt: attempt)
             }
@@ -85,6 +113,7 @@ private let logger = Logger(subsystem: AppIdentity.bundleIdentifier, category: "
             await previous?.value
             try? FileManager.default.removeItem(at: fileURL)
             try? FileManager.default.removeItem(at: partialURL)
+            try? FileManager.default.removeItem(at: ModelStamp.url(for: fileURL))
         }
     }
 
@@ -101,13 +130,60 @@ private let logger = Logger(subsystem: AppIdentity.bundleIdentifier, category: "
         attempt += 1
         let attempt = attempt
         work = Task(priority: .utility) { [model, fileURL, verify] in
+            // The stamp comes from before the hash, so a file that changes meanwhile does not match it.
+            let hashed = ModelStamp(of: fileURL, model)
             let matches = await verify(fileURL, model)
+            if matches { hashed?.save(for: fileURL) }
             let failed = ModelState.Event.failed(ModelDownloadError.mismatch.localizedDescription)
             apply(matches ? .verified : failed, attempt: attempt)
         }
     }
 
-    private func promote(_ matches: Bool, attempt: Int) throws {
+    /// Damage on the disk changes no date of the file, so an old stamp is not enough. The model stays in use meanwhile:
+    /// the hash runs at background priority, and one model at a time.
+    private func recheck(after ticker: Ticker) {
+        let attempt = attempt
+        work = Task(priority: .background) { [weak self, model, fileURL, verify] in
+            guard (try? await ticker.sleep(Self.recheckDelay)) != nil else { return }
+            let hashed = ModelStamp(of: fileURL, model)
+            let previous = Self.rechecking
+            let hash = Task(priority: .background) {
+                _ = await previous?.value
+                return await verify(fileURL, model)
+            }
+            Self.rechecking = hash
+            let matches = await withTaskCancellationHandler {
+                await hash.value
+            } onCancel: {
+                hash.cancel()
+            }
+            guard !Task.isCancelled else { return }
+            self?.rechecked(matches, hashed, attempt: attempt)
+        }
+    }
+
+    private func rechecked(_ matches: Bool, _ hashed: ModelStamp?, attempt: Int) {
+        guard attempt == self.attempt else { return }
+        if matches {
+            hashed?.save(for: fileURL)
+        } else {
+            try? FileManager.default.removeItem(at: ModelStamp.url(for: fileURL))
+            state = .verifying
+            apply(.failed(ModelDownloadError.mismatch.localizedDescription))
+        }
+    }
+
+    /// Runs once per launch, so a sound file that the engine still refuses is not hashed in a loop.
+    private func checkAgain() {
+        guard loadFailure != nil, state == .ready else { return }
+        loadFailure = nil
+        work?.cancel()
+        try? FileManager.default.removeItem(at: ModelStamp.url(for: fileURL))
+        state = .verifying
+        check()
+    }
+
+    private func promote(_ matches: Bool, _ hashed: ModelStamp?, attempt: Int) throws {
         let manager = FileManager.default
         guard attempt == self.attempt else {
             try? manager.removeItem(at: partialURL)
@@ -119,6 +195,7 @@ private let logger = Logger(subsystem: AppIdentity.bundleIdentifier, category: "
         }
         try? manager.removeItem(at: fileURL)
         try manager.moveItem(at: partialURL, to: fileURL)
+        hashed?.renamed(to: fileURL, model)?.save(for: fileURL)
         apply(.verified)
     }
 
@@ -145,6 +222,56 @@ private let logger = Logger(subsystem: AppIdentity.bundleIdentifier, category: "
         case .cancelled: logger.log("\(name, privacy: .public) download cancelled")
         case .removed: logger.log("\(name, privacy: .public) removed")
         }
+    }
+}
+
+/// Names the exact file that passed the SHA-256 check, so the next launch can trust it without a hash. Every write,
+/// copy or restore gives a file a new change time, and an app cannot set that time back.
+// WARNING: the stamp has no device number, because macOS can give a volume another one after a restart.
+struct ModelStamp: Codable, Equatable {
+    static let limit: TimeInterval = 30 * 24 * 60 * 60
+
+    let sha256: String
+    let inode: UInt64
+    let size: Int64
+    let modified: [Int]
+    private(set) var changed: [Int]
+
+    init?(of file: URL, _ model: ModelFile) {
+        var info = stat()
+        guard stat(file.path, &info) == 0 else { return nil }
+        sha256 = model.sha256
+        inode = info.st_ino
+        size = info.st_size
+        modified = [info.st_mtimespec.tv_sec, info.st_mtimespec.tv_nsec]
+        changed = [info.st_ctimespec.tv_sec, info.st_ctimespec.tv_nsec]
+    }
+
+    static func url(for file: URL) -> URL { file.appendingPathExtension("verified") }
+
+    /// Also true for a stamp from the future, which a wrong clock can leave.
+    static func isOld(_ file: URL, at now: Date) -> Bool {
+        let saved = try? url(for: file).resourceValues(forKeys: [.contentModificationDateKey])
+        return !(0..<limit).contains(now.timeIntervalSince(saved?.contentModificationDate ?? .distantPast))
+    }
+
+    static func matches(_ file: URL, _ model: ModelFile) -> Bool {
+        guard let data = try? Data(contentsOf: url(for: file)),
+            let saved = try? JSONDecoder().decode(Self.self, from: data)
+        else { return false }
+        return saved == Self(of: file, model)
+    }
+
+    func save(for file: URL) {
+        try? JSONEncoder().encode(self).write(to: Self.url(for: file), options: .atomic)
+    }
+
+    /// A rename changes only the change time, so any other difference means other bytes than the hashed ones.
+    func renamed(to file: URL, _ model: ModelFile) -> ModelStamp? {
+        guard let moved = ModelStamp(of: file, model) else { return nil }
+        var expected = self
+        expected.changed = moved.changed
+        return expected == moved ? moved : nil
     }
 }
 
@@ -177,6 +304,9 @@ enum ModelDownload {
         }
     }
 
+    /// The first bytes of every GGUF file, the format of both models.
+    private static let magic = Data("GGUF".utf8)
+
     static func partialURL(for file: URL) -> URL { file.appendingPathExtension("partial") }
 
     static func fetch(
@@ -205,6 +335,7 @@ enum ModelDownload {
                 var request = URLRequest(url: model.url)
                 if received > 0 { request.setValue("bytes=\(received)-", forHTTPHeaderField: "Range") }
                 let task = OffMainCallbacks.delegateTask(session, with: request)
+                defer { task.cancel() }
                 try await withTaskCancellationHandler {
                     task.resume()
                     var first = true
@@ -212,8 +343,12 @@ enum ModelDownload {
                     for try await chunk in chunks {
                         if first {
                             first = false
-                            // A server that ignores the range sends the whole file again.
+                            // A server that ignores the range sends the whole file again. A sign-in page also has
+                            // status 200, but only a model file starts with these bytes.
                             if chunk.status == 200 {
+                                guard chunk.data.starts(with: magic) else {
+                                    throw ModelDownloadError.incomplete
+                                }
                                 try handle.truncate(atOffset: 0)
                                 received = 0
                             } else if chunk.status != 206 {
@@ -235,6 +370,8 @@ enum ModelDownload {
             }
             try Task.checkCancellation()
             guard received == model.byteCount else { throw ModelDownloadError.incomplete }
+            // WARNING: fsync leaves bytes in the cache of the drive, so a power loss could drop bytes that were hashed.
+            if fcntl(handle.fileDescriptor, F_FULLFSYNC) == -1 { try handle.synchronize() }
         } catch {
             guard Task.isCancelled else { throw error }
             try? manager.removeItem(at: partial)
@@ -251,9 +388,15 @@ enum ModelDownload {
         defer { try? handle.close() }
         var hasher = SHA256()
         var count: Int64 = 0
-        while !Task.isCancelled, let data = try? handle.read(upToCount: 1 << 20), !data.isEmpty {
-            hasher.update(data: data)
-            count += Int64(data.count)
+        // WARNING: each read is autoreleased, and with no pool here the blocks of the whole file stay in memory.
+        var more = true
+        while more, !Task.isCancelled {
+            more = autoreleasepool {
+                guard let data = try? handle.read(upToCount: 1 << 20), !data.isEmpty else { return false }
+                hasher.update(data: data)
+                count += Int64(data.count)
+                return true
+            }
         }
         guard !Task.isCancelled, count == model.byteCount else { return false }
         let digest = hasher.finalize().map { String(format: "%02x", $0) }.joined()
