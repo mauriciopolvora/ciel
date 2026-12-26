@@ -562,7 +562,8 @@ private struct UnloadableEmbedder: Embedder {
 
 actor VerifyGate {
     private(set) var entered = 0
-    private let latch = Latch(open: false)
+    private var opened = false
+    private var waiting: [CheckedContinuation<Void, Never>] = []
 
     nonisolated func verify(_ file: URL, _ model: ModelFile) async -> Bool {
         let matches = await ModelDownload.matches(file, model)
@@ -570,11 +571,16 @@ actor VerifyGate {
         return matches
     }
 
-    func open() async { await latch.release() }
+    func open() {
+        opened = true
+        for continuation in waiting { continuation.resume() }
+        waiting = []
+    }
 
     private func pass() async {
         entered += 1
-        await latch.pass()
+        guard !opened else { return }
+        await withCheckedContinuation { waiting.append($0) }
     }
 }
 
