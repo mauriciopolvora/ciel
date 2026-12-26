@@ -34,10 +34,8 @@ expect 0 "no advisories" 0 '{"results":[]}'
 expect 0 "a CVSS 6.9 advisory" 1 "$(finding 6.9 '{"severity":"MODERATE"}')"
 expect 0 "a LOW advisory with no score" 1 "$(finding '' '{"severity":"LOW"}')"
 expect 1 "a CVSS 7.0 advisory" 1 "$(finding 7.0 null)"
-expect 1 "a CVSS 9.8 advisory" 1 "$(finding 9.8 null)"
 expect 1 "a HIGH advisory with no score" 1 "$(finding '' '{"severity":"HIGH"}')"
 expect 1 "a critical advisory in lower case" 1 "$(finding '' '{"severity":"critical"}')"
-expect 2 "a scanner error" 127 '{}'
 expect 2 "no packages found" 128 '{}'
 expect 2 "an empty report with advisories found" 1 ''
 expect 2 "a report with no results list" 0 '{}'

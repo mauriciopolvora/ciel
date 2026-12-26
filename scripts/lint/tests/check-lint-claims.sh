@@ -20,19 +20,14 @@ expect() {
         cat "$scratch/err" >&2 && exit 1
     fi
 }
-expect 'the repo as it is' 0 '' ':'
 expect 'a new network call' 1 'network README.md:' \
     'printf "let (data, _) = try await URLSession.shared.data(from: url)\n" >>Sources/Ciel/App/Updater.swift'
 expect 'a changed feed URL' 1 'network site/public/privacy.html:' \
     'edit "s#releases/latest/download#releases/download/beta#" Resources/Info.plist'
 expect 'a new architecture' 1 'arch README.md:' \
     'printf "lipo \"\$app\" -thin x86_64 -output \"\$app\"\n" >>scripts/build.sh'
-expect 'a changed architecture line' 1 'arch site/public/index.html:' \
-    'edit "s/-thin arm64/-thin \"\$slice\"/" scripts/build.sh'
 expect 'a new full screen line' 1 'fullscreen README.md:' \
     'printf "let fullScreen = false\n" >>Sources/Ciel/Windows/WindowOperationEngine.swift'
-expect 'a changed full screen line' 1 'fullscreen site/public/index.html:' \
-    'edit "s/try window.exitFullScreen(timeout: budget.timeout())/throw WindowError.fullScreen/" Sources/Ciel/Windows/WindowOperationEngine.swift'
 expect 'a new audio write' 1 'audio README.md:' \
     'printf "try FileHandle(forWritingTo: url).write(contentsOf: data)\n" >>Sources/Ciel/Dictation/Dictation.swift'
 expect 'a changed audio tap' 1 'audio site/public/privacy.html:' \

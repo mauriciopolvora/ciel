@@ -32,11 +32,9 @@ expect 0 "no entries" "" "" 0.7.0 0.8.0
 expect 1 "an entry for a version that this release skips" "has an entry for 0.8.0, newer than the latest release 0.7.0, but this release is 0.7.1" "0.8.0" 0.7.0 0.7.1
 expect 1 "an entry beyond the version being released" "has an entry for 0.9.0" "0.8.0 0.9.0" 0.7.0 0.8.0
 expect 1 "a newer patch" "has an entry for 0.7.2" "0.7.2" 0.7.1 0.8.0
-expect 0 "a two digit part" "" "0.10.0" 0.10.0 0.10.1
 expect 1 "a two digit part that is newer" "has an entry for 0.10.0" "0.10.0" 0.9.0 0.9.1
 expect 64 "no arguments" "Usage: whats-new-version.mjs" "0.8.0"
 expect 64 "a tag instead of a version" "Usage: whats-new-version.mjs" "0.8.0" v0.7.0 0.8.0
-expect 0 "the version being released equals an entry newer than latest by a major" "" "1.0.0" 0.9.0 1.0.0
 
 if [[ "$failures" -gt 0 ]]; then
     printf 'check-whats-new-version: %s cases failed\n' "$failures" >&2

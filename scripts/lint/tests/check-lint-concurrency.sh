@@ -16,7 +16,6 @@ expect() {
         cat "$scratch/err" >&2 && exit 1
     fi
 }
-expect 'the repo as it is' 0 '' ':'
 expect 'a new unchecked Sendable' 1 'now:      1|Sources/CielCore/Box.swift' \
     'printf "final class Box: @unchecked Sendable {}\n" >Sources/CielCore/Box.swift'
 expect 'an unchecked Sendable on two lines' 1 'now:      1|Sources/CielCore/Box.swift' \

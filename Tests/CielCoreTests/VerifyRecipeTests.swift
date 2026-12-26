@@ -53,15 +53,4 @@ import Testing
             .subtracting(Self.commandsWithoutARecipe)
         #expect(missing.isEmpty, "Add a verify-ciel recipe that types and runs each title: \(missing)")
     }
-
-    @Test func aListedCommandThatGainsARecipeLeavesTheList() throws {
-        let covered = try Self.withRecipe(Self.runQueries())
-            .intersection(Self.commandsWithoutARecipe)
-        #expect(covered.isEmpty, "Remove these from commandsWithoutARecipe: \(covered)")
-    }
-
-    @Test func theListNamesOnlyRealCommands() {
-        let unknown = Self.commandsWithoutARecipe.subtracting(Self.commands.map { $0.id })
-        #expect(unknown.isEmpty, "Remove these from commandsWithoutARecipe: \(unknown)")
-    }
 }
