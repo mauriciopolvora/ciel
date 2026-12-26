@@ -113,7 +113,7 @@ struct MeaningTailSaveTests {
     /// The many paths keep the comparison busy past the end of the save. When the comparison starts late the names are
     /// kept too, so a slow computer cannot fail this, and the rounds make up for one that starts late.
     @Test(arguments: 1...5)
-    func aSaveThatFailsDuringAComparisonKeepsItsNamesForTheNextSave(round: Int) async throws {
+    func aSaveThatFailsDuringAComparisonKeepsItsNamesForTheNextSave(round _: Int) async throws {
         let (events, event) = AsyncStream<Void>.makeStream()
         let gate = DispatchSemaphore(value: 0)
         let store = MeaningStore(
@@ -138,6 +138,7 @@ struct MeaningTailSaveTests {
         await store.worker?.value
 
         disk.isFull = true
+        // The gate parks this thread, never one of the few that Swift's tasks share.
         Thread {
             store.saveForQuit()
             event.yield()
