@@ -83,10 +83,9 @@ public struct FileIndex: Sendable {
 
     public var deniedFolders: [String] {
         let protected = Set(FileScope.protectedFolders(home: scope.home))
-        return flags.indices.compactMap { node in
-            guard flags[node].contains(.denied), !flags[node].contains(.removed) else { return nil }
-            let path = path(of: UInt32(node))
-            return flags[node].contains(.root) || protected.contains(path) ? path : nil
+        return deniedNodes.compactMap { node in
+            let path = path(of: node)
+            return flags[Int(node)].contains(.root) || protected.contains(path) ? path : nil
         }
     }
 
@@ -273,8 +272,7 @@ extension FileIndex {
     }
 
     public mutating func reconcile(directory: String, lister: some DirectoryLister) -> WalkStats {
-        guard let start = pending(FileScope.trim(directory), descend: false) else { return WalkStats() }
-        return run([start], lister: lister, workers: 4, onLevel: { _ in })
+        update(subtrees: [], directories: [FileScope.trim(directory)], lister: lister)
     }
 
     init(scope: FileScope, lastEventID: UInt64, deviceUUID: String?) {
@@ -294,6 +292,13 @@ extension FileIndex {
     mutating func run(
         _ start: [Pending], lister: some DirectoryLister, workers: Int, onLevel: (FileIndex) -> Void
     ) -> WalkStats {
+        run(start, lister: lister, workers: workers, onLevel: onLevel, onListed: { _ in })
+    }
+
+    mutating func run(
+        _ start: [Pending], lister: some DirectoryLister, workers: Int, onLevel: (FileIndex) -> Void,
+        onListed: (String) -> Void
+    ) -> WalkStats {
         var stats = WalkStats()
         let before = changes
         var level = start
@@ -301,6 +306,7 @@ extension FileIndex {
             let results = Self.list(level.map(\.path), lister: lister, workers: workers)
             var next: [Pending] = []
             for (pending, result) in zip(level, results) {
+                if case .success = result { onListed(pending.path) }
                 next += merge(pending, result, stats: &stats)
             }
             level = next
@@ -459,23 +465,16 @@ extension FileIndex {
             }
         }
         let walks = Self.outermost(subtrees)
-        let covered = { (path: String) in walks.contains { path == $0 || path.hasPrefix($0 + "/") } }
-        var stats = WalkStats()
-        for path in walks { stats = stats + walk(lister: lister, under: path) }
-        var done = Set<String>()
-        for path in directories where !covered(path) && done.insert(path).inserted {
-            stats = stats + reconcile(directory: path, lister: lister)
-        }
+        let scanned = Set(walks)
+        let rest = scanned.isEmpty ? directories : directories.filter { !Self.isInside($0, scanned.contains) }
+        let stats = update(subtrees: walks, directories: rest, lister: lister)
         lastEventID = max(lastEventID, events.map(\.id).max() ?? 0)
         return .applied(stats)
     }
 
     static func outermost(_ paths: [String]) -> [String] {
-        var kept: [String] = []
-        for path in Set(paths).sorted() where !kept.contains(where: { path.hasPrefix($0 + "/") }) {
-            kept.append(path)
-        }
-        return kept
+        let all = Set(paths)
+        return all.filter { !isInside(parent(of: $0), all.contains) }.sorted()
     }
 
     static func reason(_ flags: FileEvent.Flags) -> String {

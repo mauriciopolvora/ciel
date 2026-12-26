@@ -15,6 +15,8 @@ actor LlamaEmbedder: Embedder {
     private let modelURL: URL
     private let gpuLayers: Int32
     private var engine: Engine?
+    // WARNING: a batch blocks its thread until it ends. Swift's shared pool has one thread per core, so the embedder has its own.
+    private nonisolated let queue = DispatchSerialQueue(label: "app.ciel.embedder")
     private nonisolated let revoked = OSAllocatedUnfairLock(initialState: false)
 
     static let tokenLimit = 128
@@ -25,6 +27,8 @@ actor LlamaEmbedder: Embedder {
         self.modelURL = modelURL
         self.gpuLayers = gpuLayers
     }
+
+    nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
 
     // WARNING: a paravirtual GPU (Apple5, as on CI Macs) runs ggml Metal kernels wrong, so it gets the CPU.
     static var gpuLayers: Int32 {

@@ -371,7 +371,7 @@ struct FileIndexTests {
         ]
         let (index, repair) = Self.applied(events, after: Self.start + ["a/fresh/x.txt", "a/b/d.txt"])
         #expect(Self.has(index, "a/fresh/x.txt") && !Self.has(index, "a/b/d.txt"))
-        #expect(repair == .applied(WalkStats(directories: 3, entries: 2)))
+        #expect(repair == .applied(WalkStats(directories: 2, entries: 2)))
     }
 
     @Test func eventsInSkippedPlacesChangeNothing() {
