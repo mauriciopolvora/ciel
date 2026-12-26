@@ -1,4 +1,4 @@
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { inspect } from "node:util";
 import { gateForms } from "./gate-forms.mjs";
@@ -110,9 +110,6 @@ const workflows = files.flatMap((file) => {
     {
       file,
       on: triggers(doc.on),
-      prs: ["pull_request", "pull_request_target", "workflow_call"].some(
-        (event) => event in triggers(doc.on),
-      ),
       jobs: Object.entries(doc.jobs ?? {}).map(([id, job]) => {
         const check = String(job?.name || id);
         const expression = check.includes("${{");
@@ -125,7 +122,6 @@ const workflows = files.flatMap((file) => {
           needs: [job?.needs ?? []].flat().map(String),
           always: always(job?.if),
           matrix: job?.strategy?.matrix !== undefined,
-          reusable: job?.uses !== undefined,
           continues: continues(job?.["continue-on-error"]),
           raw: job,
           shell: doc.defaults?.run?.shell,
@@ -151,33 +147,11 @@ const workflows = files.flatMap((file) => {
 const waits = (lock) =>
   [undefined, false].includes(lock["cancel-in-progress"]) && lock.queue === "max";
 const key = (lock) => String(lock.group ?? "").toLowerCase();
-const start = (lock) => key(lock).split("${{")[0];
-const dotted = (text) =>
-  text.replaceAll(/\[\s*'([\w-]+)'\s*\]/g, ".$1").replaceAll(/\s*\.\s*/g, ".");
-const tail = (lock) => dotted(key(lock).slice(start(lock)?.length ?? 0));
-const sweep = (lock, held) =>
-  /^\$\{\{\s*matrix\.[\w-]+\s*\}\}$/.test(tail(lock)) &&
-  /^\$\{\{\s*github\.event\.(pull_request\.)?number\s*\}\}$/.test(tail(held));
-const expressions = (lock) =>
-  [...dotted(key(lock)).matchAll(/\$\{\{((?:'(?:[^']|'')*'|[^'])*?)\}\}/g)]
-    .map(([, text]) => text.replaceAll(quoted, "''"))
-    .join(" ");
-const groups = new Set();
-const teardownGroup = (lock) =>
-  groups.has(key(lock)) || (start(lock) !== "" && groups.has(start(lock)));
-const teardowns = new Set();
 for (const { file, on, jobs } of workflows) {
   const types = (event) => [on[event]?.types ?? []].flat();
   const closing = ["pull_request", "pull_request_target"].filter((event) =>
     types(event).includes("closed"),
   );
-  const teardown = /^\.github\/workflows\/preview-teardown\.ya?ml$/.test(file);
-  if (teardown && closing[0] !== "pull_request") {
-    problems.push(
-      `${file} must run only on pull_request types [closed], so that the teardown runs when a PR closes.`,
-    );
-    continue;
-  }
   if (!closing.length) {
     continue;
   }
@@ -186,9 +160,6 @@ for (const { file, on, jobs } of workflows) {
       `${file} runs on a ${closing[0]} close and on other events. Move the close to its own workflow that runs only on ${closing[0]} types [closed], so a close never writes, skips or cancels a merge-gate check.`,
     );
     continue;
-  }
-  if (teardown) {
-    teardowns.add(file);
   }
   for (const job of jobs) {
     const other = workflows.find(
@@ -215,78 +186,9 @@ for (const { file, on, jobs } of workflows) {
         `${file} job ${job.id} can cancel a run in the concurrency group ${held.group}, which another workflow uses. Give it queue: max and no cancel-in-progress: true, so a close never cancels a check.`,
       );
     }
-    if (!teardown) {
-      continue;
-    }
-    const writers = new Set(
-      workflows
-        .filter((workflow) => workflow.file !== file)
-        .flatMap((workflow) =>
-          workflow.jobs.flatMap(({ locks }) =>
-            locks.filter(
-              (other) =>
-                job.locks.some(
-                  (held) =>
-                    start(held) !== "" &&
-                    start(other) === start(held) &&
-                    (workflow.prs || !sweep(other, held)),
-                ) ||
-                (workflow.prs &&
-                  waits(other) &&
-                  start(other) !== "" &&
-                  /(?<![\w.])github\.(event\.(pull_request\.)?number|head_ref|event\.pull_request\.head\.ref)\b/i.test(
-                    expressions(other),
-                  )),
-            ),
-          ),
-        )
-        .map(key),
-    );
-    const missed = [...writers].filter((group) => !job.locks.some((held) => key(held) === group));
-    if (
-      job.locks.some((held) =>
-        /github\.(workflow|workflow_ref|workflow_sha|job|ref|ref_name|sha|run_id|run_number|run_attempt|event\.action)\b/i.test(
-          dotted(String(held.group ?? "")),
-        ),
-      )
-    ) {
-      problems.push(
-        `${file} job ${job.id} has a concurrency group with a github value that changes in each workflow, event or run (github.workflow, github.job, github.ref, github.sha or github.run_id and the like). Use a group text that gives the same value in the writers and the teardown.`,
-      );
-    }
-    if (job.locks.length && missed.length) {
-      problems.push(
-        `${file} job ${job.id} uses no concurrency group of another workflow that can write the preview (${missed.join(", ")}). Copy the group text of the preview writers exactly, so that GitHub puts the teardown and the writers in one group.`,
-      );
-    }
-    if (!job.locks.length || !job.locks.every(waits)) {
-      problems.push(
-        `${file} job ${job.id} must join the concurrency group of the preview writers with cancel-in-progress: false and queue: max, so it waits for a deploy and never replaces one.`,
-      );
-    }
-    for (const held of job.locks) {
-      groups.add(key(held));
-      if (start(held)) {
-        groups.add(start(held));
-      }
-    }
   }
 }
 
-for (const { file, jobs } of workflows.filter(({ file }) => !teardowns.has(file))) {
-  for (const job of jobs) {
-    for (const held of job.locks.filter((held) => teardownGroup(held) && !waits(held))) {
-      problems.push(
-        `${file} job ${job.id} has the concurrency group ${held.group}, which can be the group of a teardown job (it starts with the same fixed text). Give it cancel-in-progress: false and queue: max, so it never cancels a teardown midway.`,
-      );
-    }
-  }
-}
-
-const head = spawnSync("git", ["symbolic-ref", "--short", "refs/remotes/origin/HEAD"], {
-  encoding: "utf8",
-});
-const main = head.status === 0 ? head.stdout.trim().replace(/^origin\//, "") : "main";
 const gates = workflows.flatMap((workflow) =>
   workflow.jobs.filter(({ canWrite }) => canWrite("gate")).map((job) => ({ workflow, job })),
 );
@@ -302,23 +204,9 @@ if (!onlyGate) {
 } else {
   const { workflow, job } = onlyGate;
   const at = `${workflow.file} job ${job.id}`;
-  if (job.expression) {
-    problems.push(
-      `${at} has an expression name. Name it gate, a fixed name, so that one job writes the required check.`,
-    );
-  } else if (job.check !== "gate") {
+  if (job.check !== "gate") {
     problems.push(
       `${at} writes the check ${job.check}. Name it gate, the one check that the ruleset of main requires.`,
-    );
-  }
-  if (job.reusable) {
-    problems.push(
-      `${at} calls a reusable workflow, so its checks are named gate / <job>, not gate. Give the gate job its own steps.`,
-    );
-  }
-  if (job.matrix) {
-    problems.push(
-      `${at} has a matrix, so each leg writes a check. Remove the matrix from the gate job.`,
     );
   }
   const pr = workflow.on.pull_request;
@@ -342,10 +230,11 @@ if (!onlyGate) {
   if (
     "pull_request" in workflow.on &&
     (pr?.["branches-ignore"] !== undefined ||
-      (branches && (!branches.includes(main) || branches.some((branch) => branch.startsWith("!")))))
+      (branches &&
+        (!branches.includes("main") || branches.some((branch) => branch.startsWith("!")))))
   ) {
     problems.push(
-      `${workflow.file} has the gate job but its pull_request trigger can skip a PR into ${main}: it has branches-ignore, branches without ${main}, or a ! pattern in branches. Remove the filter, or list ${main} in branches with no ! pattern.`,
+      `${workflow.file} has the gate job but its pull_request trigger can skip a PR into main: it has branches-ignore, branches without main, or a ! pattern in branches. Remove the filter, or list main in branches with no ! pattern.`,
     );
   }
   const loose = workflow.jobs.filter(
@@ -356,23 +245,14 @@ if (!onlyGate) {
       `${at} needs ${loose.map(({ id }) => id).join(", ")}, which has continue-on-error. A failed job with continue-on-error reads success in needs.<job>.result, so remove it.`,
     );
   }
-  if (job.continues) {
-    problems.push(`${at} has continue-on-error. Remove it, so that a failed gate fails the check.`);
-  }
-  const owned = new Set([
-    ...jobKeys,
-    ...(job.continues ? ["continue-on-error"] : []),
-    ...(job.reusable ? ["uses"] : []),
-    ...(job.matrix ? ["strategy"] : []),
-  ]);
-  const extra = Object.keys(job.raw ?? {}).filter((name) => !owned.has(name));
+  const extra = Object.keys(job.raw ?? {}).filter((name) => !jobKeys.includes(name));
   if (extra.length) {
     problems.push(
       `${at} has ${extra.join(", ")}. gate may have only ${jobKeys.join(", ")}, so that nothing outside its one step changes what it runs or how it ends.`,
     );
   }
   const steps = Array.isArray(job.raw?.steps) ? job.raw.steps : [];
-  if (steps.length !== 1 && !job.reusable) {
+  if (steps.length !== 1) {
     problems.push(
       `${at} has ${steps.length} steps. gate must have one step, the result step, so that no other step can change its result.`,
     );

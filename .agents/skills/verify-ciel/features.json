@@ -36,8 +36,6 @@
     ".gitattributes",
     ".githooks/**",
     ".github/dependabot.yml",
-    ".github/workflows/preview-sweep.yml",
-    ".github/workflows/preview-teardown.yml",
     ".github/workflows/release.yml",
     ".github/workflows/speech.yml",
     ".agents/skills/verify-ciel/scripts/ciel-verify.sh",
