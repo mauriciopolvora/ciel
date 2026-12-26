@@ -137,26 +137,7 @@ let clock: [Case] = [
         "a stored DispatchTime .now()", .clock,
         "let start: DispatchTime = .now()\nlet nanos = start.uptimeNanoseconds"),
     Case("a Date default argument of .now", .clock, "func a(at: Date = .now) {}"),
-    Case(
-        "clock_gettime of the wall clock", .clock, "clock_gettime(CLOCK_REALTIME, &time)",
-        at: "Sources/CielBenchmarks/FileBenchmarks.swift"),
-    Case(
-        "clock_gettime of the process CPU time", nil, "clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &time)",
-        at: "Sources/CielBenchmarks/FileBenchmarks.swift"),
-    Case(
-        "clock_gettime with a CPU clock in an expression", .clock,
-        "clock_gettime(CLOCK_PROCESS_CPUTIME_ID == a ? CLOCK_PROCESS_CPUTIME_ID : CLOCK_REALTIME, &time)"),
-    Case(
-        "clock_gettime with a CPU clock in parentheses", nil,
-        "clock_gettime((CLOCK_PROCESS_CPUTIME_ID), &time)"),
-    Case(
-        "clock_gettime with a qualified thread CPU clock", nil,
-        "clock_gettime(Darwin.CLOCK_THREAD_CPUTIME_ID, &time)"
-    ),
-    Case(
-        "a qualified clock_gettime of the CPU clock", nil,
-        "Darwin.clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &time)"),
-    Case("a clock_gettime reference", .clock, "let read = clock_gettime"),
+    Case("clock_gettime", .clock, "clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &time)"),
     Case(
         "timeIntervalSinceNow in a Date extension", .clock,
         "extension Date {\n    var age: TimeInterval { -timeIntervalSinceNow }\n}"),

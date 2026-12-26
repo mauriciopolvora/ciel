@@ -9,8 +9,7 @@ public enum ApplicationScanner {
         ].map { URL(fileURLWithPath: $0) }
     }
 
-    public static func scan(roots: [URL] = defaultRoots, excluding identifier: String? = nil) -> [SearchEntry]
-    {
+    public static func scan(roots: [URL], excluding identifier: String? = nil) -> [SearchEntry] {
         var memo = ApplicationMemo()
         return scan(roots: roots, excluding: identifier, memo: &memo)
     }

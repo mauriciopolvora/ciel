@@ -62,11 +62,6 @@ html.lenis {
   scroll-behavior: auto;
 }
 
-html.lenis,
-html.lenis body {
-  height: auto;
-}
-
 .lenis.lenis-stopped {
   overflow: clip;
 }
@@ -193,9 +188,7 @@ kbd {
   border-radius: 9999px;
   background: var(--accent);
   color: var(--bg);
-  font-size: 16px;
   font-weight: 600;
-  line-height: 24px;
   transition:
     background-color var(--quick) var(--ease),
     transform var(--quick) var(--ease);
@@ -213,10 +206,6 @@ kbd {
 
 .btn:active {
   transform: scale(0.98);
-}
-
-.btn:focus-visible {
-  border-radius: 9999px;
 }
 
 .btn-sm {
@@ -426,7 +415,8 @@ main > section {
   padding: var(--s-900) var(--s-300) 0;
 }
 
-.hero {
+.hero,
+.final {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -788,8 +778,6 @@ main > section {
 
 .row-key {
   color: var(--secondary);
-  font-size: 14px;
-  line-height: 20px;
 }
 
 .row:not([aria-selected="true"]) .row-key.ret,
@@ -807,7 +795,6 @@ main > section {
   border: 1px solid var(--border);
   border-radius: 9999px;
   background: var(--bg);
-  color: var(--text);
   font-size: 14px;
   line-height: 20px;
   white-space: nowrap;
@@ -862,10 +849,6 @@ main > section {
   justify-content: center;
 }
 
-main > .tagline {
-  padding-top: var(--s-900);
-}
-
 .tagline-text {
   max-width: var(--measure);
   font-size: 48px;
@@ -902,17 +885,18 @@ main > .tagline {
   margin: var(--s-600) auto 0;
 }
 
-.card {
+.card,
+.step {
   display: flex;
   flex-direction: column;
   gap: var(--s-75);
-  grid-column: span 2;
   padding: var(--s-300);
   border: 1px solid var(--line);
   border-radius: 16px;
-  transition:
-    border-color var(--quick) var(--ease),
-    transform var(--slow) var(--ease);
+}
+
+.card {
+  grid-column: span 2;
 }
 
 .card:hover {
@@ -929,12 +913,14 @@ main > .tagline {
   gap: var(--s-75);
 }
 
-.card h3 {
+.card h3,
+.step h3 {
   font-size: 18px;
   line-height: 28px;
 }
 
-.card p {
+.card p,
+.step p {
   color: var(--secondary);
 }
 
@@ -947,7 +933,6 @@ main > .tagline {
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: 12px;
-  color: var(--text);
 }
 
 .card-art svg {
@@ -972,7 +957,6 @@ main > .tagline {
   gap: var(--s-100);
   height: 44px;
   padding: 0 var(--s-100);
-  border-radius: 4px;
   font-size: 14px;
   line-height: 20px;
 }
@@ -1075,15 +1059,13 @@ main > .tagline {
 }
 
 @keyframes snap {
-  0%, 12% { transform: translate(-83.333%, -137.5%); }
+  0%, 12%, 80%, 100% { transform: translate(-83.333%, -137.5%); }
   30%, 62% { transform: translate(-50%, -50%); }
-  80%, 100% { transform: translate(-83.333%, -137.5%); }
 }
 
 @keyframes guide {
-  0%, 18% { opacity: 0.12; }
+  0%, 18%, 70%, 100% { opacity: 0.12; }
   30%, 56% { opacity: 1; }
-  70%, 100% { opacity: 0.12; }
 }
 
 .talk {
@@ -1107,9 +1089,7 @@ main > .tagline {
 
 .note-body {
   padding: var(--s-300);
-  color: var(--text);
   font-size: 15px;
-  line-height: 24px;
   white-space: pre-line;
 }
 
@@ -1155,9 +1135,7 @@ main > .tagline {
 
 .pill.on {
   opacity: 1;
-  transition:
-    opacity 160ms ease-out,
-    width 200ms cubic-bezier(0.23, 1, 0.32, 1);
+  transition-duration: 160ms, 200ms;
 }
 
 .pill.speaking {
@@ -1206,7 +1184,6 @@ main > .tagline {
   flex: 1;
   min-width: 0;
   overflow: hidden;
-  color: var(--text);
   font-size: 13px;
   line-height: 16px;
   white-space: nowrap;
@@ -1289,12 +1266,6 @@ main > .tagline {
   border: 1px solid var(--line-strong);
   border-radius: 12px;
   background: var(--raised);
-  color: var(--text);
-}
-
-.keys-tile svg {
-  width: 20px;
-  height: 20px;
 }
 
 .clips {
@@ -1338,25 +1309,6 @@ main > .tagline {
   gap: var(--s-200);
   max-width: var(--content);
   margin: var(--s-600) auto 0;
-  counter-reset: step;
-}
-
-.step {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-75);
-  padding: var(--s-300);
-  border: 1px solid var(--line);
-  border-radius: 16px;
-}
-
-.step h3 {
-  font-size: 18px;
-  line-height: 28px;
-}
-
-.step p {
-  color: var(--secondary);
 }
 
 .keys {
@@ -1372,7 +1324,6 @@ main > .tagline {
   border-radius: 12px;
   font-size: 18px;
   line-height: 28px;
-  vertical-align: 0;
 }
 
 .keys kbd.wide {
@@ -1391,7 +1342,6 @@ main > .tagline {
 .faq details {
   border: 1px solid var(--line);
   border-radius: 16px;
-  transition: border-color var(--quick) var(--ease);
 }
 
 .faq details:hover,
@@ -1431,27 +1381,11 @@ main > .tagline {
   color: var(--secondary);
 }
 
-.faq details p a {
-  color: var(--text);
-  text-decoration: underline;
-  text-decoration-color: var(--border);
-  text-underline-offset: 4px;
-}
-
-.final {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-}
-
 main > .final {
   padding-bottom: var(--s-900);
 }
 
 .final-icon {
-  width: 128px;
-  height: 128px;
   margin-bottom: var(--s-300);
 }
 
@@ -1506,7 +1440,7 @@ main > .final {
     gap: var(--s-200);
   }
 
-  .nav-links,
+  .nav-links:not(.nav-links-always),
   .nav-icon {
     display: none;
   }
@@ -1644,6 +1578,7 @@ main > .final {
   margin-top: var(--s-200);
 }
 
+.faq details p a,
 .doc a {
   color: var(--text);
   text-decoration: underline;
@@ -1674,10 +1609,4 @@ main > .final {
   align-items: center;
   overflow: hidden;
   white-space: nowrap;
-}
-
-@media (max-width: 767px) {
-  .nav-links.nav-links-always {
-    display: flex;
-  }
 }

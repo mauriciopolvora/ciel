@@ -3,10 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../../.."
 
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR
-mkdir -p .build
-scratch="$(mktemp -d "$PWD/.build/check-lint-docs.XXXXXX")"
-trap 'rm -rf "$scratch"' EXIT
-failures=0
+source scripts/lint/support/self-test.sh
 dash="$(printf '\342\200\224')"
 tick='`'
 skill=.agents/skills/verify-ciel/SKILL.md
@@ -17,15 +14,11 @@ tar -cf "$scratch/repo.tar" --null -T "$scratch/listed"
 
 expect() {
     local want="$1" name="$2" text="$3" root="$scratch/repo" output status=0
-    rm -rf "$root" && mkdir "$root" && tar -xf "$scratch/repo.tar" -C "$root"
+    unpack_copy
     git -C "$root" init -q && git -C "$root" add -A
-    (cd "$root" && eval "$4") ||
-        { printf 'check-lint-docs: %s: the command that breaks the copy failed.\n' "$name" >&2; exit 1; }
+    edit_copy "$name" "$root" "$4"
     output="$(node "$root/scripts/lint/check-docs.mjs" 2>&1)" || status=$?
-    if [[ "$status" -ne "$want" || "$output" != *"$text"* || (-n "${5:-}" && "$output" == *"$5"*) ]]; then
-        printf 'FAIL %s: exit %s, expected %s with "%s" and without "%s". Output:\n%s\n' "$name" "$status" "$want" "$text" "${5:-}" "$output"
-        failures=$((failures + 1))
-    fi
+    report "$want" "$name" "$status" "$output" "$text" "${5:-}"
 }
 
 expect 1 "an em dash in a doc" "README.md:$(($(wc -l <README.md) + 1)):a $dash b" 'printf "a %s b\n" "$dash" >>README.md'
@@ -53,7 +46,4 @@ expect 0 "a fence in a nested quote" "" 'printf ">  > %sbash\n>  > Run [it](scri
 expect 0 "code spans and links in a skill that git tracks" "" 'printf "%s\n" "%s%sa %stick%s and [a link in code](gone.md)%s%s and %s[a link](gone.md)%s" "%s.claude/skills/verify-ciel/SKILL.md%s, [a link through the skill](../../../../.claude/skills/verify-ciel/SKILL.md) and %s./scripts/check-fast.sh%s" | sed "s/%s/$tick/g" >>.agents/skills/verify-ciel/features/README.md'
 expect 0 "links to a doc, a page and an ignored path, and a gone path in a code span" "" 'printf "[the list](features/README.md), [a page](https://example.com/gone.md), [out](../../../.build/out/gone.json) and %sscripts/gone.mjs%s\n" "$tick" "$tick" >>"$skill"'
 
-if [[ "$failures" -gt 0 ]]; then
-    printf 'check-lint-docs: %s cases failed\n' "$failures" >&2
-    exit 1
-fi
+finish

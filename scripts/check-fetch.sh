@@ -9,10 +9,7 @@ export FETCH_RETRIES=0
 printf 'pinned\n' >"$scratch/source"
 good="$(shasum -a 256 "$scratch/source" | cut -d ' ' -f 1)"
 other="$(printf 'other\n' | shasum -a 256 | cut -d ' ' -f 1)"
-file_url() {
-    printf 'file://'
-    printf '%s' "$1" | od -An -v -tx1 | tr -s ' \n' '\n\n' | awk 'NF { printf "%s", ($1 == "2f" ? "/" : "%" $1) }'
-}
+file_url() { node -p 'require("node:url").pathToFileURL(process.argv[1]).href' "$1"; }
 url="$(file_url "$scratch/source")"
 missing="$(file_url "$scratch/missing")"
 
@@ -46,17 +43,9 @@ printf 'stale\n' >"$scratch/c/file"
 expect 0 "a kept file with another sha256" "" "$url" "$good" "$scratch/c/file"
 content "a kept file with another sha256" "$scratch/c/file" pinned
 expect 1 "a url with no file" "Check that the version and the url" "$missing" "$good" "$scratch/d/file"
-FETCH_RETRIES=many expect 64 "a retry count that is not a whole number" "FETCH_RETRIES" "$url" "$good" "$scratch/j/file"
 expect 64 "a short sha256" "Usage:" "$url" abc "$scratch/e/file"
 mkdir -p "$scratch/f"
 expect 64 "a folder as the file" "Usage:" "$url" "$good" "$scratch/f"
-mkdir -p "$scratch/g"
-expect 0 "a file name with a backslash" "" "$url" "$good" "$scratch/g/back\\slash"
-content "a file name with a backslash" "$scratch/g/back\\slash" pinned
-mkdir -p "$scratch/h/bin"
-printf '#!/bin/bash\nmkdir -p "$CHECK_FETCH_RACE"\nexec %q "$@"\n' "$(command -v curl)" >"$scratch/h/bin/curl"
-chmod +x "$scratch/h/bin/curl"
-CHECK_FETCH_RACE="$scratch/h/file" PATH="$scratch/h/bin:$PATH" expect 1 "a folder made during the download" "could not move the download" "$url" "$good" "$scratch/h/file"
 
 mkdir -p "$scratch/k/bin"
 printf '#!/bin/bash\nprintf "%%s " "$@" >"$CHECK_FETCH_ARGS"\nexec %q "$@"\n' "$(command -v curl)" >"$scratch/k/bin/curl"

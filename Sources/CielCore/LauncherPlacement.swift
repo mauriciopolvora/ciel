@@ -27,10 +27,10 @@ public struct LauncherPlacement: Codable, Equatable {
     }
 
     public static let guideFractions: [CGFloat] = [0.25, 0.5, 0.75]
+    private static let snapDistance: CGFloat = 24
 
     public static func snap(
-        _ frame: CGRect, screen: CGRect, headerHeight: CGFloat,
-        enabled: Bool = true, distance: CGFloat = 24
+        _ frame: CGRect, screen: CGRect, headerHeight: CGFloat, enabled: Bool = true
     ) -> LauncherSnap {
         var anchor = CGPoint(x: frame.minX, y: frame.maxY)
         var xGuide: CGFloat?
@@ -43,14 +43,14 @@ public struct LauncherPlacement: Codable, Equatable {
                 $0 + headerHeight / 2 <= screen.maxY && $0 + headerHeight / 2 - frame.height >= screen.minY
             }
             if let x = xs.min(by: { abs($0 - frame.midX) < abs($1 - frame.midX) }),
-                abs(x - frame.midX) <= distance
+                abs(x - frame.midX) <= snapDistance
             {
                 anchor.x = x - frame.width / 2
                 xGuide = x
             }
             let inputCenter = frame.maxY - headerHeight / 2
             if let y = ys.min(by: { abs($0 - inputCenter) < abs($1 - inputCenter) }),
-                abs(y - inputCenter) <= distance
+                abs(y - inputCenter) <= snapDistance
             {
                 anchor.y = y + headerHeight / 2
                 yGuide = y

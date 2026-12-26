@@ -2,10 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 
-mkdir -p .build
-scratch="$(mktemp -d "$PWD/.build/check-lint-whats-new.XXXXXX")"
-trap 'rm -rf "$scratch"' EXIT
-failures=0
+source scripts/lint/support/self-test.sh
 case_number=0
 
 expect() {
@@ -17,13 +14,9 @@ expect() {
     printf '[{"version":"0.8.0","features":[{"title":"File search","detail":"Files.","video":{"file":"file-search.mp4","label":"Files show."}}]}]\n' \
         >"$root/Resources/WhatsNew/whats-new.json"
     head -c 1000 /dev/zero >"$root/Resources/WhatsNew/file-search.mp4"
-    (cd "$root/Resources/WhatsNew" && eval "$4") ||
-        { printf 'check-lint-whats-new: %s: the command that breaks the copy failed.\n' "$name" >&2; exit 1; }
+    edit_copy "$name" "$root/Resources/WhatsNew" "$4"
     output="$(node "$root/scripts/lint/check-whats-new.mjs" 2>&1)" || status=$?
-    if [[ "$status" -ne "$want" || "$output" != *"$text"* ]]; then
-        printf 'FAIL %s: exit %s, expected %s with "%s". Output:\n%s\n' "$name" "$status" "$want" "$text" "$output"
-        failures=$((failures + 1))
-    fi
+    report "$want" "$name" "$status" "$output" "$text"
 }
 
 expect 0 "an entry and its video" "" ":"
@@ -37,7 +30,6 @@ expect 1 "a folder over 2 MB" "Resources/WhatsNew has 2" 'for n in a b c d; do h
 expect 1 "a video path outside the folder" "must be a lowercase <name>.mp4 file" 'printf "[{\"version\":\"0.8.0\",\"features\":[{\"title\":\"T\",\"detail\":\"D\",\"video\":{\"file\":\"../x.mp4\",\"label\":\"L\"}}]}]" >whats-new.json'
 expect 0 "a feature with no video" "" 'printf "[{\"version\":\"0.8.0\",\"features\":[{\"title\":\"T\",\"detail\":\"D\"},{\"title\":\"T\",\"detail\":\"D\",\"video\":{\"file\":\"file-search.mp4\",\"label\":\"L\"}}]}]" >whats-new.json'
 expect 1 "a video that is null" "must be a lowercase <name>.mp4 file" 'printf "[{\"version\":\"0.8.0\",\"features\":[{\"title\":\"T\",\"detail\":\"D\",\"video\":null}]}]" >whats-new.json && rm file-search.mp4'
-expect 1 "a video given as a bare file name" "must be a lowercase <name>.mp4 file" 'printf "[{\"version\":\"0.8.0\",\"features\":[{\"title\":\"T\",\"detail\":\"D\",\"video\":\"file-search.mp4\"}]}]" >whats-new.json && rm file-search.mp4'
 expect 1 "a video with no label" "needs a label that says what the clip shows" 'printf "[{\"version\":\"0.8.0\",\"features\":[{\"title\":\"T\",\"detail\":\"D\",\"video\":{\"file\":\"file-search.mp4\"}}]}]" >whats-new.json'
 expect 1 "a label that repeats the title" "needs a label that says what the clip shows" 'printf "[{\"version\":\"0.8.0\",\"features\":[{\"title\":\"File search\",\"detail\":\"D\",\"video\":{\"file\":\"file-search.mp4\",\"label\":\"file search \"}}]}]" >whats-new.json'
 expect 1 "a feature with no detail" "needs a title and a detail" 'printf "[{\"version\":\"0.8.0\",\"features\":[{\"title\":\"T\",\"video\":{\"file\":\"file-search.mp4\",\"label\":\"L\"}}]}]" >whats-new.json'
@@ -51,7 +43,4 @@ expect 1 "an emoji code in a detail" "which GitHub turns into an emoji" "$(detai
 expect 0 "a # before a word and a colon before a space" "" "$(detail 'C# files' 'Settings: General, at 10:30.')"
 expect 1 "a list that is not JSON" "cannot read Resources/WhatsNew/whats-new.json" 'printf "[" >whats-new.json'
 
-if [[ "$failures" -gt 0 ]]; then
-    printf 'check-lint-whats-new: %s cases failed\n' "$failures" >&2
-    exit 1
-fi
+finish

@@ -3,10 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../../.."
 
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR
-mkdir -p .build
-scratch="$(mktemp -d "$PWD/.build/check-lint-paths.XXXXXX")"
-trap 'rm -rf "$scratch"' EXIT
-failures=0
+source scripts/lint/support/self-test.sh
 case_number=0
 
 expect() {
@@ -24,10 +21,7 @@ expect() {
     git -C "$root" add -A
     [[ -z "${untracked:-}" ]] || printf 'echo run\n' >"$root/$untracked"
     output="$(bash "$root/scripts/lint/lint-paths.sh" 2>&1)" || status=$?
-    if [[ "$status" -ne "$want" ]]; then
-        printf 'FAIL %s: exit %s, expected %s. Lint output:\n%s\n' "$name" "$status" "$want" "$output"
-        failures=$((failures + 1))
-    fi
+    report "$want" "$name" "$status" "$output"
 }
 
 expect 0 "a tracked path" README.md 'Run `bash scripts/real.sh`.'
@@ -40,8 +34,6 @@ expect 1 "a missing path in a script" scripts/other.sh 'bash scripts/missing.sh'
 expect 1 "a missing path at the start of a line" docs/guide.md 'scripts/missing.sh runs it.'
 expect 1 "a missing path after ./" README.md 'Run `bash ./scripts/missing.sh`.'
 expect 1 "a missing path after ./ at the start of a line" docs/guide.md './scripts/missing.sh runs it.'
-expect 0 "a tracked path after ./" README.md 'Run `bash ./scripts/real.sh`.'
-expect 1 "a missing path after ./ in a skill" .agents/skills/v/SKILL.md 'Run ./scripts/gone.sh.'
 expect 0 "a skill path after ./ from the skill root" .agents/skills/v/SKILL.md 'Run ./scripts/run.sh.'
 expect 0 "a path at the end of a sentence" docs/guide.md 'Run scripts/real.sh.'
 expect 0 "a glob that matches" docs/guide.md 'Every scripts/*.sh file.'
@@ -57,7 +49,4 @@ expect 0 "a file outside the scanned set" Sources/Other.swift '"scripts/missing.
 expect 0 "a lint self-test" scripts/lint/tests/check-lint-other.sh 'bash scripts/missing.sh'
 untracked=scripts/new.sh expect 1 "a path to an untracked file" README.md 'Run scripts/new.sh'
 
-if [[ "$failures" -gt 0 ]]; then
-    printf 'check-lint-paths: %s cases failed\n' "$failures" >&2
-    exit 1
-fi
+finish

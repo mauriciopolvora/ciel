@@ -373,8 +373,7 @@ struct Resampler: Sendable {
             _ = UnsafeMutableBufferPointer(start: inputChannel, count: samples.count).update(
                 fromContentsOf: samples)
             let pending = OSAllocatedUnfairLock<AVAudioPCMBuffer?>(uncheckedState: input)
-            var error: NSError?
-            let status = converter.convert(to: output, error: &error) { _, inputStatus in
+            let status = converter.convert(to: output, error: nil) { _, inputStatus in
                 let next = pending.withLockUnchecked { buffer in
                     defer { buffer = nil }
                     return buffer

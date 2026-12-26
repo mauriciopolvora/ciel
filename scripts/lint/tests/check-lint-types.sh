@@ -5,29 +5,22 @@ cd "$(dirname "$0")/../../.."
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR
 [[ -x node_modules/.bin/knip && -d site/node_modules ]] ||
     { echo "check-lint-types: node_modules is missing. Run bun install here and in site/." >&2; exit 1; }
-mkdir -p .build
-scratch="$(mktemp -d "$PWD/.build/check-lint-types.XXXXXX")"
-trap 'rm -rf "$scratch"' EXIT
-failures=0
+source scripts/lint/support/self-test.sh
 
 git ls-files -z -- 'tsconfig*.json' '*.[cm][jt]s' '*.[jt]s' '*.[jt]sx' '*package.json' scripts/lint/type-baseline.txt >"$scratch/listed"
 tar -cf "$scratch/repo.tar" --null -T "$scratch/listed"
 
 expect() {
     local want="$1" name="$2" text="$3" root="$scratch/repo" output status=0
-    rm -rf "$root" && mkdir "$root" && tar -xf "$scratch/repo.tar" -C "$root"
+    unpack_copy
     ln -s "$PWD/node_modules" "$root/node_modules"
     ln -s "$PWD/site/node_modules" "$root/site/node_modules"
     git -C "$root" init -q && git -C "$root" add -A
     git -C "$root" -c user.name=check -c user.email=check@example.com commit -qm base
     git -C "$root" update-ref refs/remotes/origin/main HEAD
-    (cd "$root" && eval "$4") ||
-        { printf 'check-lint-types: %s: the command that breaks the copy failed.\n' "$name" >&2; exit 1; }
+    edit_copy "$name" "$root" "$4"
     output="$(cd "$root" && env -u CI ${5:-} node scripts/lint/check-types.mjs 2>&1)" || status=$?
-    if [[ "$status" -ne "$want" || "$output" != *"$text"* ]]; then
-        printf 'FAIL %s: exit %s, expected %s with "%s". Output:\n%s\n' "$name" "$status" "$want" "$text" "$output"
-        failures=$((failures + 1))
-    fi
+    report "$want" "$name" "$status" "$output" "$text"
 }
 
 error='export const typed = "text".toFixed();'
@@ -67,8 +60,4 @@ expect 1 "a compiler that writes to stderr" "output on stderr" \
     "mkdir bin && printf '#!/bin/sh\necho broken >&2\n' >bin/bun && chmod +x bin/bun" "PATH=$scratch/repo/bin:$PATH"
 expect 1 "CI with no main" "cannot find the merge base" "git update-ref -d refs/remotes/origin/main" CI=1
 
-if [[ "$failures" -gt 0 ]]; then
-    printf 'check-lint-types: %s cases failed\n' "$failures" >&2
-    exit 1
-fi
-echo "check-lint-types: all cases pass"
+finish

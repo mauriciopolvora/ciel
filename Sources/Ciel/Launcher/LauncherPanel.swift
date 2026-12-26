@@ -19,15 +19,12 @@ final class LauncherPanel: NSPanel {
             contentRect: initial, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered,
             defer: false)
         title = "Ciel"
-        appearance = NSAppearance(named: .darkAqua)
         level = .floating
         isOpaque = false
         backgroundColor = .clear
         hasShadow = true
         animationBehavior = .none
         hidesOnDeactivate = false
-        isReleasedWhenClosed = false
-        isMovable = true
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
         fieldEditor.isFieldEditor = true
         fieldEditor.insertionPointColor = Theme.text
@@ -145,7 +142,6 @@ final class LauncherPanel: NSPanel {
     }
 
     override var canBecomeKey: Bool { true }
-    override var canBecomeMain: Bool { false }
 
     override func resignKey() {
         super.resignKey()

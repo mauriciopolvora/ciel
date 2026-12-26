@@ -14,7 +14,7 @@ struct TypographyTests {
         let bundled = try FileManager.default.contentsOfDirectory(atPath: Self.fonts.path).filter {
             !$0.hasPrefix(".")
         }
-        #expect(Set(bundled) == Set(Typography.files + ["LICENSE.txt"]))
+        #expect(Set(bundled) == Set(TypeFamily.allCases.map(\.file) + ["LICENSE.txt"]))
         #expect(Set(Typography.register(in: Self.fonts).keys) == Set(TypeFamily.allCases))
     }
 

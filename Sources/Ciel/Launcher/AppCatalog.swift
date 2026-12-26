@@ -147,7 +147,10 @@ enum CatalogWatcher {
                 }, &context, paths as CFArray, FSEventStreamEventId(kFSEventStreamEventIdSinceNow), 0.2,
                 FSEventStreamCreateFlags(
                     kFSEventStreamCreateFlagFileEvents | kFSEventStreamCreateFlagWatchRoot))
-        else { return nil }
+        else {
+            NSLog("Ciel: app watcher could not start. Manual rescan remains available.")
+            return nil
+        }
         FSEventStreamSetDispatchQueue(stream, .main)
         _ = FSEventStreamSetExclusionPaths(stream, excluding as CFArray)
         guard FSEventStreamStart(stream) else {

@@ -7,11 +7,7 @@ struct WhatsNewTests {
     let entries = [
         WhatsNew(
             version: "0.8.0",
-            features: [
-                WhatsNew.Feature(
-                    title: "File search", detail: "Files.",
-                    video: WhatsNew.Video(file: "file-search.mp4", label: "Files show below apps."))
-            ])
+            features: [WhatsNew.Feature(title: "File search", detail: "Files.")])
     ]
 
     func launch(_ running: String, lastSeen: String?, onboarded: Bool = true, checking: Bool = false)

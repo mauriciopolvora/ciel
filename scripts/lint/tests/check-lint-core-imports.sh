@@ -3,18 +3,12 @@ set -euo pipefail
 cd "$(dirname "$0")/../../.."
 
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR
-mkdir -p .build
-scratch="$(mktemp -d "$PWD/.build/check-lint-core-imports.XXXXXX")"
-trap 'rm -rf "$scratch"' EXIT
-failures=0
+source scripts/lint/support/self-test.sh
 
 expect() {
     local want="$1" name="$2" root="$3" output status=0
     output="$(bash "$root/scripts/lint/lint-core-imports.sh" 2>&1)" || status=$?
-    if [[ "$status" -ne "$want" ]]; then
-        printf 'FAIL %s: exit %s, expected %s. Lint output:\n%s\n' "$name" "$status" "$want" "$output"
-        failures=$((failures + 1))
-    fi
+    report "$want" "$name" "$status" "$output"
 }
 
 tree() {
@@ -48,8 +42,4 @@ untracked="$(tree untracked Sources/CielCore/Other.swift 'import Foundation')"
 printf 'import AppKit\n' >"$untracked/Sources/CielCore/New.swift"
 expect 0 "an untracked file" "$untracked"
 
-
-if [[ "$failures" -gt 0 ]]; then
-    printf 'check-lint-core-imports: %s cases failed\n' "$failures" >&2
-    exit 1
-fi
+finish

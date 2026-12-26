@@ -3,10 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../../.."
 
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR
-mkdir -p .build
-scratch="$(mktemp -d "$PWD/.build/check-lint-env.XXXXXX")"
-trap 'rm -rf "$scratch"' EXIT
-failures=0
+source scripts/lint/support/self-test.sh
 case_number=0
 # WARNING: the self-test builds each CIEL_ name from two parts, or check-env would read the names in this file as orphan variables.
 model="CIEL""_MODEL"
@@ -21,13 +18,10 @@ expect() {
     printf '#!/bin/bash\nmodel="${%s:-small}"\n' "$model" >"$root/scripts/run.sh"
     printf 'Set `%s` to run the large model.\n' "$model" >"$root/docs/run.md"
     git -C "$root" init -q
-    (cd "$root" && eval "$4" && git add -A) ||
-        { printf 'check-lint-env: %s: the command that breaks the copy failed.\n' "$name" >&2; exit 1; }
+    edit_copy "$name" "$root" "$4"
+    git -C "$root" add -A
     output="$(node "$root/scripts/lint/check-env.mjs" 2>&1)" || status=$?
-    if [[ "$status" -ne "$want" || "$output" != *"$text"* ]]; then
-        printf 'FAIL %s: exit %s, expected %s with "%s". Output:\n%s\n' "$name" "$status" "$want" "$text" "$output"
-        failures=$((failures + 1))
-    fi
+    report "$want" "$name" "$status" "$output" "$text"
 }
 
 expect 0 "a variable that a doc names" "" ":"
@@ -44,7 +38,4 @@ expect 1 "a file name that Git quotes" "scripts/café.sh:2 reads $model," 'rm do
 expect 1 "a file name with a newline" "$(printf 'scripts/a\nb.sh'):2 reads $model," 'rm docs/run.md && mv scripts/run.sh "$(printf "scripts/a\nb.sh")"'
 expect 1 "a name with lowercase letters" "reads ${model}_Trace" 'printf "%s\n" "a=\${${model}_Trace:-x}" >>scripts/run.sh'
 
-if [[ "$failures" -gt 0 ]]; then
-    printf 'check-lint-env: %s cases failed\n' "$failures" >&2
-    exit 1
-fi
+finish

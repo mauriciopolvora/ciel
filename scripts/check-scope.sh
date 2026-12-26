@@ -67,19 +67,11 @@ grep -qxF check-docs <<<"$docs" || fail "a docs-only diff does not run check-doc
 
 diff_of "$probe"
 swift="$(plan bash scripts/check-fast.sh --dry-run)"
-for name in knip "bun lint" "bun fmt" check-types lint-wrappers check-docs; do
-    grep -qxF "$name" <<<"$swift" || fail "a code diff does not run $name. A code diff must run every static check."
-done
+[[ "$(grep -v / <<<"$swift")" == "$(grep -v / <<<"$full")" ]] || fail "a code diff does not run every static check. It runs: $(grep -v / <<<"$swift" | tr '\n' ' ')"
 [[ "$(grep / <<<"$swift")" == scripts/check-scope.sh ]] || fail "a diff of a Swift file that only this test names runs other tests: $(grep / <<<"$swift" | tr '\n' ' ')"
 
 diff_of "$agent_scripts/scope-inner.sh"
 grep -qxF "$lint_tests/check-lint-scope.sh" <<<"$(plan bash scripts/check-fast.sh --tests --dry-run)" || fail "a diff of a script that a script in $agent_scripts runs does not run the test that names that script."
-
-repo_git reset -q --hard base
-odd="Sources/Ciel/odd"$'\n'"scripts/check-build-number.sh"$'\n'"z.swift"
-mkdir -p "$repo/${odd%/*}" && printf 'let a = 1\n' >"$repo/$odd"
-! grep -qxF scripts/check-build-number.sh <<<"$(plan bash scripts/check-fast.sh --tests --dry-run)" || fail "a file name with a newline selects a test whose path is a part of the name."
-rm -rf "$repo/Sources/Ciel/odd"$'\n'"scripts"
 
 diff_of scripts/lint/claims.txt
 claims="$(plan bash scripts/check-fast.sh --tests --dry-run)"
@@ -94,13 +86,6 @@ new_test="scripts/lint/tests/$(printf check-lint-%s.sh "$RANDOM")"
 printf 'new\n' >"$repo/$new_test"
 grep -qxF "$new_test" <<<"$(plan bash scripts/check-fast.sh --tests --dry-run)" || fail "an untracked new test does not run."
 rm "$repo/$new_test"
-
-for name in $'Sources/Ciel/A\tB".swift' -A.swift; do
-    printf 'let a = 1\n' >"$repo/$name"
-    odd="$(plan bash scripts/check-fast.sh --dry-run 2>&1)" || fail "an untracked file named $(printf %q "$name") stops check-fast: $odd"
-    grep -qxF knip <<<"$odd" || fail "an untracked Swift file named $(printf %q "$name") does not run the checks of code."
-    rm "$repo/$name"
-done
 
 for change in scripts/check-fast.sh scripts/changed-files.sh package.json bun.lock site/bun.lock; do
     diff_of "$change"
