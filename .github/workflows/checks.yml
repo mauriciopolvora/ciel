@@ -273,6 +273,30 @@ jobs:
           path: dist/Ciel-development.zip
           if-no-files-found: error
           retention-days: 14
+      - name: "Temporary for #170: collect the crash reports of the test process"
+        if: ${{ always() && needs.passed.outputs.check != 'true' }}
+        env:
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          [[ $JOB_STATUS == failure ]] || exit 0
+          # ReportCrash writes the report some seconds after the process ends.
+          sleep 30
+          mkdir -p .build/crash-reports
+          ls -la "$HOME/Library/Logs/DiagnosticReports" /Library/Logs/DiagnosticReports || true
+          for report in "$HOME"/Library/Logs/DiagnosticReports/* /Library/Logs/DiagnosticReports/*; do
+            [[ -f "$report" ]] || continue
+            # Only the reports of the test process: its report lists the test bundle among its images.
+            if grep -q -a CielPackageTests "$report"; then cp "$report" .build/crash-reports/; fi
+          done
+          ls -la .build/crash-reports
+      - name: "Temporary for #170: archive the crash reports of the test process"
+        if: ${{ always() && needs.passed.outputs.check != 'true' }}
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: Ciel-crash-reports-check
+          path: .build/crash-reports
+          if-no-files-found: warn
+          retention-days: 14
       - name: Record that check passed on these inputs
         if: needs.passed.outputs.check != 'true'
         id: record
@@ -390,6 +414,30 @@ jobs:
           path: .build/mutants
           if-no-files-found: warn
           retention-days: 14
+      - name: "Temporary for #170: collect the crash reports of the test process"
+        if: ${{ always() && needs.passed.outputs.mutants_1 != 'true' }}
+        env:
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          [[ $JOB_STATUS == failure ]] || exit 0
+          # ReportCrash writes the report some seconds after the process ends.
+          sleep 30
+          mkdir -p .build/crash-reports
+          ls -la "$HOME/Library/Logs/DiagnosticReports" /Library/Logs/DiagnosticReports || true
+          for report in "$HOME"/Library/Logs/DiagnosticReports/* /Library/Logs/DiagnosticReports/*; do
+            [[ -f "$report" ]] || continue
+            # Only the reports of the test process: its report lists the test bundle among its images.
+            if grep -q -a CielPackageTests "$report"; then cp "$report" .build/crash-reports/; fi
+          done
+          ls -la .build/crash-reports
+      - name: "Temporary for #170: archive the crash reports of the test process"
+        if: ${{ always() && needs.passed.outputs.mutants_1 != 'true' }}
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: Ciel-crash-reports-mutants-1
+          path: .build/crash-reports
+          if-no-files-found: warn
+          retention-days: 14
       - name: Record that mutants-1 passed on these inputs
         if: needs.passed.outputs.mutants_1 != 'true'
         id: record
@@ -442,6 +490,50 @@ jobs:
           path: .build/mutants
           if-no-files-found: warn
           retention-days: 14
+      - name: "Temporary for #170: run the unmutated suite up to 20 times and stop at the first failure"
+        if: ${{ !cancelled() && needs.passed.outputs.mutants_2 != 'true' }}
+        run: |
+          mkdir -p .build/crash-hunt
+          start=$SECONDS
+          for run in $(seq 1 20); do
+            if ((SECONDS - start > 600)); then
+              echo "Stopped after $((run - 1)) runs: 10 minutes are over."
+              break
+            fi
+            code=0
+            bash scripts/test.sh >".build/crash-hunt/run-$run.log" 2>&1 || code=$?
+            echo "run $run: exit $code after $((SECONDS - start)) s"
+            if ((code != 0)); then
+              grep -n -a 'signal code\|error:' ".build/crash-hunt/run-$run.log" | head -20 || true
+              exit 1
+            fi
+          done
+      - name: "Temporary for #170: collect the crash reports of the test process"
+        if: ${{ always() && needs.passed.outputs.mutants_2 != 'true' }}
+        env:
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          [[ $JOB_STATUS == failure ]] || exit 0
+          # ReportCrash writes the report some seconds after the process ends.
+          sleep 30
+          mkdir -p .build/crash-reports
+          ls -la "$HOME/Library/Logs/DiagnosticReports" /Library/Logs/DiagnosticReports || true
+          for report in "$HOME"/Library/Logs/DiagnosticReports/* /Library/Logs/DiagnosticReports/*; do
+            [[ -f "$report" ]] || continue
+            # Only the reports of the test process: its report lists the test bundle among its images.
+            if grep -q -a CielPackageTests "$report"; then cp "$report" .build/crash-reports/; fi
+          done
+          ls -la .build/crash-reports
+      - name: "Temporary for #170: archive the crash reports of the test process"
+        if: ${{ always() && needs.passed.outputs.mutants_2 != 'true' }}
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: Ciel-crash-reports-mutants-2
+          path: |
+            .build/crash-reports
+            .build/crash-hunt
+          if-no-files-found: warn
+          retention-days: 14
       - name: Record that mutants-2 passed on these inputs
         if: needs.passed.outputs.mutants_2 != 'true'
         id: record
@@ -490,6 +582,30 @@ jobs:
         with:
           name: Ciel-coverage
           path: .build/coverage
+          if-no-files-found: warn
+          retention-days: 14
+      - name: "Temporary for #170: collect the crash reports of the test process"
+        if: ${{ always() && needs.passed.outputs.coverage != 'true' }}
+        env:
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          [[ $JOB_STATUS == failure ]] || exit 0
+          # ReportCrash writes the report some seconds after the process ends.
+          sleep 30
+          mkdir -p .build/crash-reports
+          ls -la "$HOME/Library/Logs/DiagnosticReports" /Library/Logs/DiagnosticReports || true
+          for report in "$HOME"/Library/Logs/DiagnosticReports/* /Library/Logs/DiagnosticReports/*; do
+            [[ -f "$report" ]] || continue
+            # Only the reports of the test process: its report lists the test bundle among its images.
+            if grep -q -a CielPackageTests "$report"; then cp "$report" .build/crash-reports/; fi
+          done
+          ls -la .build/crash-reports
+      - name: "Temporary for #170: archive the crash reports of the test process"
+        if: ${{ always() && needs.passed.outputs.coverage != 'true' }}
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: Ciel-crash-reports-coverage
+          path: .build/crash-reports
           if-no-files-found: warn
           retention-days: 14
       - name: Record that coverage passed on these inputs
