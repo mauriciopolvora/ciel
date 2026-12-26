@@ -1,10 +1,12 @@
 import AppKit
+import CielCore
 import QuartzCore
 
 @MainActor struct Interactions {
     private(set) var open = Samples()
     private(set) var keystroke = Samples()
     private(set) var arrow = Samples()
+    private(set) var fileRows: [Double] = []
 
     @MainActor struct Samples {
         var frame: [Double] = []
@@ -23,7 +25,14 @@ import QuartzCore
     }
 
     var report: [String: Any] {
-        ["open": open.report, "keystroke": keystroke.report, "arrow": arrow.report]
+        [
+            "open": open.report, "keystroke": keystroke.report, "arrow": arrow.report,
+            "fileRows": [
+                "samples": fileRows.count,
+                "medianMilliseconds": PerformanceCheck.percentile(fileRows.sorted(), fraction: 0.5),
+                "minimumMilliseconds": fileRows.min() ?? 0,
+            ] as [String: Any],
+        ]
     }
 
     static func measure(launcher: LauncherView, panel: LauncherPanel, open: () -> Void) async throws
@@ -67,7 +76,46 @@ import QuartzCore
             }
         }
         editor.deleteBackward(nil)
+        result.fileRows = try await measureFileRows(launcher: launcher, editor: editor)
         return result
+    }
+
+    /// The time from each key to its file rows, with a file source that answers at once.
+    private static func measureFileRows(launcher: LauncherView, editor: NSTextView) async throws -> [Double] {
+        let word = "quarterlybudgetreport"
+        let answers = Dictionary(
+            uniqueKeysWithValues: (2...word.count).map {
+                (
+                    String(word.prefix($0)),
+                    FileMatch.entry(path: "/Users/ana/\(word) \($0).csv", home: "/Users/ana")
+                )
+            })
+        let source = launcher.fileSource
+        launcher.fileSource = CheckFileSource(answers.mapValues { [$0] }, held: false)
+        launcher.setFileSearch(enabled: true)
+        defer {
+            launcher.setFileSearch(enabled: false)
+            launcher.fileSource = source
+        }
+        var samples: [Double] = []
+        for (index, character) in word.enumerated() {
+            let started = CACurrentMediaTime()
+            editor.insertText(
+                String(character), replacementRange: NSRange(location: NSNotFound, length: 0))
+            guard let answer = answers[String(word.prefix(index + 1))] else { continue }
+            while launcher.results.last?.id != answer.id {
+                guard milliseconds(since: started) < 2_000 else { throw FileRowsError.noRows }
+                await Task.yield()
+            }
+            samples.append(milliseconds(since: started))
+        }
+        for _ in word { editor.deleteBackward(nil) }
+        return samples
+    }
+
+    private enum FileRowsError: LocalizedError {
+        case noRows
+        var errorDescription: String? { "No file rows arrived within 2 seconds" }
     }
 
     private static func milliseconds(since start: CFTimeInterval) -> Double {

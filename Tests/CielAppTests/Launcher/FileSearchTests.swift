@@ -532,6 +532,60 @@ struct LauncherFileSearchTests {
         #expect(view.results.last?.id == file("notes.txt").id)
     }
 
+    @Test func fileRowsShowWithNoWaitAndTheMeaningPassStarts40MillisecondsLater() async throws {
+        let clock = ManualTicker()
+        let source = HeldMeaningSource(files: [file("notes.txt")], meaning: [file("journal.md")])
+        let view = launcher(CheckFileSource())
+        view.ticker = clock.ticker
+        view.fileSource = source
+        view.setMeaning(enabled: true)
+        type("no", in: view)
+        try await waitUntil { view.results.count == 3 }
+        try await waitUntil { clock.deadlines == [.milliseconds(40)] }
+        #expect(!source.asked.withLock { $0 })
+        clock.advance(by: .milliseconds(40))
+        try await waitUntil { source.asked.withLock { $0 } }
+        await source.release()
+        try await waitUntil { view.results.last?.id == file("journal.md").id }
+    }
+
+    @Test func aNameSearchLongerThan40MillisecondsAddsNoWaitBeforeTheMeaningPass() async throws {
+        let clock = ManualTicker()
+        let source = CheckFileSource(["no": [file("notes.txt")]], meanings: ["no": [file("journal.md")]])
+        let view = launcher(source)
+        view.ticker = clock.ticker
+        view.setMeaning(enabled: true)
+        type("no", in: view)
+        try await waitForQueries(source, ["no"])
+        clock.advance(by: .milliseconds(50))
+        await source.release()
+        try await waitUntil { view.results.last?.id == file("journal.md").id }
+        #expect(clock.now == .milliseconds(50))
+    }
+
+    @Test func aNewKeyBeforeTheMeaningPassStopsItAndNeverAsksForItsMeaning() async throws {
+        let clock = ManualTicker()
+        let source = HeldMeaningSource(files: [file("notes.txt")], meaning: [file("journal.md")])
+        let view = launcher(CheckFileSource())
+        view.history = SearchHistory()
+        view.ticker = clock.ticker
+        view.fileSource = source
+        view.setMeaning(enabled: true)
+        type("no", in: view)
+        try await waitUntil { !clock.deadlines.isEmpty }
+        #expect(view.history.log.entries.map(\.meaning) == [.searching])
+        let next = HeldMeaningSource(files: [], meaning: [])
+        view.fileSource = next
+        type("zz", in: view)
+        try await waitUntil { view.history.log.entries.map(\.meaning) == [.searching, .stopped] }
+        #expect(view.history.log.entries.map(\.query) == ["zz", "no"])
+        try await waitUntil { !clock.deadlines.isEmpty }
+        clock.advance(by: .milliseconds(40))
+        try await waitUntil { next.asked.withLock { $0 } }
+        #expect(!source.asked.withLock { $0 })
+        await next.release()
+    }
+
     @Test func searchFilesOffRunsNoQueryAndShowsOnlyApps() async throws {
         let source = CheckFileSource(["no": [file("notes.txt")]], held: false)
         let view = launcher(source, enabled: false)
