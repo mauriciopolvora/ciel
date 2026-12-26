@@ -56,7 +56,6 @@ interface CGWindowRef {
 interface CGWindowInfo {
   kCGWindowOwnerPID: number;
   kCGWindowLayer: number;
-  kCGWindowBounds: { X: number; Y: number; Width: number; Height: number };
 }
 
 declare const ObjC: {

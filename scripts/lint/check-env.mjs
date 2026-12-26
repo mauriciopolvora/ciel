@@ -2,12 +2,6 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 process.chdir(fileURLToPath(new URL("../..", import.meta.url)));
-if (process.argv.length > 2) {
-  console.error(
-    "Usage: node scripts/lint/check-env.mjs\nFails on each CIEL_ environment variable that only one tracked file names, unless setByTheirOwnFile lists it.",
-  );
-  process.exit(64);
-}
 
 const grep = spawnSync(
   "git",
