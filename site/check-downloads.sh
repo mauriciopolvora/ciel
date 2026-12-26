@@ -1,7 +1,6 @@
 #!/bin/bash
 set -euo pipefail
 page=$(realpath "${1:-$(dirname "$0")/public/index.html}")
-cd "$(dirname "$0")"
 urls=$(grep -oE 'https://github\.com/mauriciopolvora/ciel/releases/latest/download/[A-Za-z0-9._-]+' "$page" | sort -u)
 if [[ -z "$urls" ]]; then
     printf '%s has no release download links.\n' "${2:-$page}" >&2; exit 1
