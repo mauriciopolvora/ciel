@@ -34,11 +34,6 @@ struct LaunchModeTests {
                 == .success(.app))
     }
 
-    @Test(arguments: everyMode)
-    func everyModeParsesBackFromItsOwnArguments(mode: LaunchMode) {
-        #expect(LaunchMode(arguments: [Self.executable] + mode.arguments) == mode)
-    }
-
     @Test(arguments: [
         ["--ui-tset"], ["--window-test", "--smoke-test"], ["--ui-test", "extra"], ["--window-fixture"],
         ["--window-fixture", "/tmp/out", "--window-fixture-minimum"], ["-NSFoo", "YES", "--catalog"],

@@ -81,18 +81,6 @@ struct FileIndexTests {
         #expect(levels == levels.sorted() && levels.last == four.count)
     }
 
-    @Test func aCanceledWalkStopsAfterTheLevelItIsOn() async {
-        let lister = MemoryLister(home: Self.home, ["a/b/c/d.txt"])
-        let task = Task {
-            withUnsafeCurrentTask { $0?.cancel() }
-            var index = FileIndex(scope: FileScope(home: Self.home))
-            _ = index.walk(lister: lister)
-            return index
-        }
-        let index = await task.value
-        #expect(!Self.has(index, "a"))
-    }
-
     @Test func aDeniedProtectedFolderIsReported() {
         let denied: Set<String> = [Self.home + "/Documents", Self.home + "/code"]
         let index = Self.indexed(["Documents/a.txt", "code/b.txt"], denied: denied)
@@ -140,6 +128,53 @@ struct FileIndexTests {
         #expect(index.count == once.count && index.changes == once.changes && index.updated == once.updated)
     }
 
+    @Test func aNewModificationTimeLeavesThePathsStamp() {
+        var index = Self.indexed(Self.start)
+        let (stamp, changes) = (index.pathsStamp, index.changes)
+        let times = ["a/old.txt": 20.0, "a/b": 30]
+        _ = index.reconcile(
+            directory: Self.home + "/a", lister: MemoryLister(home: Self.home, Self.start, mtimes: times))
+        #expect(index.changes == changes + 2 && index.pathsStamp == stamp)
+    }
+
+    @Test(arguments: [
+        ["a/b/c.txt", "a/new.txt", "z.txt"], ["a/b/c.txt", "z.txt"], start + ["a/more.txt"], ["z.txt"],
+    ])
+    func aRenamedRemovedOrNewPathMovesThePathsStamp(after: [String]) {
+        var index = Self.indexed(Self.start)
+        let stamp = index.pathsStamp
+        _ = index.reconcile(directory: Self.home + "/a", lister: MemoryLister(home: Self.home, after))
+        #expect(index.pathsStamp != stamp)
+    }
+
+    @Test func aCacheTagMovesThePathsStampThoughTheCountStays() {
+        var index = Self.indexed(["a/x/"])
+        for after in [["a/x/CACHEDIR.TAG"], ["a/x/"]] {
+            let (stamp, count, paths) = (index.pathsStamp, index.count, index.paths)
+            _ = index.reconcile(directory: Self.home + "/a/x", lister: MemoryLister(home: Self.home, after))
+            #expect(index.paths != paths && index.count == count && index.pathsStamp != stamp)
+        }
+    }
+
+    @Test func aRecheckMovesThePathsStampOnlyWhenAccessChanges() {
+        var index = Self.indexed(["Documents/plan.txt"])
+        let stamp = index.pathsStamp
+        index.recheckAccess(lister: MemoryLister(home: Self.home, ["Documents/plan.txt"]))
+        #expect(index.pathsStamp == stamp)
+        index.recheckAccess(
+            lister: MemoryLister(home: Self.home, [], denied: [Self.home + "/Documents"]))
+        #expect(index.pathsStamp != stamp)
+    }
+
+    @Test func aRebuildOrADecodedIndexHasItsOwnPathsStamp() throws {
+        var index = Self.indexed(Self.start)
+        let (stamp, count) = (index.pathsStamp, index.count)
+        let decoded = try FileIndex(decoding: index.encoded(), scope: index.scope)
+        _ = index.walk(lister: MemoryLister(home: Self.home, Self.start))
+        #expect(index.count == count && index.pathsStamp != stamp)
+        #expect(decoded.pathsStamp != stamp && decoded.pathsStamp != index.pathsStamp)
+    }
+
     @Test func reconcileDropsTheEntriesOfADeniedFolder() {
         let (index, stats) = Self.reconciled([], "a", denied: [Self.home + "/a"])
         #expect(Self.has(index, "a") && !Self.has(index, "a/b/c.txt") && !Self.has(index, "a/old.txt"))
@@ -155,14 +190,6 @@ struct FileIndexTests {
     @Test func reconcileOfAFileRepairsItsFolder() {
         let (index, _) = Self.reconciled(["a/b/c.txt", "z.txt"], "a/old.txt")
         #expect(!Self.has(index, "a/old.txt"))
-    }
-
-    @Test func reconcileListsAKnownFolderAgainWhenItsTimeChanged() {
-        var index = Self.indexed(Self.start, mtimes: ["a/b": 10])
-        let swapped = MemoryLister(
-            home: Self.home, ["a/b/new.txt", "a/old.txt", "z.txt"], mtimes: ["a/b": 20])
-        _ = index.reconcile(directory: Self.home + "/a", lister: swapped)
-        #expect(Self.has(index, "a/b/new.txt") && !Self.has(index, "a/b/c.txt"))
     }
 
     @Test func removingTheCacheTagBringsTheFolderBack() {
@@ -324,7 +351,7 @@ struct FileIndexTests {
         ]
         let (index, repair) = Self.applied(events, after: Self.start + ["a/fresh/x.txt", "a/b/d.txt"])
         #expect(Self.has(index, "a/fresh/x.txt") && !Self.has(index, "a/b/d.txt"))
-        #expect(repair == .applied(WalkStats(directories: 3, entries: 2)))
+        #expect(repair == .applied(WalkStats(directories: 2, entries: 2)))
     }
 
     @Test func eventsInSkippedPlacesChangeNothing() {

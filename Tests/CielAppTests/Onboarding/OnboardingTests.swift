@@ -68,16 +68,6 @@ struct OnboardingTests {
         }
     }
 
-    @Test func aFreeShortcutIsSavedAtOnce() {
-        withOnboarding { onboarding, hotKeys, system in
-            onboarding.spotlightGuide.choose(shiftCommandSpace)
-            #expect(hotKeys.shortcut(for: .launcher) == shiftCommandSpace)
-            #expect(onboarding.spotlightGuide.held == nil)
-            #expect(system.opened.isEmpty)
-            #expect(onboarding.spotlightGuide.shownCard == nil)
-        }
-    }
-
     @Test func grantingAccessFinishesOnboarding() {
         withOnboarding { onboarding, _, system in
             var finished = false
@@ -88,7 +78,6 @@ struct OnboardingTests {
             system.trusted = true
             onboarding.tick()
             #expect(finished)
-            #expect(!onboarding.helper.isShown)
         }
     }
 

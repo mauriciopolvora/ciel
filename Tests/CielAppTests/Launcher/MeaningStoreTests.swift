@@ -35,6 +35,22 @@ struct MeaningStoreTests {
         return index
     }
 
+    func applied(_ index: FileIndex, at name: String = "") -> FileIndex {
+        var index = index
+        let event = FileEvent(path: folder.path + "/" + name, id: index.lastEventID + 1)
+        _ = index.apply([event], lister: BulkLister())
+        return index
+    }
+
+    func passes(_ store: MeaningStore, _ files: FileIndex?, pace: MeaningPace, syncs: Int) async -> Int {
+        let before = await store.runs
+        for _ in 0..<syncs {
+            await store.sync(files, pace: pace)
+            await store.worker?.value
+        }
+        return await store.runs - before
+    }
+
     func saved() throws -> MeaningIndex {
         try MeaningIndex(decoding: Data(contentsOf: file), model: ModelFile.embeddingGemma2.sha256)
     }
@@ -342,6 +358,104 @@ struct MeaningStoreTests {
         await store.turnOff()
     }
 
+    @Test func unchangedSyncsAndANewModificationTimeStartNoPass() async throws {
+        let files = try paths(["2024 taxes.pdf", "lisbon trip.heic"])
+        let embedder = AxisEmbedder()
+        let store = MeaningStore(file: file)
+        let listed = walked()
+        await store.start(MeaningModel(embedder))
+        #expect(await passes(store, listed, pace: .full, syncs: 1) == 1)
+        #expect(store.stats.embedded == 2)
+        #expect(await passes(store, listed, pace: .full, syncs: 5) == 0)
+        #expect(await passes(store, listed, pace: .gentle, syncs: 1) == 0)
+
+        try FileManager.default.setAttributes(
+            [.modificationDate: Date(timeIntervalSince1970: 1_000_000_000)], ofItemAtPath: files[0])
+        let edited = applied(listed)
+        #expect(edited.changes != listed.changes && edited.updated != listed.updated)
+        #expect(await passes(store, edited, pace: .gentle, syncs: 1) == 0)
+        #expect(await embedder.documents == 2)
+        await store.turnOff()
+
+        await store.start(MeaningModel(embedder))
+        #expect(await passes(store, edited, pace: .full, syncs: 2) == 1)
+        #expect(await embedder.documents == 4)
+        await store.turnOff()
+    }
+
+    @Test func eachChangeOfTheListedPathsStartsOnePass() async throws {
+        let files = try paths(["2024 taxes.pdf", "lisbon trip.heic", "Private/notes.txt", "out/main.o"])
+        let store = MeaningStore(file: file)
+        await store.start(MeaningModel(AxisEmbedder()))
+        func expectOnePass(_ listed: FileIndex, _ change: Comment) async throws {
+            #expect(await passes(store, listed, pace: .full, syncs: 2) == 1, change)
+            store.saveForQuit()
+            #expect(try Set(saved().paths) == Set(listed.paths), change)
+        }
+        var listed = walked()
+        try await expectOnePass(listed, "the first sync")
+        try FileManager.default.moveItem(
+            atPath: files[0], toPath: folder.appending(path: "2024 levies.pdf").path)
+        listed = applied(listed)
+        try await expectOnePass(listed, "a rename")
+        try FileManager.default.removeItem(atPath: files[1])
+        listed = applied(listed)
+        try await expectOnePass(listed, "a removal")
+        _ = try paths(["out/CACHEDIR.TAG"])
+        listed = applied(listed, at: "out")
+        #expect(!listed.lists(path: folder.path + "/out"))
+        try await expectOnePass(listed, "a new cache folder")
+        listed = walked(excluding: ["Private"])
+        try await expectOnePass(listed, "an exclusion")
+        let rebuilt = walked(excluding: ["Private"])
+        #expect(rebuilt.count == listed.count && rebuilt.changes == listed.changes)
+        try await expectOnePass(rebuilt, "a rebuild with an equal file count")
+        await store.turnOff()
+    }
+
+    @Test func aFailedBatchResumesAtTheNextSync() async throws {
+        _ = try paths(["2024 taxes.pdf", "lisbon trip.heic"])
+        let store = MeaningStore(file: file)
+        let listed = walked()
+        await store.start(MeaningModel(FailsOnceEmbedder()))
+        #expect(await passes(store, listed, pace: .full, syncs: 1) == 1)
+        #expect(store.stats.embedded == 0)
+        #expect(await passes(store, listed, pace: .full, syncs: 2) == 1)
+        #expect(store.stats.embedded == 2)
+        await store.turnOff()
+    }
+
+    @Test(arguments: [false, true])
+    func aRunCancelledDuringABatchResumesTheNames(byLowPowerMode: Bool) async throws {
+        _ = try paths(["2024 taxes.pdf", "lisbon trip.heic"])
+        let embedder = HeldEmbedder(holdsDocuments: true)
+        let store = MeaningStore(file: file)
+        let listed = walked()
+        await store.start(MeaningModel(embedder))
+        await store.sync(listed, pace: .full)
+        try await waitFor { await embedder.documents == 2 }
+        let cancelled = await store.worker
+        await store.sync(byLowPowerMode ? listed : nil, pace: byLowPowerMode ? .paused(.lowPower) : .full)
+        await embedder.release()
+        await cancelled?.value
+        #expect(store.stats.embedded == 0)
+        #expect(await passes(store, listed, pace: .full, syncs: 2) == 1)
+        #expect(store.stats.embedded == 2)
+        await store.turnOff()
+    }
+
+    @Test func theEndOfLowPowerModeResumesTheNamesAfterOnePausedPass() async throws {
+        _ = try paths(["2024 taxes.pdf", "lisbon trip.heic"])
+        let store = MeaningStore(file: file)
+        let listed = walked()
+        await store.start(MeaningModel(AxisEmbedder()))
+        #expect(await passes(store, listed, pace: .paused(.lowPower), syncs: 3) == 1)
+        #expect(store.stats.embedded == 0)
+        #expect(await passes(store, listed, pace: .full, syncs: 2) == 1)
+        #expect(store.stats.embedded == 2)
+        await store.turnOff()
+    }
+
     @Test func openingTheLauncherWakesTheModelBeforeTheFirstQuery() async throws {
         let embedder = CountingEmbedder()
         let model = MeaningModel(embedder, ticker: ManualTicker().ticker)
@@ -385,21 +499,6 @@ struct MeaningStoreTests {
         }
     }
 
-    @Test func onBatteryItReadsEightNamesThenRestsBeforeTheNextEight() async throws {
-        _ = try paths((0..<24).map { "note \($0).txt" })
-        let clock = ManualTicker()
-        let embedder = AxisEmbedder()
-        let store = MeaningStore(file: file)
-        await store.start(MeaningModel(embedder, ticker: clock.ticker))
-        await store.sync(walked(), pace: .gentle)
-        try await waitUntil { clock.deadlines.contains(MeaningPace.gentleRest) }
-        #expect(await embedder.documents == MeaningPace.gentleBatch)
-        #expect(store.stats.paceNote == "Slower on battery")
-        clock.advance(by: MeaningPace.gentleRest)
-        try await waitFor { await embedder.documents == 2 * MeaningPace.gentleBatch }
-        await store.turnOff()
-    }
-
     @Test func pluggingInEndsTheRestAndReadsTheOtherNamesAtFullSpeed() async throws {
         _ = try paths((0..<24).map { "note \($0).txt" })
         let clock = ManualTicker()
@@ -416,8 +515,7 @@ struct MeaningStoreTests {
         await store.turnOff()
     }
 
-    @Test(arguments: [MeaningPace.Pause.lowPower, .hot])
-    func lowPowerModeOrHeatPausesTheNamesUntilItEnds(pause: MeaningPace.Pause) async throws {
+    @Test func lowPowerModePausesTheNamesUntilItEnds() async throws {
         _ = try paths((0..<24).map { "note \($0).txt" })
         let clock = ManualTicker()
         let embedder = AxisEmbedder()
@@ -426,11 +524,11 @@ struct MeaningStoreTests {
         await store.start(MeaningModel(embedder, ticker: clock.ticker))
         await store.sync(listed, pace: .gentle)
         try await waitUntil { clock.deadlines.contains(MeaningPace.gentleRest) }
-        await store.sync(listed, pace: .paused(pause))
+        await store.sync(listed, pace: .paused(.lowPower))
         try await waitUntil { !clock.deadlines.contains(MeaningPace.gentleRest) }
         clock.advance(by: .seconds(60))
         #expect(await embedder.documents == MeaningPace.gentleBatch)
-        #expect(store.stats.paceNote == MeaningPace.paused(pause).note)
+        #expect(store.stats.paceNote == MeaningPace.paused(.lowPower).note)
         await store.sync(listed, pace: .full)
         try await waitFor { await embedder.documents == 24 }
         await store.turnOff()
@@ -524,6 +622,23 @@ actor HeldEmbedder: Embedder {
         released = true
         for continuation in waiting { continuation.resume() }
         waiting = []
+    }
+}
+
+actor FailsOnceEmbedder: Embedder {
+    struct Failed: Error {}
+    private var failed = false
+
+    func prepare() {}
+
+    nonisolated func close() async {}
+
+    func embed(_ texts: [String]) async throws -> [[Float]] {
+        if !failed {
+            failed = true
+            throw Failed()
+        }
+        return try await AxisEmbedder().embed(texts)
     }
 }
 

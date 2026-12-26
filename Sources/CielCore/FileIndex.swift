@@ -49,6 +49,10 @@ public struct FileIndex: Sendable {
     public var deviceUUID: String?
     public var updated: Date
     public internal(set) var changes = 0
+    /// Moves only when `paths` can change, so not for a new modification time. Unique, because a walk starts again
+    /// and can end at an equal count.
+    public internal(set) var pathsStamp = UUID()
+    var moves = PathMoves()
     let rules: FileRules
     var names = NameIndex()
     var display: [UInt8] = []
@@ -79,10 +83,9 @@ public struct FileIndex: Sendable {
 
     public var deniedFolders: [String] {
         let protected = Set(FileScope.protectedFolders(home: scope.home))
-        return flags.indices.compactMap { node in
-            guard flags[node].contains(.denied), !flags[node].contains(.removed) else { return nil }
-            let path = path(of: UInt32(node))
-            return flags[node].contains(.root) || protected.contains(path) ? path : nil
+        return deniedNodes.compactMap { node in
+            let path = path(of: node)
+            return flags[Int(node)].contains(.root) || protected.contains(path) ? path : nil
         }
     }
 
@@ -200,6 +203,7 @@ extension FileIndex {
         flags.append(kind)
         live += 1
         changes += 1
+        moves.append(node)
         return node
     }
 
@@ -213,6 +217,7 @@ extension FileIndex {
             live -= 1
             removed += 1
             changes += 1
+            moves.append(current)
         }
     }
 
@@ -220,6 +225,7 @@ extension FileIndex {
         guard flags[Int(node)].contains(flag) != value else { return }
         if value { flags[Int(node)].insert(flag) } else { flags[Int(node)].remove(flag) }
         changes += 1
+        if !flag.isDisjoint(with: Flags.unlisted) { moves.append(node) }
     }
 
     mutating func tombstoneChildren(of node: UInt32) {
@@ -266,8 +272,7 @@ extension FileIndex {
     }
 
     public mutating func reconcile(directory: String, lister: some DirectoryLister) -> WalkStats {
-        guard let start = pending(FileScope.trim(directory), descend: false) else { return WalkStats() }
-        return run([start], lister: lister, workers: 4, onLevel: { _ in })
+        update(subtrees: [], directories: [FileScope.trim(directory)], lister: lister)
     }
 
     init(scope: FileScope, lastEventID: UInt64, deviceUUID: String?) {
@@ -287,6 +292,13 @@ extension FileIndex {
     mutating func run(
         _ start: [Pending], lister: some DirectoryLister, workers: Int, onLevel: (FileIndex) -> Void
     ) -> WalkStats {
+        run(start, lister: lister, workers: workers, onLevel: onLevel, onListed: { _ in })
+    }
+
+    mutating func run(
+        _ start: [Pending], lister: some DirectoryLister, workers: Int, onLevel: (FileIndex) -> Void,
+        onListed: (String) -> Void
+    ) -> WalkStats {
         var stats = WalkStats()
         let before = changes
         var level = start
@@ -294,6 +306,7 @@ extension FileIndex {
             let results = Self.list(level.map(\.path), lister: lister, workers: workers)
             var next: [Pending] = []
             for (pending, result) in zip(level, results) {
+                if case .success = result { onListed(pending.path) }
                 next += merge(pending, result, stats: &stats)
             }
             level = next
@@ -311,6 +324,13 @@ extension FileIndex {
     mutating func merge(
         _ pending: Pending, _ result: Result<[DirectoryItem], ListError>, stats: inout WalkStats
     ) -> [Pending] {
+        let before = moves.nodes.count
+        defer {
+            if moves.nodes.count != before {
+                moves.close(from: pathsStamp, at: before)
+                pathsStamp = UUID()
+            }
+        }
         let node = pending.node
         let items: [DirectoryItem]
         switch result {
@@ -445,23 +465,16 @@ extension FileIndex {
             }
         }
         let walks = Self.outermost(subtrees)
-        let covered = { (path: String) in walks.contains { path == $0 || path.hasPrefix($0 + "/") } }
-        var stats = WalkStats()
-        for path in walks { stats = stats + walk(lister: lister, under: path) }
-        var done = Set<String>()
-        for path in directories where !covered(path) && done.insert(path).inserted {
-            stats = stats + reconcile(directory: path, lister: lister)
-        }
+        let scanned = Set(walks)
+        let rest = scanned.isEmpty ? directories : directories.filter { !Self.isInside($0, scanned.contains) }
+        let stats = update(subtrees: walks, directories: rest, lister: lister)
         lastEventID = max(lastEventID, events.map(\.id).max() ?? 0)
         return .applied(stats)
     }
 
     static func outermost(_ paths: [String]) -> [String] {
-        var kept: [String] = []
-        for path in Set(paths).sorted() where !kept.contains(where: { path.hasPrefix($0 + "/") }) {
-            kept.append(path)
-        }
-        return kept
+        let all = Set(paths)
+        return all.filter { !isInside(parent(of: $0), all.contains) }.sorted()
     }
 
     static func reason(_ flags: FileEvent.Flags) -> String {
@@ -496,28 +509,9 @@ extension FileIndex {
     public func search(_ query: String, usage: Usage, limit: Int = FileMatch.rowLimit) -> [SearchEntry] {
         let parsed = NameQuery(query, loose: false)
         guard limit > 0, !parsed.isEmpty else { return [] }
-        let key = SearchEngine.queryKey(query)
-        var learned: [UInt32: Int] = [:]
-        var candidates = Set(
-            names.search(parsed, limit: limit + Self.slack, order: order).map { UInt32($0.index) })
-        for pick in usage.picks where pick.query.hasPrefix(key) {
-            guard let node = node(forID: pick.id) else { continue }
-            learned[node, default: 0] += 1
-            candidates.insert(node)
-        }
-        for id in usage.lastUsed.keys {
-            if let node = node(forID: id) { candidates.insert(node) }
-        }
-        let ranked = candidates.compactMap { node -> Ranked? in
-            guard flags[Int(node)].isDisjoint(with: Flags.unlisted),
-                let score = names.score(Int(node), parsed)
-            else { return nil }
-            let path = path(of: node)
-            return Ranked(
-                path: path, exact: names.isWhole(Int(node), parsed), learned: learned[node, default: 0],
-                score: score, file: !flags[Int(node)].contains(.directory),
-                recency: usage.lastUsed["file:" + path] ?? mtime(node), depth: depth(of: node))
-        }
-        return ranked.sorted(by: <).prefix(limit).map { FileMatch.entry(path: $0.path, home: scope.home) }
+        let found = names.search(parsed, limit: limit + Self.slack, order: order).map { UInt32($0.index) }
+        return rows(
+            parsed, key: SearchEngine.queryKey(query), usage: usage, found: Set(found), limit: limit
+        ).map { FileMatch.entry(path: $0.path, home: scope.home) }
     }
 }

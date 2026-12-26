@@ -29,20 +29,57 @@ extension FileBenchmarks {
             let fullWalks: Int
             let idle: Load
             let churn: Load
+            let storm: Storm
+        }
+
+        /// Many new folders at once, with all their events in one batch, as they wait while the index is busy.
+        struct Storm: Codable {
+            static let folders = 2000
+            static let budget = 1.1
+
+            let folders: Int
+            let events: Int
+            let listings: Int
+            let applyMilliseconds: Double
+            let foundAll: Bool
+
+            var withinBudget: Bool { foundAll && Double(listings) <= Double(folders) * Self.budget }
         }
 
         final class Live: @unchecked Sendable {
             private let lock = NSLock()
             private var index: FileIndex
             private var walks = 0
+            private var held: [FileEvent]?
 
             init(_ index: FileIndex) { self.index = index }
 
             func apply(_ events: [FileEvent]) {
                 lock.withLock {
-                    guard case .fullWalk = index.apply(events, lister: BulkLister()) else { return }
+                    if held == nil { _ = update(events) } else { held? += events }
+                }
+            }
+
+            private func update(_ events: [FileEvent]) -> WalkStats {
+                switch index.apply(events, lister: BulkLister()) {
+                case .applied(let stats): return stats
+                case .fullWalk:
                     walks += 1
-                    _ = index.walk(lister: BulkLister())
+                    return index.walk(lister: BulkLister())
+                }
+            }
+
+            func hold() { lock.withLock { held = [] } }
+
+            func holds(_ path: String) -> Bool {
+                lock.withLock { held?.contains { $0.path.hasPrefix(path) } == true }
+            }
+
+            func release() -> (events: Int, listings: Int) {
+                lock.withLock {
+                    let events = held ?? []
+                    held = nil
+                    return (events.count, update(events).directories)
                 }
             }
 
@@ -73,6 +110,21 @@ extension FileBenchmarks {
                 usleep(1000)
             }
             return true
+        }
+
+        static func storm(_ live: Live, under probe: String) throws -> Storm {
+            let folders = (0..<Storm.folders).map { probe + "/storm/folder \($0)" }
+            live.hold()
+            for folder in folders {
+                try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+                FileManager.default.createFile(atPath: folder + "/a.txt", contents: Data("x".utf8))
+            }
+            _ = wait(seconds: 20) { live.holds(folders[folders.count - 1]) }
+            let (applied, elapsed) = timed { live.release() }
+            let found = wait(seconds: 10) { folders.allSatisfy { live.contains($0 + "/a.txt") } }
+            return Storm(
+                folders: folders.count, events: applied.events, listings: applied.listings,
+                applyMilliseconds: elapsed, foundAll: found)
         }
 
         static func watch(_ arguments: [String]) throws -> Bool {
@@ -107,8 +159,9 @@ extension FileBenchmarks {
             for path in paths { try? files.removeItem(atPath: path) }
             let removed = wait(seconds: 10) { paths.allSatisfy { !live.contains($0) } }
             latencies.sort()
+            let storm = try storm(live, under: probe)
             let report = WatchReport(
-                schemaVersion: 1, kind: "file-index-watch",
+                schemaVersion: 2, kind: "file-index-watch",
                 measuredAt: ISO8601DateFormatter().string(from: Now.date),
                 runtime: runtime(), home: scope.home, walkMilliseconds: walk, entries: index.count,
                 samples: samples, found: latencies.count,
@@ -116,9 +169,15 @@ extension FileBenchmarks {
                 p95Milliseconds: latencies.isEmpty ? 0 : percentile(0.95, sorted: latencies),
                 maxMilliseconds: latencies.last ?? 0, removedAll: removed, fullWalks: live.fullWalks,
                 idle: idle,
-                churn: churn)
+                churn: churn, storm: storm)
             try emit(report, to: options.values["--output"])
-            return latencies.count == samples && removed
+            if !storm.withinBudget {
+                let message =
+                    "FAIL storm: \(storm.listings) listings for \(storm.folders) new folders "
+                    + "(budget \(Storm.budget) each), all found: \(storm.foundAll). FileIndex.apply must list a folder once.\n"
+                FileHandle.standardError.write(Data(message.utf8))
+            }
+            return latencies.count == samples && removed && storm.withinBudget
         }
     #else
         static func watch(_ arguments: [String]) throws -> Bool {

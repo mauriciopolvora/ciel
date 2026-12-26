@@ -17,6 +17,5 @@ let package = Package(
             ]),
         .executableTarget(name: "LintWrappers", dependencies: ["WrapperLint"]),
         .testTarget(name: "WrapperLintTests", dependencies: ["WrapperLint"]),
-    ],
-    swiftLanguageModes: [.v6]
+    ]
 )

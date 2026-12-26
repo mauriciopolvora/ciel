@@ -11,6 +11,7 @@ final class AppCatalog {
     private let roots: [URL]
     private let cacheURL: URL?
     private let watchChanges: Bool
+    private let library: String
     private var canonicalRoots: [String]
     private var cachedEntries: [SearchEntry]?
     private var watcher: Cleanup?
@@ -30,10 +31,13 @@ final class AppCatalog {
         self.init(roots: roots, cacheURL: cacheURL, watchChanges: true)
     }
 
-    init(roots: [URL], cacheURL: URL?, watchChanges: Bool) {
+    init(
+        roots: [URL], cacheURL: URL?, watchChanges: Bool, library: String = NSHomeDirectory() + "/Library"
+    ) {
         self.roots = roots
         self.cacheURL = cacheURL
         self.watchChanges = watchChanges
+        self.library = library
         canonicalRoots = roots.map { CatalogPaths.canonical($0.path) }
         if let cacheURL, let data = try? Data(contentsOf: cacheURL),
             let saved = try? JSONDecoder().decode([SearchEntry].self, from: data)
@@ -103,15 +107,20 @@ final class AppCatalog {
         guard watchChanges else { return }
         watcher = nil
         canonicalRoots = roots.map { CatalogPaths.canonical($0.path) }
-        watcher = CatalogWatcher.start(paths: CatalogPaths.watchPaths(for: roots)) { [weak self] events in
+        let excluded = CatalogPaths.canonical(library)
+        let holdsRoot = canonicalRoots.contains { CatalogPaths.contains(excluded, $0) }
+        watcher = CatalogWatcher.start(
+            paths: CatalogPaths.watchPaths(for: roots), excluding: holdsRoot ? [] : [excluded]
+        ) { [weak self] events in
             self?.changed(events)
         }
     }
 }
 
-private enum CatalogWatcher {
+enum CatalogWatcher {
     static func start(
-        paths: [String], onEvents: @escaping @MainActor @Sendable ([CatalogEvent]) -> Void
+        paths: [String], excluding: [String],
+        onEvents: @escaping @MainActor @Sendable ([CatalogEvent]) -> Void
     ) -> Cleanup? {
         let handler = CatalogEventHandler(onEvents: onEvents)
         var context = FSEventStreamContext(
@@ -140,6 +149,7 @@ private enum CatalogWatcher {
                     kFSEventStreamCreateFlagFileEvents | kFSEventStreamCreateFlagWatchRoot))
         else { return nil }
         FSEventStreamSetDispatchQueue(stream, .main)
+        _ = FSEventStreamSetExclusionPaths(stream, excluding as CFArray)
         guard FSEventStreamStart(stream) else {
             FSEventStreamInvalidate(stream)
             FSEventStreamRelease(stream)

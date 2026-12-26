@@ -175,6 +175,9 @@ actor MeaningModel {
             do {
                 try await made.prepare()
             } catch {
+                if error as? EmbedderError == .load {
+                    ModelStore.loadFailed(ModelFile.embeddingGemma2.fileName)
+                }
                 self.loaded(nil, since: began)
                 throw error
             }

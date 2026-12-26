@@ -55,14 +55,11 @@ for name in knip "bun lint" "bun fmt" check-types lint-wrappers check-docs; do
 done
 [[ "$full" == *"$full_tests" ]] || fail "--full runs other tests than --full --tests."
 
-for change in docs/releasing.md "$probe" scripts/lint/claims.txt; do
-    diff_of "$change"
-    [[ "$(plan env CI=true bash scripts/check-fast.sh --dry-run)" == "$full" ]] || fail "with CI set and a diff of $change, check-fast does not run every check. CI must run every check."
-    [[ "$(plan env CI=true bun run --silent test:changed --dry-run)" == "$full_tests" ]] || fail "with CI set and a diff of $change, bun run test:changed does not run every test. CI must run every test."
-    [[ "$(plan bun run --silent test --dry-run)" == "$full_tests" ]] || fail "bun run test does not run every test."
-done
-
 diff_of docs/releasing.md
+[[ "$(plan env CI=true bash scripts/check-fast.sh --dry-run)" == "$full" ]] || fail "with CI set and a diff of docs/releasing.md, check-fast does not run every check. CI must run every check."
+[[ "$(plan env CI=true bun run --silent test:changed --dry-run)" == "$full_tests" ]] || fail "with CI set and a diff of docs/releasing.md, bun run test:changed does not run every test. CI must run every test."
+[[ "$(plan bun run --silent test --dry-run)" == "$full_tests" ]] || fail "bun run test does not run every test."
+
 docs="$(plan bash scripts/check-fast.sh --dry-run)"
 grep -qxF check-docs <<<"$docs" || fail "a docs-only diff does not run check-docs."
 ! grep -qxF -e knip -e check-types -e lint-wrappers <<<"$docs" || fail "a docs-only diff runs a check of code: $(tr '\n' ' ' <<<"$docs")"

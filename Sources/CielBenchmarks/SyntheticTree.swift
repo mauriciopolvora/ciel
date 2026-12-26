@@ -81,17 +81,23 @@ struct SyntheticTree: DirectoryLister {
                 folders.append((path, parent.depth + 1))
             }
         }
+        var downloads: [String] = []
+        while downloads.count < min(10_000, entries / 10) {
+            let folder = Self.home + "/Downloads"
+            if let path = add(Self.fileName(&random), in: folder, folder: false) { downloads.append(path) }
+        }
         while count < entries {
             let parent = random.pick(folders)
             if let path = add(Self.fileName(&random), in: parent.path, folder: false) { files.append(path) }
         }
         var usage = Usage()
-        for _ in 0..<300 {
-            usage.lastUsed["file:" + random.pick(files)] = Double(1_700_000_000 + random.next(9_000_000))
+        let opened = (0..<3000).map { random.pick($0 % 3 == 0 ? downloads : files) }
+        for path in opened {
+            usage.lastUsed["file:" + path] = Double(1_700_000_000 + random.next(9_000_000))
         }
         for index in 0..<50 { usage.lastUsed["app:\(index)"] = 1_700_000_000 }
         usage.picks = (0..<UsageHistory.pickLimit).map { _ in
-            let path = random.pick(files)
+            let path = random.pick(opened)
             let name = path[path.index(after: path.lastIndex(of: "/") ?? path.startIndex)...].lowercased()
             return Usage.Pick(
                 query: SearchEngine.queryKey(String(name.prefix(2 + random.next(5)))), id: "file:" + path)

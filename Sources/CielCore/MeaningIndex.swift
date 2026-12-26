@@ -68,8 +68,9 @@ public struct MeaningIndex: Equatable, Sendable {
     public enum FormatError: Error, Equatable { case header, truncated }
 
     public let model: String
-    public private(set) var paths: [String] = []
+    private var names: [String] = []
     private var codes: [Int8] = []
+    /// A negative scale marks a gap: the row of a removed path. `keep` closes the gaps.
     private var scales: [Float] = []
     private var rows: [String: Int] = [:]
 
@@ -78,11 +79,35 @@ public struct MeaningIndex: Equatable, Sendable {
     private static let width = MeaningSearch.dimensions
     private static let parallelRows = 8192
     private static let cancelRows = 4096
+    private static let gapFloor = 1024
     private typealias Lane = SIMD16<Int8>
 
     public init(model: String) { self.model = model }
 
-    public var count: Int { paths.count }
+    public var count: Int { rows.count }
+
+    public var paths: [String] {
+        hasGaps ? names.indices.lazy.filter { scales[$0] >= 0 }.map { names[$0] } : names
+    }
+
+    public var hasGaps: Bool { names.count > rows.count }
+
+    /// Gaps take memory and search time, so past a quarter of the rows `keep` has to close them first.
+    public func hasRoom(removing removals: Int) -> Bool {
+        names.count - rows.count + removals <= max(Self.gapFloor, count / 4)
+    }
+
+    public static func == (one: MeaningIndex, other: MeaningIndex) -> Bool {
+        let (one, other) = (one.closed(), other.closed())
+        return one.model == other.model && one.names == other.names && one.scales == other.scales
+            && one.codes == other.codes
+    }
+
+    private func closed() -> MeaningIndex {
+        var copy = self
+        if hasGaps { copy.keep { _ in true } }
+        return copy
+    }
 
     public func contains(_ path: String) -> Bool { rows[path] != nil }
 
@@ -93,23 +118,30 @@ public struct MeaningIndex: Equatable, Sendable {
             codes.replaceSubrange(row * Self.width..<(row + 1) * Self.width, with: code)
             scales[row] = scale
         } else {
-            rows[path] = paths.count
-            paths.append(path)
+            rows[path] = names.count
+            names.append(path)
             codes.append(contentsOf: code)
             scales.append(scale)
         }
     }
 
+    /// Leaves a gap, so the other rows stay where they are.
+    public mutating func remove(_ path: String) {
+        guard let row = rows.removeValue(forKey: path) else { return }
+        names[row] = ""
+        scales[row] = -1
+    }
+
     public mutating func keep(where kept: (String) -> Bool) {
         var count = 0
-        for row in paths.indices {
-            let path = paths[row]
+        for row in names.indices where scales[row] >= 0 {
+            let path = names[row]
             guard kept(path) else {
                 rows[path] = nil
                 continue
             }
             if row != count {
-                paths[count] = path
+                names[count] = path
                 scales[count] = scales[row]
                 rows[path] = count
                 codes.withUnsafeMutableBufferPointer { codes in
@@ -119,7 +151,7 @@ public struct MeaningIndex: Equatable, Sendable {
             }
             count += 1
         }
-        paths.removeLast(paths.count - count)
+        names.removeLast(names.count - count)
         scales.removeLast(scales.count - count)
         codes.removeLast(codes.count - count * Self.width)
     }
@@ -127,14 +159,15 @@ public struct MeaningIndex: Equatable, Sendable {
     public func nearest(
         to query: [Float], limit: Int, where listed: @escaping @Sendable (String) -> Bool = { _ in true }
     ) async -> [MeaningMatch] {
-        guard query.count == Self.width, limit > 0, !paths.isEmpty, !Task.isCancelled else { return [] }
+        guard query.count == Self.width, limit > 0, count > 0, !Task.isCancelled else { return [] }
         let (code, scale) = Self.quantize(query)
-        let parts = count < Self.parallelRows ? 1 : max(1, ProcessInfo.processInfo.activeProcessorCount)
-        let size = (count + parts - 1) / parts
+        let slots = names.count
+        let parts = slots < Self.parallelRows ? 1 : max(1, ProcessInfo.processInfo.activeProcessorCount)
+        let size = (slots + parts - 1) / parts
         let best = await withTaskGroup(of: [(row: Int, score: Float)].self) { group in
-            for start in stride(from: 0, to: count, by: size) {
+            for start in stride(from: 0, to: slots, by: size) {
                 group.addTask {
-                    self.best(in: start..<min(start + size, count), query: code, limit: limit, where: listed)
+                    self.best(in: start..<min(start + size, slots), query: code, limit: limit, where: listed)
                 }
             }
             var all: [(row: Int, score: Float)] = []
@@ -143,7 +176,7 @@ public struct MeaningIndex: Equatable, Sendable {
         }
         guard !Task.isCancelled else { return [] }
         return best.sorted { $0.score > $1.score || ($0.score == $1.score && $0.row < $1.row) }
-            .prefix(limit).map { MeaningMatch(path: paths[$0.row], score: $0.score * scale) }
+            .prefix(limit).map { MeaningMatch(path: names[$0.row], score: $0.score * scale) }
     }
 
     private static func quantize(_ vector: [Float]) -> (code: [Int8], scale: Float) {
@@ -169,9 +202,9 @@ public struct MeaningIndex: Equatable, Sendable {
                             sum &+= SIMD16(truncatingIfNeeded: one) &* SIMD16(truncatingIfNeeded: two)
                         }
                         let score = Float(sum.wrappedSum()) * scales[row]
-                        guard top.count < limit || score > top[top.count - 1].score, listed(paths[row]) else {
-                            continue
-                        }
+                        guard top.count < limit || score > top[top.count - 1].score, scales[row] >= 0,
+                            listed(names[row])
+                        else { continue }
                         let at = top.firstIndex { $0.score < score } ?? top.count
                         top.insert((row, score), at: at)
                         if top.count > limit { top.removeLast() }
@@ -189,8 +222,8 @@ public struct MeaningIndex: Equatable, Sendable {
             append(value, to: &data)
         }
         data.append(contentsOf: modelBytes)
-        for (row, path) in paths.enumerated() {
-            let bytes = Array(path.utf8)
+        for row in names.indices where scales[row] >= 0 {
+            let bytes = Array(names[row].utf8)
             append(UInt32(bytes.count), to: &data)
             data.append(contentsOf: bytes)
             append(scales[row].bitPattern, to: &data)
@@ -211,9 +244,9 @@ public struct MeaningIndex: Equatable, Sendable {
             let path = try reader.text(Int(try reader.word()))
             let scale = Float(bitPattern: try reader.word())
             let code = try reader.take(Self.width).map { Int8(bitPattern: $0) }
-            guard rows[path] == nil, scale.isFinite else { throw FormatError.header }
-            rows[path] = paths.count
-            paths.append(path)
+            guard rows[path] == nil, scale.isFinite, scale >= 0 else { throw FormatError.header }
+            rows[path] = names.count
+            names.append(path)
             scales.append(scale)
             codes.append(contentsOf: code)
         }
