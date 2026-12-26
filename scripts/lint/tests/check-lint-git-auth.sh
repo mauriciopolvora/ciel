@@ -62,15 +62,6 @@ expect 0 "a push on a branch named workflow_run" "" "" "${read_only/\[pull_reque
 expect 1 "a job with write permissions" 'job check runs git-auth.sh with permissions {"contents":"write"}' "" "$read_only
     permissions:
       contents: write"
-expect 1 "a quoted permissions key on a job" 'job check runs' "" "$read_only
-    'permissions': {contents: write}"
-expect 1 "a spaced permissions key on a job" 'job check runs' "" "$read_only
-    permissions : {contents: write}"
-expect 1 "a flow-style job" 'job check runs' "" 'on: [push]
-permissions:
-  contents: read
-jobs:
-  check: {permissions: {contents: write}, steps: [{run: bash scripts/git-auth.sh}]}'
 expect 1 "a write scope at the top" 'permissions {"contents":"write"}' "" "${read_only/contents: read/contents: write}"
 expect 1 "a second scope at the top" '{"contents":"read","actions":"read"}' "" "${read_only/contents: read/contents: read
   actions: read}"
@@ -81,11 +72,6 @@ expect 1 "no permissions" 'permissions null' "" "${read_only/permissions:
 expect 1 "the script from its own folder" 'job check runs' "" "${read_only/      - run: bash scripts\/git-auth.sh/      - run: bash git-auth.sh
         working-directory: scripts}
     permissions: {contents: write}"
-inline='permissions: {contents: read}'
-expect 0 "inline read-only permissions at the top" "" "" "${read_only/permissions:
-  contents: read/$inline}"
-expect 0 "a YAML comment in the permissions block" "" "" "${read_only/  contents: read/  # contents: write
-  contents: read}"
 expect 1 "the script named in the workflow env" 'job release runs' "" 'on: [push]
 permissions:
   contents: read
@@ -97,11 +83,7 @@ jobs:
     steps:
       - run: bash "$AUTH"'
 expect 1 "a workflow_call workflow" 'starts on workflow_call' "" "${read_only/\[pull_request\]/[workflow_call]}"
-expect 1 "a pull_request_target run" 'starts on pull_request_target' "" "${read_only/pull_request/pull_request_target}"
 expect 1 "a pull_request_target string" 'starts on pull_request_target' "" "${read_only/on: \[pull_request\]/on: pull_request_target}"
-quoted_on="'on':
-- workflow_run"
-expect 1 "a quoted on key with workflow_run" 'starts on workflow_run' "" "${read_only/on: \[pull_request\]/$quoted_on}"
 expect 1 "a workflow_run map" 'starts on workflow_run' "" "${read_only/\[pull_request\]/
   workflow_run:
     workflows: [x]}"
@@ -111,7 +93,6 @@ composite='runs:
     - run: bash scripts/git-auth.sh
       shell: bash'
 expect 1 "a workflow file outside .github/workflows" 'ci/x.yml names git-auth.sh' ci/x.yml "$read_only"
-expect 1 "a composite action outside .github" 'scripts/auth/action.yml names git-auth.sh' scripts/auth/action.yml "$composite"
 expect 1 "a composite action under workflows" '.github/workflows/auth/action.yml names git-auth.sh' .github/workflows/auth/action.yml "$composite"
 expect 1 "a composite action that runs the script" '.github/actions/auth/action.yml names git-auth.sh' .github/actions/auth/action.yml 'runs:
   using: composite

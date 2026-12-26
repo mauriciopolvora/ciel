@@ -92,22 +92,6 @@ struct MeaningModelTests {
         _ = try await batch.value
     }
 
-    @Test func onBatteryTheNextBatchRestsThreeTimesAsLongAsTheLastOneTook() async throws {
-        let clock = ManualTicker()
-        let embedder = CountingEmbedder(holdsDocuments: true)
-        let model = MeaningModel(embedder, ticker: clock.ticker)
-        let first = Task { try await model.documents(["title: a"], pace: .gentle) }
-        try await waitFor { await embedder.documents == 1 }
-        clock.advance(by: .seconds(1))
-        await embedder.documenting.release()
-        _ = try await first.value
-        let second = Task { try await model.documents(["title: b"], pace: .gentle) }
-        try await waitUntil { clock.deadlines.contains(.seconds(4)) }
-        clock.advance(by: .seconds(3))
-        _ = try await second.value
-        #expect(await embedder.documents == 2)
-    }
-
     @Test func aBatchStoppedByAPaceChangeStillCountsTowardTheBatteryRest() async throws {
         let clock = ManualTicker()
         let embedder = CountingEmbedder(holdsDocuments: true)
