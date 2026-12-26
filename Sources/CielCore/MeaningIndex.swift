@@ -73,6 +73,9 @@ public struct MeaningIndex: Equatable, Sendable {
     /// A negative scale marks a gap: the row of a removed path. `keep` closes the gaps.
     private var scales: [Float] = []
     private var rows: [String: Int] = [:]
+    private var pathBytes = 0
+    /// The changes that the file of this index does not have. Nil when only a whole file can bring it up to date.
+    private var tail: Data?
 
     private static let magic: UInt32 = 0x4349_4d58
     private static let version: UInt32 = 1
@@ -80,6 +83,7 @@ public struct MeaningIndex: Equatable, Sendable {
     private static let parallelRows = 8192
     private static let cancelRows = 4096
     private static let gapFloor = 1024
+    private static let wasteFloor = 1 << 20
     private typealias Lane = SIMD16<Int8>
 
     public init(model: String) { self.model = model }
@@ -114,6 +118,11 @@ public struct MeaningIndex: Equatable, Sendable {
     public mutating func insert(_ path: String, vector: [Float]) {
         guard vector.count == Self.width else { return }
         let (code, scale) = Self.quantize(vector)
+        put(path, code: code, scale: scale)
+        record(MeaningRecord(path: path, row: (scale, code)))
+    }
+
+    private mutating func put(_ path: String, code: [Int8], scale: Float) {
         if let row = rows[path] {
             codes.replaceSubrange(row * Self.width..<(row + 1) * Self.width, with: code)
             scales[row] = scale
@@ -122,14 +131,21 @@ public struct MeaningIndex: Equatable, Sendable {
             names.append(path)
             codes.append(contentsOf: code)
             scales.append(scale)
+            pathBytes += path.utf8.count
         }
+    }
+
+    private mutating func record(_ change: MeaningRecord) {
+        if tail != nil { change.append(to: &tail!) }
     }
 
     /// Leaves a gap, so the other rows stay where they are.
     public mutating func remove(_ path: String) {
         guard let row = rows.removeValue(forKey: path) else { return }
+        pathBytes -= names[row].utf8.count
         names[row] = ""
         scales[row] = -1
+        record(MeaningRecord(path: path))
     }
 
     public mutating func keep(where kept: (String) -> Bool) {
@@ -138,6 +154,8 @@ public struct MeaningIndex: Equatable, Sendable {
             let path = names[row]
             guard kept(path) else {
                 rows[path] = nil
+                pathBytes -= path.utf8.count
+                record(MeaningRecord(path: path))
                 continue
             }
             if row != count {
@@ -232,7 +250,28 @@ public struct MeaningIndex: Equatable, Sendable {
         return data
     }
 
-    public init(decoding data: Data, model: String) throws {
+    /// The size of `encoded()`.
+    private var encodedSize: Int { 20 + model.utf8.count + pathBytes + count * (8 + Self.width) }
+
+    /// The bytes to add to a file of `size` bytes that has every change up to the last call. Nil when the caller has to
+    /// write `encoded()` instead: there is no such file, or the records of removed names would fill a quarter of it.
+    public mutating func takeTail(for size: Int) -> Data? {
+        defer { tail = Data() }
+        guard let tail, size + tail.count <= encodedSize + max(Self.wasteFloor, encodedSize / 4) else {
+            return nil
+        }
+        return tail
+    }
+
+    /// For a save that failed: the next `takeTail` gives these bytes again, or nil again.
+    public mutating func putBack(_ taken: Data?) {
+        tail = taken.map { $0 + (tail ?? Data()) }
+    }
+
+    /// With `dropsTornTail`, a file that ends in half a record gives the rows from before it, and its next save writes
+    /// the whole file. The rows have no checksum, and a damaged length in the last one also leaves bytes over. So when
+    /// not even one record is whole, that row goes too.
+    public init(decoding data: Data, model: String, dropsTornTail: Bool = false) throws {
         var reader = Reader(bytes: [UInt8](data))
         let header = try (0..<5).map { _ in try reader.word() }
         guard header[0] == Self.magic, header[1] == Self.version, header[2] == UInt32(Self.width) else {
@@ -245,12 +284,22 @@ public struct MeaningIndex: Equatable, Sendable {
             let scale = Float(bitPattern: try reader.word())
             let code = try reader.take(Self.width).map { Int8(bitPattern: $0) }
             guard rows[path] == nil, scale.isFinite, scale >= 0 else { throw FormatError.header }
-            rows[path] = names.count
-            names.append(path)
-            scales.append(scale)
-            codes.append(contentsOf: code)
+            put(path, code: code, scale: scale)
         }
-        guard reader.atEnd else { throw FormatError.truncated }
+        let end = reader.offset
+        while let change = MeaningRecord(reader.bytes, at: &reader.offset) {
+            if let row = change.row {
+                put(change.path, code: row.code, scale: row.scale)
+            } else {
+                remove(change.path)
+            }
+        }
+        guard !reader.atEnd else {
+            tail = Data()
+            return
+        }
+        guard dropsTornTail else { throw FormatError.truncated }
+        if reader.offset == end, let last = names.last { remove(last) }
     }
 
     private func append(_ value: UInt32, to data: inout Data) {
