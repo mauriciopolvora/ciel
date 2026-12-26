@@ -49,6 +49,8 @@ public struct FileIndex: Sendable {
     public var deviceUUID: String?
     public var updated: Date
     public internal(set) var changes = 0
+    /// Counts the names that left because Ciel can no longer read their folder.
+    public internal(set) var lost = 0
     /// Moves only when `paths` can change, so not for a new modification time. Unique, because a walk starts again
     /// and can end at an equal count.
     public internal(set) var pathsStamp = UUID()
@@ -348,7 +350,9 @@ extension FileIndex {
         case .failure(let error):
             if error == .denied {
                 set(.denied, true, on: node)
+                let before = removed
                 tombstoneChildren(of: node)
+                lost += removed - before
             }
             stats.denied += 1
             return []

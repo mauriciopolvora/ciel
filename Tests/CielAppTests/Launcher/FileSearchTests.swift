@@ -1012,10 +1012,43 @@ struct FileIndexStoreTests {
             return added
         }
 
+        func saveDocument(second: Int) async throws {
+            try FileManager.default.setAttributes(
+                [.modificationDate: Date(timeIntervalSince1970: 1_800_000_000 + Double(second))],
+                ofItemAtPath: home.path + "/Code/app/README.md")
+            await receive(FileEvent(path: home.path + "/Code/app", id: ignored.id - 1))
+        }
+
         @MainActor func firstSave() async throws {
-            try await waitUntil { clock.deadlines.contains(FileIndexStore.saveDelay) }
-            clock.advance(by: FileIndexStore.saveDelay)
+            try await waitUntil { clock.deadlines.contains(FileIndexStore.newIndexSaveDelay) }
+            clock.advance(by: FileIndexStore.newIndexSaveDelay)
             try await waitUntil { FileManager.default.fileExists(atPath: file.path) }
+        }
+
+        @MainActor func nextSave() async throws -> Duration {
+            let due = clock.now + FileIndexStore.saveDelay
+            try await waitUntil { clock.deadlines == [due] }
+            return due
+        }
+
+        func addPlan(in name: String = "Documents") throws -> (folder: String, file: String) {
+            let folder = home.path + "/" + name
+            try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+            try Data("x".utf8).write(to: URL(fileURLWithPath: folder + "/plan.txt"))
+            return (folder, folder + "/plan.txt")
+        }
+
+        /// Sends an event 2 seconds before the save, which must not postpone it.
+        @MainActor func expectSoonSave(of store: FileIndexStore, clock: ManualTicker, without path: String)
+            async throws
+        {
+            let due = clock.now + FileIndexStore.newIndexSaveDelay
+            try await waitUntil { clock.deadlines == [due] }
+            clock.advance(by: FileIndexStore.newIndexSaveDelay - .seconds(2))
+            await store.receive([ignored], generation: store.generation)
+            #expect(try index().contains(path: path))
+            clock.advance(by: .seconds(2))
+            try await waitUntil { (try? index().contains(path: path)) == false }
         }
 
         func stop() async {
@@ -1032,15 +1065,12 @@ struct FileIndexStoreTests {
         let (number, before) = (try saved.fileNumber(), try saved.index())
         #expect(before.lastEventID < saved.ignored.id)
         await saved.receive(saved.ignored)
-        try await waitUntil {
-            let deadlines = saved.clock.deadlines
-            return !deadlines.isEmpty && deadlines.allSatisfy { $0 >= FileIndexStore.eventIDSaveDelay }
-        }
+        _ = try await saved.nextSave()
         #expect(try saved.index().lastEventID < saved.ignored.id)
         if quits {
             saved.store.saveForQuit()
         } else {
-            saved.clock.advance(by: FileIndexStore.eventIDSaveDelay)
+            saved.clock.advance(by: FileIndexStore.saveDelay)
         }
         try await waitUntil { (try? saved.index().lastEventID) == saved.ignored.id }
         #expect(try saved.fileNumber() == number)
@@ -1048,18 +1078,80 @@ struct FileIndexStoreTests {
         await saved.stop()
     }
 
-    @Test func aChangedFolderSavesTheWholeIndexAfterFiveSecondsAlsoWhenIgnoredEventsFollow() async throws {
+    @Test func aChangedFolderSavesTheWholeIndexAfterFiveMinutesAlsoWhenIgnoredEventsFollow() async throws {
         let saved = Saved(home: try home())
         await saved.start()
         try await saved.firstSave()
         let number = try saved.fileNumber()
         let added = try await saved.add("CHANGELOG.md")
+        let due = try await saved.nextSave()
         await saved.receive(saved.ignored)
-        try await waitUntil { saved.clock.deadlines.contains(FileIndexStore.saveDelay * 2) }
-        saved.clock.advance(by: FileIndexStore.saveDelay)
+        saved.clock.advance(by: FileIndexStore.saveDelay - .seconds(1))
+        #expect(saved.clock.deadlines == [due])
+        #expect(try saved.fileNumber() == number)
+        saved.clock.advance(by: .seconds(1))
         try await waitUntil { (try? saved.index().contains(path: added)) == true }
         #expect(try saved.fileNumber() != number)
         #expect(try saved.index().lastEventID == saved.ignored.id)
+        await saved.stop()
+    }
+
+    @Test func changesEveryTwoSecondsStillSaveAfterFiveMinutes() async throws {
+        let saved = Saved(home: try home())
+        await saved.start()
+        try await saved.firstSave()
+        let number = try saved.fileNumber()
+        try await saved.saveDocument(second: 0)
+        let due = try await saved.nextSave()
+        for second in stride(from: 2, to: 300, by: 2) {
+            saved.clock.advance(by: .seconds(2))
+            try await saved.saveDocument(second: second)
+        }
+        #expect(saved.clock.deadlines == [due])
+        #expect(try saved.fileNumber() == number)
+        saved.clock.advance(by: .seconds(2))
+        try await waitUntil { (try? saved.fileNumber()) != number }
+        await saved.stop()
+    }
+
+    @Test func aDocumentSavedEveryMinuteWritesTheIndexTwelveTimesAnHour() async throws {
+        let writes = OSAllocatedUnfairLock(initialState: 0)
+        let saved = Saved(home: try home()) { data, file in
+            try data.write(to: file, options: .atomic)
+            writes.withLock { $0 += 1 }
+        }
+        await saved.start()
+        try await saved.firstSave()
+        try await waitUntil { writes.withLock { $0 } == 1 }
+        for minute in 0..<60 {
+            try await saved.saveDocument(second: minute * 60)
+            try await waitUntil { !saved.clock.deadlines.isEmpty }
+            let due = try #require(saved.clock.deadlines.first)
+            let before = writes.withLock { $0 }
+            saved.clock.advance(by: .seconds(60))
+            guard due <= saved.clock.now else { continue }
+            try await waitUntil { writes.withLock { $0 } > before }
+        }
+        #expect(writes.withLock { $0 } == 1 + 12)
+        await saved.stop()
+    }
+
+    @Test func aStoreThatReopensWithoutAQuitReplaysFromTheOldEventID() async throws {
+        let saved = Saved(home: try home())
+        await saved.start()
+        try await saved.firstSave()
+        let old = try saved.index().lastEventID
+        let added = try await saved.add("CHANGELOG.md")
+        _ = try await saved.nextSave()
+        await saved.receive(saved.ignored)
+        #expect(try saved.index().lastEventID == old)
+        #expect(try !saved.index().contains(path: added))
+        let reopened = FileIndexStore(file: saved.file, lister: POSIXLister(), ticker: ManualTicker().ticker)
+        await reopened.configure(saved.settings, fullDiskAllowed: true, home: saved.home.path)
+        let replaying = try #require(reopened.readyIndex)
+        #expect(replaying.lastEventID >= old)
+        #expect(replaying.lastEventID < saved.ignored.id - 1)
+        await reopened.configure(nil, fullDiskAllowed: true, home: saved.home.path)
         await saved.stop()
     }
 
@@ -1076,23 +1168,19 @@ struct FileIndexStoreTests {
         await saved.stop()
     }
 
-    @Test func aSaveOfTheWholeIndexRestartsTheFiveMinutes() async throws {
+    @Test func aChangeJoinsTheSaveOfIgnoredEventsAndTheNextEventStartsANewFiveMinutes() async throws {
         let saved = Saved(home: try home())
         await saved.start()
         try await saved.firstSave()
         await saved.receive(saved.ignored)
-        try await waitUntil { !saved.clock.deadlines.isEmpty }
-        let due = try #require(saved.clock.deadlines.first)
-        saved.clock.advance(by: due - saved.clock.now - .seconds(1))
+        let due = try await saved.nextSave()
+        saved.clock.advance(by: FileIndexStore.saveDelay - .seconds(1))
         let added = try await saved.add("CHANGELOG.md")
-        try await waitUntil { saved.clock.deadlines.contains(saved.clock.now + FileIndexStore.saveDelay) }
+        #expect(saved.clock.deadlines == [due])
         saved.clock.advance(by: .seconds(1))
         try await waitUntil { (try? saved.index().contains(path: added)) == true }
         _ = await saved.receiveNextIgnored()
-        try await waitUntil {
-            let deadlines = saved.clock.deadlines
-            return !deadlines.isEmpty && deadlines.allSatisfy { $0 >= due + FileIndexStore.eventIDSaveDelay }
-        }
+        _ = try await saved.nextSave()
         await saved.stop()
     }
 
@@ -1172,6 +1260,80 @@ struct FileIndexStoreTests {
         await store.configure(nil, fullDiskAllowed: true, home: home.path)
     }
 
+    @Test(arguments: [false, true])
+    func namesOfAFolderThatLosesAccessLeaveTheSavedIndexAfterFiveSeconds(eventFirst: Bool) async throws {
+        let lister = DenyingLister(denied: [])
+        let saved = Saved(home: try home(), lister: lister)
+        let plan = try saved.addPlan()
+        await saved.start()
+        try await saved.firstSave()
+        await saved.receive(saved.ignored)
+        _ = try await saved.nextSave()
+        lister.deny(plan.folder)
+        if eventFirst { await saved.receive(FileEvent(path: plan.folder, id: saved.ignored.id - 1)) }
+        await saved.store.recheck()
+        try await saved.expectSoonSave(of: saved.store, clock: saved.clock, without: plan.file)
+        await saved.stop()
+    }
+
+    @Test(arguments: ["Documents", "Documents/Work"])
+    func anEventInASubfolderThatCannotBeReadTakesItsNamesOutAfterFiveSeconds(denied: String) async throws {
+        let lister = DenyingLister(denied: [])
+        let saved = Saved(home: try home(), lister: lister)
+        let plan = try saved.addPlan(in: "Documents/Work")
+        await saved.start()
+        try await saved.firstSave()
+        await saved.receive(saved.ignored)
+        _ = try await saved.nextSave()
+        lister.deny(saved.home.path + "/" + denied)
+        await saved.receive(FileEvent(path: plan.folder, id: saved.ignored.id - 1))
+        try await saved.expectSoonSave(of: saved.store, clock: saved.clock, without: plan.file)
+        await saved.stop()
+    }
+
+    @Test func aNewFolderThatCannotBeReadSavesAfterFiveMinutes() async throws {
+        let lister = DenyingLister(denied: [])
+        let saved = Saved(home: try home(), lister: lister)
+        await saved.start()
+        try await saved.firstSave()
+        lister.deny(saved.home.path + "/Private")
+        _ = try saved.addPlan(in: "Private")
+        await saved.receive(FileEvent(path: saved.home.path, id: saved.ignored.id - 1))
+        #expect(saved.store.readyIndex?.contains(path: saved.home.path + "/Private") == true)
+        _ = try await saved.nextSave()
+        await saved.stop()
+    }
+
+    @Test func namesOfAFolderThatLostAccessBeforeTheLaunchLeaveTheSavedIndexAfterFiveSeconds() async throws {
+        let saved = Saved(home: try home())
+        let plan = try saved.addPlan()
+        await saved.start()
+        try await saved.firstSave()
+        let clock = ManualTicker()
+        let next = FileIndexStore(
+            file: saved.file, lister: DenyingLister(denied: [plan.folder]), ticker: clock.ticker)
+        await next.configure(saved.settings, fullDiskAllowed: true, home: saved.home.path)
+        try await saved.expectSoonSave(of: next, clock: clock, without: plan.file)
+        await next.configure(nil, fullDiskAllowed: true, home: saved.home.path)
+        await saved.stop()
+    }
+
+    @Test func aRecheckThatOnlyFindsNewNamesSavesAfterFiveMinutes() async throws {
+        let saved = Saved(home: try home())
+        let plan = try saved.addPlan()
+        let lister = DenyingLister(denied: [plan.folder])
+        let store = FileIndexStore(file: saved.file, lister: lister, ticker: saved.clock.ticker)
+        await store.configure(saved.settings, fullDiskAllowed: true, home: saved.home.path)
+        try await ready(store)
+        try await saved.firstSave()
+        lister.allow()
+        await store.recheck()
+        #expect(store.readyIndex?.contains(path: plan.file) == true)
+        _ = try await saved.nextSave()
+        await store.configure(nil, fullDiskAllowed: true, home: saved.home.path)
+        await saved.stop()
+    }
+
     @Test func aCanceledSearchReturnsNothingFromAReadyIndex() async throws {
         let home = try home()
         defer { try? FileManager.default.removeItem(at: home) }
@@ -1236,8 +1398,10 @@ private final class DenyingLister: DirectoryLister {
 
     func allow() { denied.withLock { $0 = [] } }
 
+    func deny(_ folder: String) { denied.withLock { _ = $0.insert(folder) } }
+
     func list(_ path: String) throws(ListError) -> [DirectoryItem] {
-        if denied.withLock({ $0.contains(path) }) { throw .denied }
+        if denied.withLock({ $0.contains { path == $0 || path.hasPrefix($0 + "/") } }) { throw .denied }
         return try POSIXLister().list(path)
     }
 }

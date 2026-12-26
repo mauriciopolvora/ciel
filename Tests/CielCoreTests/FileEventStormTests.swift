@@ -369,6 +369,18 @@ struct FileEventStormTests {
         #expect(index.deniedFolders == [Self.home + "/Documents"])
     }
 
+    @Test func theNamesOfALostFolderAreCountedAlsoWhenTheIndexCompacts() {
+        let work = Self.home + "/Code/Work"
+        let paths = (0...FileIndex.compactFloor).map { "Code/Work/f\($0).txt" }
+        var index = FileIndex(scope: FileScope(home: Self.home))
+        _ = index.walk(lister: MemoryLister(home: Self.home, paths))
+        #expect(index.lost == 0 && index.count == paths.count + 2)
+        let denying = MemoryLister(home: Self.home, paths, denied: [work])
+        _ = index.apply([FileEvent(path: work, id: 1)], lister: denying)
+        #expect(index.removed == 0)
+        #expect(index.lost == paths.count)
+    }
+
     @Test func randomStormsInRandomMergesEqualARescan() {
         for seed in 0..<Self.sequences { Self.random(UInt64(seed)) }
     }
