@@ -168,12 +168,20 @@ final class LauncherPanel: NSPanel {
         return shift ? nil : numberRow.firstIndex(of: key)
     }
 
+    /// Russian and Dvorak - QWERTY ⌘ type other letters while Command is down, and only `typed` has those. Shift,
+    /// Option and Control change `typed` too, so with one of them only `plain` still names the key.
+    static func commandCharacter(typed: String?, plain: String?, flags: NSEvent.ModifierFlags) -> String? {
+        flags.isDisjoint(with: [.shift, .option, .control]) ? typed : plain
+    }
+
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         if event.modifierFlags.contains(.command) {
             let plain = event.charactersIgnoringModifiers
+            let character = Self.commandCharacter(
+                typed: event.characters, plain: plain, flags: event.modifierFlags)
             // Accessory apps have no Edit menu, so nothing else routes these shortcuts to the field editor.
             if let editor = firstResponder as? NSTextView {
-                switch plain {
+                switch character {
                 case "a":
                     editor.selectAll(nil)
                     return true
@@ -196,7 +204,7 @@ final class LauncherPanel: NSPanel {
                 default: break
                 }
             }
-            if plain == "," {
+            if character == "," {
                 onSettings?()
                 return true
             }

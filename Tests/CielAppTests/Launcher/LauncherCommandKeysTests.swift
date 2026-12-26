@@ -48,4 +48,29 @@ struct LauncherCommandKeysTests {
     func aKeyMapsToARowByItsDigitOrItsPosition(typed: String, key: Int, shift: Bool, row: Int?) {
         #expect(LauncherPanel.row(typing: typed, key: key, shift: shift) == row)
     }
+
+    @Test(arguments: ["a", "ф"])
+    func commandASelectsTheQuery(plain: String) throws {
+        let panel = LauncherPanel()
+        panel.launcher.searchField.stringValue = "safari"
+        panel.makeFirstResponder(panel.launcher.searchField)
+        let editor = try #require(panel.firstResponder as? NSTextView)
+        editor.setSelectedRange(NSRange(location: 0, length: 0))
+        #expect(try press("a", plain: plain, key: kVK_ANSI_A, in: panel))
+        #expect(editor.selectedRange().length == 6)
+    }
+
+    @Test(
+        arguments: [
+            ("US", "v", "v", .command, "v"), ("Russian", "v", "м", .command, "v"),
+            ("Dvorak - QWERTY ⌘", "v", "k", .command, "v"), ("Dvorak - QWERTY ⌘", "b", "x", .command, "b"),
+            ("US with Option", "√", "v", [.command, .option], "v"),
+            ("US with Shift", "v", "V", [.command, .shift], "V"),
+        ] as [(String, String, String, NSEvent.ModifierFlags, String)])
+    func aCommandKeyMeansWhatItsLayoutTypesWithCommandDown(
+        layout: String, typed: String, plain: String, flags: NSEvent.ModifierFlags, expected: String
+    ) {
+        #expect(
+            LauncherPanel.commandCharacter(typed: typed, plain: plain, flags: flags) == expected, "\(layout)")
+    }
 }
