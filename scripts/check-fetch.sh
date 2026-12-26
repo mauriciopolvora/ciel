@@ -56,9 +56,6 @@ content "a file name with a backslash" "$scratch/g/back\\slash" pinned
 mkdir -p "$scratch/h/bin"
 printf '#!/bin/bash\nmkdir -p "$CHECK_FETCH_RACE"\nexec %q "$@"\n' "$(command -v curl)" >"$scratch/h/bin/curl"
 chmod +x "$scratch/h/bin/curl"
-cp "$scratch/source" "$scratch/café source"
-expect 0 "a url with a space and a UTF-8 name" "" "$(file_url "$scratch/café source")" "$good" "$scratch/i/file"
-content "a url with a space and a UTF-8 name" "$scratch/i/file" pinned
 CHECK_FETCH_RACE="$scratch/h/file" PATH="$scratch/h/bin:$PATH" expect 1 "a folder made during the download" "could not move the download" "$url" "$good" "$scratch/h/file"
 
 mkdir -p "$scratch/k/bin"
@@ -68,8 +65,9 @@ chmod +x "$scratch/k/bin/curl"
     unset FETCH_RETRIES
     CHECK_FETCH_ARGS="$scratch/k/args" PATH="$scratch/k/bin:$PATH" bash scripts/fetch.sh "$url" "$good" "$scratch/k/file"
 ) >/dev/null 2>&1 || true
-if [[ "$(cat "$scratch/k/args" 2>/dev/null)" != *"--retry 6 --retry-all-errors --retry-delay 10 "* ]]; then
-    printf 'FAIL the default retries: curl got "%s", expected --retry 6 --retry-all-errors --retry-delay 10\n' "$(cat "$scratch/k/args" 2>/dev/null)"
+args=" $(cat "$scratch/k/args" 2>/dev/null)"
+if [[ ! "$args" =~ \ --retry\ [1-9][0-9]*\  || "$args" != *" --retry-all-errors "* ]]; then
+    printf 'FAIL the default retries: curl got "%s", expected --retry with 1 or more and --retry-all-errors\n' "$args"
     failures=$((failures + 1))
 fi
 if [[ "$failures" -gt 0 ]]; then

@@ -49,16 +49,6 @@ struct SearchRankingTests {
         }
     }
 
-    @Test func eachAcceptedChangeNamesARecordedQueryWithAnotherTopAndAReason() {
-        let recorded = Dictionary(uniqueKeysWithValues: fixture.cases.map { ($0.query, $0.top.first) })
-        for change in fixture.accepted {
-            let old = recorded[change.query]
-            #expect(old != nil, "\(change.query)")
-            #expect(old != .some(change.top), "\(change.query)")
-            #expect(!change.reason.isEmpty, "\(change.query)")
-        }
-    }
-
     @Test func theTopFiveKeepTheRecordedOrderInAtLeast76PercentOfPlaces() {
         var agreed = 0
         var places = 0

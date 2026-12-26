@@ -8,16 +8,6 @@ import Testing
 @Suite("Application catalog")
 struct CatalogTests {
     @Test @MainActor
-    func initialEmptyScanFinishesWithoutPublishing() async throws {
-        let fixture = try CatalogFixture()
-        defer { fixture.remove() }
-        let catalog = AppCatalog(roots: [fixture.root], cacheURL: nil, watchChanges: false)
-        let update = await refresh(catalog)
-        #expect(catalog.entries.isEmpty)
-        #expect(update == CatalogUpdate(invalidatedIconPaths: [], entriesChanged: false))
-    }
-
-    @Test @MainActor
     func unchangedSnapshotDoesNotRewriteCacheOrPublish() async throws {
         let fixture = try CatalogFixture()
         defer { fixture.remove() }

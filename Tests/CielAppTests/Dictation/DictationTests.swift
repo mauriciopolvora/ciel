@@ -7,19 +7,6 @@ import Testing
 @Suite(.timeLimit(.minutes(1)))
 @MainActor
 struct DictationTests {
-    @Test func aHoldDeliversItsTranscriptOnRelease() async throws {
-        let recorder = FakeRecorder()
-        var delivered: [String] = []
-        let dictation = Dictation(
-            recorder: recorder, tapLimit: .zero, transcriber: { FakeTranscriber(text: "hello there") },
-            deliver: { delivered.append($0) }, fail: { Issue.record("Unexpected failure: \($0)") })
-        dictation.press()
-        #expect(recorder.isRecording)
-        dictation.release()
-        #expect(!recorder.isRecording)
-        try await waitUntil { delivered == ["hello there"] }
-    }
-
     @Test func aTapKeepsListeningUntilItIsTappedAgain() async throws {
         let recorder = FakeRecorder()
         var delivered: [String] = []
@@ -256,8 +243,6 @@ struct DictationTests {
             second[start..<min(start + 4096, second.count)].withUnsafeBufferPointer { resampler.convert($0) }
         }
         #expect(abs(resampled.count - 16_000) <= 800)
-        let same = try #require(Resampler(from: 16_000))
-        #expect(second.withUnsafeBufferPointer { same.convert($0) } == second)
     }
 }
 

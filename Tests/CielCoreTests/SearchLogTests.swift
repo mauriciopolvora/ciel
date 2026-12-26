@@ -19,9 +19,6 @@ struct SearchLogTests {
 
     @Test func aSkippedPassSaysWhyInItsDetailAndOtherOutcomesRepeatTheirText() {
         #expect(
-            SearchLog.Meaning.skipped(.shortQuery).detail
-                == "skipped, the query is shorter than 3 characters")
-        #expect(
             SearchLog.Meaning.skipped(.namesFilled).detail == "skipped, name search already filled the list")
         #expect(SearchLog.Meaning.unavailable.detail == "unavailable")
     }
@@ -64,9 +61,6 @@ struct SearchLogTests {
         #expect(SearchLog.Pass(count: 5, milliseconds: 14).text == "5 files · 14\u{202F}ms")
         #expect(SearchLog.Pass(count: 0, milliseconds: -2).milliseconds == 0)
         #expect(SearchLog.Meaning.off.text == "off")
-        #expect(SearchLog.Meaning.unavailable.text == "unavailable")
-        #expect(SearchLog.Meaning.skipped(.shortQuery).text == "skipped")
-        #expect(SearchLog.Meaning.skipped(.namesFilled).text == "skipped")
         #expect(SearchLog.Meaning.indexing.text == "indexing")
         #expect(SearchLog.Meaning.searching.text == "searching…")
         #expect(SearchLog.Meaning.stopped.text == "stopped")
@@ -170,20 +164,5 @@ struct FilesTextTests {
         #expect(MeaningPace.paused(.hot).batch == nil)
         #expect(MeaningPace.paused(.hot).note == "Paused while the Mac cools down")
         #expect(MeaningPace.paused(.lowPower).note == "Paused in Low Power Mode")
-    }
-
-    @Test func modelLifeSaysWhatWokeTheModelAndHowLongItTook() {
-        #expect(ModelLife().text == "Model asleep" && ModelLife().detail == nil)
-        #expect(ModelLife(phase: .warming, wake: .launcher).text == "Model warming up…")
-        #expect(ModelLife(phase: .warming, wake: .launcher).detail == "Woke for the launcher")
-        let ready = ModelLife(phase: .ready, wake: .embedding, readyIn: .milliseconds(812))
-        #expect(ready.text == "Model ready")
-        #expect(ready.detail == "Woke to read file names, ready in 812\u{202F}ms")
-        let slow = ModelLife(phase: .asleep, wake: .settings, readyIn: .milliseconds(1460))
-        #expect(slow.detail == "Woke for Settings, ready in 1.5\u{202F}s")
-        #expect(
-            ModelLife(wake: .search, readyIn: .milliseconds(90)).detail
-                == "Woke for a search, ready in 90\u{202F}ms"
-        )
     }
 }

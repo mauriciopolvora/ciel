@@ -17,6 +17,7 @@ struct FileIndexStatus: Equatable, Sendable {
 }
 
 typealias FileWriter = @Sendable (Data, URL) throws -> Void
+typealias FileWalker = @Sendable (@escaping @Sendable () -> FileIndex) async -> FileIndex
 
 actor FileIndexStore {
     typealias Observer = @MainActor @Sendable () -> Void
@@ -38,6 +39,7 @@ actor FileIndexStore {
     private nonisolated let file: URL?
     private nonisolated let lister: any DirectoryLister
     private nonisolated let writer: FileWriter
+    private let walker: FileWalker
     private nonisolated let writing = NSLock()
     private let ticker: Ticker
     private var index: FileIndex?
@@ -54,11 +56,13 @@ actor FileIndexStore {
     init(
         file: URL? = FileIndexStore.defaultFile, lister: any DirectoryLister = BulkLister(),
         ticker: Ticker = .system,
-        writer: @escaping FileWriter = { try $0.write(to: $1, options: .atomic) }
+        writer: @escaping FileWriter = { try $0.write(to: $1, options: .atomic) },
+        walker: @escaping FileWalker = { $0() }
     ) {
         self.file = file
         self.lister = lister
         self.writer = writer
+        self.walker = walker
         self.ticker = ticker
     }
 
@@ -71,6 +75,12 @@ actor FileIndexStore {
     nonisolated var status: FileIndexStatus { published.withLock { $0.status } }
 
     nonisolated var isIndexing: Bool { status.phase == .indexing }
+
+    /// True while a rescan keeps the complete old index. A first walk publishes no update time until it ends.
+    nonisolated var isRescanning: Bool {
+        let status = status
+        return status.phase == .indexing && status.updated != nil
+    }
 
     nonisolated var readyIndex: FileIndex? {
         published.withLock { $0.status.phase == .ready ? $0.index : nil }
@@ -99,8 +109,21 @@ actor FileIndexStore {
             return FileManager.default.fileExists(atPath: $0, isDirectory: &isFolder) && isFolder.boolValue
         }
         guard scope != self.scope else { return resume() }
+        let narrowed = walking == nil ? index?.excluding(scope) : nil
         self.scope = scope
-        start(scope, fresh: false)
+        guard let narrowed, replays(narrowed, scope: scope) else { return start(scope, fresh: false) }
+        stop()
+        index = narrowed
+        publish(narrowed, phase: .ready, unsaved: .index)
+        scheduleSave()
+        listen(scope, since: narrowed.lastEventID, generation: generation)
+    }
+
+    private func replays(_ index: FileIndex, scope: FileScope) -> Bool {
+        let device = FileEventStream.deviceUUID(for: scope.home)
+        let current = FileEventStream.currentEventID()
+        return CatchUp.decide(saved: index, scope: scope, currentUUID: device, currentEventID: current)
+            == .replay(since: index.lastEventID)
     }
 
     func recheck() {
@@ -196,7 +219,8 @@ actor FileIndexStore {
             if changed { scheduleSave() }
             listen(scope, since: since, generation: generation)
         case .walk:
-            index = nil
+            // WARNING: only a rescan of the same scope keeps the old index. After a scope change its rows can be of files that the user just put out of scope.
+            if !fresh { index = nil }
             listen(scope, since: current, generation: generation)
             walk(scope, since: current, device: device, generation: generation)
         }
@@ -218,23 +242,27 @@ actor FileIndexStore {
     }
 
     private func walk(_ scope: FileScope, since: UInt64, device: String?, generation: Int) {
-        publish(nil, phase: .indexing, unsaved: .nothing)
+        publish(index, phase: .indexing, unsaved: .nothing)
+        let keepsOld = index != nil
         let lister = lister
         let published = published
-        walking = Task.detached(priority: .utility) { [weak self] in
+        walking = Task.detached(priority: .utility) { [weak self, walker] in
             let begin = Now.instant
-            var fresh = FileIndex(scope: scope)
-            _ = fresh.walk(lister: lister) { level in
-                let observers = published.withLock { state -> [Observer] in
-                    guard state.generation == generation else { return [] }
-                    state.index = level
-                    state.status.count = level.count
-                    return state.observers
+            var fresh = await walker {
+                var fresh = FileIndex(scope: scope)
+                _ = fresh.walk(lister: lister) { level in
+                    let observers = published.withLock { state -> [Observer] in
+                        guard state.generation == generation else { return [] }
+                        if !keepsOld { state.index = level }
+                        state.status.count = level.count
+                        return state.observers
+                    }
+                    guard !observers.isEmpty else { return }
+                    Task { @MainActor in
+                        for observer in observers { observer() }
+                    }
                 }
-                guard !observers.isEmpty else { return }
-                Task { @MainActor in
-                    for observer in observers { observer() }
-                }
+                return fresh
             }
             guard !Task.isCancelled else { return }
             fresh.lastEventID = since
@@ -328,7 +356,7 @@ actor FileIndexStore {
             state.index = index
             if unsaved.rawValue > state.unsaved.rawValue { state.unsaved = unsaved }
             state.status.phase = phase
-            state.status.count = index?.count ?? 0
+            state.status.count = phase == .indexing ? 0 : index?.count ?? 0
             state.status.updated = index?.updated
             state.status.access = access
         }
@@ -363,11 +391,23 @@ struct IndexFileSource: FileSearching {
         await meaning.search(query, names: names, files: { [store] in store.readyIndex })
     }
 
+    /// A rescan answers from the complete old index. A first walk has only some folders and the old index can miss a new
+    /// file, so without such an answer it waits for the walk. The launcher searches again when the walk ends.
     func files(for query: String, usage: Usage) async -> [SearchEntry] {
         let deadline = Now.instant + waitLimit
+        var searchedOld = false
         while store.isIndexing, Now.instant < deadline {
+            if !searchedOld, store.isRescanning {
+                searchedOld = true
+                let found = await search(query, usage: usage)
+                if !found.isEmpty { return found }
+            }
             guard (try? await Task.sleep(for: .milliseconds(150))) != nil else { return [] }
         }
+        return await search(query, usage: usage)
+    }
+
+    private func search(_ query: String, usage: Usage) async -> [SearchEntry] {
         guard !Task.isCancelled else { return [] }
         let store = store
         let search = Task.detached(priority: .userInitiated) { store.search(query, usage: usage) }

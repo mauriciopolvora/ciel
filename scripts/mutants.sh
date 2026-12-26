@@ -8,83 +8,84 @@ if [[ $# -eq 2 && "$1" == --shard && "$2" =~ ^([1-9][0-9]*)/([1-9][0-9]*)$ ]] &&
     shard=${BASH_REMATCH[1]}
     shards=${BASH_REMATCH[2]}
 elif [[ $# -ne 0 ]]; then
-    printf 'Usage: bash scripts/mutants.sh [--shard <n>/<total>]\nWith --shard, runs every mutant whose 0-based index modulo <total> is <n> - 1.\n' >&2
+    printf 'Usage: bash scripts/mutants.sh [--shard <n>/<total>]\nWith --shard, runs every mutant whose 0-based index modulo <total> is <n> - 1.\nA mutant can name the tests that fail on it, after a second |. Those tests run first, and the whole suite runs only when they do not fail.\n' >&2
     exit 64
 fi
 
 mutants=(
-    "M1|Rename a LauncherPlacement field"
-    "M2|Change a WindowAction raw value"
+    "M1|Rename a LauncherPlacement field|testPlacementInTheStoredFormatStillRestores"
+    "M2|Change a WindowAction raw value|everyShippedEntryIDStillResolves shortcutsInTheStoredFormatStillLoad"
     "M3|Rename Shortcut.keyCode"
     "M4|Add a WindowAction case with only a title"
-    "M5|Rename the settings utility id"
-    "M6|Reverse the Tab category cycle"
-    "M7|Change the window engine success value"
-    "M8|Change AppIdentity without Info.plist"
-    "M9|Run a native check under any bundle identifier"
-    "M10|Launch the app on an unknown flag"
-    "M11|Match FSEvents paths against uncanonicalized catalog roots"
-    "M12|Bind window hotkeys under a renamed key"
-    "M13|Save a shortcut that was never registered"
-    "M14|Let a window command target Ciel itself"
-    "M15|Read an unset toggle as off"
-    "M16|Yield to a visibility correction before the window responds"
-    "M17|Wait 0.25 s before retrying an unchanged window"
-    "M18|Retry from the original frame instead of the last observed one"
-    "M19|Shrink the frame tolerance to 2 points"
-    "M20|Settle as constrained when the frame changed after the retry"
-    "M21|Deliver an icon load that was invalidated and requested again"
-    "M22|Let an invalidated icon load keep its in-flight slot"
-    "M23|Accept a speech model download without checking its SHA-256"
-    "M24|Save a launcher shortcut that Spotlight still holds"
-    "M25|Read a Spotlight shortcut missing from the saved list as off"
-    "M26|Save a launcher shortcut from Settings that Spotlight still holds"
-    "M27|Report a downloading speech model as not downloaded"
-    "M28|Drop the default dictation key while it waits for access"
-    "M29|Refuse a full screen window instead of taking it out of full screen"
-    "M30|Let the selected row style recolor result icons"
-    "M31|Open Keyboard settings without the Spotlight anchor"
-    "M32|Never show the Spotlight card under System Settings"
-    "M33|Match a pick only when its query equals the typed query"
+    "M5|Rename the settings utility id|everyShippedEntryIDStillResolves lateApplicationIconDoesNotReplaceUtilitySymbolInReusedCell"
+    "M6|Reverse the Tab category cycle|tabCyclesAllAppsWindowsAndShiftTabReverses theAccessNoteAndOptionReturnStayBelowAnyNumberOfResults"
+    "M7|Change the window engine success value|lateResponseFromOffscreenWindow discordInFrontOfAnActiveAppWithNoWindow"
+    "M8|Change AppIdentity without Info.plist|checkScriptFlagsRunTheirCheckInTheChecksBundle checksRunInTheChecksBundle"
+    "M9|Run a native check under any bundle identifier|checksRefuseEveryOtherIdentity"
+    "M10|Launch the app on an unknown flag|unknownArgumentsNeverLaunchTheApp"
+    "M11|Match FSEvents paths against uncanonicalized catalog roots|anIconOnlyChangeInvalidatesTheAppWithoutAnEntryChange eventsAtTheRealPathRefreshASymlinkedRoot"
+    "M12|Bind window hotkeys under a renamed key|aShortcutSavedUnderAShippedKeyFiresItsCommand shortcutsInTheStoredFormatStillLoad"
+    "M13|Save a shortcut that was never registered|aCancelReachesTheCancelHandler aClaimEndsWhenItsShortcutChangesBeforeTheRelease"
+    "M14|Let a window command target Ciel itself|discordInFrontOfAnActiveAppWithNoWindow ownProcessIsNeverATarget"
+    "M15|Read an unset toggle as off|togglesAreOnUntilTurnedOffUnderTheirShippedKeys"
+    "M16|Yield to a visibility correction before the window responds|lateResponseFromOffscreenWindow"
+    "M17|Wait 0.25 s before retrying an unchanged window|droppedWriteIsRetriedAfterTwoTenths"
+    "M18|Retry from the original frame instead of the last observed one|retryRepairsAMoveTheAppMade"
+    "M19|Shrink the frame tolerance to 2 points|matchWithinTolerance"
+    "M20|Settle as constrained when the frame changed after the retry|frameChangedAfterRetryKeepsPolling"
+    "M21|Deliver an icon load that was invalidated and requested again|invalidationRejectsInFlightImageAndStartsFreshLoad"
+    "M22|Let an invalidated icon load keep its in-flight slot|invalidationRejectsInFlightImageAndStartsFreshLoad invalidatedRunningLoadsStillCountTowardPendingLimit"
+    "M23|Accept a speech model download without checking its SHA-256|aFileOfTheRightSizeWithTheWrongDigestFailsOnLaunch aChecksumMismatchFailsAndKeepsNoFiles"
+    "M24|Save a launcher shortcut that Spotlight still holds|choosingAgainDuringTheHoldReplacesTheCard theCardSaysTheShortcutIsFreeThenCloses"
+    "M25|Read a Spotlight shortcut missing from the saved list as off|theCardSaysTheShortcutIsFreeThenCloses choosingAgainDuringTheHoldReplacesTheCard"
+    "M26|Save a launcher shortcut from Settings that Spotlight still holds|choosingAgainDuringTheHoldReplacesTheCard theCardSaysTheShortcutIsFreeThenCloses"
+    "M27|Report a downloading speech model as not downloaded|aPressWorksAsSoonAsTheDownloadEnds aPressBeforeTheModelIsReadySaysWhy"
+    "M28|Drop the default dictation key while it waits for access|turningOnSpeechSavesRightCommandToWaitForAccess"
+    "M29|Refuse a full screen window instead of taking it out of full screen|leaveFullScreenReportsTheExit"
+    "M30|Let the selected row style recolor result icons|resultIconsDrawInTheirRowColorsSelectedOrNot"
+    "M31|Open Keyboard settings without the Spotlight anchor|recordingAShortcutSpotlightHoldsKeepsTheOldOneUntilSpotlightLetsGo"
+    "M32|Never show the Spotlight card under System Settings|theCardSaysTheShortcutIsFreeThenCloses choosingAgainDuringTheHoldReplacesTheCard"
+    "M33|Match a pick only when its query equals the typed query|aPickRanksFirstForEveryStartOfTheQueryItWasPickedFor anExactTitleOutranksALearnedEntry"
+    # WARNING: the tests that fail on M34 fail only under the load of the whole suite, and they pass when they run alone, so M34 names none.
     "M34|Count a test wait's budget in wall time instead of in its own polls"
-    "M35|Read a string Info.plist flag as false"
-    "M36|Drop menu bar apps from search"
-    "M37|Skip the window list when an app has no focused or main window"
-    "M38|Give up on a busy app after one window read"
-    "M39|Take a minimized window from an app's window list"
-    "M40|Show a file answer for a key the user has typed past"
-    "M41|Move the selection to the first row when file rows arrive"
-    "M42|Hold the app rows until the file search answers"
-    "M43|Show No matches while the file search is still running"
-    "M44|Target only the active app, so an active app with no window gives no target"
-    "M45|Take an app's focused element as its window when its role is not AXWindow"
-    "M46|Take an app's main or listed element as its window when its role is not AXWindow"
-    "M47|Take the main window when the focused window's role read is busy"
-    "M48|Search files while Search files is off"
-    "M49|Walk the protected folders without Full Disk Access"
-    "M50|Hide the note that a folder has no access"
-    "M51|Forget the version after showing What's New, so it shows on every launch"
-    "M52|Let a walk that turning Search files off replaced run on"
-    "M53|Index node_modules and the other build folders, so their files fill the rows"
-    "M54|Say only apps and window commands under No matches after a file search ran"
-    "M55|Rank a learned pick below the matcher score, so the file the user picked drops"
-    "M56|Search the index for a file search that was canceled"
-    "M57|Index the inside of a folder that holds CACHEDIR.TAG"
-    "M58|Index the contents of a package instead of the package as one entry"
-    "M59|Replay saved events after the device UUID changed"
-    "M60|Replay a gap of the maximum number of events or more"
-    "M61|Remove the entries of a folder that the lister denied"
-    "M62|Walk only one subtree when a must-scan event names a folder at or above a root"
-    "M63|Save the event id of a batch that needs a full walk, so its gap is never replayed"
-    "M64|Measure the length bonus of a stem prefix with the extension, so tsconfigs beats tsconfig.json"
-    "M65|Put a folder before a file at equal score"
-    "M66|Give a folder named like the query the exact-name bonus of a file"
-    "M67|Score a typo at the first letter like a scattered subsequence"
-    "M68|Show No matches while the meaning search is still running"
-    "M69|Hide Searching files when the name pass ends while the meaning search still runs"
-    "M70|Select the first row of a meaning answer after a dropped pick emptied the list"
-    "M71|Hide the Files banner while a folder is blocked"
-    "M72|Make Allow Access in the launcher do nothing"
+    "M35|Read a string Info.plist flag as false|testInfoPlistShapes"
+    "M36|Drop menu bar apps from search|testDiscovery testInfoPlistShapes"
+    "M37|Skip the window list when an app has no focused or main window|unreadableWindowInList refusedAttributeReads"
+    "M38|Give up on a busy app after one window read|lateLookupKeepsLayoutBudget stuckApplication"
+    "M39|Take a minimized window from an app's window list|noUsableWindow electronWindowList"
+    "M40|Show a file answer for a key the user has typed past|aStaleAnswerIsDropped"
+    "M41|Move the selection to the first row when file rows arrive|aDroppedPickStaysUnselectedWhenTheMeaningAnswerFillsAnEmptyList aPickedMeaningRowThatTheRefreshDropsLeavesNoSelection"
+    "M42|Hold the app rows until the file search answers|aDroppedPickStaysUnselectedWhenTheMeaningAnswerFillsAnEmptyList aPickedMeaningRowThatTheRefreshDropsLeavesNoSelection"
+    "M43|Show No matches while the file search is still running|noMatchesNamesTheDeniedFolders theNoMatchesNoteStaysWhileTheNextKeyIsSearched"
+    "M44|Target only the active app, so an active app with no window gives no target|busyAppInFrontOfDiscord finderDesktopIsNotAWindow"
+    "M45|Take an app's focused element as its window when its role is not AXWindow|busyRoleReadOnFocusedWindow finderDesktopIsNotAWindow"
+    "M46|Take an app's main or listed element as its window when its role is not AXWindow|finderDesktopIsNotAWindow"
+    "M47|Take the main window when the focused window's role read is busy|busyRoleReadOnFocusedWindow"
+    "M48|Search files while Search files is off|fileSearchRunsOnlyWhenOnUnderAllForTwoOrMoreCharacters noMatchesNamesFilesOnlyWhenAFileSearchRan"
+    "M49|Walk the protected folders without Full Disk Access|aFolderInsideAnExclusionOrABlockedProtectedFolderIsNotWalked theStandardScopeIsHomeWithEveryProtectedFolderOnlyWithFullDiskAccess"
+    "M50|Hide the note that a folder has no access|noMatchesNamesTheDeniedFolders theNoMatchesNoteStaysWhileTheNextKeyIsSearched"
+    "M51|Forget the version after showing What's New, so it shows on every launch|aDowngradeShowsNothingAndKeepsTheNewestSeenVersion aVersionWithoutAnEntryShowsNothingAndIsRemembered"
+    "M52|Let a walk that turning Search files off replaced run on|turningOffStopsTheWalkAndPublishesNothing"
+    "M53|Index node_modules and the other build folders, so their files fill the rows|aCanceledSearchReturnsNothingFromAReadyIndex aRelaunchChecksAccessBeforeItShowsTheSavedNames"
+    "M54|Say only apps and window commands under No matches after a file search ran|noMatchesNamesFilesOnlyWhenAFileSearchRan"
+    "M55|Rank a learned pick below the matcher score, so the file the user picked drops|aLearnedPickBeatsAHigherScore aLearnedPickIsFoundOutsideTheTopMatches"
+    "M56|Search the index for a file search that was canceled|aCanceledSearchReturnsNothingFromAReadyIndex"
+    "M57|Index the inside of a folder that holds CACHEDIR.TAG|removingTheCacheTagBringsTheFolderBack theWalkListsWhatPeopleOpenAndSkipsTheRest"
+    "M58|Index the contents of a package instead of the package as one entry|aPackageIsOneEntry theWalkListsWhatPeopleOpenAndSkipsTheRest"
+    "M59|Replay saved events after the device UUID changed|catchUpReplaysOnlyAGapItCanTrust"
+    "M60|Replay a gap of the maximum number of events or more|catchUpReplaysOnlyAGapItCanTrust"
+    "M61|Remove the entries of a folder that the lister denied|aRecheckListsAFolderThatAccessOpenedLater aRelaunchChecksAccessBeforeItShowsTheSavedNames"
+    "M62|Walk only one subtree when a must-scan event names a folder at or above a root|aSubdirectoryScanAtOrAboveARootAsksForAFullWalk"
+    "M63|Save the event id of a batch that needs a full walk, so its gap is never replayed|aDroppedOrMovedStreamAsksForAFullWalk"
+    "M64|Measure the length bonus of a stem prefix with the extension, so tsconfigs beats tsconfig.json|aFileGoesBeforeAFolderAtEqualScore aStemPrefixMeasuresItsLengthWithoutTheExtension"
+    "M65|Put a folder before a file at equal score|aFolderNamedLikeTheQueryDoesNotBeatAFileWithThatStem fileQueryPutsTheWantedFileFirst"
+    "M66|Give a folder named like the query the exact-name bonus of a file|aFolderNamedLikeTheQueryDoesNotBeatAFileWithThatStem fileQueryPutsTheWantedFileFirst"
+    "M67|Score a typo at the first letter like a scattered subsequence|eachTopResultIsTheRecordedOneOrAnAcceptedChange aTypoAtTheFirstLetterFindsAFileAndAScatteredMatchDoesNot"
+    "M68|Show No matches while the meaning search is still running|noMatchesWaitsForTheMeaningAnswer"
+    "M69|Hide Searching files when the name pass ends while the meaning search still runs|aMeaningPassThatEndsDuringTheIndicatorHoldKeepsItsOutcomeAfterANewQuery noMatchesWaitsForTheMeaningAnswer"
+    "M70|Select the first row of a meaning answer after a dropped pick emptied the list|aDroppedPickStaysUnselectedWhenTheMeaningAnswerFillsAnEmptyList"
+    "M71|Hide the Files banner while a folder is blocked|missingAccessShowsTheBannerThatOpensTheSettingsOfTheMode theMeaningHelpStaysBelowItsButtonWhenTheBannerPushesTheCardDown"
+    "M72|Make Allow Access in the launcher do nothing|theAccessNoteAndOptionReturnStayBelowAnyNumberOfResults anAccessNoteBesideResultsOffersAllowAccessWithReturnLeftToTheResult"
 )
 
 mutate() {
@@ -238,7 +239,7 @@ swap() {
 }
 
 run_tests() {
-    (cd "$work" && bash scripts/test.sh) >"$1" 2>&1
+    (cd "$work" && bash scripts/test.sh "${@:2}") >"$1" 2>&1
 }
 
 classify() {
@@ -247,7 +248,7 @@ classify() {
         echo "NOT TESTED: .build/mutants/$name.log could not be opened fresh, so the run did not start"
         return 1
     fi
-    run_tests "$logs/$name.log" || status=$?
+    run_tests "$logs/$name.log" "${@:2}" || status=$?
     bash "$root/scripts/mutant-result.sh" "$name" "$logs/$name.log" "$work" "$status"
 }
 
@@ -258,11 +259,25 @@ clean() {
     fi
 }
 
+filter() {
+    printf '(^|[./])(%s)\\(' "${1// /|}"
+}
+
 test_mutant() {
-    local result control code=0
+    local result control code=0 stale=""
+    # WARNING: the whole suite takes about 10 s on a runner and a mutant needs one failed test, so the tests that the mutant names run first. Any other result of that run proves nothing here, and the whole suite decides.
+    if [[ -n "$guards" ]]; then
+        result="$(classify "$id.named" --filter "$(filter "$guards")")" || code=$?
+        case "$code" in
+            0) echo "$result" && return ;;
+            3) stale=", by the whole suite, because the tests that $id names ($guards) passed: name the tests that fail on it in scripts/mutants.sh" ;;
+        esac
+        [[ "$result" != *"no test passed"* ]] || stale=", by the whole suite, because no test has a name that $id names ($guards): name the tests that fail on it in scripts/mutants.sh"
+        code=0
+    fi
     result="$(classify "$id")" || code=$?
     case "$code" in
-        0) echo "$result" && return ;;
+        0) echo "$result$stale" && return ;;
         3) echo "$result" && return 1 ;;
     esac
     # WARNING: an incremental build that recompiles SettingsController.swift and OnboardingController.swift can fail to link PreferencesController.announce, which a clean build links.
@@ -304,12 +319,34 @@ if ((code != 3)); then
     exit 1
 fi
 
+named=""
+for index in "${!mutants[@]}"; do
+    ((index % shards == shard - 1)) || continue
+    entry="${mutants[index]#*|}"
+    [[ "$entry" != *"|"* ]] || named+="${named:+ }${entry#*|}"
+done
+# WARNING: a test can pass in the whole suite and fail when it runs alone, and each mutant that names it would then count as caught, so the named tests also run alone before a mutant runs.
+if [[ -n "$named" ]]; then
+    code=0
+    baseline="$(classify baseline.named --filter "$(filter "$named")")" || code=$?
+    if ((code != 3)) && [[ "$baseline" != *"no test passed"* ]]; then
+        printf 'The tests that the mutants name must pass without a mutant when only they run. Fix the test that fails alone, or take its name out of scripts/mutants.sh. %s\n' "$baseline" >&2
+        exit 1
+    fi
+fi
+
 failures=0
 printf '| Mutant | Mistake | Result |\n| --- | --- | --- |\n'
 for index in "${!mutants[@]}"; do
     ((index % shards == shard - 1)) || continue
     entry="${mutants[index]}"
     id="${entry%%|*}"
+    mistake="${entry#*|}"
+    guards=""
+    if [[ "$mistake" == *"|"* ]]; then
+        guards="${mistake#*|}"
+        mistake="${mistake%%|*}"
+    fi
     touched=()
     if ! mutate "$id"; then
         result="FAILED TO APPLY"
@@ -318,7 +355,7 @@ for index in "${!mutants[@]}"; do
         failures=$((failures + 1))
     fi
     for file in ${touched[@]+"${touched[@]}"}; do cp "$root/$file" "$work/$file"; done
-    printf '| %s | %s | %s |\n' "$id" "${entry#*|}" "$result"
+    printf '| %s | %s | %s |\n' "$id" "$mistake" "$result"
 done
 
 if ((failures > 0)); then

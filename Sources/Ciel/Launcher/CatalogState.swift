@@ -1,6 +1,7 @@
 import CielCore
 import CoreServices
 import Foundation
+import os
 
 struct CatalogScanRequest: Sendable {
     let roots: [URL]
@@ -25,12 +26,20 @@ struct CatalogScanResult: Sendable {
 
 final class CatalogScanWorker: Sendable {
     private let queue = DispatchQueue(label: "app.ciel.catalog", qos: .utility)
+    let memo: OSAllocatedUnfairLock<ApplicationMemo>
+
+    init(memo: ApplicationMemo = ApplicationMemo()) {
+        self.memo = OSAllocatedUnfairLock(initialState: memo)
+    }
 
     func scan(_ request: CatalogScanRequest) async -> CatalogScanResult {
         await withCheckedContinuation { continuation in
-            queue.async {
+            queue.async { [memo] in
                 let entries = PerformanceTrace.measure("CatalogScan") {
-                    ApplicationScanner.scan(roots: request.roots, excluding: request.excluding)
+                    memo.withLock {
+                        ApplicationScanner.scan(
+                            roots: request.roots, excluding: request.excluding, memo: &$0)
+                    }
                 }
                 var cacheMatches = request.cachedEntries == entries
                 if !cacheMatches, let cacheURL = request.cacheURL {
@@ -73,6 +82,7 @@ struct CatalogEventImpact: Equatable, Sendable {
                 | kFSEventStreamEventFlagKernelDropped | kFSEventStreamEventFlagEventIdsWrapped)
         let rootChanged = FSEventStreamEventFlags(kFSEventStreamEventFlagRootChanged)
         var result = Self()
+        var lastBundle: String?
         for event in events {
             if event.flags & (lostEvents | rootChanged) != 0 {
                 result.requiresRefresh = true
@@ -80,10 +90,13 @@ struct CatalogEventImpact: Equatable, Sendable {
                 result.rebuildWatcher = result.rebuildWatcher || event.flags & rootChanged != 0
                 continue
             }
+            // A copy of one app sends thousands of events. Each path inside a bundle found here gives that bundle again.
+            if let lastBundle, event.path.hasPrefix(lastBundle) { continue }
             guard roots.contains(where: { CatalogPaths.overlap($0, event.path) }) else { continue }
             result.requiresRefresh = true
             if let bundle = CatalogPaths.appBundle(containing: event.path, roots: roots) {
                 result.appBundles.insert(bundle)
+                lastBundle = bundle + "/"
             } else {
                 result.directories.insert(event.path)
             }

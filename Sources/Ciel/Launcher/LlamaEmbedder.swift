@@ -48,11 +48,6 @@ actor LlamaEmbedder: Embedder {
 
     private func free() { engine = nil }
 
-    func tokenCount(_ texts: [String]) throws -> Int {
-        let engine = try loaded()
-        return texts.reduce(0) { $0 + engine.tokens($1).count }
-    }
-
     func embed(_ texts: [String]) async throws -> [[Float]] {
         try live()
         let engine = try loaded()

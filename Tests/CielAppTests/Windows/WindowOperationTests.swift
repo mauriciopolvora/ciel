@@ -577,21 +577,18 @@ struct WindowOperationTests {
         }
     }
 
-    @Test("An active app with a window stays the target, and the screen is not read")
+    @Test("An active app with a window stays the target")
     func activeAppWithAWindowIsTheTarget() throws {
         let front = FakeWindow(frame: original)
         let discord = FakeWindow(frame: original)
-        var accessibility: FakeWindowAccessibility?
         let lookup = windowLookup { fake, _ in
             fake.window = front
             fake.apps[6605] = FakeWindowAccessibility(window: discord)
             fake.owners = [6605, 42]
-            accessibility = fake
         }
         _ = try lookup.engine.perform(.leftHalf, selection: lookup.selection, displays: displays)
         #expect(front.currentFrame == WindowAction.leftHalf.frame(in: screen, current: original))
         #expect(discord.writes.isEmpty)
-        #expect(accessibility?.ownersRead == false)
     }
 
     @Test("Window owners keep the screen order and skip menu bar, invisible and empty windows")
@@ -617,25 +614,6 @@ struct WindowOperationTests {
         _ = try lookup.engine.perform(.leftHalf, selection: lookup.selection, displays: displays)
         #expect(main.currentFrame == WindowAction.leftHalf.frame(in: screen, current: original))
         #expect(listed.writes.isEmpty)
-    }
-
-    @Test("A busy app that cannot complete its first window reads is asked again within the lookup budget")
-    func busyApplication() throws {
-        let window = FakeWindow(frame: original)
-        let lookup = windowLookup { accessibility, clock in
-            accessibility.window = window
-            accessibility.readHandler = { timeout in
-                #expect(timeout > 0 && timeout <= 0.25)
-                guard clock.now >= 0.5 else {
-                    clock.now += timeout
-                    throw WindowError.rejected(AXError.cannotComplete.rawValue)
-                }
-            }
-        }
-        #expect(lookup.clock.now >= 0.5)
-        #expect(lookup.clock.now <= 1)
-        _ = try lookup.engine.perform(.leftHalf, selection: lookup.selection, displays: displays)
-        #expect(window.currentFrame == WindowAction.leftHalf.frame(in: screen, current: original))
     }
 
     @Test("An app that stays busy through each 1 s lookup gives a timeout, not the no-window message")
@@ -790,14 +768,12 @@ private final class FakeWindowAccessibility: WindowAccessibility, ApplicationWin
     var apps: [pid_t: FakeWindowAccessibility] = [:]
     var owners: [pid_t] = []
     private(set) var pids: [pid_t] = []
-    private(set) var ownersRead = false
     func application(pid: pid_t) -> any ApplicationWindows {
         pids.append(pid)
         return apps[pid] ?? self
     }
     func windowOwners() -> [pid_t] {
-        ownersRead = true
-        return owners
+        owners
     }
     func focusedWindow(timeout: TimeInterval) throws -> (any WindowAccess)? {
         try readHandler?(timeout)

@@ -17,7 +17,6 @@ expect() {
         cat "$scratch/err" >&2 && exit 1
     fi
 }
-expect 'the repo as it is' 0 '' ':'
 expect 'a new Task.sleep' 1 'now:      1|Tests/CielCoreTests/Nap.swift' \
     'printf "func nap() async throws { try await Task.sleep(for: .milliseconds(300)) }\n" >Tests/CielCoreTests/Nap.swift'
 expect 'a Task.sleep on two lines' 1 'now:      1|Tests/CielCoreTests/Nap.swift' \

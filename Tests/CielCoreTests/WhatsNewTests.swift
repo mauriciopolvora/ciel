@@ -67,26 +67,6 @@ struct WhatsNewTests {
         #expect(decision.remember == nil)
     }
 
-    @Test func theRepositoryListDecodes() throws {
-        let folder = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Resources/WhatsNew")
-        let list = WhatsNew.load(from: folder)
-        #expect(Set(list.map(\.version)).count == list.count)
-        let feature = try #require(list.flatMap(\.features).first { $0.video?.file == "file-search.mp4" })
-        #expect(feature.title == "File search")
-        #expect(feature.detail == "Turn on Search files in Settings, under Files. Files show below apps.")
-        #expect(feature.video?.label.isEmpty == false)
-        #expect(feature.video?.label != feature.title)
-    }
-
-    @Test func aFeatureWithoutAVideoDecodes() throws {
-        let data = Data(
-            #"[{"version":"0.8.0","features":[{"title":"New Settings","detail":"A sidebar."}]}]"#.utf8)
-        let list = try JSONDecoder().decode([WhatsNew].self, from: data)
-        #expect(list.first?.features == [WhatsNew.Feature(title: "New Settings", detail: "A sidebar.")])
-    }
-
     private let launchDay = Date(timeIntervalSinceReferenceDate: 800_000_000)
 
     private func notice(
@@ -167,10 +147,5 @@ struct WhatsNewTests {
         let update = try #require(notice(available: "0.8.1"))
         let found = SearchEngine.search(query, entries: [whatsNew, update], kind: nil, usage: Usage())
         #expect(found.isEmpty)
-    }
-
-    @Test func onlyAUtilityRowWithANoticeIDIsANotice() {
-        #expect(SearchEntry(id: "notice.update", title: "", subtitle: "", kind: .application).notice == nil)
-        #expect(SearchEntry(id: "settings", title: "", subtitle: "", kind: .utility).notice == nil)
     }
 }

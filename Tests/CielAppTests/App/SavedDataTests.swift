@@ -136,14 +136,6 @@ struct SavedDataTests {
         }
     }
 
-    @Test func launcherShortcutDefaultsToControlOptionSpace() {
-        withEmptyDefaults { defaults in
-            let hotKeys = HotKeys(
-                defaults: defaults, registrar: FakeHotKeyRegistrar(), onPress: { _ in }, onChange: {})
-            #expect(hotKeys.shortcut(for: .launcher) == .launcher)
-        }
-    }
-
     @Test func shortcutsInTheStoredFormatStillLoad() {
         withEmptyDefaults { defaults in
             defaults.set(

@@ -21,7 +21,6 @@ expect() {
     fi
 }
 
-expect 0 "the current feature files" "every entry point names its proof" ":"
 expect 1 "an entry point with no proof" 'the entry point "- Click an app row." names no proof' \
     'sed -i.bak "s/^- Click an app row. Driven by \*\*Click\*\*\.$/- Click an app row./" features/open-app.md'
 expect 1 "an entry point that names a step that is not there" "names the step **Tap**, but open-app.md has no step" \

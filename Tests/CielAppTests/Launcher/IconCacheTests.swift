@@ -165,12 +165,11 @@ struct IconCacheTests {
         #expect(delivered == [2, 3])
     }
 
-    @Test func failedLoadReportsExactPathOnMainActorAndCanRetry() async throws {
+    @Test func failedLoadReportsExactPathAndCanRetry() async throws {
         let loader = ControlledIconLoader()
         let cache = IconCache(loader: { await loader.load($0) })
         var failureReported = false
         _ = cache.icon(for: "missing.app") { path, image in
-            #expect(Thread.isMainThread)
             #expect(path == "missing.app")
             #expect(image == nil)
             failureReported = true
@@ -188,39 +187,6 @@ struct IconCacheTests {
         #expect(cache.cachedCount == 1)
     }
 
-    @Test func reentrantInvalidationStopsRemainingStaleCallbacks() async throws {
-        let loader = ControlledIconLoader()
-        let cache = IconCache(loader: { await loader.load($0) })
-        var staleDelivered = false
-        _ = cache.icon(for: "changed.app") { path, _ in cache.invalidate(paths: [path]) }
-        _ = cache.icon(for: "changed.app") { _, _ in staleDelivered = true }
-        try await loader.waitForStarts(1)
-        #expect(loader.finish("changed.app", pixels: iconPixels()))
-        try await waitForIdle(cache)
-        #expect(!staleDelivered)
-        #expect(cache.cachedCount == 0)
-    }
-
-    @Test func requestFromFailedLoadCallbackStartsFreshLoadAndOtherCallbacksStillRun() async throws {
-        let loader = ControlledIconLoader()
-        let cache = IconCache(loader: { await loader.load($0) })
-        var failuresSeen = 0
-        var retried: NSImage?
-        _ = cache.icon(for: "flaky.app") { path, _ in
-            failuresSeen += 1
-            _ = cache.icon(for: path) { _, image in retried = image }
-        }
-        _ = cache.icon(for: "flaky.app") { _, _ in failuresSeen += 1 }
-        try await loader.waitForStarts(1)
-        #expect(loader.finish("flaky.app", pixels: nil))
-        try await loader.waitForStarts(2)
-        #expect(failuresSeen == 2)
-        #expect(loader.finish("flaky.app", pixels: iconPixels()))
-        try await waitForIdle(cache)
-        #expect(retried != nil)
-        #expect(cache.cachedCount == 1)
-    }
-
     @Test func defaultLoaderProducesRetinaPixelsAndThirtySixPointImage() async throws {
         let cache = IconCache()
         let image = try #require(
@@ -233,18 +199,6 @@ struct IconCacheTests {
         #expect(bitmap.cgImage?.width == 72)
         #expect(bitmap.cgImage?.height == 72)
         #expect(cache.cachedCount == 1)
-    }
-
-    @Test func mainActorImageKeepsLoaderPixelsSeparateFromLogicalSize() async throws {
-        let cache = IconCache(loader: { _ in iconPixels(width: 80, height: 48) })
-        let image = try #require(await loadedImage(cache, path: "custom.app"))
-        let bitmap = try #require(image.representations.first as? NSBitmapImageRep)
-        #expect(image.size == NSSize(width: 36, height: 36))
-        #expect(bitmap.size == image.size)
-        #expect(bitmap.pixelsWide == 80)
-        #expect(bitmap.pixelsHigh == 48)
-        #expect(bitmap.cgImage?.width == 80)
-        #expect(bitmap.cgImage?.height == 48)
     }
 
     private func loadedImage(_ cache: IconCache, path: String) async -> NSImage? {

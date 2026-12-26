@@ -25,6 +25,14 @@ public struct SettingsStore {
         erase()
     }
 
+    /// Opens this store again on another thread, because `UserDefaults` is not Sendable. Nil for a `UserDefaults` that
+    /// the caller made, because it does not tell its suite.
+    var reopen: (@Sendable () -> SettingsStore)? {
+        if let suite { return { SettingsStore(UserDefaults(suiteName: suite)!) } }
+        guard defaults === UserDefaults.standard else { return nil }
+        return { SettingsStore() }
+    }
+
     public func erase() {
         if let suite { defaults.removePersistentDomain(forName: suite) }
     }

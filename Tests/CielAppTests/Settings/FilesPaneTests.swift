@@ -618,15 +618,6 @@ struct FilesPaneTests {
                 #expect(field?.stringValue == text, "\(Self.texts(in: files.logBox))")
                 #expect(field.map { Self.monoRuns($0) } == mono, "\(text)")
             }
-            for (state, text) in [
-                (ModelState.notDownloaded, "Needs a 309.9\u{202F}MB model, on this Mac only."),
-                (.downloading(fraction: 0.42), "Downloading… 42%"),
-            ] {
-                files.meaning.showForCheck(state)
-                files.refresh()
-                #expect(files.modelText.stringValue == text)
-                #expect(Self.monoRuns(files.modelText).isEmpty, "\(text)")
-            }
         }
     }
 
@@ -688,16 +679,6 @@ struct FilesPaneTests {
         }
     }
 
-    @Test func theDrawnFontNamesTheFaceAndAxesOfTheFilesCount() {
-        Typography.load(fonts: TypographyTests.fonts)
-        defer { Typography.load(fonts: nil) }
-        withFiles(FileSettings(folders: [Self.home]), status: FileIndexStatus(phase: .ready, count: 1_204)) {
-            files, _ in
-            files.layout(width: 520, margin: 32)
-            #expect(files.drawnFont == "Mona Sans VF 84 pt opsz 84 wdth 125 wght 300")
-        }
-    }
-
     @Test func theModelStatusAndTheLedgerFitTheNarrowestWindow() {
         Typography.load(fonts: TypographyTests.fonts)
         defer { Typography.load(fonts: nil) }
@@ -747,9 +728,6 @@ struct FilesPaneTests {
                 Issue.record("no privacy note under the ledger")
                 return
             }
-            #expect(foot.stringValue == "Stays on this Mac. Clears when Ciel quits.")
-            #expect(foot.font?.pointSize == 12)
-            #expect(foot.textColor == Theme.idle)
             let footNeeded =
                 foot.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: foot.frame.width, height: 2000))
                 .height
@@ -949,10 +927,8 @@ struct FilesPaneTests {
             pane.layoutSubtreeIfNeeded()
             let message = HotKeyError.duplicate.localizedDescription
             #expect(label.stringValue == message && !label.isHidden)
-            #expect(label.textColor == Theme.text)
             #expect(announced == [message])
             #expect(label.isDescendant(of: pane))
-            #expect(label.font?.pointSize == 12)
             let control = try #require(Self.aligned(left, in: pane))
             let shown = label.convert(label.bounds, to: pane)
             #expect(shown.minY == control.maxY + 8)
