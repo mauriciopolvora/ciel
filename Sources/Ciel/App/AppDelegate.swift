@@ -186,6 +186,7 @@ import CielCore
     /// queue until the reply arrives.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         paster.giveBack()
+        history.saveForQuit()
         FileIndexStore.shared.saveForQuit()
         MeaningStore.shared.saveForQuit()
         Task.detached { [transcriber] in
