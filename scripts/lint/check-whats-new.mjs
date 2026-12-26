@@ -7,7 +7,7 @@ const folder = "Resources/WhatsNew";
 const list = "whats-new.json";
 const videoLimit = 600 * 1024;
 const folderLimit = 2 * 1024 * 1024;
-const fix = `Make the videos with the Ciel-whats-new-videos artifact of the check job (docs/releasing.md).`;
+const fix = `Make the videos with the Ciel-whats-new-videos artifact of the app job (docs/releasing.md).`;
 const problems = [];
 
 let entries = [];

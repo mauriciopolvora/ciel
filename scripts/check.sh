@@ -1,31 +1,41 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-unit_only=0
+unit=1
+app=1
 fast=1
+usage='Usage: bash scripts/check.sh [--unit-only | --app-only] [--no-fast]
+--unit-only runs the format check, the unit tests, the benchmarks and the appcast check, and builds no app.
+--app-only builds the app and runs its native checks, and runs none of the checks of --unit-only.
+--no-fast skips scripts/check-fast.sh, which the check-fast job of checks.yml runs on Linux.
+'
 for arg in "$@"; do
     case "$arg" in
-    --unit-only) unit_only=1 ;;
+    --unit-only) app=0 ;;
+    --app-only) unit=0 ;;
     --no-fast) fast=0 ;;
-    *) printf 'Usage: bash scripts/check.sh [--unit-only] [--no-fast]\n--no-fast skips scripts/check-fast.sh, which the check-fast job of checks.yml runs on Linux.\n' >&2; exit 1 ;;
+    *) printf '%s' "$usage" >&2; exit 1 ;;
     esac
 done
-[[ $fast -eq 0 ]] || bash scripts/check-fast.sh
-# WARNING: check-fast runs the SwiftSyntax lint on Linux, so it runs here too, to prove that it builds and passes with the Swift of Xcode.
-[[ $fast -eq 1 ]] || bash scripts/lint/tests/check-lint-wrappers.sh
-plutil -lint Resources/Info.plist Resources/Ciel.entitlements
-if [[ "$(plutil -extract SUFeedURL raw Resources/Info.plist)" != https://* ]] ||
-    ! plutil -extract SUPublicEDKey raw Resources/Info.plist | grep -qE '^[A-Za-z0-9+/]{43}=$'; then
-    printf 'Info.plist needs an https SUFeedURL and a base64 Ed25519 SUPublicEDKey for updates. Set both in Resources/Info.plist.\n' >&2; exit 1
-fi
+[[ $unit -eq 1 || $app -eq 1 ]] || { printf '%s' "$usage" >&2; exit 1; }
 if [[ -n "${CI:-}" && ! -f "${CIEL_MEANING_MODEL:-}" ]]; then
-    printf 'CI runs the meaning reference test, so set CIEL_MEANING_MODEL to the pinned embeddinggemma-2-Q8_0.gguf that checks.yml downloads.\n' >&2; exit 1
+    printf 'CI runs the meaning reference test and the meaning quit test, so set CIEL_MEANING_MODEL to the pinned embeddinggemma-2-Q8_0.gguf that checks.yml downloads.\n' >&2; exit 1
 fi
-bash scripts/format.sh --check
-bash scripts/test.sh -c release -Xswiftc -warnings-as-errors
-bash scripts/benchmark.sh
-bash scripts/release/check-appcast.sh
-if [[ $unit_only -eq 1 ]]; then exit 0; fi
+if [[ $unit -eq 1 ]]; then
+    [[ $fast -eq 0 ]] || bash scripts/check-fast.sh
+    # WARNING: check-fast runs the SwiftSyntax lint on Linux, so it runs here too, to prove that it builds and passes with the Swift of Xcode.
+    [[ $fast -eq 1 ]] || bash scripts/lint/tests/check-lint-wrappers.sh
+    plutil -lint Resources/Info.plist Resources/Ciel.entitlements
+    if [[ "$(plutil -extract SUFeedURL raw Resources/Info.plist)" != https://* ]] ||
+        ! plutil -extract SUPublicEDKey raw Resources/Info.plist | grep -qE '^[A-Za-z0-9+/]{43}=$'; then
+        printf 'Info.plist needs an https SUFeedURL and a base64 Ed25519 SUPublicEDKey for updates. Set both in Resources/Info.plist.\n' >&2; exit 1
+    fi
+    bash scripts/format.sh --check
+    bash scripts/test.sh -c release -Xswiftc -warnings-as-errors
+    bash scripts/benchmark.sh
+    bash scripts/release/check-appcast.sh
+fi
+[[ $app -eq 1 ]] || exit 0
 bash scripts/build.sh
 if [[ ! -d dist/Ciel.app/Contents/Frameworks/Sparkle.framework ]]; then
     printf 'The built app has no Sparkle.framework, so it cannot update itself. Keep the step in scripts/build.sh that copies Sparkle.framework into Contents/Frameworks.\n' >&2; exit 1

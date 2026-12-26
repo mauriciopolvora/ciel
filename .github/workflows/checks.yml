@@ -18,7 +18,8 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' && (github.event.action != 'edited' || github.event.changes.base != null) }}
 jobs:
   # WARNING: a run reads only the cache entries of its own ref, of its base branch and of main, so a pass that a workflow_dispatch run saves on a branch does not reach the pull_request runs of that branch.
-  # WARNING: a push run to main reads only the passes that runs on main saved, so no pull request can give main a pass.
+  # WARNING: a pull request can give main a pass in one way only: the step merged of the passed job. It takes the results of the one merged pull request of this repo that made the commit, and only when that pull request checked the same tree. The cache alone gives main no pass of a pull request, because a run on main reads only the entries that runs on main saved.
+  # WARNING: a result of a pull request can itself be a pass that an earlier run of that pull request saved, and a writer of this repo can save a false one with a changed workflow file. So main trusts each writer of a branch of this repo. A fork never gives main a result.
   # WARNING: each run of a pull request can write the cache of that pull request with its own workflow file, so a fork pull request never reads a pass.
   # WARNING: a reused pass can be older than the 14 days that its artifacts last, so a manual run never reads a pass and makes new ones.
   passed:
@@ -27,25 +28,28 @@ jobs:
     permissions:
       actions: read
       contents: read
+      pull-requests: read
     outputs:
-      check: ${{ steps.edit.outputs.reuse == 'true' && 'true' || steps.check.outputs.cache-hit }}
-      mutants_1: ${{ steps.edit.outputs.reuse == 'true' && 'true' || steps.mutants_1.outputs.cache-hit }}
-      mutants_2: ${{ steps.edit.outputs.reuse == 'true' && 'true' || steps.mutants_2.outputs.cache-hit }}
-      coverage: ${{ steps.edit.outputs.reuse == 'true' && 'true' || steps.coverage.outputs.cache-hit }}
-      dead_code: ${{ steps.edit.outputs.reuse == 'true' && 'true' || steps.dead_code.outputs.cache-hit }}
+      check: ${{ (steps.edit.outputs.reuse == 'true' || steps.merged.outputs.reuse == 'true') && 'true' || steps.check.outputs.cache-hit }}
+      app: ${{ (steps.edit.outputs.reuse == 'true' || steps.merged.outputs.reuse == 'true') && 'true' || steps.app.outputs.cache-hit }}
+      mutants_1: ${{ (steps.edit.outputs.reuse == 'true' || steps.merged.outputs.reuse == 'true') && 'true' || steps.mutants_1.outputs.cache-hit }}
+      mutants_2: ${{ (steps.edit.outputs.reuse == 'true' || steps.merged.outputs.reuse == 'true') && 'true' || steps.mutants_2.outputs.cache-hit }}
+      coverage_dead_code: ${{ (steps.edit.outputs.reuse == 'true' || steps.merged.outputs.reuse == 'true') && 'true' || steps.coverage_dead_code.outputs.cache-hit }}
     steps:
       - name: Fail on an edit of a closed pull request
         if: github.event_name == 'pull_request' && github.event.pull_request.state != 'open'
         run: |
           echo "::error::This pull request is closed, so this run checks nothing. Reopen it to check it again."
           exit 1
+      # WARNING: the step merged compares the pull request with the parent of the commit, so the checkout needs both.
       - uses: actions/checkout@v7.0.1
         with:
+          fetch-depth: 2
           persist-credentials: false
       - name: Hash the files that each macOS job reads
         id: inputs
         run: |
-          for job in check mutants-1 mutants-2 coverage dead-code; do
+          for job in check app mutants-1 mutants-2 coverage-dead-code; do
             hash=$(bash scripts/job-inputs.sh "$job")
             echo "${job//-/_}=$hash" >>"$GITHUB_OUTPUT"
           done
@@ -56,7 +60,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           HEAD: ${{ github.event.pull_request.head.sha }}
-        run: bash scripts/earlier-pass.sh "$HEAD" check mutants-1 mutants-2 coverage dead-code
+        run: bash scripts/earlier-pass.sh "$HEAD" check app mutants-1 mutants-2 coverage-dead-code
       - name: Look up a pass of check on the same inputs
         if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
         id: check
@@ -64,6 +68,13 @@ jobs:
         with:
           path: .build/passed/check
           key: ciel-passed-check-${{ steps.inputs.outputs.check }}
+      - name: Look up a pass of app on the same inputs
+        if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+        id: app
+        uses: actions/cache/restore@v6.1.0
+        with:
+          path: .build/passed/app
+          key: ciel-passed-app-${{ steps.inputs.outputs.app }}
       - name: Look up a pass of mutants-1 on the same inputs
         if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
         id: mutants_1
@@ -78,20 +89,13 @@ jobs:
         with:
           path: .build/passed/mutants-2
           key: ciel-passed-mutants-2-${{ steps.inputs.outputs.mutants_2 }}
-      - name: Look up a pass of coverage on the same inputs
+      - name: Look up a pass of coverage-dead-code on the same inputs
         if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
-        id: coverage
+        id: coverage_dead_code
         uses: actions/cache/restore@v6.1.0
         with:
-          path: .build/passed/coverage
-          key: ciel-passed-coverage-${{ steps.inputs.outputs.coverage }}
-      - name: Look up a pass of dead-code on the same inputs
-        if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
-        id: dead_code
-        uses: actions/cache/restore@v6.1.0
-        with:
-          path: .build/passed/dead-code
-          key: ciel-passed-dead-code-${{ steps.inputs.outputs.dead_code }}
+          path: .build/passed/coverage-dead-code
+          key: ciel-passed-coverage-dead-code-${{ steps.inputs.outputs.coverage_dead_code }}
       - name: Name the run of each pass that this run reuses
         run: |
           shopt -s nullglob
@@ -99,12 +103,49 @@ jobs:
             job=${run#.build/passed/}
             echo "${job%/run} passed on the same inputs in $(cat "$run"), so this run skips it." | tee -a "$GITHUB_STEP_SUMMARY"
           done
+      # WARNING: this lookup must never fail a run on main, because release.yml needs a passed one. Without a reuse, the macOS jobs run in full.
+      - name: Reuse the macOS results of the merged pull request on a push to main
+        if: github.event_name == 'push'
+        id: merged
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: timeout 120 bash scripts/merged-pass.sh check app mutants-1 mutants-2 coverage-dead-code || echo "The lookup failed, so this run reuses no result of a pull request."
+      # WARNING: a macOS job that reuses a result saves no pass, so these steps save it for main. Later pull requests read the passes of main.
+      - name: Save the pass of check for main
+        if: steps.merged.outputs.reuse == 'true' && steps.check.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6.1.0
+        with:
+          path: .build/passed/check
+          key: ciel-passed-check-${{ steps.inputs.outputs.check }}
+      - name: Save the pass of app for main
+        if: steps.merged.outputs.reuse == 'true' && steps.app.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6.1.0
+        with:
+          path: .build/passed/app
+          key: ciel-passed-app-${{ steps.inputs.outputs.app }}
+      - name: Save the pass of mutants-1 for main
+        if: steps.merged.outputs.reuse == 'true' && steps.mutants_1.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6.1.0
+        with:
+          path: .build/passed/mutants-1
+          key: ciel-passed-mutants-1-${{ steps.inputs.outputs.mutants_1 }}
+      - name: Save the pass of mutants-2 for main
+        if: steps.merged.outputs.reuse == 'true' && steps.mutants_2.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6.1.0
+        with:
+          path: .build/passed/mutants-2
+          key: ciel-passed-mutants-2-${{ steps.inputs.outputs.mutants_2 }}
+      - name: Save the pass of coverage-dead-code for main
+        if: steps.merged.outputs.reuse == 'true' && steps.coverage_dead_code.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6.1.0
+        with:
+          path: .build/passed/coverage-dead-code
+          key: ciel-passed-coverage-dead-code-${{ steps.inputs.outputs.coverage_dead_code }}
   check:
     needs: passed
     runs-on: ${{ needs.passed.outputs.check == 'true' && 'ubuntu-latest' || 'macos-15' }}
-    timeout-minutes: 25
+    timeout-minutes: 20
     env:
-      CIEL_SPEECH_MODEL: ${{ github.workspace }}/.build/speech/parakeet-ultra-Q5_K_M.gguf
       CIEL_MEANING_MODEL: ${{ github.workspace }}/.build/meaning/embeddinggemma-2-Q8_0.gguf
     steps:
       - uses: actions/checkout@v7.0.1
@@ -136,14 +177,6 @@ jobs:
       - uses: actions/cache@v6.1.0
         if: needs.passed.outputs.check != 'true'
         with:
-          path: .build/speech/parakeet-ultra-Q5_K_M.gguf
-          key: parakeet-ultra-Q5_K_M-f6e3d8172547a3bb468e92ff395696e6d2e0371a9e52690a27741b4e8561c997
-      - name: Download the speech model
-        if: needs.passed.outputs.check != 'true'
-        run: bash scripts/fetch.sh https://huggingface.co/handy-computer/parakeet-ultra-gguf/resolve/a1539be1b849ea7463b88343e5277b373d0c4ea9/parakeet-ultra-Q5_K_M.gguf f6e3d8172547a3bb468e92ff395696e6d2e0371a9e52690a27741b4e8561c997 "$CIEL_SPEECH_MODEL"
-      - uses: actions/cache@v6.1.0
-        if: needs.passed.outputs.check != 'true'
-        with:
           path: .build/meaning/embeddinggemma-2-Q8_0.gguf
           key: embeddinggemma-2-Q8_0-2188ac1deca4b77dffefd603c2776a9d76d9d74ec01841392982ebb840b09135
       - name: Download the meaning model
@@ -152,13 +185,9 @@ jobs:
       - name: Fail when Package.resolved does not match Package.swift
         if: ${{ !cancelled() && needs.passed.outputs.check != 'true' }}
         run: bash scripts/resolve-packages.sh
-      - name: Check format, metadata, unit tests, search budgets, and native app
+      - name: Check format, metadata, unit tests, and search budgets
         if: ${{ !cancelled() && needs.passed.outputs.check != 'true' }}
-        # WARNING: the later steps drive the app that check.sh builds, and a second run of build.sh compiled the app again in 8 of 12 runs (23 to 36 seconds). So check.sh builds with the arm64 flag and no later step builds.
-        env:
-          CIEL_ARCH: arm64
-          CIEL_RECORD_WHATS_NEW: ${{ github.workspace }}/.build/whats-new
-        run: bash scripts/check.sh --no-fast
+        run: bash scripts/check.sh --unit-only --no-fast
       - name: Archive performance report
         if: ${{ always() && needs.passed.outputs.check != 'true' }}
         uses: actions/upload-artifact@v7.0.2
@@ -174,104 +203,16 @@ jobs:
             [[ -f ".build/performance/$report.json" ]] || continue
             { echo "### $report"; echo '```json'; cat ".build/performance/$report.json"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           done
-      - name: Archive native check reports
+      - name: Archive the meaning reports
         if: ${{ always() && needs.passed.outputs.check != 'true' }}
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: Ciel-native-checks
+          name: Ciel-meaning-performance
           path: |
-            .build/performance/native-ui.json
             .build/performance/meaning-bench.json
             .build/performance/meaning-wake.json
             .build/performance/meaning-recall.json
-            .build/smoke
           if-no-files-found: warn
-          retention-days: 14
-      - name: Archive the What's New videos
-        if: ${{ always() && needs.passed.outputs.check != 'true' }}
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: Ciel-whats-new-videos
-          path: .build/whats-new/*.mp4
-          if-no-files-found: warn
-          retention-days: 14
-      - name: Verify architecture and signature
-        if: needs.passed.outputs.check != 'true'
-        run: |
-          for binary in MacOS/Ciel Frameworks/CTranscribe.framework/CTranscribe Frameworks/llama.framework/llama; do
-            archs=$(lipo -archs "dist/Ciel.app/Contents/$binary")
-            [[ $archs == arm64 ]] || { echo "::error::$binary has the architectures $archs, not only arm64. Build with CIEL_ARCH=arm64 bash scripts/build.sh."; exit 1; }
-          done
-          lipo dist/Ciel.app/Contents/Frameworks/Sparkle.framework/Sparkle -verify_arch arm64 || { echo "::error::Sparkle.framework has no arm64 slice. Pin a Sparkle release in Package.swift that ships one."; exit 1; }
-          codesign --verify --strict --deep dist/Ciel.app || { echo "::error::codesign rejects dist/Ciel.app. Run bash scripts/build.sh and fix the signature check that it prints."; exit 1; }
-      - name: Build and check the disk image
-        if: needs.passed.outputs.check != 'true'
-        timeout-minutes: 5
-        run: bash scripts/release/dmg.sh dist/Ciel.app dist/Ciel-development.dmg
-      - name: Write the layout with dmgbuild and build an image from it
-        if: needs.passed.outputs.check != 'true'
-        timeout-minutes: 5
-        run: |
-          trap 'git checkout -- Resources/DiskImage.DS_Store' EXIT
-          bash scripts/release/dmg.sh --layout
-          bash scripts/release/dmg.sh dist/Ciel.app "$RUNNER_TEMP/Ciel-layout.dmg"
-      - name: Capture the disk image window
-        if: needs.passed.outputs.check != 'true'
-        timeout-minutes: 2
-        run: |
-          attached=$(hdiutil attach dist/Ciel-development.dmg -readonly -noautoopen)
-          device=$(awk '$1 ~ /^\/dev\// { print $1; exit }' <<<"$attached")
-          trap 'hdiutil detach "$device" -quiet || hdiutil detach "$device" -force -quiet' EXIT
-          mount=$(awk -F '\t' '$NF ~ /^\// { print $NF }' <<<"$attached")
-          open "$mount"
-          sleep 5
-          screencapture -x dist/dmg-window.png
-      - name: Archive the disk image window
-        if: ${{ always() && needs.passed.outputs.check != 'true' }}
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: Ciel-disk-image-window
-          path: dist/dmg-window.png
-          if-no-files-found: warn
-          retention-days: 14
-      - name: Launch the built app
-        if: needs.passed.outputs.check != 'true'
-        timeout-minutes: 1
-        run: |
-          dist/Ciel.app/Contents/MacOS/Ciel &
-          sleep 5
-          kill -0 $! || { echo "::error::dist/Ciel.app quit in its first 5 s. Run dist/Ciel.app/Contents/MacOS/Ciel on a Mac to read why, then fix it."; exit 1; }
-          kill $!
-          wait $! || true
-      - name: Turn off Spotlight indexing, so file search proves it needs none
-        if: needs.passed.outputs.check != 'true'
-        timeout-minutes: 2
-        run: |
-          sudo mdutil -a -i off
-          mdutil -s /System/Volumes/Data | tee /dev/stderr | grep -q 'Indexing disabled' || { echo "::error::mdutil did not turn off Spotlight indexing on the data volume."; exit 1; }
-      - name: Drive the built app with verify-ciel
-        if: needs.passed.outputs.check != 'true'
-        timeout-minutes: 12
-        env:
-          CIEL_VERIFY_SPOTLIGHT_OFF: "1"
-        run: bash .agents/skills/verify-ciel/scripts/ciel-verify.sh journey all
-      - name: Archive the verify-ciel evidence
-        if: ${{ always() && needs.passed.outputs.check != 'true' }}
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: Ciel-verify-evidence
-          path: .build/verify/evidence
-          if-no-files-found: warn
-          retention-days: 14
-      - name: Archive development app
-        if: needs.passed.outputs.check != 'true'
-        run: ditto -c -k --sequesterRsrc --keepParent dist/Ciel.app dist/Ciel-development.zip
-      - uses: actions/upload-artifact@v7.0.2
-        if: needs.passed.outputs.check != 'true'
-        with:
-          name: Ciel-development
-          path: dist/Ciel-development.zip
-          if-no-files-found: error
           retention-days: 14
       - name: Record that check passed on these inputs
         if: needs.passed.outputs.check != 'true'
@@ -289,6 +230,168 @@ jobs:
         with:
           path: .build/passed/check
           key: ciel-passed-check-${{ steps.record.outputs.hash }}
+  # WARNING: the native checks and the journeys both drive windows, so they run one after the other in one job. The unit tests need no app, so check runs them at the same time on another runner.
+  app:
+    needs: passed
+    runs-on: ${{ needs.passed.outputs.app == 'true' && 'ubuntu-latest' || 'macos-15' }}
+    timeout-minutes: 25
+    env:
+      CIEL_SPEECH_MODEL: ${{ github.workspace }}/.build/speech/parakeet-ultra-Q5_K_M.gguf
+      CIEL_MEANING_MODEL: ${{ github.workspace }}/.build/meaning/embeddinggemma-2-Q8_0.gguf
+    steps:
+      - uses: actions/checkout@v7.0.1
+        if: needs.passed.outputs.app != 'true'
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Delete each file that is not in the inputs of this job
+        if: needs.passed.outputs.app != 'true'
+        run: bash scripts/job-inputs.sh --prune app
+      - name: Send the read-only job token on the git calls to github.com
+        if: needs.passed.outputs.app != 'true'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bash scripts/git-auth.sh
+      - name: Select Swift 6 toolchain
+        if: needs.passed.outputs.app != 'true'
+        run: sudo xcode-select -s /Applications/Xcode_16.4.app/Contents/Developer
+      - uses: actions/cache@v6.1.0
+        if: needs.passed.outputs.app != 'true'
+        with:
+          path: .build/speech/parakeet-ultra-Q5_K_M.gguf
+          key: parakeet-ultra-Q5_K_M-f6e3d8172547a3bb468e92ff395696e6d2e0371a9e52690a27741b4e8561c997
+      - name: Download the speech model
+        if: needs.passed.outputs.app != 'true'
+        run: bash scripts/fetch.sh https://huggingface.co/handy-computer/parakeet-ultra-gguf/resolve/a1539be1b849ea7463b88343e5277b373d0c4ea9/parakeet-ultra-Q5_K_M.gguf f6e3d8172547a3bb468e92ff395696e6d2e0371a9e52690a27741b4e8561c997 "$CIEL_SPEECH_MODEL"
+      - uses: actions/cache@v6.1.0
+        if: needs.passed.outputs.app != 'true'
+        with:
+          path: .build/meaning/embeddinggemma-2-Q8_0.gguf
+          key: embeddinggemma-2-Q8_0-2188ac1deca4b77dffefd603c2776a9d76d9d74ec01841392982ebb840b09135
+      - name: Download the meaning model
+        if: needs.passed.outputs.app != 'true'
+        run: bash scripts/fetch.sh https://huggingface.co/ggml-org/embeddinggemma-2-GGUF/resolve/6ea3e3a309d12a4779cfda98b8c19800d2d5da71/embeddinggemma-2-Q8_0.gguf 2188ac1deca4b77dffefd603c2776a9d76d9d74ec01841392982ebb840b09135 "$CIEL_MEANING_MODEL"
+      - name: Resolve Swift packages, and try again after a failed download
+        if: needs.passed.outputs.app != 'true'
+        run: bash scripts/resolve-packages.sh
+      - name: Build the arm64 app and run its native checks
+        if: needs.passed.outputs.app != 'true'
+        env:
+          CIEL_ARCH: arm64
+          CIEL_RECORD_WHATS_NEW: ${{ github.workspace }}/.build/whats-new
+        run: bash scripts/check.sh --app-only --no-fast
+      - name: Archive native check reports
+        if: ${{ always() && needs.passed.outputs.app != 'true' }}
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: Ciel-native-checks
+          path: |
+            .build/performance/native-ui.json
+            .build/smoke
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Archive the What's New videos
+        if: ${{ always() && needs.passed.outputs.app != 'true' }}
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: Ciel-whats-new-videos
+          path: .build/whats-new/*.mp4
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Verify architecture and signature
+        if: needs.passed.outputs.app != 'true'
+        run: |
+          for binary in MacOS/Ciel Frameworks/CTranscribe.framework/CTranscribe Frameworks/llama.framework/llama; do
+            archs=$(lipo -archs "dist/Ciel.app/Contents/$binary")
+            [[ $archs == arm64 ]] || { echo "::error::$binary has the architectures $archs, not only arm64. Build with CIEL_ARCH=arm64 bash scripts/build.sh."; exit 1; }
+          done
+          lipo dist/Ciel.app/Contents/Frameworks/Sparkle.framework/Sparkle -verify_arch arm64 || { echo "::error::Sparkle.framework has no arm64 slice. Pin a Sparkle release in Package.swift that ships one."; exit 1; }
+          codesign --verify --strict --deep dist/Ciel.app || { echo "::error::codesign rejects dist/Ciel.app. Run bash scripts/build.sh and fix the signature check that it prints."; exit 1; }
+      - name: Build and check the disk image
+        if: needs.passed.outputs.app != 'true'
+        timeout-minutes: 5
+        run: bash scripts/release/dmg.sh dist/Ciel.app dist/Ciel-development.dmg
+      - name: Write the layout with dmgbuild and build an image from it
+        if: needs.passed.outputs.app != 'true'
+        timeout-minutes: 5
+        run: |
+          trap 'git checkout -- Resources/DiskImage.DS_Store' EXIT
+          bash scripts/release/dmg.sh --layout
+          bash scripts/release/dmg.sh dist/Ciel.app "$RUNNER_TEMP/Ciel-layout.dmg"
+      - name: Capture the disk image window
+        if: needs.passed.outputs.app != 'true'
+        timeout-minutes: 2
+        run: |
+          attached=$(hdiutil attach dist/Ciel-development.dmg -readonly -noautoopen)
+          device=$(awk '$1 ~ /^\/dev\// { print $1; exit }' <<<"$attached")
+          trap 'hdiutil detach "$device" -quiet || hdiutil detach "$device" -force -quiet' EXIT
+          mount=$(awk -F '\t' '$NF ~ /^\// { print $NF }' <<<"$attached")
+          open "$mount"
+          sleep 5
+          screencapture -x dist/dmg-window.png
+      - name: Archive the disk image window
+        if: ${{ always() && needs.passed.outputs.app != 'true' }}
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: Ciel-disk-image-window
+          path: dist/dmg-window.png
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Launch the built app
+        if: needs.passed.outputs.app != 'true'
+        timeout-minutes: 1
+        run: |
+          dist/Ciel.app/Contents/MacOS/Ciel &
+          sleep 5
+          kill -0 $! || { echo "::error::dist/Ciel.app quit in its first 5 s. Run dist/Ciel.app/Contents/MacOS/Ciel on a Mac to read why, then fix it."; exit 1; }
+          kill $!
+          wait $! || true
+      - name: Turn off Spotlight indexing, so file search proves it needs none
+        if: needs.passed.outputs.app != 'true'
+        timeout-minutes: 2
+        run: |
+          sudo mdutil -a -i off
+          mdutil -s /System/Volumes/Data | tee /dev/stderr | grep -q 'Indexing disabled' || { echo "::error::mdutil did not turn off Spotlight indexing on the data volume."; exit 1; }
+      - name: Drive the built app with verify-ciel
+        if: needs.passed.outputs.app != 'true'
+        timeout-minutes: 12
+        env:
+          CIEL_VERIFY_SPOTLIGHT_OFF: "1"
+        run: bash .agents/skills/verify-ciel/scripts/ciel-verify.sh journey all
+      - name: Archive the verify-ciel evidence
+        if: ${{ always() && needs.passed.outputs.app != 'true' }}
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: Ciel-verify-evidence
+          path: .build/verify/evidence
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Archive development app
+        if: needs.passed.outputs.app != 'true'
+        run: ditto -c -k --sequesterRsrc --keepParent dist/Ciel.app dist/Ciel-development.zip
+      - uses: actions/upload-artifact@v7.0.2
+        if: needs.passed.outputs.app != 'true'
+        with:
+          name: Ciel-development
+          path: dist/Ciel-development.zip
+          if-no-files-found: error
+          retention-days: 14
+      - name: Record that app passed on these inputs
+        if: needs.passed.outputs.app != 'true'
+        id: record
+        env:
+          JOB: app
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          hash=$(bash scripts/job-inputs.sh "$JOB")
+          mkdir -p ".build/passed/$JOB"
+          echo "$RUN" >".build/passed/$JOB/run"
+          echo "hash=$hash" >>"$GITHUB_OUTPUT"
+      - uses: actions/cache/save@v6.1.0
+        if: needs.passed.outputs.app != 'true'
+        with:
+          path: .build/passed/app
+          key: ciel-passed-app-${{ steps.record.outputs.hash }}
   check-fast:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -381,7 +484,7 @@ jobs:
         if: ${{ !cancelled() && needs.passed.outputs.mutants_1 != 'true' }}
         env:
           SHARD: 1/2
-        run: bash scripts/mutants.sh --shard "$SHARD"
+        run: bash scripts/mutants.sh --shard "$SHARD" --lanes 2
       - name: Archive mutant logs
         if: ${{ always() && needs.passed.outputs.mutants_1 != 'true' }}
         uses: actions/upload-artifact@v7.0.2
@@ -433,7 +536,7 @@ jobs:
         if: ${{ !cancelled() && needs.passed.outputs.mutants_2 != 'true' }}
         env:
           SHARD: 2/2
-        run: bash scripts/mutants.sh --shard "$SHARD"
+        run: bash scripts/mutants.sh --shard "$SHARD" --lanes 2
       - name: Archive mutant logs
         if: ${{ always() && needs.passed.outputs.mutants_2 != 'true' }}
         uses: actions/upload-artifact@v7.0.2
@@ -458,96 +561,58 @@ jobs:
         with:
           path: .build/passed/mutants-2
           key: ciel-passed-mutants-2-${{ steps.record.outputs.hash }}
-  coverage:
+  # WARNING: the account runs 5 macOS jobs at once, so the two short checks share one job and a run asks for 5 runners, not 6.
+  coverage-dead-code:
     needs: passed
-    runs-on: ${{ needs.passed.outputs.coverage == 'true' && 'ubuntu-latest' || 'macos-15' }}
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v7.0.1
-        if: needs.passed.outputs.coverage != 'true'
-        with:
-          persist-credentials: false
-      - name: Delete each file that is not in the inputs of this job
-        if: needs.passed.outputs.coverage != 'true'
-        run: bash scripts/job-inputs.sh --prune coverage
-      - name: Send the read-only job token on the git calls to github.com
-        if: needs.passed.outputs.coverage != 'true'
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: bash scripts/git-auth.sh
-      - name: Select Swift 6 toolchain
-        if: needs.passed.outputs.coverage != 'true'
-        run: sudo xcode-select -s /Applications/Xcode_16.4.app/Contents/Developer
-      - name: Resolve Swift packages, and try again after a failed download
-        if: needs.passed.outputs.coverage != 'true'
-        run: bash scripts/resolve-packages.sh
-      - name: Measure unit test coverage
-        if: needs.passed.outputs.coverage != 'true'
-        run: bash scripts/coverage.sh
-      - name: Archive the coverage report
-        if: ${{ always() && needs.passed.outputs.coverage != 'true' }}
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: Ciel-coverage
-          path: .build/coverage
-          if-no-files-found: warn
-          retention-days: 14
-      - name: Record that coverage passed on these inputs
-        if: needs.passed.outputs.coverage != 'true'
-        id: record
-        env:
-          JOB: coverage
-          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          hash=$(bash scripts/job-inputs.sh "$JOB")
-          mkdir -p ".build/passed/$JOB"
-          echo "$RUN" >".build/passed/$JOB/run"
-          echo "hash=$hash" >>"$GITHUB_OUTPUT"
-      - uses: actions/cache/save@v6.1.0
-        if: needs.passed.outputs.coverage != 'true'
-        with:
-          path: .build/passed/coverage
-          key: ciel-passed-coverage-${{ steps.record.outputs.hash }}
-  dead-code:
-    needs: passed
-    runs-on: ${{ needs.passed.outputs.dead_code == 'true' && 'ubuntu-latest' || 'macos-15' }}
+    runs-on: ${{ needs.passed.outputs.coverage_dead_code == 'true' && 'ubuntu-latest' || 'macos-15' }}
     timeout-minutes: 20
     env:
       PERIPHERY_VERSION: 3.8.0
       PERIPHERY_SHA256: 07d4e286e31dd79164df39097e0b59f533c94badbe18158464a455ea88a166d7
     steps:
       - uses: actions/checkout@v7.0.1
-        if: needs.passed.outputs.dead_code != 'true'
+        if: needs.passed.outputs.coverage_dead_code != 'true'
         with:
           persist-credentials: false
       - name: Delete each file that is not in the inputs of this job
-        if: needs.passed.outputs.dead_code != 'true'
-        run: bash scripts/job-inputs.sh --prune dead-code
+        if: needs.passed.outputs.coverage_dead_code != 'true'
+        run: bash scripts/job-inputs.sh --prune coverage-dead-code
       - name: Send the read-only job token on the git calls to github.com
-        if: needs.passed.outputs.dead_code != 'true'
+        if: needs.passed.outputs.coverage_dead_code != 'true'
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: bash scripts/git-auth.sh
       - name: Select Swift 6 toolchain
-        if: needs.passed.outputs.dead_code != 'true'
+        if: needs.passed.outputs.coverage_dead_code != 'true'
         run: sudo xcode-select -s /Applications/Xcode_16.4.app/Contents/Developer
       - name: Resolve Swift packages, and try again after a failed download
-        if: needs.passed.outputs.dead_code != 'true'
+        if: needs.passed.outputs.coverage_dead_code != 'true'
         run: bash scripts/resolve-packages.sh
+      - name: Measure unit test coverage
+        if: needs.passed.outputs.coverage_dead_code != 'true'
+        run: bash scripts/coverage.sh
+      - name: Archive the coverage report
+        if: ${{ always() && needs.passed.outputs.coverage_dead_code != 'true' }}
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: Ciel-coverage
+          path: .build/coverage
+          if-no-files-found: warn
+          retention-days: 14
       - name: Install periphery
-        if: needs.passed.outputs.dead_code != 'true'
+        if: ${{ !cancelled() && needs.passed.outputs.coverage_dead_code != 'true' }}
         run: |
           bash scripts/fetch.sh "https://github.com/peripheryapp/periphery/releases/download/${PERIPHERY_VERSION}/periphery-${PERIPHERY_VERSION}.zip" "$PERIPHERY_SHA256" "$RUNNER_TEMP/periphery.zip"
           unzip -q "$RUNNER_TEMP/periphery.zip" -d "$RUNNER_TEMP/periphery"
           echo "PERIPHERY=$RUNNER_TEMP/periphery/periphery" >>"$GITHUB_ENV"
       - name: Fail on unused declarations
-        if: needs.passed.outputs.dead_code != 'true'
+        if: ${{ !cancelled() && needs.passed.outputs.coverage_dead_code != 'true' }}
         run: bash scripts/lint/dead-code.sh
-      - name: Record that dead-code passed on these inputs
-        if: needs.passed.outputs.dead_code != 'true'
+      - name: Record that coverage-dead-code passed on these inputs
+        if: needs.passed.outputs.coverage_dead_code != 'true'
         id: record
         env:
-          JOB: dead-code
+          JOB: coverage-dead-code
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           hash=$(bash scripts/job-inputs.sh "$JOB")
@@ -555,10 +620,10 @@ jobs:
           echo "$RUN" >".build/passed/$JOB/run"
           echo "hash=$hash" >>"$GITHUB_OUTPUT"
       - uses: actions/cache/save@v6.1.0
-        if: needs.passed.outputs.dead_code != 'true'
+        if: needs.passed.outputs.coverage_dead_code != 'true'
         with:
-          path: .build/passed/dead-code
-          key: ciel-passed-dead-code-${{ steps.record.outputs.hash }}
+          path: .build/passed/coverage-dead-code
+          key: ciel-passed-coverage-dead-code-${{ steps.record.outputs.hash }}
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -598,7 +663,7 @@ jobs:
   # WARNING: the GitHub ruleset on main requires only gate, so gate must need every other job of this workflow.
   gate:
     if: always()
-    needs: [check, check-fast, mutants-1, mutants-2, coverage, dead-code, verify, passed]
+    needs: [check, app, check-fast, mutants-1, mutants-2, coverage-dead-code, verify, passed]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
