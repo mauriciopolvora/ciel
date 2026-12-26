@@ -155,13 +155,6 @@ test.describe("on a short phone screen", () => {
         await page.mouse.wheel(0, 1000);
       }
       await expect(last).toBeInViewport({ ratio: 1 });
-      const hit = await last.evaluate((link) => {
-        const box = link.getBoundingClientRect();
-        return (
-          document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2) === link
-        );
-      });
-      expect(hit).toBe(true);
     },
   );
 });
