@@ -143,6 +143,15 @@ ends_with() {
 }
 expect "$(ends_with "step: no row. See gone.ax.txt and gone.png.")" "a crash of Ciel keeps the message of the step" \
     "$(journey_with crashed "" 'wait_for row 1 || fail_with_evidence gone "step: no row."')"
+expect "$(ends_with "no Ciel instance from this script is running. Run launch first.")" "a snapshot of a crashed Ciel says why the journey ends" \
+    "$(journey_with crashed "" 'snapshot gone >/dev/null')"
+covered="close-alerts: the \"The file can't be found.\" alert covers the capture: CoreServicesUIAgent"
+expect "$(ends_with "$covered")" "an open alert in shot says why the journey ends" \
+    "$(journey_with runs "open CoreServicesUIAgent" 'shot gone >/dev/null')"
+expect "$(ends_with "$covered")" "an open alert in shot_window says why the journey ends" \
+    "$(journey_with runs "open CoreServicesUIAgent" 'shot_window gone Ciel >/dev/null')"
+expect "$(ends_with "step: no row. See gone.ax.txt. No screenshot: $covered")" "an open alert joins the message of a failed step" \
+    "$(journey_with runs "open CoreServicesUIAgent" 'fail_with_evidence gone "step: no row."')"
 
 if ((failures > 0)); then
     printf 'check-verify-helpers: %s cases failed\n' "$failures"
