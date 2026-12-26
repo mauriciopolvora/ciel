@@ -1,7 +1,7 @@
 import SwiftParser
 import SwiftSyntax
 
-public enum Wrapper: String, CaseIterable, Sendable {
+public enum Wrapper: CaseIterable, Sendable {
     case settings, environment, clock, mediaTime, testClock
 
     public var path: String {
@@ -19,9 +19,9 @@ public enum Wrapper: String, CaseIterable, Sendable {
         case .settings:
             "Read and write settings through SettingsStore, and add a SettingsKey there for a new setting."
         case .environment:
-            "Read environment variables through LaunchEnvironment, and add an EnvironmentName there for a new variable. The lint cannot see the type of an implicit .processInfo, so it allows one only with a type annotation that names a type of Sources: write the type."
+            "Read environment variables through LaunchEnvironment, and add an EnvironmentName there for a new variable. The lint cannot see the type of an implicit .processInfo, so it flags each one."
         case .clock:
-            "Read the clock through Now. The lint cannot see the type of an implicit .now or .init(), so it allows one only with a type annotation that names a type of Sources: write the type."
+            "Read the clock through Now. The lint cannot see the type of an implicit .now or .init(), so it allows .now only as an asyncAfter deadline and .init() only with a type annotation: write the type."
         case .mediaTime:
             "Read the clock through Now. CACurrentMediaTime is only for the CADisplayLink timebase of InteractionTiming."
         case .testClock:
@@ -40,7 +40,7 @@ public struct SourceFile: Sendable {
     }
 }
 
-public struct Finding: Hashable, Sendable {
+public struct Finding: Sendable {
     public let path: String
     public let line: Int
     public let column: Int
@@ -56,14 +56,9 @@ public struct Report: Sendable {
 public func lint(_ files: [SourceFile]) -> Report {
     let trees = files.map { (file: $0, tree: Parser.parse(source: $0.text)) }
     let unparsable = trees.filter { $0.tree.hasError }.map(\.file.path)
-    var app = Project()
-    for (file, tree) in trees where !file.path.hasPrefix("Tests/") { app.collect(tree) }
-    var withTests = app
-    for (file, tree) in trees where file.path.hasPrefix("Tests/") { withTests.collect(tree) }
     var findings: [Finding] = []
     for (file, tree) in trees where !tree.hasError {
-        let project = file.path.hasPrefix("Tests/") ? withTests : app
-        let checker = Checker(file: file, tree: tree, resolver: Resolver(project: project))
+        let checker = Checker(file: file, tree: tree)
         checker.walk(tree)
         findings += checker.findings
     }
@@ -82,6 +77,7 @@ private enum Names {
     static let clockFunctions: Set = [
         "CFAbsoluteTimeGetCurrent", "mach_absolute_time", "mach_continuous_time", "mach_approximate_time",
         "mach_continuous_approximate_time", "clock_gettime_nsec_np", "gettimeofday",
+        "systemUptime", "timeIntervalSinceNow",
     ]
     static let modules: Set = [
         "Foundation", "Darwin", "Dispatch", "Glibc", "Musl", "Swift", "CoreFoundation", "QuartzCore",
@@ -95,12 +91,6 @@ private enum Names {
     static let emptyInitTypes: Set = ["Date", "NSDate", "ContinuousClock", "SuspendingClock"]
     static let dates: Set = ["Date", "NSDate"]
     static let processes: Set = ["ProcessInfo", "Process"]
-    static let implicitSelfTypes = nowTypes.union(["ProcessInfo"])
-    static let banned = implicitSelfTypes.union(processes).union(["DispatchQueue"])
-    static let implicitSelfReads: Set = [
-        "now", "systemUptime", "timeIntervalSinceNow", "timeIntervalSinceReferenceDate",
-    ]
-    static let clockMembers: Set = ["systemUptime", "timeIntervalSinceNow"]
     static let cpuClocks: Set = ["CLOCK_PROCESS_CPUTIME_ID", "CLOCK_THREAD_CPUTIME_ID"]
     static let deadlineLabels: Set = ["deadline", "wallDeadline"]
 }
@@ -145,237 +135,62 @@ private func callee(of expression: some SyntaxProtocol) -> FunctionCallExprSynta
     return call
 }
 
-private struct Project {
-    var aliases: [String: [Syntax]] = [:]
-    var types: Set<String> = []
-    var declared: Set<String> = []
-
-    mutating func collect(_ tree: SourceFileSyntax) {
-        let collector = Collector(viewMode: .sourceAccurate)
-        collector.walk(tree)
-        aliases.merge(collector.aliases) { $0 + $1 }
-        types.formUnion(collector.types)
-        declared.formUnion(collector.declared)
-    }
+private func nestedName(_ base: String?, _ text: String) -> String? {
+    guard let base, Names.nested.contains("\(base).\(text)") else { return nil }
+    return "\(base).\(text)"
 }
 
-private final class Collector: SyntaxVisitor {
-    var aliases: [String: [Syntax]] = [:]
-    var types: Set<String> = []
-    var declared: Set<String> = []
-
-    override func visit(_ token: TokenSyntax) -> SyntaxVisitorContinueKind {
-        guard case .identifier = token.tokenKind, let parent = token.parent else { return .skipChildren }
-        if !parent.is(DeclReferenceExprSyntax.self) && !parent.is(IdentifierTypeSyntax.self)
-            && !parent.is(MemberTypeSyntax.self)
-        {
-            declared.insert(name(token))
+private func typeName(_ type: TypeSyntax) -> String? {
+    if let identifier = type.as(IdentifierTypeSyntax.self) { return name(identifier.name) }
+    if let member = type.as(MemberTypeSyntax.self) {
+        if let base = member.baseType.as(IdentifierTypeSyntax.self), Names.modules.contains(name(base.name)) {
+            return name(member.name)
         }
-        return .skipChildren
+        return nestedName(typeName(member.baseType), name(member.name))
     }
-
-    override func visit(_ node: TypeAliasDeclSyntax) -> SyntaxVisitorContinueKind {
-        aliases[name(node.name), default: []].append(Syntax(node.initializer.value))
-        return .visitChildren
+    if let optional = type.as(OptionalTypeSyntax.self) { return typeName(optional.wrappedType) }
+    if let optional = type.as(ImplicitlyUnwrappedOptionalTypeSyntax.self) {
+        return typeName(optional.wrappedType)
     }
-
-    override func visit(_ node: PatternBindingSyntax) -> SyntaxVisitorContinueKind {
-        if let pattern = node.pattern.as(IdentifierPatternSyntax.self),
-            let value = node.initializer?.value.as(MemberAccessExprSyntax.self),
-            name(value.declName) == "self", let base = value.base
-        {
-            aliases[name(pattern.identifier), default: []].append(Syntax(base))
-        }
-        return .visitChildren
-    }
-
-    override func visit(_ node: StructDeclSyntax) -> SyntaxVisitorContinueKind {
-        types.insert(name(node.name))
-        return .visitChildren
-    }
-
-    override func visit(_ node: ClassDeclSyntax) -> SyntaxVisitorContinueKind {
-        types.insert(name(node.name))
-        return .visitChildren
-    }
-
-    override func visit(_ node: EnumDeclSyntax) -> SyntaxVisitorContinueKind {
-        types.insert(name(node.name))
-        return .visitChildren
-    }
-
-    override func visit(_ node: ActorDeclSyntax) -> SyntaxVisitorContinueKind {
-        types.insert(name(node.name))
-        return .visitChildren
-    }
+    if let attributed = type.as(AttributedTypeSyntax.self) { return typeName(attributed.baseType) }
+    return nil
 }
 
-private struct Resolver {
-    let project: Project
-
-    func resolve(_ name: String, seen: Set<String> = []) -> String {
-        guard !Names.banned.contains(name), !seen.contains(name), let targets = project.aliases[name] else {
-            return name
-        }
-        let seen = seen.union([name])
-        let names = targets.map { target in
-            if let type = target.as(TypeSyntax.self) {
-                return typeName(type, selfType: nil, seen: seen) ?? name
-            }
-            if let expression = target.as(ExprSyntax.self) {
-                return typeName(expression, selfType: nil, seen: seen) ?? name
-            }
-            return name
-        }
-        return names.min { rank($0) < rank($1) } ?? name
-    }
-
-    func rank(_ name: String) -> Int {
-        if Names.banned.contains(name) { return 0 }
-        return isDeclared(name) ? 2 : 1
-    }
-
-    func typeName(_ type: TypeSyntax, selfType: String?, seen: Set<String> = []) -> String? {
-        if let identifier = type.as(IdentifierTypeSyntax.self) {
-            let text = name(identifier.name)
-            return text == "Self" ? selfType : resolve(text, seen: seen)
-        }
-        if let member = type.as(MemberTypeSyntax.self) {
-            if let base = member.baseType.as(IdentifierTypeSyntax.self),
-                Names.modules.contains(name(base.name))
-            {
-                return name(member.name)
-            }
-            let text = name(member.name)
-            if let base = typeName(member.baseType, selfType: selfType, seen: seen),
-                Names.nested.contains("\(base).\(text)")
-            {
-                return "\(base).\(text)"
-            }
-            return project.aliases[text] == nil ? nil : resolve(text, seen: seen)
-        }
-        if let optional = type.as(OptionalTypeSyntax.self) {
-            return typeName(optional.wrappedType, selfType: selfType, seen: seen)
-        }
-        if let optional = type.as(ImplicitlyUnwrappedOptionalTypeSyntax.self) {
-            return typeName(optional.wrappedType, selfType: selfType, seen: seen)
-        }
-        if let attributed = type.as(AttributedTypeSyntax.self) {
-            return typeName(attributed.baseType, selfType: selfType, seen: seen)
-        }
+private func typeName(_ expression: ExprSyntax) -> String? {
+    let expression = unwrapParentheses(expression)
+    if let reference = expression.as(DeclReferenceExprSyntax.self) { return name(reference) }
+    if let type = expression.as(TypeExprSyntax.self) { return typeName(type.type) }
+    guard let member = expression.as(MemberAccessExprSyntax.self), let base = member.base else {
         return nil
     }
-
-    func typeName(_ expression: ExprSyntax, selfType: String?, seen: Set<String> = []) -> String? {
-        let expression = unwrapParentheses(expression)
-        if let reference = expression.as(DeclReferenceExprSyntax.self) {
-            let text = name(reference)
-            return text == "Self" || text == "self" ? selfType : resolve(text, seen: seen)
-        }
-        if let type = expression.as(TypeExprSyntax.self) {
-            return typeName(type.type, selfType: selfType, seen: seen)
-        }
-        guard let member = expression.as(MemberAccessExprSyntax.self), let base = member.base else {
-            return nil
-        }
-        let text = name(member.declName)
-        if text == "self" { return typeName(base, selfType: selfType, seen: seen) }
-        if let module = base.as(DeclReferenceExprSyntax.self), Names.modules.contains(name(module)) {
-            return text
-        }
-        if let baseType = typeName(base, selfType: selfType, seen: seen),
-            Names.nested.contains("\(baseType).\(text)")
-        {
-            return "\(baseType).\(text)"
-        }
-        return project.aliases[text] == nil ? nil : resolve(text, seen: seen)
+    let text = name(member.declName)
+    if text == "self" { return typeName(base) }
+    if let module = base.as(DeclReferenceExprSyntax.self), Names.modules.contains(name(module)) {
+        return text
     }
+    return nestedName(typeName(base), text)
+}
 
-    func selfType(of node: some SyntaxProtocol) -> String? {
-        var parent = node.parent
-        while let current = parent {
-            if let decl = current.as(ExtensionDeclSyntax.self) {
-                return typeName(decl.extendedType, selfType: nil)
-            }
-            if let decl = current.as(ClassDeclSyntax.self) {
-                let inherited = decl.inheritanceClause?.inheritedTypes.compactMap {
-                    typeName($0.type, selfType: nil)
-                }
-                return inherited?.first { Names.implicitSelfTypes.union(Names.processes).contains($0) }
-                    ?? name(decl.name)
-            }
-            if let decl = current.as(StructDeclSyntax.self) { return name(decl.name) }
-            if let decl = current.as(EnumDeclSyntax.self) { return name(decl.name) }
-            if let decl = current.as(ActorDeclSyntax.self) { return name(decl.name) }
-            if current.is(ProtocolDeclSyntax.self) { return nil }
-            parent = current.parent
-        }
-        return nil
+private func constructedType(_ call: FunctionCallExprSyntax) -> String? {
+    let called = unwrapParentheses(call.calledExpression)
+    if let member = called.as(MemberAccessExprSyntax.self), name(member.declName) == "init" {
+        return member.base.flatMap { typeName($0) }
     }
-
-    func typeName(of expression: ExprSyntax) -> String? {
-        typeName(expression, selfType: selfType(of: expression))
-    }
-
-    func constructedType(_ call: FunctionCallExprSyntax) -> String? {
-        let called = unwrapParentheses(call.calledExpression)
-        if let member = called.as(MemberAccessExprSyntax.self), name(member.declName) == "init" {
-            guard let base = member.base else { return nil }
-            return typeName(of: base)
-        }
-        return typeName(of: called)
-    }
-
-    func declaresType(_ type: TypeSyntax) -> Bool {
-        if let optional = type.as(OptionalTypeSyntax.self) { return declaresType(optional.wrappedType) }
-        if let optional = type.as(ImplicitlyUnwrappedOptionalTypeSyntax.self) {
-            return declaresType(optional.wrappedType)
-        }
-        if let identifier = type.as(IdentifierTypeSyntax.self) {
-            return isDeclared(resolve(name(identifier.name)))
-        }
-        if let member = type.as(MemberTypeSyntax.self) {
-            return declaresType(member.baseType) && isDeclared(name(member.name))
-        }
-        return false
-    }
-
-    func isDeclared(_ name: String) -> Bool {
-        project.aliases[name] == nil && project.types.contains(name) && !Names.banned.contains(name)
-    }
-
-    func isDispatchQueue(_ expression: ExprSyntax) -> Bool {
-        var expression = unwrapParentheses(expression)
-        while true {
-            if let call = expression.as(FunctionCallExprSyntax.self) {
-                expression = unwrapParentheses(call.calledExpression)
-            } else if let member = expression.as(MemberAccessExprSyntax.self), let base = member.base,
-                typeName(expression, selfType: nil) == nil
-            {
-                expression = unwrapParentheses(base)
-            } else {
-                break
-            }
-        }
-        return typeName(expression, selfType: nil) == "DispatchQueue"
-            && !project.declared.contains("DispatchQueue") && project.aliases["DispatchQueue"] == nil
-    }
+    return typeName(called)
 }
 
 private final class Checker: SyntaxVisitor {
     let file: SourceFile
     let converter: SourceLocationConverter
     let lines: [Substring]
-    let resolver: Resolver
     let isTest: Bool
     var findings: [Finding] = []
 
-    init(file: SourceFile, tree: SourceFileSyntax, resolver: Resolver) {
+    init(file: SourceFile, tree: SourceFileSyntax) {
         self.file = file
         self.isTest = file.path.hasPrefix("Tests/")
         self.converter = SourceLocationConverter(fileName: file.path, tree: tree)
         self.lines = file.text.split(separator: "\n", omittingEmptySubsequences: false)
-        self.resolver = resolver
         super.init(viewMode: .sourceAccurate)
     }
 
@@ -402,9 +217,6 @@ private final class Checker: SyntaxVisitor {
         if Names.clockFunctions.contains(text) { flag(token, .clock) }
         if text == "CACurrentMediaTime" { flag(token, .mediaTime) }
         if text == "clock_gettime" && !isCPUClockCall(token) { flag(token, .clock) }
-        if Names.cpuClocks.contains(text) && token.parent?.is(DeclReferenceExprSyntax.self) != true {
-            flag(token, .clock)
-        }
         return .skipChildren
     }
 
@@ -431,44 +243,19 @@ private final class Checker: SyntaxVisitor {
         return Names.cpuClocks.contains(name(member.declName))
     }
 
-    override func visit(_ node: DeclReferenceExprSyntax) -> SyntaxVisitorContinueKind {
-        if let member = node.parent?.as(MemberAccessExprSyntax.self), member.declName.id == node.id {
-            return .visitChildren
-        }
-        let text = name(node)
-        guard Names.implicitSelfReads.contains(text) || text == "environment" || text == "processInfo",
-            let type = resolver.selfType(of: node)
-        else { return .visitChildren }
-        if Names.implicitSelfReads.contains(text) && Names.implicitSelfTypes.contains(type) {
-            flag(node, .clock)
-        }
-        if text == "environment" && Names.processes.contains(type) { flag(node, .environment) }
-        if text == "processInfo" && type == "ProcessInfo" { checkProcessInfo(ExprSyntax(node)) }
-        return .visitChildren
-    }
-
     override func visit(_ node: MemberAccessExprSyntax) -> SyntaxVisitorContinueKind {
         let member = name(node.declName)
-        if Names.clockMembers.contains(member) { flag(node.declName, .clock) }
         guard let base = node.base else {
-            if member == "now" && !implicitNowAllowed(node) { flag(node, .clock) }
-            if member == "processInfo" && !implicitProcessInfoAllowed(node) {
-                checkProcessInfo(ExprSyntax(node))
-            }
-            if member == "init" && readsTimeIntervalSinceNow(node.declName) { flag(node, .clock) }
+            if member == "now" && !isDispatchDeadline(node) { flag(node, .clock) }
+            if member == "processInfo" { checkProcessInfo(ExprSyntax(node)) }
             return .visitChildren
         }
-        let baseType = resolver.typeName(of: base)
+        let baseType = typeName(base)
         if isTest && member != "self" && baseType == "Now" { flag(node, .clock) }
-        if member == "init" && readsTimeIntervalSinceNow(node.declName)
-            && baseType.map(Names.dates.contains) ?? true
-        {
-            flag(node, .clock)
-        }
         switch member {
         case "now" where baseType.map(Names.nowTypes.contains) == true:
             flag(node, .clock)
-        case "timeIntervalSinceReferenceDate" where baseType == "Date" || baseType == "NSDate":
+        case "timeIntervalSinceReferenceDate" where baseType.map(Names.dates.contains) == true:
             flag(node, .clock)
         case "init" where baseType.map(Names.emptyInitTypes.contains) == true:
             if callee(of: node) == nil && (node.declName.argumentNames?.arguments.isEmpty ?? true) {
@@ -484,26 +271,17 @@ private final class Checker: SyntaxVisitor {
         return .visitChildren
     }
 
-    func readsTimeIntervalSinceNow(_ reference: DeclReferenceExprSyntax) -> Bool {
-        reference.argumentNames?.arguments.contains { name($0.name) == "timeIntervalSinceNow" } ?? false
-    }
-
     func readsEnvironment(_ base: ExprSyntax) -> Bool {
         let base = unwrapParentheses(base)
         if let call = base.as(FunctionCallExprSyntax.self), isEmptyCall(call) {
-            return Names.processes.contains(resolver.constructedType(call) ?? "")
-        }
-        if let reference = base.as(DeclReferenceExprSyntax.self), name(reference) == "processInfo",
-            resolver.selfType(of: reference) == "ProcessInfo"
-        {
-            return true
+            return Names.processes.contains(constructedType(call) ?? "")
         }
         if let member = base.as(MemberAccessExprSyntax.self), name(member.declName) == "processInfo",
-            let root = member.base, resolver.typeName(of: root) == "ProcessInfo"
+            let root = member.base, typeName(root) == "ProcessInfo"
         {
             return true
         }
-        return Names.processes.contains(resolver.typeName(of: base) ?? "")
+        return Names.processes.contains(typeName(base) ?? "")
     }
 
     func checkProcessInfo(_ value: ExprSyntax) {
@@ -514,69 +292,36 @@ private final class Checker: SyntaxVisitor {
     }
 
     override func visit(_ node: FunctionCallExprSyntax) -> SyntaxVisitorContinueKind {
-        if node.arguments.contains(where: { $0.label.map(name) == "timeIntervalSinceNow" })
-            && constructsDate(node)
-        {
-            flag(node, .clock)
-        }
         guard isEmptyCall(node) else { return .visitChildren }
         let called = unwrapParentheses(node.calledExpression)
         if let member = called.as(MemberAccessExprSyntax.self), member.base == nil,
             name(member.declName) == "init"
         {
-            let annotation = annotation(of: Syntax(node))
-            if annotation.map({ resolver.typeName($0, selfType: resolver.selfType(of: node)) })
-                .map({ $0.map(Names.emptyInitTypes.contains) ?? false }) ?? true
-            {
+            if let annotation = annotation(of: Syntax(node)) {
+                if typeName(annotation).map(Names.emptyInitTypes.contains) == true { flag(node, .clock) }
+            } else {
                 flag(node, .clock)
             }
             return .visitChildren
         }
-        let type = resolver.constructedType(node)
+        let type = constructedType(node)
         if type.map(Names.emptyInitTypes.contains) == true { flag(node, .clock) }
         if type == "ProcessInfo" { checkProcessInfo(ExprSyntax(node)) }
         return .visitChildren
     }
 
-    func constructsDate(_ call: FunctionCallExprSyntax) -> Bool {
-        let called = unwrapParentheses(call.calledExpression)
-        if let member = called.as(MemberAccessExprSyntax.self), name(member.declName) == "init" {
-            guard let base = member.base else { return true }
-            return resolver.typeName(of: base).map(Names.dates.contains) ?? true
-        }
-        return resolver.constructedType(call).map(Names.dates.contains) ?? false
-    }
-
     override func visit(_ node: KeyPathExprSyntax) -> SyntaxVisitorContinueKind {
         let properties = node.components.compactMap { $0.component.as(KeyPathPropertyComponentSyntax.self) }
             .map { name($0.declName) }
-        let root = node.root.flatMap { resolver.typeName($0, selfType: resolver.selfType(of: node)) }
+        let root = node.root.flatMap { typeName($0) }
         if Names.processes.contains(root ?? "") && properties.contains("environment") {
             flag(node, .environment)
         }
-        if properties.contains(where: Names.clockMembers.contains) { flag(node, .clock) }
         return .visitChildren
     }
 
-    func implicitProcessInfoAllowed(_ member: MemberAccessExprSyntax) -> Bool {
-        if outermostParentheses(Syntax(member)).parent?.is(ExpressionPatternSyntax.self) == true {
-            return true
-        }
-        guard let type = annotation(of: Syntax(member)) else { return false }
-        return resolver.declaresType(type)
-    }
-
-    func implicitNowAllowed(_ member: MemberAccessExprSyntax) -> Bool {
-        var expression = Syntax(member)
-        if let call = callee(of: member) {
-            if !isTest && isEmptyCall(call) && isDispatchDeadline(call) { return true }
-            expression = Syntax(call)
-        }
-        guard let type = annotation(of: expression) else { return false }
-        return resolver.declaresType(type)
-    }
-
-    func isDispatchDeadline(_ call: FunctionCallExprSyntax) -> Bool {
+    func isDispatchDeadline(_ now: MemberAccessExprSyntax) -> Bool {
+        guard !isTest, let call = callee(of: now), isEmptyCall(call) else { return false }
         var node = outermostParentheses(Syntax(call))
         if let list = node.parent?.as(ExprListSyntax.self),
             let sequence = list.parent?.as(SequenceExprSyntax.self)
@@ -592,9 +337,9 @@ private final class Checker: SyntaxVisitor {
             let call = argument.parent?.parent?.as(FunctionCallExprSyntax.self)
         else { return false }
         guard let member = unwrapParentheses(call.calledExpression).as(MemberAccessExprSyntax.self),
-            name(member.declName) == "asyncAfter", let base = member.base
+            name(member.declName) == "asyncAfter"
         else { return false }
-        return resolver.isDispatchQueue(base)
+        return member.base != nil
     }
 
     func annotation(of expression: Syntax) -> TypeSyntax? {
