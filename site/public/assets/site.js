@@ -272,9 +272,7 @@ function pillPlayer(pill) {
 
 const append = (note, text) => (note.textContent += (note.textContent ? "\n" : "") + text);
 
-document
-  .querySelectorAll("[data-pill-still]")
-  .forEach((pill) => pillPlayer(pill).still());
+document.querySelectorAll("[data-pill-still]").forEach((pill) => pillPlayer(pill).still());
 
 const talk = document.querySelector("[data-talk]");
 if (talk) initTalk(talk);
