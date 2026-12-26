@@ -49,6 +49,8 @@ actor FileIndexStore {
     private(set) var generation = 0
     private var pending: [FileEvent] = []
     private var saving: (task: Task<Void, Never>, due: Duration)?
+    /// The next save is of a new index, or takes names out of the file that Ciel may no longer keep. True until a save succeeds.
+    private var savesSoon = false
     private var walking: Task<Void, Never>?
     private var blocked: [String] = []
 
@@ -114,7 +116,7 @@ actor FileIndexStore {
         stop()
         index = narrowed
         publish(narrowed, phase: .ready, unsaved: .index)
-        scheduleSave(after: Self.newIndexSaveDelay)
+        scheduleSave(soon: true)
         listen(scope, since: narrowed.lastEventID, generation: generation)
     }
 
@@ -133,7 +135,7 @@ actor FileIndexStore {
         guard index.changes != old.changes else { return }
         self.index = index
         publish(index, phase: .ready, unsaved: .index)
-        scheduleSave(of: index, replacing: old)
+        scheduleSave(soon: index.lost != old.lost)
     }
 
     private func resume() {
@@ -192,6 +194,7 @@ actor FileIndexStore {
         receiving = nil
         saving?.task.cancel()
         saving = nil
+        savesSoon = false
         walking?.cancel()
         walking = nil
         pending = []
@@ -213,7 +216,7 @@ actor FileIndexStore {
                 "Ciel: file index replayed events since %llu over %d saved files", since, checked?.count ?? 0)
             publish { $0.savedEventID = since }
             publish(checked, phase: .ready, unsaved: changed ? .index : .nothing)
-            if changed, let checked, let saved { scheduleSave(of: checked, replacing: saved) }
+            if changed { scheduleSave(soon: checked?.lost != saved?.lost) }
             listen(scope, since: since, generation: generation)
         case .walk:
             // WARNING: only a rescan of the same scope keeps the old index. After a scope change its rows can be of files that the user just put out of scope.
@@ -278,7 +281,7 @@ actor FileIndexStore {
         index = walked
         let events = pending
         pending = []
-        scheduleSave(after: Self.newIndexSaveDelay)
+        scheduleSave(soon: true)
         if events.isEmpty {
             publish(walked, phase: .ready, unsaved: .index)
         } else {
@@ -302,22 +305,17 @@ actor FileIndexStore {
         case .applied:
             index.lastEventID = max(index.lastEventID, events.map(\.id).max() ?? 0)
             self.index = index
-            let changed = index.changes != old.changes
-            publish(index, phase: .ready, unsaved: changed ? .index : unsaved)
-            if changed { scheduleSave(of: index, replacing: old) } else { scheduleSave() }
+            publish(index, phase: .ready, unsaved: index.changes == old.changes ? unsaved : .index)
+            scheduleSave(soon: index.lost != old.lost)
         case .fullWalk:
             start(scope, fresh: true)
         }
     }
 
-    /// Saves soon when Ciel lost access to a folder, so its names do not stay in the file.
-    private func scheduleSave(of index: FileIndex, replacing old: FileIndex) {
-        let lost = !Set(index.deniedFolders).isSubset(of: old.deniedFolders)
-        scheduleSave(after: lost ? Self.newIndexSaveDelay : Self.saveDelay)
-    }
-
-    /// Keeps the save that comes first, so no later change can postpone it.
-    private func scheduleSave(after delay: Duration = FileIndexStore.saveDelay) {
+    /// Keeps the save that comes first, so no later file event can postpone it.
+    private func scheduleSave(soon: Bool) {
+        savesSoon = savesSoon || soon
+        let delay = savesSoon ? Self.newIndexSaveDelay : Self.saveDelay
         let due = ticker.now() + delay
         if let saving, saving.due <= due { return }
         saving?.task.cancel()
@@ -333,6 +331,7 @@ actor FileIndexStore {
         saving?.task.cancel()
         saving = nil
         saveForQuit()
+        if published.withLock({ $0.unsaved == .nothing }) { savesSoon = false }
     }
 
     private nonisolated func write(_ index: FileIndex, to file: URL) -> Bool {

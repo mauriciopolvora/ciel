@@ -86,6 +86,37 @@ struct FileExclusionTests {
         await finish(store, next)
     }
 
+    @Test func aFailedSaveOfTheNarrowedIndexIsTriedAgainFiveSecondsAfterTheNextEvent() async throws {
+        let clock = ManualTicker()
+        let failures = OSAllocatedUnfairLock(initialState: 0)
+        let store = FileIndexStore(file: file, lister: BulkLister(), ticker: clock.ticker) { data, file in
+            if failures.withLock({ $0 }) > 0 {
+                failures.withLock { $0 += 1 }
+                throw CocoaError(.fileWriteOutOfSpace)
+            }
+            try data.write(to: file, options: .atomic)
+        }
+        await configure(store, settings)
+        try await ready(store)
+        store.saveForQuit()
+        failures.withLock { $0 = 1 }
+        await configure(store, excluded)
+        try await waitUntil { clock.deadlines == [FileIndexStore.newIndexSaveDelay] }
+        clock.advance(by: FileIndexStore.newIndexSaveDelay)
+        try await waitUntil { failures.withLock { $0 } == 2 }
+        failures.withLock { $0 = 0 }
+        let ignored = FileEvent(
+            path: home.path + "/Library/Application Support/Chat", id: FileEventStream.currentEventID())
+        await store.receive([ignored], generation: store.generation)
+        try await waitUntil { clock.deadlines == [FileIndexStore.newIndexSaveDelay * 2] }
+        clock.advance(by: FileIndexStore.newIndexSaveDelay)
+        let scope = excluded.scope(home: home.path, fullDiskAllowed: true)
+        try await waitUntil {
+            (try? FileIndex(decoding: Data(contentsOf: file), scope: scope))?.count == store.status.count
+        }
+        await finish(store)
+    }
+
     @Test func theWatcherKeepsTheEventsOfOtherFoldersAndIgnoresTheExcludedOne() async throws {
         let store = FileIndexStore(file: file, lister: BulkLister())
         await configure(store, settings)

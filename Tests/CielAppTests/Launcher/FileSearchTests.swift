@@ -977,8 +977,8 @@ struct FileIndexStoreTests {
             return due
         }
 
-        func addPlan() throws -> (folder: String, file: String) {
-            let folder = home.path + "/Documents"
+        func addPlan(in name: String = "Documents") throws -> (folder: String, file: String) {
+            let folder = home.path + "/" + name
             try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
             try Data("x".utf8).write(to: URL(fileURLWithPath: folder + "/plan.txt"))
             return (folder, folder + "/plan.txt")
@@ -1222,6 +1222,34 @@ struct FileIndexStoreTests {
         await saved.stop()
     }
 
+    @Test(arguments: ["Documents", "Documents/Work"])
+    func anEventInASubfolderThatCannotBeReadTakesItsNamesOutAfterFiveSeconds(denied: String) async throws {
+        let lister = DenyingLister(denied: [])
+        let saved = Saved(home: try home(), lister: lister)
+        let plan = try saved.addPlan(in: "Documents/Work")
+        await saved.start()
+        try await saved.firstSave()
+        await saved.receive(saved.ignored)
+        _ = try await saved.nextSave()
+        lister.deny(saved.home.path + "/" + denied)
+        await saved.receive(FileEvent(path: plan.folder, id: saved.ignored.id - 1))
+        try await saved.expectSoonSave(of: saved.store, clock: saved.clock, without: plan.file)
+        await saved.stop()
+    }
+
+    @Test func aNewFolderThatCannotBeReadSavesAfterFiveMinutes() async throws {
+        let lister = DenyingLister(denied: [])
+        let saved = Saved(home: try home(), lister: lister)
+        await saved.start()
+        try await saved.firstSave()
+        lister.deny(saved.home.path + "/Private")
+        _ = try saved.addPlan(in: "Private")
+        await saved.receive(FileEvent(path: saved.home.path, id: saved.ignored.id - 1))
+        #expect(saved.store.readyIndex?.contains(path: saved.home.path + "/Private") == true)
+        _ = try await saved.nextSave()
+        await saved.stop()
+    }
+
     @Test func namesOfAFolderThatLostAccessBeforeTheLaunchLeaveTheSavedIndexAfterFiveSeconds() async throws {
         let saved = Saved(home: try home())
         let plan = try saved.addPlan()
@@ -1319,7 +1347,7 @@ private final class DenyingLister: DirectoryLister {
     func deny(_ folder: String) { denied.withLock { _ = $0.insert(folder) } }
 
     func list(_ path: String) throws(ListError) -> [DirectoryItem] {
-        if denied.withLock({ $0.contains(path) }) { throw .denied }
+        if denied.withLock({ $0.contains { path == $0 || path.hasPrefix($0 + "/") } }) { throw .denied }
         return try POSIXLister().list(path)
     }
 }
