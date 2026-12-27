@@ -7,7 +7,7 @@ description: The Verify recipe of Ciel. Drives the real Ciel macOS app the way a
 
 Ciel is a menu bar launcher for macOS. A user presses Control-Option-Space, types, and presses Return to open an app or run a window command. This skill drives a disposable copy of the built app with System Events, reads its windows through the accessibility tree, and saves the proof. The site in `site/` is a Cloudflare Worker that Playwright Test drives on Linux.
 
-Verify is an agent that drives the change and gives a verdict. The verifier did not write the PR, and it runs on a different model from the author. The owning thread starts it once, when `gate` is green on the head, each review round that the PR needs has ended, no finding with evidence is open and no push is planned, so the verifier never waits on CI. The owning thread does not merge a product PR until a Verify verdict says PASS for the head. Verify is not a GitHub check: `gate` is the only required check. Every command runs from the repo root, and `ciel-verify.sh` below is `bash .agents/skills/verify-ciel/scripts/ciel-verify.sh`.
+Verify is an agent that drives the change and gives a verdict. The verifier is a fresh child that did not write the PR. The owning thread starts it once, when `gate` is green on the head, the review has ended, no finding with evidence is open and no push is planned, so the verifier never waits on CI. The owning thread does not merge a product PR until a Verify verdict says PASS for the head. Verify is not a GitHub check: `gate` is the only required check. Every command runs from the repo root, and `ciel-verify.sh` below is `bash .agents/skills/verify-ciel/scripts/ciel-verify.sh`.
 
 Agent hosts run Linux. There the app journeys run only in CI: the `Drive the built app with verify-ciel` step of the `app` job in `.github/workflows/checks.yml` runs `journey all` on the head and uploads the `Ciel-verify-evidence` artifact. When the `passed` job finds a pass of `app` on the same input files (`scripts/job-inputs.sh`), the job skips, and its step summary names the run that passed: read the evidence of that run. When that evidence expired, start a manual run with `gh workflow run checks.yml --ref <branch>`, which runs every job in full. To drive a step that no journey has, add it to the journey in the PR and let CI run it.
 
@@ -24,7 +24,7 @@ Agent hosts run Linux. There the app journeys run only in CI: the `Drive the bui
 
 Run `ciel-verify.sh doctor`. Each line is `ok`, `note` or a `FAIL` that names the fix. It passes only when the process is the copy that this script started, with the verify bundle id, the build was made from the `HEAD` that you drive (`CielGitCommit`), the terminal has Accessibility access, and Ciel shows no `Launcher shortcut unavailable`. A `note` says that `Sources`, `Resources` or the package files have changes that `HEAD` does not have, which the build can hold.
 
-Run Doctor before the first drive, after each failed drive, and before the second try of a FAIL. `journey` runs it after `launch`, and runs it again when a step fails. When Doctor fails because this skill is wrong (a renamed label, a moved window), write it under Notes: that is drift for the maintenance pass, not a bug of the PR. When Doctor or a step fails because of the host (a full disk or quota, a `$TMPDIR` you cannot write, a missing tool or login, no Accessibility access, a CI run that cannot start), stop and post `Verify: BLOCKED` with the command and its error. A host fault is not a FAIL of the PR and not a flaky test, so do not retry it until it passes. The copy uses the Accessibility grant of the terminal, never the grant of the installed Ciel. Never run `tccutil`.
+Run Doctor before the first drive, and after a failed drive before you post FAIL. `journey` runs it after `launch`, and runs it again when a step fails. When Doctor fails because this skill is wrong (a renamed label, a moved window), write it under Notes: that is drift for the maintenance pass, not a bug of the PR. When Doctor or a step fails because of the host (a full disk or quota, a `$TMPDIR` you cannot write, a missing tool or login, no Accessibility access, a CI run that cannot start), stop and post `Verify: BLOCKED` with the command and its error. A host fault is not a FAIL of the PR and not a flaky test, so do not retry it until it passes. The copy uses the Accessibility grant of the terminal, never the grant of the installed Ciel. Never run `tccutil`.
 
 ## Browser tests
 
@@ -81,13 +81,13 @@ Each `launch` makes `.build/verify/evidence/<run id>/`, and `.build/verify/evide
 
 ## Verdict
 
-- A FAIL needs the same failure two times, each from a new `launch` (a new `journey` does this).
+- One run is enough. A FAIL needs one failure with its evidence, and Doctor passes after it.
 - Only a bug that a user would hit makes a FAIL: a broken flow, a missing control, a failed readback. A "looks off" note goes under Notes.
 - A PASS needs evidence for each feature in the scope. Never report an entry point as verified because a different entry point worked.
 - BLOCKED means the host stopped the run, not the PR. It names the fault, the command and its error, and never a secret. The owning thread fixes the host, or reports it and waits. It starts Verify again only when the host works.
 - Post the verdict as one PR comment: `## Verify: PASS` (or `FAIL` or `BLOCKED`), `Head:` with the sha and the commit that Doctor read, `Verifier:` with `<model and effort>`, `Scope:`, a table with the columns Feature, Entry point, What I did, What I saw and Evidence, then `Not covered:`, `Notes:` and `Time:`.
 
-A verdict covers one head. After a new commit, verify again the features that it touches. When a FAIL is real, the author first adds a check that fails on the bug (a test, a lint, a journey step), then fixes the bug in the same PR.
+A verdict covers one head. After a new commit, verify again the features that it touches. When a FAIL is real, the author fixes the bug in the same PR. When the bug costs more than a check, the author first adds a check that fails on it (a test, a lint, a journey step).
 
 ## Cleanup
 
