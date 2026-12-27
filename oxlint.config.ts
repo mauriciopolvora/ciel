@@ -3,7 +3,8 @@ import base from "@nkzw/oxlint-config";
 export default {
   extends: [base],
   categories: { correctness: "off" },
-  options: { typeAware: true, reportUnusedDisableDirectives: "error" },
+  // scripts/lint/check-types.mjs reports the compiler errors, with a baseline that only shrinks.
+  options: { typeAware: true, typeCheck: false, reportUnusedDisableDirectives: "error" },
   env: { browser: true, builtin: true, es2024: true, node: true },
   ignorePatterns: ["**/node_modules/**", ".build/**", ".claude/**", "site/public/assets/lenis/**"],
   overrides: [
