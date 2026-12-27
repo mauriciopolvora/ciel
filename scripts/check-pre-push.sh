@@ -58,7 +58,15 @@ if git log -p $opts | grep FAKE-SECRET-MARKER >/dev/null; then
 fi
 echo "5:00PM INF no leaks found"
 GITLEAKS
-chmod +x "$scratch/bin/gitleaks"
+# WARNING: the pushes below must not wait for a slot of the real pool, so this checks-run comes first in PATH.
+cat >"$scratch/bin/checks-run" <<'POOL'
+#!/bin/bash
+echo "$#" >>"$POOL_LOG"
+CHECKS_RUN_SLOT=1 exec "$@"
+POOL
+chmod +x "$scratch/bin/gitleaks" "$scratch/bin/checks-run"
+unset CHECKS_RUN_SLOT
+export POOL_LOG="$scratch/pool.log"
 
 git init -q --bare "$scratch/remote.git"
 git init -q -b main "$work"
@@ -99,6 +107,10 @@ scratch_git fetch -q origin
 pushed="$(commit pushed pushed)"
 expect 0 "a clean push" "no leaks found" main
 expect_checked "a clean push" "$pushed"
+if [[ "$(cat "$POOL_LOG" 2>/dev/null)" != 3 ]]; then
+    printf 'FAIL a clean push: the hook did not run one time through checks-run with its 2 arguments\n'
+    failures=$((failures + 1))
+fi
 if [[ "$(cat "$check_log.env")" != $'GIT_GRAFT_FILE=/dev/null/grafts\nGIT_NO_REPLACE_OBJECTS=1' ]]; then
     printf 'FAIL check-fast got the history guards "%s", expected GIT_GRAFT_FILE=/dev/null/grafts and GIT_NO_REPLACE_OBJECTS=1\n' "$(cat "$check_log.env")"
     failures=$((failures + 1))
@@ -121,6 +133,12 @@ GITLEAKS_MODE=partial expect 1 "a gitleaks partial scan" "did not scan all of th
 GITLEAKS_MODE=aborted expect 1 "a git log that fails with no error text" "did not scan all of the commits" clean
 expect 0 "the same branch with a full scan" "no leaks found" clean
 scratch_git checkout -q main
+: >"$POOL_LOG"
+expect 0 "a branch delete" "" --delete clean
+if [[ -s "$POOL_LOG" ]]; then
+    printf 'FAIL a branch delete: the hook has nothing to check, but it waited for a slot of checks-run\n'
+    failures=$((failures + 1))
+fi
 
 scratch_git checkout -q -b grafted-tip main^
 grafted_tip="$(commit graft-tip FAKE-SECRET-MARKER)"

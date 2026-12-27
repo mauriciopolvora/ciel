@@ -17,6 +17,12 @@ while read -r local_ref local_sha remote_ref remote_sha; do
 done
 [ ${#updates[@]} -gt 0 ] || exit 0
 
+# On a host with the shared check pool, the hook waits for a slot, so many pushes at once do not overload the host. Without checks-run it starts at once.
+# WARNING: the checkout and the remote can change while the push waits, so the hook starts again in the slot and reads them after the wait.
+if [ -z "${CHECKS_RUN_SLOT:-}" ] && command -v checks-run >/dev/null; then
+  exec checks-run "$0" "$@" <<<"$(printf '%s\n' "${updates[@]}")"
+fi
+
 if ! command -v gitleaks >/dev/null; then
   echo "pre-push: gitleaks is not installed. Install it (https://github.com/gitleaks/gitleaks#installing), then push again." >&2
   exit 1
